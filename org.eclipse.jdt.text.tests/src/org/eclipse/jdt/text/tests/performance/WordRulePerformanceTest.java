@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2010 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -25,7 +28,7 @@ import org.eclipse.jface.text.rules.WordRule;
 
 /**
  * Performance tests for {@link WordRule}.
- * 
+ *
  * @since 3.6
  */
 public class WordRulePerformanceTest extends TextPerformanceTestCase2 {
@@ -41,7 +44,7 @@ public class WordRulePerformanceTest extends TextPerformanceTestCase2 {
 		return new PerfTestSuite(WordRulePerformanceTest.class);
 	}
 
-	private final class MyWordDetector implements IWordDetector {
+	private final static class MyWordDetector implements IWordDetector {
 		@Override
 		public boolean isWordPart(char c) {
 			return Character.isLetterOrDigit(c);
@@ -61,7 +64,7 @@ public class WordRulePerformanceTest extends TextPerformanceTestCase2 {
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
-		StringBuffer sb= new StringBuffer();
+		StringBuilder sb= new StringBuilder();
 		for (int i= 0; i < WORDS_IN_DOCUMENT; i++)
 			sb.append(WORD_IN_DOCUMENT).append("\n");
 

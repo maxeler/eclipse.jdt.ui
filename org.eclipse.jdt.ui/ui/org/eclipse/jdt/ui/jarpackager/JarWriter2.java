@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -36,12 +39,12 @@ import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.ResourcesPlugin;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.jarpackager.JarPackagerMessages;
 import org.eclipse.jdt.internal.ui.jarpackager.JarPackagerUtil;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 
 /**
  * Creates a JAR file for the given JAR package data.
@@ -54,7 +57,7 @@ import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
  *
  * @deprecated Use {@link JarWriter3} instead which leverages new {@link org.eclipse.core.filesystem.EFS EFS} support
  */
-@Deprecated
+@Deprecated(forRemoval= true, since= "2024-12")
 public class JarWriter2 {
 
 	private JarOutputStream fJarOutputStream;
@@ -169,17 +172,11 @@ public class JarWriter2 {
 		// Set modification time
 		newEntry.setTime(lastModified);
 
-		InputStream contentStream = resource.getContents(false);
-
-		try {
+		try (InputStream contentStream = resource.getContents(false)) {
 			fJarOutputStream.putNextEntry(newEntry);
 			int count;
 			while ((count= contentStream.read(readBuffer, 0, readBuffer.length)) != -1)
 				fJarOutputStream.write(readBuffer, 0, count);
-		} finally  {
-			if (contentStream != null)
-				contentStream.close();
-
 			/*
 			 * Commented out because some JREs throw an NPE if a stream
 			 * is closed twice. This works because
@@ -201,21 +198,17 @@ public class JarWriter2 {
 	 * @throws	CoreException 	if the resource can-t be accessed
 	 */
 	private void calculateCrcAndSize(JarEntry jarEntry, IFile resource, byte[] readBuffer) throws IOException, CoreException {
-		InputStream contentStream = resource.getContents(false);
-		int size = 0;
-		CRC32 checksumCalculator= new CRC32();
-		int count;
-		try {
+		try (InputStream contentStream= resource.getContents(false)) {
+			int size= 0;
+			CRC32 checksumCalculator= new CRC32();
+			int count;
 			while ((count= contentStream.read(readBuffer, 0, readBuffer.length)) != -1) {
 				checksumCalculator.update(readBuffer, 0, count);
-				size += count;
+				size+= count;
 			}
-		} finally {
-			if (contentStream != null)
-				contentStream.close();
+			jarEntry.setSize(size);
+			jarEntry.setCrc(checksumCalculator.getValue());
 		}
-		jarEntry.setSize(size);
-		jarEntry.setCrc(checksumCalculator.getValue());
 	}
 
 	/**
@@ -293,9 +286,7 @@ public class JarWriter2 {
 
 	private void registerInWorkspaceIfNeeded() {
 		IPath jarPath= fJarPackage.getAbsoluteJarLocation();
-		IProject[] projects= ResourcesPlugin.getWorkspace().getRoot().getProjects();
-		for (int i= 0; i < projects.length; i++) {
-			IProject project= projects[i];
+		for (IProject project : ResourcesPlugin.getWorkspace().getRoot().getProjects()) {
 			// The Jar is always put into the local file system. So it can only be
 			// part of a project if the project is local as well. So using getLocation
 			// is currently save here.

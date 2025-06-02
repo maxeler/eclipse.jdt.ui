@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2014 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -13,10 +16,15 @@ package org.eclipse.jdt.junit.launcher;
 
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Shell;
 
@@ -27,9 +35,12 @@ import org.eclipse.core.runtime.IPath;
 import org.eclipse.core.resources.IResource;
 
 import org.eclipse.jface.dialogs.MessageDialog;
+import org.eclipse.jface.preference.IPreferenceStore;
 import org.eclipse.jface.viewers.ISelection;
 import org.eclipse.jface.viewers.ISelectionProvider;
 import org.eclipse.jface.viewers.IStructuredSelection;
+import org.eclipse.jface.viewers.ITreeContentProvider;
+import org.eclipse.jface.viewers.TreeViewer;
 import org.eclipse.jface.window.Window;
 
 import org.eclipse.jface.text.ITextSelection;
@@ -37,6 +48,7 @@ import org.eclipse.jface.text.ITextSelection;
 import org.eclipse.ui.IEditorPart;
 import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.dialogs.ElementListSelectionDialog;
+import org.eclipse.ui.dialogs.ElementTreeSelectionDialog;
 
 import org.eclipse.debug.core.DebugPlugin;
 import org.eclipse.debug.core.ILaunchConfiguration;
@@ -48,11 +60,12 @@ import org.eclipse.debug.ui.DebugUITools;
 import org.eclipse.debug.ui.IDebugModelPresentation;
 import org.eclipse.debug.ui.ILaunchShortcut2;
 
-import org.eclipse.jdt.core.IClassFile;
 import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IJavaProject;
+import org.eclipse.jdt.core.IMember;
 import org.eclipse.jdt.core.IMethod;
+import org.eclipse.jdt.core.IOrdinaryClassFile;
 import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.ISourceRange;
@@ -68,6 +81,7 @@ import org.eclipse.jdt.internal.junit.launcher.TestKindRegistry;
 import org.eclipse.jdt.internal.junit.ui.JUnitMessages;
 import org.eclipse.jdt.internal.junit.ui.JUnitPlugin;
 import org.eclipse.jdt.internal.junit.util.ExceptionHandler;
+import org.eclipse.jdt.internal.junit.util.JUnitStubUtility;
 import org.eclipse.jdt.internal.junit.util.TestSearchEngine;
 
 import org.eclipse.jdt.launching.IJavaLaunchConfigurationConstants;
@@ -75,7 +89,9 @@ import org.eclipse.jdt.launching.IJavaLaunchConfigurationConstants;
 import org.eclipse.jdt.ui.JavaElementLabelProvider;
 import org.eclipse.jdt.ui.JavaElementLabels;
 import org.eclipse.jdt.ui.JavaUI;
+import org.eclipse.jdt.ui.PreferenceConstants;
 
+import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.actions.SelectionConverter;
 
 
@@ -85,6 +101,7 @@ import org.eclipse.jdt.internal.ui.actions.SelectionConverter;
  * <p>
  * This class may be instantiated and subclassed.
  * </p>
+ *
  * @since 3.3
  */
 public class JUnitLaunchShortcut implements ILaunchShortcut2 {
@@ -105,9 +122,9 @@ public class JUnitLaunchShortcut implements ILaunchShortcut2 {
 	public void launch(IEditorPart editor, String mode) {
 		ITypeRoot element= JavaUI.getEditorInputTypeRoot(editor.getEditorInput());
 		if (element != null) {
-			IMethod selectedMethod= resolveSelectedMethodName(editor, element);
-			if (selectedMethod != null) {
-				launch(new Object[] { selectedMethod }, mode);
+			IMember selectedMember= resolveSelectedMemberName(editor, element);
+			if (selectedMember != null) {
+				launch(new Object[] { selectedMember }, mode);
 			} else {
 				launch(new Object[] { element }, mode);
 			}
@@ -116,7 +133,7 @@ public class JUnitLaunchShortcut implements ILaunchShortcut2 {
 		}
 	}
 
-	private IMethod resolveSelectedMethodName(IEditorPart editor, ITypeRoot element) {
+	private IMember resolveSelectedMemberName(IEditorPart editor, ITypeRoot element) {
 		try {
 			ISelectionProvider selectionProvider= editor.getSite().getSelectionProvider();
 			if (selectionProvider == null)
@@ -129,15 +146,15 @@ public class JUnitLaunchShortcut implements ILaunchShortcut2 {
 			ITextSelection textSelection= (ITextSelection) selection;
 
 			IJavaElement elementAtOffset= SelectionConverter.getElementAtOffset(element, textSelection);
-			if (! (elementAtOffset instanceof IMethod))
+			if (!(elementAtOffset instanceof IMethod) && !(elementAtOffset instanceof IType))
 				return null;
 
-			IMethod method= (IMethod) elementAtOffset;
+			IMember member= (IMember) elementAtOffset;
 
-			ISourceRange nameRange= method.getNameRange();
+			ISourceRange nameRange= member.getNameRange();
 			if (nameRange.getOffset() <= textSelection.getOffset()
 					&& textSelection.getOffset() + textSelection.getLength() <= nameRange.getOffset() + nameRange.getLength())
-				return method;
+				return member;
 		} catch (JavaModelException e) {
 			// ignore
 		}
@@ -173,7 +190,8 @@ public class JUnitLaunchShortcut implements ILaunchShortcut2 {
 							elementToLaunch= element;
 							break;
 						case IJavaElement.CLASS_FILE:
-							elementToLaunch= ((IClassFile) element).getType();
+							if (element instanceof IOrdinaryClassFile)
+								elementToLaunch= ((IOrdinaryClassFile) element).getType();
 							break;
 						case IJavaElement.COMPILATION_UNIT:
 							elementToLaunch= findTypeToLaunch((ICompilationUnit) element, mode);
@@ -200,16 +218,16 @@ public class JUnitLaunchShortcut implements ILaunchShortcut2 {
 	}
 
 	private IType findTypeToLaunch(ICompilationUnit cu, String mode) throws InterruptedException, InvocationTargetException {
-		IType[] types= findTypesToLaunch(cu);
-		if (types.length == 0) {
+		var types= findTypesToLaunch(cu);
+		if (types.isEmpty()) {
 			return null;
-		} else if (types.length > 1) {
+		} else if (types.size() > 1) {
 			return chooseType(types, mode);
 		}
-		return types[0];
+		return types.iterator().next();
 	}
 
-	private IType[] findTypesToLaunch(ICompilationUnit cu) throws InterruptedException, InvocationTargetException {
+	private Set<IType> findTypesToLaunch(ICompilationUnit cu) throws InterruptedException, InvocationTargetException {
 		ITestKind testKind= TestKindRegistry.getContainerTestKind(cu);
 		return TestSearchEngine.findTests(PlatformUI.getWorkbench().getActiveWorkbenchWindow(), cu, testKind);
 	}
@@ -224,16 +242,63 @@ public class JUnitLaunchShortcut implements ILaunchShortcut2 {
 		DebugUITools.launch(config, mode);
 	}
 
-	private IType chooseType(IType[] types, String mode) throws InterruptedException {
-		ElementListSelectionDialog dialog= new ElementListSelectionDialog(getShell(), new JavaElementLabelProvider(JavaElementLabelProvider.SHOW_POST_QUALIFIED));
-		dialog.setElements(types);
+	static class TreeProvider implements ITreeContentProvider {
+		private final static Object ROOT= new Object();
+
+		private final Map<Object, List<IType>> tree= new HashMap<>();
+
+		public TreeProvider(Set<IType> types) {
+			for (var type : types) {
+				var parent= type.getParent();
+				var parentInTree= types.contains(parent) ? parent : ROOT;
+				tree.compute(parentInTree, (key, value) -> {
+					var list= value != null ? value : new ArrayList<IType>();
+					list.add(type);
+					return list;
+				});
+			}
+		}
+
+		@Override
+		public Object[] getElements(Object inputElement) {
+			return tree.get(ROOT).toArray();
+		}
+
+		@Override
+		public Object[] getChildren(Object parentElement) {
+			var children= tree.get(parentElement);
+			return children != null ? children.toArray() : new Object[0];
+		}
+
+		@Override
+		public Object getParent(Object element) {
+			return null;
+		}
+
+		@Override
+		public boolean hasChildren(Object element) {
+			var children= tree.get(element);
+			return children != null && !children.isEmpty();
+		}
+	}
+
+	private IType chooseType(Set<IType> types, String mode) throws InterruptedException {
+		var dialog= new ElementTreeSelectionDialog(getShell(), new JavaElementLabelProvider(JavaElementLabelProvider.SHOW_POST_QUALIFIED), new TreeProvider(types)) {
+			@Override
+			protected TreeViewer createTreeViewer(Composite parent) {
+				var tree= super.createTreeViewer(parent);
+				tree.expandAll();
+				return tree;
+			}
+		};
 		dialog.setTitle(JUnitMessages.JUnitLaunchShortcut_dialog_title2);
-		if (mode.equals(ILaunchManager.DEBUG_MODE)) {
+		dialog.setAllowMultiple(false);
+		dialog.setInput(TreeProvider.ROOT);
+		if (ILaunchManager.DEBUG_MODE.equals(mode)) {
 			dialog.setMessage(JUnitMessages.JUnitLaunchShortcut_message_selectTestToDebug);
 		} else {
 			dialog.setMessage(JUnitMessages.JUnitLaunchShortcut_message_selectTestToRun);
 		}
-		dialog.setMultipleSelection(false);
 		if (dialog.open() == Window.OK) {
 			return (IType) dialog.getFirstResult();
 		}
@@ -249,9 +314,9 @@ public class JUnitLaunchShortcut implements ILaunchShortcut2 {
 	}
 
 	/**
-	 * Show a selection dialog that allows the user to choose one of the
-	 * specified launch configurations. Return the chosen config, or
-	 * <code>null</code> if the user cancelled the dialog.
+	 * Show a selection dialog that allows the user to choose one of the specified launch
+	 * configurations. Return the chosen config, or <code>null</code> if the user cancelled the
+	 * dialog.
 	 *
 	 * @param configList list of {@link ILaunchConfiguration}s
 	 * @param mode launch mode
@@ -263,7 +328,7 @@ public class JUnitLaunchShortcut implements ILaunchShortcut2 {
 		ElementListSelectionDialog dialog= new ElementListSelectionDialog(getShell(), labelProvider);
 		dialog.setElements(configList.toArray());
 		dialog.setTitle(JUnitMessages.JUnitLaunchShortcut_message_selectConfiguration);
-		if (mode.equals(ILaunchManager.DEBUG_MODE)) {
+		if (ILaunchManager.DEBUG_MODE.equals(mode)) {
 			dialog.setMessage(JUnitMessages.JUnitLaunchShortcut_message_selectDebugConfiguration);
 		} else {
 			dialog.setMessage(JUnitMessages.JUnitLaunchShortcut_message_selectRunConfiguration);
@@ -277,10 +342,11 @@ public class JUnitLaunchShortcut implements ILaunchShortcut2 {
 	}
 
 	/**
-	 * Returns the launch configuration type id of the launch configuration this shortcut will create. Clients can override this method to
-	 * return the id of their launch configuration.
+	 * Returns the launch configuration type id of the launch configuration this shortcut will
+	 * create. Clients can override this method to return the id of their launch configuration.
 	 *
-	 * @return the launch configuration type id of the launch configuration this shortcut will create
+	 * @return the launch configuration type id of the launch configuration this shortcut will
+	 *         create
 	 */
 	protected String getLaunchConfigurationTypeId() {
 		return JUnitLaunchConfigurationConstants.ID_JUNIT_APPLICATION;
@@ -292,12 +358,13 @@ public class JUnitLaunchShortcut implements ILaunchShortcut2 {
 	 * element type can only be of type {@link IJavaProject}, {@link IPackageFragmentRoot},
 	 * {@link IPackageFragment}, {@link IType} or {@link IMethod}.
 	 *
-	 * <p>Clients can extend this method (should call super) to configure additional attributes on the
+	 * <p>
+	 * Clients can extend this method (should call super) to configure additional attributes on the
 	 * launch configuration working copy. Note that this method calls
 	 * <code>{@link #createLaunchConfiguration(IJavaElement, String) createLaunchConfiguration}(element, null)</code>.
 	 * Extenders are recommended to extend the two-args method instead of this method.
 	 * </p>
-	 * 
+	 *
 	 * @param element element to launch
 	 *
 	 * @return a launch configuration working copy for the given element
@@ -313,14 +380,15 @@ public class JUnitLaunchShortcut implements ILaunchShortcut2 {
 	 * element type can only be of type {@link IJavaProject}, {@link IPackageFragmentRoot},
 	 * {@link IPackageFragment}, {@link IType} or {@link IMethod}.
 	 *
-	 * <p>Clients can extend this method (should call super) to configure additional attributes on the
+	 * <p>
+	 * Clients can extend this method (should call super) to configure additional attributes on the
 	 * launch configuration working copy.
 	 * </p>
-	 * 
+	 *
 	 * @param element element to launch
 	 * @param testName name of the test to launch, e.g. the method name or an artificial name
-	 *            created by a JUnit runner, or <code>null</code> if none. The testName is
-	 *            ignored if the element is an IMethod; the method name is used in that case.
+	 *            created by a JUnit runner, or <code>null</code> if none. The testName is ignored
+	 *            if the element is an IMethod; the method name is used in that case.
 	 *
 	 * @return a launch configuration working copy for the given element
 	 * @throws CoreException if creation failed
@@ -340,14 +408,16 @@ public class JUnitLaunchShortcut implements ILaunchShortcut2 {
 			}
 			case IJavaElement.TYPE: {
 				containerHandleId= EMPTY_STRING;
-				mainTypeQualifiedName= ((IType)element).getFullyQualifiedName('.'); // don't replace, fix for binary inner types
+				mainTypeQualifiedName= ((IType) element).getFullyQualifiedName('.'); // don't replace, fix for binary inner types
 				break;
 			}
 			case IJavaElement.METHOD: {
-				testName= element.getElementName(); // Test-names can not be specified when launching a Java method.
-				IMethod method= (IMethod)element;
+				IMethod method= (IMethod) element;
+				testName= method.getElementName(); // Test-names can not be specified when launching a Java method.
+				testName+= JUnitStubUtility.getParameterTypes(method, false);
 				containerHandleId= EMPTY_STRING;
-				mainTypeQualifiedName= method.getDeclaringType().getFullyQualifiedName('.');
+				IType declaringType= method.getDeclaringType();
+				mainTypeQualifiedName= declaringType.getFullyQualifiedName('.');
 				break;
 			}
 			default:
@@ -357,6 +427,7 @@ public class JUnitLaunchShortcut implements ILaunchShortcut2 {
 		String testKindId= TestKindRegistry.getContainerTestKindId(element);
 
 		ILaunchConfigurationType configType= getLaunchManager().getLaunchConfigurationType(getLaunchConfigurationTypeId());
+
 		String configName= getLaunchManager().generateLaunchConfigurationName(suggestLaunchConfigurationName(element, testName));
 		ILaunchConfigurationWorkingCopy wc= configType.newInstance(null, configName);
 
@@ -370,13 +441,17 @@ public class JUnitLaunchShortcut implements ILaunchShortcut2 {
 		if (testName != null) {
 			wc.setAttribute(JUnitLaunchConfigurationConstants.ATTR_TEST_NAME, testName);
 		}
+		boolean isRunWithJUnitPlatform= TestKindRegistry.isRunWithJUnitPlatform(element);
+		if (isRunWithJUnitPlatform) {
+			wc.setAttribute(JUnitLaunchConfigurationConstants.ATTR_RUN_WITH_JUNIT_PLATFORM_ANNOTATION, true);
+		}
 		return wc;
 	}
 
 	/**
-	 * Computes a human-readable name for a launch configuration. The name serves as a suggestion and
-	 * it's the caller's responsibility to make it valid and unique.
-	 * 
+	 * Computes a human-readable name for a launch configuration. The name serves as a suggestion
+	 * and it's the caller's responsibility to make it valid and unique.
+	 *
 	 * @param element The Java Element that will be executed.
 	 * @param fullTestName The test name. See
 	 *            org.eclipse.jdt.internal.junit4.runner.DescriptionMatcher for supported formats.
@@ -384,6 +459,8 @@ public class JUnitLaunchShortcut implements ILaunchShortcut2 {
 	 * @since 3.8
 	 */
 	protected String suggestLaunchConfigurationName(IJavaElement element, String fullTestName) {
+		IPreferenceStore preferenceStore= JavaPlugin.getDefault().getPreferenceStore();
+		boolean useQualification= preferenceStore.getBoolean(PreferenceConstants.LAUNCH_NAME_FULLY_QUALIFIED_FOR_JUNIT_TEST);
 		switch (element.getElementType()) {
 			case IJavaElement.JAVA_PROJECT:
 			case IJavaElement.PACKAGE_FRAGMENT_ROOT:
@@ -400,12 +477,14 @@ public class JUnitLaunchShortcut implements ILaunchShortcut2 {
 						String typeName= typeFQNDot >= 0 ? typeFQN.substring(typeFQNDot + 1) : typeFQN;
 						return typeName + " " + testName; //$NON-NLS-1$
 					}
-					return element.getElementName() + " " + fullTestName;//$NON-NLS-1$
+					return (useQualification ? ((IType) element).getFullyQualifiedName('.') : element.getElementName()) + " " + fullTestName;//$NON-NLS-1$
 				}
-				return element.getElementName();
+				return useQualification ? ((IType) element).getFullyQualifiedName('.') : element.getElementName();
 			case IJavaElement.METHOD:
-				IMethod method= (IMethod)element;
-				return method.getDeclaringType().getElementName() + '.' + method.getElementName();
+				IMethod method= (IMethod) element;
+				String methodName= method.getElementName();
+				methodName+= JUnitStubUtility.getParameterTypes(method, true); // use simple names of parameter types
+				return useQualification ? method.getDeclaringType().getFullyQualifiedName('.') : method.getDeclaringType().getElementName() + '.' + methodName;
 			default:
 				throw new IllegalArgumentException("Invalid element type to create a launch configuration: " + element.getClass().getName()); //$NON-NLS-1$
 		}
@@ -451,19 +530,21 @@ public class JUnitLaunchShortcut implements ILaunchShortcut2 {
 		// IType, prompt the
 		// user to choose one.
 		int candidateCount= candidateConfigs.size();
-		if (candidateCount == 0) {
-			return null;
-		} else if (candidateCount == 1) {
-			return candidateConfigs.get(0);
-		} else {
-			// Prompt the user to choose a config. A null result means the user
-			// cancelled the dialog, in which case this method returns null,
-			// since cancelling the dialog should also cancel launching
-			// anything.
-			ILaunchConfiguration config= chooseConfiguration(candidateConfigs, mode);
-			if (config != null) {
-				return config;
-			}
+		switch (candidateCount) {
+			case 0:
+				return null;
+			case 1:
+				return candidateConfigs.get(0);
+			default:
+				// Prompt the user to choose a config. A null result means the user
+				// cancelled the dialog, in which case this method returns null,
+				// since cancelling the dialog should also cancel launching
+				// anything.
+				ILaunchConfiguration config= chooseConfiguration(candidateConfigs, mode);
+				if (config != null) {
+					return config;
+				}
+				break;
 		}
 		return null;
 	}
@@ -508,23 +589,18 @@ public class JUnitLaunchShortcut implements ILaunchShortcut2 {
 	public ILaunchConfiguration[] getLaunchConfigurations(final IEditorPart editor) {
 		final ITypeRoot element= JavaUI.getEditorInputTypeRoot(editor.getEditorInput());
 		if (element != null) {
-			IMethod selectedMethod = null;
+			IMember selectedMember= null;
 			if (Display.getCurrent() == null) {
-				final IMethod[] temp = new IMethod[1];
-				Runnable runnable= new Runnable() {
-					@Override
-					public void run() {
-						temp[0]= resolveSelectedMethodName(editor, element);
-					}
-				};
+				final AtomicReference<IMember> temp= new AtomicReference<>();
+				Runnable runnable= () -> temp.set(resolveSelectedMemberName(editor, element));
 				Display.getDefault().syncExec(runnable);
-				selectedMethod = temp[0];
+				selectedMember= temp.get();
 			} else {
-				selectedMethod= resolveSelectedMethodName(editor, element);
+				selectedMember= resolveSelectedMemberName(editor, element);
 			}
-			Object candidate = element;
-			if (selectedMethod != null) {
-				candidate = selectedMethod;
+			Object candidate= element;
+			if (selectedMember != null) {
+				candidate= selectedMember;
 			}
 			return findExistingLaunchConfigurations(candidate);
 		}
@@ -537,7 +613,7 @@ public class JUnitLaunchShortcut implements ILaunchShortcut2 {
 		}
 		if (candidate instanceof IJavaElement) {
 			IJavaElement element= (IJavaElement) candidate;
-			IJavaElement elementToLaunch = null;
+			IJavaElement elementToLaunch= null;
 			try {
 				switch (element.getElementType()) {
 					case IJavaElement.JAVA_PROJECT:
@@ -548,7 +624,8 @@ public class JUnitLaunchShortcut implements ILaunchShortcut2 {
 						elementToLaunch= element;
 						break;
 					case IJavaElement.CLASS_FILE:
-						elementToLaunch= ((IClassFile) element).getType();
+						if (element instanceof IOrdinaryClassFile)
+							elementToLaunch= ((IOrdinaryClassFile) element).getType();
 						break;
 					case IJavaElement.COMPILATION_UNIT:
 						elementToLaunch= ((ICompilationUnit) element).findPrimaryType();
@@ -581,7 +658,7 @@ public class JUnitLaunchShortcut implements ILaunchShortcut2 {
 					selected= ((IAdaptable) selected).getAdapter(IJavaElement.class);
 				}
 				if (selected instanceof IJavaElement) {
-					return ((IJavaElement)selected).getResource();
+					return ((IJavaElement) selected).getResource();
 				}
 			}
 		}

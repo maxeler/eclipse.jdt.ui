@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,8 +14,18 @@
 
 package org.eclipse.jdt.text.tests;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+
 import java.util.ArrayList;
 import java.util.Iterator;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 import org.eclipse.jdt.text.tests.performance.EditorTestHelper;
 
@@ -34,17 +47,14 @@ import org.eclipse.ui.PartInitException;
 
 import org.eclipse.jdt.internal.ui.javaeditor.JavaEditor;
 
-import junit.framework.Test;
-import junit.framework.TestCase;
-import junit.framework.TestSuite;
-
-
 /**
  * Tests the Java Editor's override indicator feature.
  *
  * @since 3.1
  */
-public class OverrideIndicatorTest extends TestCase {
+public class OverrideIndicatorTest {
+	@RegisterExtension
+	public JUnitProjectTestSetup jpts= new JUnitProjectTestSetup();
 
 	private static final String OVERRIDE_INDICATOR_ANNOTATION= "org.eclipse.jdt.ui.overrideIndicator";
 
@@ -54,18 +64,8 @@ public class OverrideIndicatorTest extends TestCase {
 	private StyledText fTextWidget;
 	private Annotation[] fOverrideAnnotations;
 
-
-	public static Test setUpTest(Test someTest) {
-		return new JUnitProjectTestSetup(someTest);
-	}
-
-	public static Test suite() {
-		return setUpTest(new TestSuite(OverrideIndicatorTest.class));
-	}
-
-
-	@Override
-	protected void setUp() throws Exception {
+	@BeforeEach
+	public void setUp() throws Exception {
 		fEditor= openJavaEditor(new Path("/" + JUnitProjectTestSetup.getProject().getElementName() + "/src/junit/framework/TestCase.java"));
 		assertNotNull(fEditor);
 		fTextWidget= fEditor.getViewer().getTextWidget();
@@ -75,12 +75,8 @@ public class OverrideIndicatorTest extends TestCase {
 		fAnnotationModel= fEditor.getDocumentProvider().getAnnotationModel(fEditor.getEditorInput());
 	}
 
-	/*
-	 * @see junit.framework.TestCase#tearDown()
-	 * @since 3.1
-	 */
-	@Override
-	protected void tearDown() throws Exception {
+	@AfterEach
+	public void tearDown() throws Exception {
 		EditorTestHelper.closeAllEditors();
 	}
 
@@ -95,7 +91,8 @@ public class OverrideIndicatorTest extends TestCase {
 		}
 	}
 
-	public void testCountOverrideIndicators() {
+	@Test
+	public void countOverrideIndicators() {
 		int count= 0;
 		long timeOut= System.currentTimeMillis() + 60000;
 		while (true) {
@@ -116,26 +113,27 @@ public class OverrideIndicatorTest extends TestCase {
 		assertEquals(3, count);
 	}
 
-	public void testOverrideIndicatorState() {
-		testCountOverrideIndicators();
+	@Test
+	public void overrideIndicatorState() {
+		countOverrideIndicators();
 		int count= 0;
-		for (int i= 0; i < fOverrideAnnotations.length; i++) {
-			Accessor indicator= new Accessor(fOverrideAnnotations[i], "org.eclipse.jdt.internal.ui.javaeditor.OverrideIndicatorManager$OverrideIndicator", getClass().getClassLoader());
+		for (Annotation overrideAnnotation : fOverrideAnnotations) {
+			Accessor indicator= new Accessor(overrideAnnotation, "org.eclipse.jdt.internal.ui.javaeditor.OverrideIndicatorManager$OverrideIndicator", getClass().getClassLoader());
 			if (indicator.getBoolean("fIsOverwriteIndicator"))
 				count++;
 		}
 		assertEquals(2, count);
 	}
 
-	public void testOverrideIndicatorText() {
-		testCountOverrideIndicators();
-		for (int i= 0; i < fOverrideAnnotations.length; i++) {
-			String text= fOverrideAnnotations[i].getText();
-			assertTrue(text != null
-					&& (text.equals("overrides java.lang.Object.toString")
-							|| text.equals("implements junit.framework.Test.run")
-							|| text.equals("implements junit.framework.Test.countTestCases")
-					));
+	@Test
+	public void overrideIndicatorText() {
+		countOverrideIndicators();
+		for (Annotation overrideAnnotation : fOverrideAnnotations) {
+			String text= overrideAnnotation.getText();
+			assertNotNull(text);
+			assertTrue("overrides java.lang.Object.toString".equals(text)
+						|| "implements junit.framework.Test.run".equals(text)
+						|| "implements junit.framework.Test.countTestCases".equals(text));
 		}
 	}
 

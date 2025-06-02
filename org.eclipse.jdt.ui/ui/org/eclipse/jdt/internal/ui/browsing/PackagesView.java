@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -46,8 +49,6 @@ import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.actions.ActionFactory;
 import org.eclipse.ui.part.IShowInTargetList;
 
-import org.eclipse.jdt.core.IClassFile;
-import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.IPackageFragment;
@@ -104,12 +105,11 @@ public class PackagesView extends JavaBrowsingPart{
 
 		private String formatLogicalPackageMessage(LogicalPackage logicalPackage) {
 			IPackageFragment[] fragments= logicalPackage.getFragments();
-			StringBuffer buf= new StringBuffer(logicalPackage.getElementName());
+			StringBuilder buf= new StringBuilder(logicalPackage.getElementName());
 			buf.append(JavaElementLabels.CONCAT_STRING);
 			String message= ""; //$NON-NLS-1$
 			boolean firstTime= true;
-			for (int i= 0; i < fragments.length; i++) {
-				IPackageFragment fragment= fragments[i];
+			for (IPackageFragment fragment : fragments) {
 				IJavaElement element= fragment.getParent();
 				if (element instanceof IPackageFragmentRoot) {
 					IPackageFragmentRoot root= (IPackageFragmentRoot) element;
@@ -178,9 +178,9 @@ public class PackagesView extends JavaBrowsingPart{
 		} else {
 			//restore from memento
 			Integer integer= memento.getInteger(this.getViewSite().getId() + TAG_VIEW_STATE);
-			if ((integer == null) || !isValidState(integer.intValue())) {
+			if ((integer == null) || !isValidState(integer)) {
 				fCurrViewState= LIST_VIEW_STATE;
-			} else fCurrViewState= integer.intValue();
+			} else fCurrViewState= integer;
 		}
 	}
 
@@ -216,12 +216,7 @@ public class PackagesView extends JavaBrowsingPart{
 	@Override
 	public <T> T getAdapter(Class<T> key) {
 		if (key == IShowInTargetList.class) {
-			return (T) new IShowInTargetList() {
-				@Override
-				public String[] getShowInTargetIds() {
-					return new String[] { JavaUI.ID_PACKAGES, JavaPlugin.ID_RES_NAV  };
-				}
-			};
+			return (T) (IShowInTargetList) () -> new String[] { JavaUI.ID_PACKAGES };
 		}
 		return super.getAdapter(key);
 	}
@@ -284,7 +279,7 @@ public class PackagesView extends JavaBrowsingPart{
 	 * input for this part.
 	 *
 	 * @param 	element	the object to test
-	 * @return	<true> if the given element is a valid input
+	 * @return	<code>true</code> if the given element is a valid input
 	 */
 	@Override
 	protected boolean isValidInput(Object element) {
@@ -304,7 +299,7 @@ public class PackagesView extends JavaBrowsingPart{
 	 * element for this part.
 	 *
 	 * @param 	element	the object to test
-	 * @return	<true> if the given element is a valid element
+	 * @return	<code>true</code> if the given element is a valid element
 	 */
 	@Override
 	protected boolean isValidElement(Object element) {
@@ -325,9 +320,9 @@ public class PackagesView extends JavaBrowsingPart{
 			case IJavaElement.PACKAGE_FRAGMENT:
 				return je;
 			case IJavaElement.COMPILATION_UNIT:
-				return ((ICompilationUnit)je).getParent();
+				return je.getParent();
 			case IJavaElement.CLASS_FILE:
-				return ((IClassFile)je).getParent();
+				return je.getParent();
 			case IJavaElement.TYPE:
 				return ((IType)je).getPackageFragment();
 			default:
@@ -448,8 +443,8 @@ public class PackagesView extends JavaBrowsingPart{
 
 		LayoutAction switchToFlatViewAction= new LayoutAction(JavaBrowsingMessages.PackagesView_flatLayoutAction_label,LIST_VIEW_STATE);
 		LayoutAction switchToHierarchicalViewAction= new LayoutAction(JavaBrowsingMessages.PackagesView_HierarchicalLayoutAction_label, TREE_VIEW_STATE);
-		JavaPluginImages.setLocalImageDescriptors(switchToFlatViewAction, "flatLayout.png"); //$NON-NLS-1$
-		JavaPluginImages.setLocalImageDescriptors(switchToHierarchicalViewAction, "hierarchicalLayout.png"); //$NON-NLS-1$
+		JavaPluginImages.setLocalImageDescriptors(switchToFlatViewAction, "flatLayout.svg"); //$NON-NLS-1$
+		JavaPluginImages.setLocalImageDescriptors(switchToHierarchicalViewAction, "hierarchicalLayout.svg"); //$NON-NLS-1$
 
 		return new LayoutActionGroup(new IAction[]{switchToFlatViewAction,switchToHierarchicalViewAction}, fCurrViewState);
 	}
@@ -604,11 +599,9 @@ public class PackagesView extends JavaBrowsingPart{
 				if(element instanceof LogicalPackage){
 					LogicalPackage el= (LogicalPackage) element;
 					ILabelDecorator decorator= getLabelDecorator();
-					IPackageFragment[] fragments= el.getFragments();
 
 					Image image= super.getImage(el);
-					for (int i= 0; i < fragments.length; i++) {
-						IPackageFragment fragment= fragments[i];
+					for (IPackageFragment fragment : el.getFragments()) {
 						Image decoratedImage= decorator.decorateImage(image, fragment);
 						if(decoratedImage != null)
 							image= decoratedImage;
@@ -626,7 +619,9 @@ public class PackagesView extends JavaBrowsingPart{
 	 */
 	@Override
 	boolean isInputResetBy(Object newInput, Object input, IWorkbenchPart part) {
-		return (!(part instanceof ProjectsView || part instanceof PackageExplorerPart)) && super.isInputResetBy(newInput, input, part);
+		return !(part instanceof ProjectsView)
+				&& !(part instanceof PackageExplorerPart)
+				&& super.isInputResetBy(newInput, input, part);
 	}
 
 }

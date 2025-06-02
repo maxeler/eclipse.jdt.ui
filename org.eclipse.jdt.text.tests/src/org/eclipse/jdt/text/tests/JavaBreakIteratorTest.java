@@ -1,14 +1,20 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.text.tests;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import org.eclipse.jdt.internal.ui.text.JavaBreakIterator;
 
@@ -17,101 +23,118 @@ import org.eclipse.jdt.internal.ui.text.JavaBreakIterator;
  */
 public class JavaBreakIteratorTest extends BreakIteratorTest {
 
-	/*
-	 * @see junit.framework.TestCase#setUp()
-	 */
-	@Override
-	protected void setUp() throws Exception {
+	@BeforeEach
+	public void setUp() throws Exception {
 		fBreakIterator= new JavaBreakIterator();
 	}
 
+	@Test
 	public void testNext1() {
 		assertNextPositions("word word", new int[] { 4, 5, 9 });
 	}
 
+	@Test
 	public void testNext2() {
 		assertNextPositions("wordWord word", new int[] { 4, 8, 9, 13 });
 	}
 
+	@Test
 	public void testNextSpace() {
 		assertNextPositions(" word ", new int[] { 1, 5, 6 });
 	}
 
+	@Test
 	public void testNextParen() {
 		assertNextPositions("word(params)", new int[] { 4, 5, 11, 12 });
 	}
 
+	@Test
 	public void testNextLn() {
-		String s= new String("word \n" +
-				"  word2");
+		String s= "word \n" +
+				"  word2";
 		assertNextPositions(s, new int[] { 4, 5, 6, 8, 13 });
 	}
 
+	@Test
 	public void testMultiNextLn() {
-		String s= new String("word \n" +
-				"\n" +
-				"\n" +
-				"  word2");
+		String s= """
+			word\s
+			
+			
+			  word2""";
 		assertNextPositions(s, new int[] { 4, 5, 6, 7, 8, 10, 15 });
 	}
 
+	@Test
 	public void testMultiNextLn2() {
-		String s= new String("word \r\n" +
-				"\r\n" +
-				"\r\n" +
-				"  word2");
+		String s= """
+			word \r
+			\r
+			\r
+			  word2""";
 		assertNextPositions(s, new int[] { 4, 5, 7, 9, 11, 13, 18 });
 	}
 
+	@Test
 	public void testNextCamelCaseWord() {
-		String s= new String("   _isURLConnection_   ");
+		String s= "   _isURLConnection_   ";
 		assertNextPositions(s, new int[] { 3, 6, 9, 20, 23 });
 	}
 
+	@Test
 	public void testPrevious1() {
-		String s= new String("word word");
+		String s= "word word";
 		assertPreviousPositions(s, new int[] { 0, 4, 5 });
 	}
 
+	@Test
 	public void testPrevious2() {
-		String s= new String("wordWord word");
+		String s= "wordWord word";
 		assertPreviousPositions(s, new int[] { 0, 4, 8, 9 });
 	}
 
+	@Test
 	public void testPreviousSpace() {
-		String s= new String(" word ");
+		String s= " word ";
 		assertPreviousPositions(s, new int[] { 1, 5 });
 	}
 
+	@Test
 	public void testPreviousParen() {
-		String s= new String("word(params)");
+		String s= "word(params)";
 		assertPreviousPositions(s, new int[] { 0, 4, 5, 11 });
 	}
 
+	@Test
 	public void testPreviousLn() {
-		String s= new String("word \n" +
-				"  word2");
+		String s= "word \n" +
+				"  word2";
 		assertPreviousPositions(s, new int[] { 0, 4, 5, 6, 8 });
 	}
 
+	@Test
 	public void testMultiPreviousLn() {
-		String s= new String("word \n" +
-				"\n" +
-				"\n" +
-				"  word2");
+		String s= """
+			word\s
+			
+			
+			  word2""";
 		assertPreviousPositions(s, new int[] { 0, 4, 5, 6, 7, 8, 10 });
 	}
 
+	@Test
 	public void testMultiPreviousLn2() {
-		String s= new String("word \r\n" +
-				"\r\n" +
-				"\r\n" +
-				"  word2");
+		String s= """
+			word \r
+			\r
+			\r
+			  word2""";
 		assertPreviousPositions(s, new int[] { 0, 4, 5, 7, 9, 11, 13 });
 	}
 
+	@Test
 	public void testPreviousCamelCaseWord() {
-		String s= new String("   _isURLConnection_   ");
+		String s= "   _isURLConnection_   ";
 		assertPreviousPositions(s, new int[] { 0, 3, 6, 9, 20 });
 	}
 }

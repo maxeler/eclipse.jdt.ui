@@ -1,20 +1,22 @@
 Manifest-Version: 1.0
+Automatic-Module-Name: org.eclipse.jdt.text.tests
 Bundle-ManifestVersion: 2
 Bundle-Name: %Plugin.name
 Bundle-SymbolicName: org.eclipse.jdt.text.tests;singleton:=true
-Bundle-Version: 3.12.0.qualifier
+Bundle-Version: 3.15.100.qualifier
 Bundle-Activator: org.eclipse.jdt.text.tests.JdtTextTestPlugin
 Bundle-ActivationPolicy: lazy
 Bundle-Vendor: %Plugin.providerName
 Bundle-Localization: plugin
 Export-Package: 
  org.eclipse.jdt.text.tests,
+ org.eclipse.jdt.text.tests.codemining,
  org.eclipse.jdt.text.tests.contentassist,
  org.eclipse.jdt.text.tests.performance,
  org.eclipse.jdt.text.tests.spelling,
  org.eclipse.jdt.text.tests.templates
 Require-Bundle: 
- org.eclipse.core.runtime,
+ org.eclipse.core.runtime;bundle-version="[3.29.0,4.0.0)",
  org.eclipse.compare.core,
  org.eclipse.core.filesystem,
  org.eclipse.core.resources,
@@ -22,7 +24,7 @@ Require-Bundle:
  org.eclipse.ui.workbench.texteditor,
  org.eclipse.ui.editors,
  org.eclipse.jdt.ui,
- org.junit;bundle-version="4.8.1",
+ org.junit,
  org.eclipse.ui,
  org.eclipse.jdt.core,
  org.eclipse.ui.ide,
@@ -33,6 +35,22 @@ Require-Bundle:
  org.eclipse.core.filebuffers.tests,
  org.eclipse.jdt.ui.tests,
  org.eclipse.test.performance,
- com.ibm.icu
-Bundle-RequiredExecutionEnvironment: JavaSE-1.7
+ org.eclipse.jdt.core.manipulation,
+ org.eclipse.core.expressions,
+ org.eclipse.core.tests.harness,
+ junit-jupiter-api
+Bundle-RequiredExecutionEnvironment: JavaSE-21
 Eclipse-BundleShape: dir
+Import-Package: org.junit.jupiter.api,
+ org.junit.jupiter.api.extension,
+ org.junit.jupiter.migrationsupport,
+ org.junit.jupiter.migrationsupport.conditions,
+ org.junit.jupiter.migrationsupport.rules,
+ org.junit.jupiter.params,
+ org.junit.jupiter.params.aggregator,
+ org.junit.jupiter.params.converter,
+ org.junit.jupiter.params.provider,
+ org.junit.jupiter.params.support,
+ org.junit.platform.suite.api,
+ org.junit.platform.suite.commons;status=INTERNAL,
+ org.junit.platform.suite.engine;status=INTERNAL

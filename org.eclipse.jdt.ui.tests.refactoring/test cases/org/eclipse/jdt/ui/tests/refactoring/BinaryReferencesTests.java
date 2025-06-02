@@ -1,18 +1,29 @@
 /*******************************************************************************
- * Copyright (c) 2008, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2008, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.ui.tests.refactoring;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assume.assumeFalse;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+
+import org.junit.Rule;
+import org.junit.Test;
 
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.NullProgressMonitor;
@@ -37,6 +48,7 @@ import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.ISourceRange;
 import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.core.JavaModelException;
+import org.eclipse.jdt.core.dom.AST;
 import org.eclipse.jdt.core.dom.CompilationUnit;
 import org.eclipse.jdt.core.dom.ExpressionStatement;
 import org.eclipse.jdt.core.dom.MethodDeclaration;
@@ -57,31 +69,13 @@ import org.eclipse.jdt.internal.corext.refactoring.structure.MoveInstanceMethodP
 import org.eclipse.jdt.internal.corext.refactoring.util.RefactoringASTParser;
 import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 
-import org.eclipse.jdt.internal.ui.javaeditor.ASTProvider;
 import org.eclipse.jdt.internal.ui.preferences.JavaPreferencesSettings;
 
-import junit.framework.Test;
-import junit.framework.TestCase;
-import junit.framework.TestSuite;
-
-public class BinaryReferencesTests extends TestCase {
-
+public class BinaryReferencesTests {
 	private static final boolean BUG_226660= true;
-	private static BinaryReferencesTestSetup fgTestSetup;
 
-	public BinaryReferencesTests(String name) {
-		super(name);
-	}
-
-	public static Test suite() {
-		fgTestSetup= new BinaryReferencesTestSetup(new TestSuite(BinaryReferencesTests.class));
-		return fgTestSetup;
-	}
-
-	public static Test setUpTest(Test test) {
-		fgTestSetup= new BinaryReferencesTestSetup(test);
-		return fgTestSetup;
-	}
+	@Rule
+	public BinaryReferencesTestSetup fgTestSetup= new BinaryReferencesTestSetup();
 
 	private static void assertContainsMatches(List<SearchMatch> matches, String[] expectedHandleIdentifiers) {
 		int matchCount= matches.size();
@@ -95,21 +89,20 @@ public class BinaryReferencesTests extends TestCase {
 		}
 		List<String> expected= new ArrayList<>(Arrays.asList(expectedHandleIdentifiers));
 		expected.removeAll(actual);
-		if (expected.size() != 0)
+		if (!expected.isEmpty())
 			assertEquals("not all expected matches", expected.toString(), actual.toString());
 	}
 
-	private static IType findType(String typeName) throws JavaModelException {
+	private IType findType(String typeName) throws JavaModelException {
 		return fgTestSetup.getSourceProject().findType(typeName);
 	}
 
 	private static IMethod findMethod(IType type, String methodName) throws JavaModelException {
 		IMethod method= type.getMethod(methodName, new String[0]);
 		if (! method.exists()) {
-			IMethod[] methods= type.getMethods();
-			for (int i= 0; i < methods.length; i++) {
-				if (methods[i].getElementName().equals(methodName)) {
-					method= methods[i];
+			for (IMethod m : type.getMethods()) {
+				if (m.getElementName().equals(methodName)) {
+					method= m;
 					break;
 				}
 			}
@@ -129,7 +122,7 @@ public class BinaryReferencesTests extends TestCase {
 		CheckConditionsOperation op= new CheckConditionsOperation(refactoring, CheckConditionsOperation.ALL_CONDITIONS);
 		op.run(null);
 		RefactoringStatus validationStatus= op.getStatus();
-		assertTrue(!validationStatus.hasFatalError());
+		assertFalse(validationStatus.hasFatalError());
 		assertTrue(validationStatus.hasError());
 		assertEquals(1, validationStatus.getEntries().length);
 
@@ -137,6 +130,7 @@ public class BinaryReferencesTests extends TestCase {
 		return context.getMatches();
 	}
 
+	@Test
 	public void testRenameType01() throws Exception {
 		RenameJavaElementDescriptor descriptor= RefactoringSignatureDescriptorFactory.createRenameJavaElementDescriptor(IJavaRefactorings.RENAME_TYPE);
 		descriptor.setJavaElement(findType("source.BaseClass"));
@@ -151,6 +145,7 @@ public class BinaryReferencesTests extends TestCase {
 		});
 	}
 
+	@Test
 	public void testRenameType02() throws Exception {
 		RenameJavaElementDescriptor descriptor= RefactoringSignatureDescriptorFactory.createRenameJavaElementDescriptor(IJavaRefactorings.RENAME_TYPE);
 		descriptor.setJavaElement(findType("source.Color"));
@@ -166,7 +161,7 @@ public class BinaryReferencesTests extends TestCase {
 		CheckConditionsOperation op= new CheckConditionsOperation(refactoring, CheckConditionsOperation.ALL_CONDITIONS);
 		op.run(null);
 		RefactoringStatus validationStatus= op.getStatus();
-		assertTrue(!validationStatus.hasFatalError());
+		assertFalse(validationStatus.hasFatalError());
 		assertTrue(validationStatus.hasError());
 		assertEquals(2, validationStatus.getEntries().length);
 
@@ -184,7 +179,7 @@ public class BinaryReferencesTests extends TestCase {
 		});
 	}
 
-	private static List<SearchMatch> doRenameMethod(String typeName, String methodName) throws CoreException {
+	private List<SearchMatch> doRenameMethod(String typeName, String methodName) throws CoreException {
 		RenameJavaElementDescriptor descriptor= RefactoringSignatureDescriptorFactory.createRenameJavaElementDescriptor(IJavaRefactorings.RENAME_METHOD);
 		IMethod method= findMethod(findType(typeName), methodName);
 		descriptor.setJavaElement(method);
@@ -194,6 +189,7 @@ public class BinaryReferencesTests extends TestCase {
 		return doRefactoring(descriptor);
 	}
 
+	@Test
 	public void testRenameVirtualMethod01() throws Exception {
 		List<SearchMatch> matches= doRenameMethod("source.BaseClass", "baseMethod");
 		assertContainsMatches(matches, new String[] {
@@ -201,6 +197,7 @@ public class BinaryReferencesTests extends TestCase {
 		});
 	}
 
+	@Test
 	public void testRenameVirtualMethod02() throws Exception {
 		List<SearchMatch> matches= doRenameMethod("source.BaseClass", "compareTo");
 		assertContainsMatches(matches, new String[] {
@@ -208,6 +205,7 @@ public class BinaryReferencesTests extends TestCase {
 		});
 	}
 
+	@Test
 	public void testRenameVirtualMethod03() throws Exception {
 		List<SearchMatch> matches= doRenameMethod("source.BaseClass", "referencedVirtualMethod");
 		assertContainsMatches(matches, new String[] {
@@ -217,6 +215,7 @@ public class BinaryReferencesTests extends TestCase {
 		});
 	}
 
+	@Test
 	public void testRenameNonVirtualMethod01() throws Exception {
 		List<SearchMatch> matches= doRenameMethod("source.BaseClass", "referencedMethod");
 		assertContainsMatches(matches, new String[] {
@@ -224,6 +223,7 @@ public class BinaryReferencesTests extends TestCase {
 		});
 	}
 
+	@Test
 	public void testRenameNonVirtualMethod02() throws Exception {
 		List<SearchMatch> matches= doRenameMethod("source.BaseClass", "referencedStaticMethod");
 		assertContainsMatches(matches, new String[] {
@@ -231,7 +231,7 @@ public class BinaryReferencesTests extends TestCase {
 		});
 	}
 
-	private static List<SearchMatch> doRenameField(String typeName, String fieldName) throws CoreException {
+	private List<SearchMatch> doRenameField(String typeName, String fieldName) throws CoreException {
 		IField field= findType(typeName).getField(fieldName);
 		String refactoringID= field.isEnumConstant() ? IJavaRefactorings.RENAME_ENUM_CONSTANT : IJavaRefactorings.RENAME_FIELD;
 		RenameJavaElementDescriptor descriptor= RefactoringSignatureDescriptorFactory.createRenameJavaElementDescriptor(refactoringID);
@@ -242,6 +242,7 @@ public class BinaryReferencesTests extends TestCase {
 		return doRefactoring(descriptor);
 	}
 
+	@Test
 	public void testRenameField01() throws Exception {
 		List<SearchMatch> matches= doRenameField("source.BaseClass", "fProtected");
 		assertContainsMatches(matches, new String[] {
@@ -249,6 +250,7 @@ public class BinaryReferencesTests extends TestCase {
 		});
 	}
 
+	@Test
 	public void testRenameField02() throws Exception {
 		List<SearchMatch> matches= doRenameField("source.BaseClass", "fPublic");
 		assertContainsMatches(matches, new String[] {
@@ -256,6 +258,7 @@ public class BinaryReferencesTests extends TestCase {
 		});
 	}
 
+	@Test
 	public void testRenameField03() throws Exception {
 		List<SearchMatch> matches= doRenameField("source.Color", "RED");
 		assertContainsMatches(matches, new String[] {
@@ -263,15 +266,16 @@ public class BinaryReferencesTests extends TestCase {
 		});
 	}
 
+	@Test
 	public void testRenameField04() throws Exception {
-		if (BUG_226660) // https://bugs.eclipse.org/bugs/show_bug.cgi?id=226660
-			return;
+		assumeFalse(BUG_226660); // https://bugs.eclipse.org/bugs/show_bug.cgi?id=226660
 		List<SearchMatch> matches= doRenameField("source.Color", "GREEN");
 		assertContainsMatches(matches, new String[] {
 				"=BinaryReference/binary<ref(ReferenceClass.class[ReferenceClass~main~\\[Ljava.lang.String;"
 		});
 	}
 
+	@Test
 	public void testRenamePackage01() throws Exception {
 		RenameJavaElementDescriptor descriptor= RefactoringSignatureDescriptorFactory.createRenameJavaElementDescriptor(IJavaRefactorings.RENAME_PACKAGE);
 		IPackageFragment pack= findType("source.BaseClass").getPackageFragment();
@@ -290,6 +294,7 @@ public class BinaryReferencesTests extends TestCase {
 		});
 	}
 
+	@Test
 	public void testRenamePackage02() throws Exception {
 		RenameJavaElementDescriptor descriptor= RefactoringSignatureDescriptorFactory.createRenameJavaElementDescriptor(IJavaRefactorings.RENAME_PACKAGE);
 		IPackageFragment pack= findType("source.BaseClass").getPackageFragment();
@@ -304,7 +309,7 @@ public class BinaryReferencesTests extends TestCase {
 		CheckConditionsOperation op= new CheckConditionsOperation(refactoring, CheckConditionsOperation.ALL_CONDITIONS);
 		op.run(null);
 		RefactoringStatus validationStatus= op.getStatus();
-		assertTrue(!validationStatus.hasFatalError());
+		assertFalse(validationStatus.hasFatalError());
 		assertTrue(validationStatus.hasError());
 		assertEquals(2, validationStatus.getEntries().length);
 
@@ -326,7 +331,7 @@ public class BinaryReferencesTests extends TestCase {
 		});
 	}
 
-	private static List<SearchMatch> doChangeSignature(String typeName, String methodName) throws JavaModelException, Exception, CoreException {
+	private List<SearchMatch> doChangeSignature(String typeName, String methodName) throws JavaModelException, Exception, CoreException {
 		IMethod method= findMethod(findType(typeName), methodName);
 		ChangeSignatureProcessor processor= new ChangeSignatureProcessor(method);
 
@@ -342,6 +347,7 @@ public class BinaryReferencesTests extends TestCase {
 		return doCheckConditions(refactoring);
 	}
 
+	@Test
 	public void testChangeSignature01() throws Exception {
 		List<SearchMatch> matches= doChangeSignature("source.BaseClass", "baseMethod");
 		assertContainsMatches(matches, new String[] {
@@ -350,6 +356,7 @@ public class BinaryReferencesTests extends TestCase {
 		});
 	}
 
+	@Test
 	public void testChangeSignature02() throws Exception {
 		List<SearchMatch> matches= doChangeSignature("source.BaseClass", "compareTo");
 		assertContainsMatches(matches, new String[] {
@@ -357,6 +364,7 @@ public class BinaryReferencesTests extends TestCase {
 		});
 	}
 
+	@Test
 	public void testChangeSignature03() throws Exception {
 		List<SearchMatch> matches= doChangeSignature("source.BaseClass", "referencedMethod");
 		assertContainsMatches(matches, new String[] {
@@ -364,6 +372,7 @@ public class BinaryReferencesTests extends TestCase {
 		});
 	}
 
+	@Test
 	public void testChangeConstructorSignature01() throws Exception {
 		List<SearchMatch> matches= doChangeSignature("source.BaseClass", "BaseClass");
 		assertContainsMatches(matches, new String[] {
@@ -372,15 +381,16 @@ public class BinaryReferencesTests extends TestCase {
 		});
 	}
 
-	private static List<SearchMatch> doInlineMethod(String typeName, String methodName) throws JavaModelException, Exception, CoreException {
+	private List<SearchMatch> doInlineMethod(String typeName, String methodName) throws JavaModelException, Exception, CoreException {
 		IMethod method= findMethod(findType(typeName), methodName);
 		ICompilationUnit cu= method.getCompilationUnit();
-		CompilationUnit node= new RefactoringASTParser(ASTProvider.SHARED_AST_LEVEL).parse(cu, true);
+		CompilationUnit node= new RefactoringASTParser(AST.getJLSLatest()).parse(cu, true);
 		ISourceRange nameRange= method.getNameRange();
 		Refactoring refactoring= InlineMethodRefactoring.create(cu, node, nameRange.getOffset(), nameRange.getLength());
 		return doCheckConditions(refactoring);
 	}
 
+	@Test
 	public void testInlineMethod01() throws Exception {
 		List<SearchMatch> matches= doInlineMethod("source.BaseClass", "referencedMethod");
 		assertContainsMatches(matches, new String[] {
@@ -388,12 +398,13 @@ public class BinaryReferencesTests extends TestCase {
 		});
 	}
 
+	@Test
 	public void testInlineMethod02() throws Exception {
 		// no error if inlining only selected reference from source
 		IMethod baseMethod= findMethod(findType("source.BaseClass"), "baseMethod");
 		ICompilationUnit cu= baseMethod.getCompilationUnit();
 
-		CompilationUnit node= new RefactoringASTParser(ASTProvider.SHARED_AST_LEVEL).parse(cu, true);
+		CompilationUnit node= new RefactoringASTParser(AST.getJLSLatest()).parse(cu, true);
 		MethodDeclaration baseDecl= ASTNodeSearchUtil.getMethodDeclarationNode(baseMethod, node);
 		ExpressionStatement methodStmt= (ExpressionStatement) baseDecl.getBody().statements().get(0);
 
@@ -401,10 +412,10 @@ public class BinaryReferencesTests extends TestCase {
 		CheckConditionsOperation op= new CheckConditionsOperation(refactoring, CheckConditionsOperation.ALL_CONDITIONS);
 		op.run(null);
 		RefactoringStatus validationStatus= op.getStatus();
-		assertTrue(!validationStatus.hasError());
+		assertFalse(validationStatus.hasError());
 	}
 
-	private static List<SearchMatch> doMoveType(String typeName, String newPackageName) throws CoreException {
+	private List<SearchMatch> doMoveType(String typeName, String newPackageName) throws CoreException {
 		IType type= findType(typeName);
 		IPackageFragmentRoot root= JavaModelUtil.getPackageFragmentRoot(type);
 
@@ -416,6 +427,7 @@ public class BinaryReferencesTests extends TestCase {
 		return doRefactoring(descriptor);
 	}
 
+	@Test
 	public void testMoveType01() throws Exception {
 		List<SearchMatch> matches= doMoveType("source.BaseClass", "source.sub");
 		assertContainsMatches(matches, new String[] {
@@ -428,7 +440,7 @@ public class BinaryReferencesTests extends TestCase {
 		});
 	}
 
-	private static List<SearchMatch> doMoveStaticMembers(IMember[] members, String targetTypeName) throws CoreException {
+	private List<SearchMatch> doMoveStaticMembers(IMember[] members, String targetTypeName) throws CoreException {
 		IType targetType= findType(targetTypeName);
 
 		MoveStaticMembersDescriptor descriptor= (MoveStaticMembersDescriptor) RefactoringCore.getRefactoringContribution(IJavaRefactorings.MOVE_STATIC_MEMBERS).createDescriptor();
@@ -438,6 +450,7 @@ public class BinaryReferencesTests extends TestCase {
 		return doRefactoring(descriptor);
 	}
 
+	@Test
 	public void testMoveStaticMember01() throws Exception {
 		IType type= findType("source.BaseClass");
 		IMethod method= findMethod(type, "referencedStaticMethod");
@@ -449,6 +462,7 @@ public class BinaryReferencesTests extends TestCase {
 		});
 	}
 
+	@Test
 	public void testMoveMethod01() throws Exception {
 		IType type= findType("source.BaseClass");
 		IMethod method= findMethod(type, "referencedMethod");

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -23,7 +26,6 @@ import org.eclipse.core.runtime.Assert;
 
 import org.eclipse.jface.viewers.CheckStateChangedEvent;
 import org.eclipse.jface.viewers.CheckboxTableViewer;
-import org.eclipse.jface.viewers.ICheckStateListener;
 import org.eclipse.jface.viewers.ILabelProvider;
 import org.eclipse.jface.viewers.ISelection;
 import org.eclipse.jface.viewers.TableViewer;
@@ -32,7 +34,7 @@ import org.eclipse.jface.viewers.TableViewer;
  * A list with check boxes and a button bar. Typical buttons are 'Check All' and 'Uncheck All'.
  * List model is independent of widget creation.
  * DialogFields controls are: Label, List and Composite containing buttons.
- * 
+ *
  * @param <E> the type of the list elements
  */
 public class CheckedListDialogField<E> extends ListDialogField<E> {
@@ -56,7 +58,7 @@ public class CheckedListDialogField<E> extends ListDialogField<E> {
 	 * Sets the index of the 'check all' button in the button label array passed in the constructor.
 	 * The behavior of the button marked as the check button will then be handled internally.
 	 * (enable state, button invocation behavior)
-	 * 
+	 *
 	 * @param checkAllButtonIndex the index of the check all button
 	 */
 	public void setCheckAllButtonIndex(int checkAllButtonIndex) {
@@ -68,7 +70,7 @@ public class CheckedListDialogField<E> extends ListDialogField<E> {
 	 * Sets the index of the 'uncheck all' button in the button label array passed in the
 	 * constructor. The behavior of the button marked as the uncheck button will then be handled
 	 * internally. (enable state, button invocation behavior)
-	 * 
+	 *
 	 * @param uncheckAllButtonIndex the index of the check all button
 	 */
 	public void setUncheckAllButtonIndex(int uncheckAllButtonIndex) {
@@ -85,12 +87,7 @@ public class CheckedListDialogField<E> extends ListDialogField<E> {
 		Table table= new Table(parent, SWT.CHECK | getListStyle());
 		table.setFont(parent.getFont());
 		CheckboxTableViewer tableViewer= new CheckboxTableViewer(table);
-		tableViewer.addCheckStateListener(new ICheckStateListener() {
-			@Override
-			public void checkStateChanged(CheckStateChangedEvent e) {
-				doCheckStateChanged(e);
-			}
-		});
+		tableViewer.addCheckStateListener(e -> doCheckStateChanged(e));
 		return tableViewer;
 	}
 
@@ -129,7 +126,7 @@ public class CheckedListDialogField<E> extends ListDialogField<E> {
 
 	/**
 	 * Gets the checked elements.
-	 * 
+	 *
 	 * @return the list of checked elements
 	 */
 	@SuppressWarnings("unchecked")
@@ -138,8 +135,8 @@ public class CheckedListDialogField<E> extends ListDialogField<E> {
 			// workaround for bug 53853
 			Object[] checked= ((CheckboxTableViewer) fTable).getCheckedElements();
 			ArrayList<E> res= new ArrayList<>(checked.length);
-			for (int i= 0; i < checked.length; i++) {
-				res.add((E) checked[i]);
+			for (Object c : checked) {
+				res.add((E) c);
 			}
 			return res;
 		}
@@ -150,7 +147,7 @@ public class CheckedListDialogField<E> extends ListDialogField<E> {
 
 	/**
 	 * Returns the number of checked elements.
-	 * 
+	 *
 	 * @return the number of checked elements
 	 */
 	public int getCheckedSize() {
@@ -159,7 +156,7 @@ public class CheckedListDialogField<E> extends ListDialogField<E> {
 
 	/**
 	 * Returns true if the element is checked.
-	 * 
+	 *
 	 * @param obj the element to check
 	 * @return <code>true</code> if the given element is checked
 	 */
@@ -181,7 +178,7 @@ public class CheckedListDialogField<E> extends ListDialogField<E> {
 
 	/**
 	 * Sets the checked elements.
-	 * 
+	 *
 	 * @param list the list of checked elements
 	 */
 	public void setCheckedElements(Collection<E> list) {
@@ -194,7 +191,7 @@ public class CheckedListDialogField<E> extends ListDialogField<E> {
 
 	/**
 	 * Sets the checked state of an element.
-	 * 
+	 *
 	 * @param object the element for which to set the state
 	 * @param state the checked state
 	 */
@@ -205,7 +202,7 @@ public class CheckedListDialogField<E> extends ListDialogField<E> {
 
 	/**
 	 * Sets the checked state of an element. No dialog changed listener is informed.
-	 * 
+	 *
 	 * @param object the element for which to set the state
 	 * @param state the checked state
 	 */
@@ -237,7 +234,7 @@ public class CheckedListDialogField<E> extends ListDialogField<E> {
 
 	/**
 	 * Sets the check state of all elements.
-	 * 
+	 *
 	 * @param state the checked state
 	 */
 	public void checkAll(boolean state) {
@@ -278,9 +275,7 @@ public class CheckedListDialogField<E> extends ListDialogField<E> {
 	 */
 	@Override
 	protected boolean getManagedButtonState(ISelection sel, int index) {
-		if (index == fCheckAllButtonIndex) {
-			return !fElements.isEmpty();
-		} else if (index == fUncheckAllButtonIndex) {
+		if (index == fCheckAllButtonIndex || index == fUncheckAllButtonIndex) {
 			return !fElements.isEmpty();
 		}
 		return super.getManagedButtonState(sel, index);

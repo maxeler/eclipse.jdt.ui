@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2025 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,12 +14,17 @@
 package org.eclipse.jdt.ui.tests.core.source;
 
 import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import java.util.Hashtable;
 
-import junit.framework.Test;
-import junit.framework.TestCase;
-import junit.framework.TestSuite;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
 
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 import org.eclipse.jdt.testplugin.TestOptions;
@@ -47,44 +55,30 @@ import org.eclipse.jdt.core.dom.ITypeBinding;
 import org.eclipse.jdt.core.dom.NodeFinder;
 import org.eclipse.jdt.core.formatter.DefaultCodeFormatterConstants;
 
+import org.eclipse.jdt.internal.core.manipulation.CodeTemplateContextType;
+import org.eclipse.jdt.internal.core.manipulation.StubUtility;
+import org.eclipse.jdt.internal.core.manipulation.util.Strings;
 import org.eclipse.jdt.internal.corext.codemanipulation.AddUnimplementedMethodsOperation;
-import org.eclipse.jdt.internal.corext.codemanipulation.StubUtility;
-import org.eclipse.jdt.internal.corext.codemanipulation.StubUtility2;
+import org.eclipse.jdt.internal.corext.codemanipulation.StubUtility2Core;
 import org.eclipse.jdt.internal.corext.dom.ASTNodes;
+import org.eclipse.jdt.internal.corext.dom.IASTSharedValues;
 import org.eclipse.jdt.internal.corext.refactoring.util.RefactoringASTParser;
-import org.eclipse.jdt.internal.corext.template.java.CodeTemplateContextType;
 import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
-import org.eclipse.jdt.internal.corext.util.Strings;
 
 import org.eclipse.jdt.ui.JavaUI;
 import org.eclipse.jdt.ui.PreferenceConstants;
-import org.eclipse.jdt.ui.tests.core.ProjectTestSetup;
+import org.eclipse.jdt.ui.tests.core.rules.ProjectTestSetup;
 
-import org.eclipse.jdt.internal.ui.javaeditor.ASTProvider;
-
-public class AddUnimplementedMethodsTest extends TestCase {
-
-	private static final Class<AddUnimplementedMethodsTest> THIS= AddUnimplementedMethodsTest.class;
+public class AddUnimplementedMethodsTest {
+	@Rule
+	public ProjectTestSetup pts= new ProjectTestSetup();
 
 	private IJavaProject fJavaProject;
 	private IPackageFragment fPackage;
 	private IType fClassA, fInterfaceB, fClassC, fClassD, fInterfaceE;
 
-
-	public AddUnimplementedMethodsTest(String name) {
-		super(name);
-	}
-
-	public static Test suite() {
-		return setUpTest(new TestSuite(THIS));
-	}
-
-	public static Test setUpTest(Test test) {
-		return new ProjectTestSetup(test);
-	}
-
-	@Override
-	protected void setUp() throws Exception {
+	@Before
+	public void setUp() throws Exception {
 		fJavaProject= JavaProjectHelper.createJavaProject("DummyProject", "bin");
 
 		Hashtable<String, String> options= TestOptions.getDefaultOptions();
@@ -94,7 +88,7 @@ public class AddUnimplementedMethodsTest extends TestCase {
 		fJavaProject.setOptions(options);
 
 		assertNotNull(JavaProjectHelper.addRTJar(fJavaProject));
-		
+
 		StubUtility.setCodeTemplate(CodeTemplateContextType.METHODSTUB_ID, "${body_statement}\n// TODO", null);
 
 		IPackageFragmentRoot root= JavaProjectHelper.addSourceContainer(fJavaProject, "src");
@@ -131,8 +125,8 @@ public class AddUnimplementedMethodsTest extends TestCase {
 	}
 
 
-	@Override
-	protected void tearDown () throws Exception {
+	@After
+	public void tearDown () throws Exception {
 		JavaProjectHelper.delete(fJavaProject);
 		fJavaProject= null;
 		fPackage= null;
@@ -146,6 +140,7 @@ public class AddUnimplementedMethodsTest extends TestCase {
 	/*
 	 * basic test: extend an abstract class and an interface
 	 */
+	@Test
 	public void test1() throws Exception {
 		ICompilationUnit cu= fPackage.getCompilationUnit("Test1.java");
 		IType testClass= cu.createType("public class Test1 extends A implements B {\n}\n", null, true, null);
@@ -162,6 +157,7 @@ public class AddUnimplementedMethodsTest extends TestCase {
 	/*
 	 * method c() of interface B is already implemented by class C
 	 */
+	@Test
 	public void test2() throws Exception {
 
 		ICompilationUnit cu= fPackage.getCompilationUnit("Test2.java");
@@ -180,6 +176,7 @@ public class AddUnimplementedMethodsTest extends TestCase {
 	/*
 	 * method c() is implemented in C but made abstract again in class D
 	 */
+	@Test
 	public void test3() throws Exception {
 		ICompilationUnit cu= fPackage.getCompilationUnit("Test3.java");
 		IType testClass= cu.createType("public class Test3 extends D {\n}\n", null, true, null);
@@ -191,12 +188,12 @@ public class AddUnimplementedMethodsTest extends TestCase {
 
 		IImportDeclaration[] imports= cu.getImports();
 		checkImports(new String[] { "java.util.Hashtable", "java.util.Enumeration" }, imports);
-
 	}
 
 	/*
 	 * method c() defined in both interfaces B and E
 	 */
+	@Test
 	public void test4() throws Exception {
 		ICompilationUnit cu= fPackage.getCompilationUnit("Test4.java");
 		IType testClass= cu.createType("public class Test4 implements B, E {\n}\n", null, true, null);
@@ -210,31 +207,35 @@ public class AddUnimplementedMethodsTest extends TestCase {
 		checkImports(new String[] { "java.util.Hashtable", "java.util.NoSuchElementException" }, imports);
 	}
 
-	public void testBug119171() throws Exception {
-		StringBuffer buf= new StringBuffer();
-		buf.append("package ibm.util;\n");
-		buf.append("import java.util.Properties;\n");
-		buf.append("public interface F {\n");
-		buf.append("    public void b(Properties p);\n");
-		buf.append("}\n");
-		fPackage.createCompilationUnit("F.java", buf.toString(), false, null);
+	@Test
+	public void bug119171() throws Exception {
+		String str= """
+			package ibm.util;
+			import java.util.Properties;
+			public interface F {
+			    public void b(Properties p);
+			}
+			""";
+		fPackage.createCompilationUnit("F.java", str, false, null);
 
-		buf= new StringBuffer();
-		buf.append("package ibm.util;\n");
-		buf.append("public class Properties {\n");
-		buf.append("    public int get() {return 0;}\n");
-		buf.append("}\n");
-		fPackage.createCompilationUnit("Properties.java", buf.toString(), false, null);
+		String str1= """
+			package ibm.util;
+			public class Properties {
+			    public int get() {return 0;}
+			}
+			""";
+		fPackage.createCompilationUnit("Properties.java", str1, false, null);
 
-		buf= new StringBuffer();
-		buf.append("public class Test5 implements F {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        Properties p= new Properties();\n");
-		buf.append("        p.get();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
+		String str2= """
+			public class Test5 implements F {
+			    public void foo() {
+			        Properties p= new Properties();
+			        p.get();
+			    }
+			}
+			""";
 		ICompilationUnit cu= fPackage.getCompilationUnit("Test5.java");
-		IType testClass= cu.createType(buf.toString(), null, true, null);
+		IType testClass= cu.createType(str2, null, true, null);
 
 		testHelper(testClass);
 
@@ -245,88 +246,91 @@ public class AddUnimplementedMethodsTest extends TestCase {
 		checkImports(new String[0], imports);
 	}
 
-	public void testBug297183() throws Exception {
-		StringBuffer buf= new StringBuffer();
-		buf.append("package ibm.util;\n");
-		buf.append("interface Shape {\r\n");
-		buf.append("  int getX();\r\n");
-		buf.append("  int getY();\r\n");
-		buf.append("  int getEdges();\r\n");
-		buf.append("  int getArea();\r\n");
-		buf.append("}\r\n");
-		fPackage.createCompilationUnit("Shape.java", buf.toString(), false, null);
-		
-		buf= new StringBuffer();
-		buf.append("package ibm.util;\n");
-		buf.append("interface Circle extends Shape {\r\n");
-		buf.append("  int getR();\r\n");
-		buf.append("}\r\n");
-		buf.append("\r\n");
-		fPackage.createCompilationUnit("Circle.java", buf.toString(), false, null);
-		
-		buf= new StringBuffer();
-		buf.append("package ibm.util;\n");
-		buf.append("public class DefaultCircle implements Circle {\n");
-		buf.append("}\n");
+	@Test
+	public void bug297183() throws Exception {
+		String str= """
+			package ibm.util;
+			interface Shape {\r
+			  int getX();\r
+			  int getY();\r
+			  int getEdges();\r
+			  int getArea();\r
+			}\r
+			""";
+		fPackage.createCompilationUnit("Shape.java", str, false, null);
+
+		String str1= """
+			package ibm.util;
+			interface Circle extends Shape {\r
+			  int getR();\r
+			}\r
+			\r
+			""";
+		fPackage.createCompilationUnit("Circle.java", str1, false, null);
+
+		String str2= """
+			package ibm.util;
+			public class DefaultCircle implements Circle {
+			}
+			""";
 		ICompilationUnit cu= fPackage.getCompilationUnit("DefaultCircle.java");
-		IType testClass= cu.createType(buf.toString(), null, true, null);
-		
+		IType testClass= cu.createType(str2, null, true, null);
+
 		testHelper(testClass, -1, false);
-		
+
 		IMethod[] methods= testClass.getMethods();
 		checkMethodsInOrder(new String[] { "getX", "getY", "getEdges", "getArea", "getR"}, methods);
-		
+
 		IImportDeclaration[] imports= cu.getImports();
 		checkImports(new String[0], imports);
 	}
-	
-	public void testInsertAt() throws Exception {
+
+	@Test
+	public void insertAt() throws Exception {
 		fJavaProject= JavaProjectHelper.createJavaProject("DummyProject", "bin");
 		assertNotNull(JavaProjectHelper.addRTJar(fJavaProject));
 
 		IPackageFragmentRoot root= JavaProjectHelper.addSourceContainer(fJavaProject, "src");
 		fPackage= root.createPackageFragment("p", true, null);
 
-		StringBuffer buf= new StringBuffer();
-		buf.append("package p;\n");
-		buf.append("\n");
-		buf.append("public abstract class B  {\n");
-		buf.append("	public abstract void foo() {\n");
-		buf.append("	}\n");
-		buf.append("}");
-		fPackage.createCompilationUnit("B.java", buf.toString(), true, null);
+		String str= """
+			package p;
+
+			public abstract class B  {
+				public abstract void foo() {
+				}
+			}""";
+		fPackage.createCompilationUnit("B.java", str, true, null);
 
 
-		buf= new StringBuffer();
-		buf.append("package p;\n");
-		buf.append("\n");
-		buf.append("public class A extends B {\n");
-		buf.append("    int x;\n");
-		buf.append("\n");
-		buf.append("    A() {\n");
-		buf.append("    }\n");
-		buf.append("\n");
-		buf.append("    void bar() {\n");
-		buf.append("    }\n");
-		buf.append("\n");
-		buf.append("    {\n"); // initializer
-		buf.append("    }\n");
-		buf.append("\n");
-		buf.append("    static {\n"); // static initializer
-		buf.append("    }\n");
-		buf.append("\n");
-		buf.append("    class Inner {\n"); // inner class
-		buf.append("    }\n");
-		buf.append("}");
-		String originalContent= buf.toString();
+		String originalContent= """
+			package p;
+
+			public class A extends B {
+			    int x;
+
+			    A() {
+			    }
+
+			    void bar() {
+			    }
+
+			    {
+			    }
+
+			    static {
+			    }
+
+			    class Inner {
+			    }
+			}""";
 
 		final int NUM_MEMBERS= 6;
 
-		buf= new StringBuffer();
-		buf.append("public void foo() {\n");
-		buf.append("        // TODO\n");
-		buf.append("    }");
-		String expectedConstructor= buf.toString();
+		String expectedConstructor= """
+			public void foo() {
+			        // TODO
+			    }""";
 
 		// try to insert the new constructor after every member and at the end
 		for (int i= 0; i < NUM_MEMBERS + 1; i++) {
@@ -355,21 +359,22 @@ public class AddUnimplementedMethodsTest extends TestCase {
 		}
 	}
 
-	public void testBug480682() throws Exception {
-		StringBuffer buf= new StringBuffer();
-		buf.append("public class Test480682 extends Base {\n");
-		buf.append("}\n");
-		buf.append("abstract class Base implements I {\n");
-		buf.append("    @Override\n");
-		buf.append("    public final void method1() {}\n");
-		buf.append("}\n");
-		buf.append("interface I {\n");
-		buf.append("    void method1();\n");
-		buf.append("    void method2();\n");
-		buf.append("}\n");
-
-		ICompilationUnit cu= fPackage.createCompilationUnit("Test480682.java", buf.toString(), true, null);
-		IType testClass= cu.createType(buf.toString(), null, true, null);
+	@Test
+	public void bug480682() throws Exception {
+		String str= """
+			public class Test480682 extends Base {
+			}
+			abstract class Base implements I {
+			    @Override
+			    public final void method1() {}
+			}
+			interface I {
+			    void method1();
+			    void method2();
+			}
+			""";
+		ICompilationUnit cu= fPackage.createCompilationUnit("Test480682.java", str, true, null);
+		IType testClass= cu.createType(str, null, true, null);
 
 		testHelper(testClass, -1, false);
 
@@ -377,54 +382,30 @@ public class AddUnimplementedMethodsTest extends TestCase {
 		checkMethods(new String[] { "method2" }, methods);
 	}
 
-	/**
-	 * @throws Exception
-	 * @deprecated tests deprecated API
-	 */
-	@Deprecated
-	public void testJLS3() throws Exception {
-		doTestOldAstLevel(AST.JLS3);
-	}
-
-	/**
-	 * @throws Exception
-	 * @deprecated tests deprecated API
-	 */
-	@Deprecated
-	public void testJLS4() throws Exception {
-		doTestOldAstLevel(AST.JLS4);
-	}
-	
-	public void testJLS8() throws Exception {
-		doTestOldAstLevel(AST.JLS8);
-	}
-	
-	/**
-	 * @param astLevel AST.JLS*
-	 * @throws Exception
-	 * @deprecated tests deprecated API
-	 */
-	@Deprecated
-	public void doTestOldAstLevel(int astLevel) throws Exception {
+	@Test
+	public void jLS8() throws Exception {
 		ICompilationUnit cu= fPackage.getCompilationUnit("Test1.java");
 		IType testClass= cu.createType(
-				  "public class Test1 extends A implements B {\n"
-				+ "    @Deprecated\n"
-				+ "    java.util.List<String>[][] getArray() throws RuntimeException {\n"
-				+ "        return (ArrayList<String>[][]) new ArrayList<?>[1][2];\n"
-				+ "    }\n"
-				+ "}\n", null, true, null);
+				  """
+					public class Test1 extends A implements B {
+					    @Deprecated
+					    java.util.List<String>[][] getArray() throws RuntimeException {
+					        return (ArrayList<String>[][]) new ArrayList<?>[1][2];
+					    }
+					}
+					""", null, true, null);
 		cu.createImport("java.util.ArrayList", null, null);
 
-		RefactoringASTParser parser= new RefactoringASTParser(astLevel);
+		@SuppressWarnings("deprecation")
+		RefactoringASTParser parser= new RefactoringASTParser(AST.JLS8);
 		CompilationUnit unit= parser.parse(cu, true);
-		AbstractTypeDeclaration declaration= (AbstractTypeDeclaration) ASTNodes.getParent(NodeFinder.perform(unit, testClass.getNameRange()), AbstractTypeDeclaration.class);
+		AbstractTypeDeclaration declaration= ASTNodes.getParent(NodeFinder.perform(unit, testClass.getNameRange()), AbstractTypeDeclaration.class);
 		assertNotNull("Could not find type declaration node", declaration);
 		ITypeBinding binding= declaration.resolveBinding();
 		assertNotNull("Binding for type declaration could not be resolved", binding);
-		
-		IMethodBinding[] overridableMethods= StubUtility2.getOverridableMethods(unit.getAST(), binding, false);
-		
+
+		IMethodBinding[] overridableMethods= StubUtility2Core.getOverridableMethods(unit.getAST(), binding, false);
+
 		AddUnimplementedMethodsOperation op= new AddUnimplementedMethodsOperation(unit, binding, overridableMethods, -1, true, true, true);
 		op.run(new NullProgressMonitor());
 
@@ -433,7 +414,7 @@ public class AddUnimplementedMethodsTest extends TestCase {
 
 		IImportDeclaration[] imports= cu.getImports();
 		checkImports(new String[] { "java.util.Date", "java.util.Hashtable", "java.util.Vector", "java.util.ArrayList" }, imports);
-		
+
 		IProblem[] problems= parser.parse(cu, true).getProblems();
 		assertArrayEquals(new IProblem[0], problems);
 	}
@@ -443,14 +424,14 @@ public class AddUnimplementedMethodsTest extends TestCase {
 	}
 
 	private void testHelper(IType testClass, int insertionPos, boolean implementAllOverridable) throws JavaModelException, CoreException {
-		RefactoringASTParser parser= new RefactoringASTParser(ASTProvider.SHARED_AST_LEVEL);
+		RefactoringASTParser parser= new RefactoringASTParser(IASTSharedValues.SHARED_AST_LEVEL);
 		CompilationUnit unit= parser.parse(testClass.getCompilationUnit(), true);
-		AbstractTypeDeclaration declaration= (AbstractTypeDeclaration) ASTNodes.getParent(NodeFinder.perform(unit, testClass.getNameRange()), AbstractTypeDeclaration.class);
+		AbstractTypeDeclaration declaration= ASTNodes.getParent(NodeFinder.perform(unit, testClass.getNameRange()), AbstractTypeDeclaration.class);
 		assertNotNull("Could not find type declaration node", declaration);
 		ITypeBinding binding= declaration.resolveBinding();
 		assertNotNull("Binding for type declaration could not be resolved", binding);
 
-		IMethodBinding[] overridableMethods= implementAllOverridable ? StubUtility2.getOverridableMethods(unit.getAST(), binding, false) : null;
+		IMethodBinding[] overridableMethods= implementAllOverridable ? StubUtility2Core.getOverridableMethods(unit.getAST(), binding, false) : null;
 
 		AddUnimplementedMethodsOperation op= new AddUnimplementedMethodsOperation(unit, binding, overridableMethods, insertionPos, true, true, true);
 		op.run(new NullProgressMonitor());
@@ -464,11 +445,11 @@ public class AddUnimplementedMethodsTest extends TestCase {
 		}
 		assertEquals(Strings.concatenate(expected, ", "), Strings.concatenate(actualNames, ", "));
 	}
-	
+
 	private void checkMethods(String[] expected, IMethod[] methods) {
 		int nMethods= methods.length;
 		int nExpected= expected.length;
-		assertTrue("" + nExpected + " methods expected, is " + nMethods, nMethods == nExpected);
+		assertEquals("" + nExpected + " methods expected, is " + nMethods, nExpected, nMethods);
 		for (int i= 0; i < nExpected; i++) {
 			String methName= expected[i];
 			assertTrue("method " + methName + " expected", nameContained(methName, methods));
@@ -479,17 +460,17 @@ public class AddUnimplementedMethodsTest extends TestCase {
 		int nImports= imports.length;
 		int nExpected= expected.length;
 		if (nExpected != nImports) {
-			StringBuffer buf= new StringBuffer();
+			StringBuilder buf= new StringBuilder();
 			buf.append(nExpected).append(" imports expected, is ").append(nImports).append("\n");
 			buf.append("expected:\n");
-			for (int i= 0; i < expected.length; i++) {
-				buf.append(expected[i]).append("\n");
+			for (String e : expected) {
+				buf.append(e).append("\n");
 			}
 			buf.append("actual:\n");
-			for (int i= 0; i < imports.length; i++) {
-				buf.append(imports[i]).append("\n");
+			for (IImportDeclaration i : imports) {
+				buf.append(i).append("\n");
 			}
-			assertTrue(buf.toString(), false);
+			fail(buf.toString());
 		}
 		for (int i= 0; i < nExpected; i++) {
 			String impName= expected[i];
@@ -498,8 +479,8 @@ public class AddUnimplementedMethodsTest extends TestCase {
 	}
 
 	private boolean nameContained(String methName, IJavaElement[] methods) {
-		for (int i= 0; i < methods.length; i++) {
-			if (methods[i].getElementName().equals(methName)) {
+		for (IJavaElement method : methods) {
+			if (method.getElementName().equals(methName)) {
 				return true;
 			}
 		}

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2010 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -63,25 +66,17 @@ public class JavadocConsoleLineTracker implements IConsoleLineTracker {
 		@Override
 		public void linkActivated() {
 			try {
-				IFile[] files= ResourcesPlugin.getWorkspace().getRoot().findFilesForLocationURI(URIUtil.toURI(fExternalPath.makeAbsolute()));
-				if (files.length > 0) {
-					for (int i = 0; i < files.length; i++) {
-						IFile curr= files[0];
-						IJavaElement element= JavaCore.create(curr);
-						if (element != null && element.exists()) {
-							IEditorPart part= JavaUI.openInEditor(element, true, false);
-							if (part instanceof ITextEditor) {
-								revealLine((ITextEditor) part, fLineNumber);
-							}
-							return;
+				for (IFile curr : ResourcesPlugin.getWorkspace().getRoot().findFilesForLocationURI(URIUtil.toURI(fExternalPath.makeAbsolute()))) {
+					IJavaElement element= JavaCore.create(curr);
+					if (element != null && element.exists()) {
+						IEditorPart part= JavaUI.openInEditor(element, true, false);
+						if (part instanceof ITextEditor) {
+							revealLine((ITextEditor) part, fLineNumber);
 						}
+						return;
 					}
 				}
-			} catch (BadLocationException e) {
-				JavaPlugin.log(e);
-			} catch (PartInitException e) {
-				JavaPlugin.log(e);
-			} catch (JavaModelException e) {
+			} catch (BadLocationException | PartInitException | JavaModelException e) {
 				JavaPlugin.log(e);
 			}
 		}
@@ -97,9 +92,6 @@ public class JavadocConsoleLineTracker implements IConsoleLineTracker {
 
 	private IConsole fConsole;
 
-	/**
-	 *
-	 */
 	public JavadocConsoleLineTracker() {
 	}
 

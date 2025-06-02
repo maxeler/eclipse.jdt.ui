@@ -1,20 +1,29 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.ui.tests.browsing;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+
 import java.io.File;
 
-import junit.framework.Test;
-import junit.framework.TestCase;
-import junit.framework.TestSuite;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 import org.eclipse.jdt.testplugin.JavaTestPlugin;
@@ -44,17 +53,7 @@ import org.eclipse.jdt.internal.ui.browsing.LogicalPackage;
 import org.eclipse.jdt.internal.ui.util.CoreUtility;
 import org.eclipse.jdt.internal.ui.wizards.buildpaths.CPListElement;
 
-
-public class PackagesViewContentProviderTests extends TestCase {
-
-	public static Test suite() {
-		TestSuite suite= new TestSuite(PackagesViewContentProviderTests.class.getName());
-		//$JUnit-BEGIN$
-		suite.addTestSuite(PackagesViewContentProviderTests.class);
-		//$JUnit-END$
-		return suite;
-	}
-
+public class PackagesViewContentProviderTests {
 	private IJavaProject fJProject1;
 	private IJavaProject fJProject2;
 
@@ -94,79 +93,77 @@ public class PackagesViewContentProviderTests extends TestCase {
 	private IPackageFragment fInternalPack10;
 	private boolean fEnableAutoBuildAfterTesting;
 
-	public PackagesViewContentProviderTests(String name) {
-		super(name);
-	}
-
 	//---------Test for getChildren-------------------
 
-	public void testGetChildrenProjectWithSourceFolders() throws Exception{
+	@Test
+	public void testGetChildrenProjectWithSourceFolders() throws Exception {
 
-		//create a logical package for packages with name "pack3"
+		// Create a logical package for packages with name "pack3"
 		LogicalPackage cp= new LogicalPackage(fPack31);
 		cp.add(fPack32);
 		cp.add(fInternalPack3);
 
-		//create a logical package for default package
+		// Create a logical package for default package
 		LogicalPackage defaultCp= new LogicalPackage(fPackDefault1);
 		defaultCp.add(fPackDefault2);
 		defaultCp.add(fInternalPackDefault);
 
 		Object[] expectedChildren= new Object[]{fPack21, fPack12, cp, defaultCp};
 		Object[] children= fProvider.getChildren(fJProject2);
-		assertTrue("Wrong children found for project", compareArrays(children, expectedChildren));//$NON-NLS-1$
+		assertTrue(compareArrays(children, expectedChildren), "Wrong children found for project");//$NON-NLS-1$
 	}
 
 
-	public void testGetChildrentMidLevelFragmentNotLogicalPackage() throws Exception{
-		//initialise map
+	@Test
+	public void testGetChildrentMidLevelFragmentNotLogicalPackage() throws Exception {
+		// Initialize map
 		fProvider.getChildren(fJProject2);
 
 		Object[] expectedChildren= new Object[]{fPack17};
-		Object[] children= fProvider.getChildren(fPack12);
-		assertTrue("Wrong children found for PackageFragment",compareArrays(children, expectedChildren));//$NON-NLS-1$
+		Object[] actualChildren= fProvider.getChildren(fPack12);
+		assertTrue(compareArrays(actualChildren, expectedChildren), "Wrong children found for PackageFragment");//$NON-NLS-1$
 	}
 
-	public void testGetChildrenBottomLevelFragment() throws Exception{
+	@Test
+	public void testGetChildrenBottomLevelFragment() throws Exception {
 		Object[] expectedChildren= new Object[]{};
-		Object[] children= fProvider.getChildren(fPack21);
-		assertTrue("Wrong children found for PackageFragment",compareArrays(children, expectedChildren));//$NON-NLS-1$
+		Object[] actualChildren= fProvider.getChildren(fPack21);
+		assertTrue(compareArrays(actualChildren, expectedChildren), "Wrong children found for PackageFragment");//$NON-NLS-1$
 	}
 
-	public void testGetChildrenLogicalPackage() throws Exception{
-
-		//create a logical package for packages with name "pack3"
+	@Test
+	public void testGetChildrenLogicalPackage() throws Exception {
+		// Create a logical package for packages with name "pack3"
 		LogicalPackage cp= new LogicalPackage(fPack31);
 		cp.add(fPack32);
 		cp.add(fInternalPack3);
 
-		//create a logical package for packages with name "pack3.pack4"
-		LogicalPackage ChildCp1= new LogicalPackage(fPack41);
-		ChildCp1.add(fPack42);
-		ChildCp1.add(fInternalPack4);
+		// Create a logical package for packages with name "pack3.pack4"
+		LogicalPackage childCp1= new LogicalPackage(fPack41);
+		childCp1.add(fPack42);
+		childCp1.add(fInternalPack4);
 
-		//create a logical package for packages with name "pack3.pack5"
-		LogicalPackage ChildCp2= new LogicalPackage(fPack51);
-		ChildCp2.add(fPack52);
-		ChildCp2.add(fInternalPack5);
+		// Create a logical package for packages with name "pack3.pack5"
+		LogicalPackage childCp2= new LogicalPackage(fPack51);
+		childCp2.add(fPack52);
+		childCp2.add(fInternalPack5);
 
-		//initialize Map
+		// Initialize Map
 		fProvider.getChildren(fJProject2);
 
-		Object[] expectedChildren= new Object[]{fPack81, ChildCp1, ChildCp2};
-		Object[] children= fProvider.getChildren(cp);
-		assertTrue("Wrong children found for project", compareArrays(children, expectedChildren)); //$NON-NLS-1$
-
+		Object[] expectedChildren= new Object[]{fPack81, childCp1, childCp2};
+		Object[] actualChildren= fProvider.getChildren(cp);
+		assertTrue(compareArrays(actualChildren, expectedChildren), "Wrong children found for project"); //$NON-NLS-1$
 	}
 
-	public void testGetChildrenLogicalPackage2() throws Exception{
-
-		//create a logical package for packages with name "pack3.pack4"
+	@Test
+	public void testGetChildrenLogicalPackage2() throws Exception {
+		// Create a logical package for packages with name "pack3.pack4"
 		LogicalPackage cp= new LogicalPackage(fPack41);
 		cp.add(fPack42);
 		cp.add(fInternalPack4);
 
-		//create a logical package for packages with name "pack3"
+		// Create a logical package for packages with name "pack3"
 		LogicalPackage cp3= new LogicalPackage(fPack31);
 		cp3.add(fPack32);
 		cp3.add(fInternalPack3);
@@ -175,90 +172,94 @@ public class PackagesViewContentProviderTests extends TestCase {
 		fProvider.getChildren(cp3);
 
 		Object[] expectedChildren= new Object[]{fPack91, fInternalPack10};
-		Object[] children= fProvider.getChildren(cp);
-		assertTrue("Wrong children found for project", compareArrays(children, expectedChildren));//$NON-NLS-1$
+		Object[] actualChildren= fProvider.getChildren(cp);
+		assertTrue(compareArrays(actualChildren, expectedChildren), "Wrong children found for project");//$NON-NLS-1$
 	}
 
-
-
-	public void testGetChildrenMidLevelFragmentInArchive() throws Exception{
-		//initialise map
+	@Test
+	public void testGetChildrenMidLevelFragmentInArchive() throws Exception {
+		// Initialize map
 		fProvider.getChildren(fArchiveFragmentRoot);
 		fProvider.getChildren(fPackJunit);
 
 		Object[] expectedChildren= new Object[]{fPackJunitSamplesMoney};
-		Object[] children= fProvider.getChildren(fPackJunitSamples);
-		assertTrue("wrong children found for a NON bottom PackageFragment in PackageFragmentRoot Archive", compareArrays(children, expectedChildren));//$NON-NLS-1$
+		Object[] actualChildren= fProvider.getChildren(fPackJunitSamples);
+		assertTrue(compareArrays(actualChildren, expectedChildren), "wrong children found for a NON bottom PackageFragment in PackageFragmentRoot Archive");//$NON-NLS-1$
 	}
 
-	public void testGetChildrenBottomLevelFragmentInArchive() throws Exception{
+	@Test
+	public void testGetChildrenBottomLevelFragmentInArchive() throws Exception {
 		Object[] expectedChildren= new Object[]{};
-		Object[] children= fProvider.getChildren(fPackJunitSamplesMoney);
-		assertTrue("wrong children found for a bottom PackageFragment in PackageFragmentRoot Archive", compareArrays(children, expectedChildren));	//$NON-NLS-1$
+		Object[] actualChildren= fProvider.getChildren(fPackJunitSamplesMoney);
+		assertTrue(compareArrays(actualChildren, expectedChildren), "wrong children found for a bottom PackageFragment in PackageFragmentRoot Archive");	//$NON-NLS-1$
 	}
 
+	@Test
 	public void testGetChildrenSourceFolder() throws Exception {
 		Object[] expectedChildren = new Object[] {fPack21, fPack31, fPackDefault1};
-		Object[] children = fProvider.getChildren(fRoot1);
-		assertTrue("Wrong children found for PackageFragmentRoot", compareArrays(children, expectedChildren));//$NON-NLS-1$
+		Object[] actualChildren = fProvider.getChildren(fRoot1);
+		assertTrue(compareArrays(actualChildren, expectedChildren), "Wrong children found for PackageFragmentRoot");//$NON-NLS-1$
 	}
 
-	public void testGetChildrenArchive(){
-		Object[] expectedChildren= new Object[]{fPackJunit, fArchiveFragmentRoot.getPackageFragment("")};//$NON-NLS-1$
-		Object[] children= fProvider.getChildren(fArchiveFragmentRoot);
-		assertTrue("Wrong child found for PackageFragmentRoot Archive", compareArrays(children,expectedChildren));//$NON-NLS-1$
+	@Test
+	public void testGetChildrenArchive() {
+		Object[] expectedChildren= new Object[] {fPackJunit, fArchiveFragmentRoot.getPackageFragment("")};//$NON-NLS-1$
+		Object[] actualChildren= fProvider.getChildren(fArchiveFragmentRoot);
+		assertTrue(compareArrays(actualChildren, expectedChildren), "Wrong child found for PackageFragmentRoot Archive");//$NON-NLS-1$
 	}
 
 	//---------------Get Parent Tests-----------------------------
 
-	public void testGetParentArchive() throws Exception{
-		Object parent= fProvider.getParent(fArchiveFragmentRoot);
-		assertTrue("Wrong parent found for PackageFragmentRoot Archive", parent==null);//$NON-NLS-1$
+	@Test
+	public void testGetParentArchive() throws Exception {
+		Object actualParent= fProvider.getParent(fArchiveFragmentRoot);
+		assertNull(actualParent, "Wrong parent found for PackageFragmentRoot Archive");//$NON-NLS-1$
 	}
 
-	public void testGetParentMidLevelFragmentInArchive() throws Exception{
-
-		//initialise Map
+	@Test
+	public void testGetParentMidLevelFragmentInArchive() throws Exception {
+		// Initialize Map
 		fProvider.getChildren(fArchiveFragmentRoot);
 		fProvider.getChildren(fPackJunit);
 		fProvider.getChildren(fPackJunitSamples);
 
 		Object expectedParent= fPackJunitSamples;
-		Object parent= fProvider.getParent(fPackJunitSamplesMoney);
-		assertTrue("Wrong parent found for a NON top level PackageFragment in an Archive", expectedParent.equals(parent));//$NON-NLS-1$
+		Object actualParent= fProvider.getParent(fPackJunitSamplesMoney);
+		assertEquals(expectedParent, actualParent, "Wrong parent found for a NON top level PackageFragment in an Archive");//$NON-NLS-1$
 	}
 
-	public void testGetParentTopLevelFragmentInArchive() throws Exception{
+	@Test
+	public void testGetParentTopLevelFragmentInArchive() throws Exception {
 		Object expectedParent= fPackJunit;
-		Object parent= fProvider.getParent(fPackJunitSamples);
-		assertTrue("Wrong parent found for a top level PackageFragment in an Archive", expectedParent.equals(parent));	//$NON-NLS-1$
+		Object actualParent= fProvider.getParent(fPackJunitSamples);
+		assertEquals(expectedParent, actualParent, "Wrong parent found for a top level PackageFragment in an Archive");	//$NON-NLS-1$
 	}
 
-	public void testGetParentTopLevelLogicalPackage() throws Exception{
-
+	@Test
+	public void testGetParentTopLevelLogicalPackage() throws Exception {
 		LogicalPackage cp= new LogicalPackage(fPack31);
 		cp.add(fPack32);
 		cp.add(fInternalPack3);
 
-		Object parent= fProvider.getParent(cp);
-		assertTrue("Wrong parent found for a top level LogicalPackage", fJProject2.equals(parent));//$NON-NLS-1$
+		Object actualParent= fProvider.getParent(cp);
+		assertEquals(fJProject2, actualParent, "Wrong parent found for a top level LogicalPackage");//$NON-NLS-1$
 	}
 
-	public void testGetParentPackageFragmentWithLogicalPackageParent() throws Exception{
-
+	@Test
+	public void testGetParentPackageFragmentWithLogicalPackageParent() throws Exception {
 		LogicalPackage cp= new LogicalPackage(fPack31);
 		cp.add(fPack32);
 		cp.add(fInternalPack3);
 
-		//initialize map
+		// Initialize map
 		fProvider.getChildren(fJProject2);
 
 		Object parent= fProvider.getParent(fPack81);
-		assertTrue("Wrong parent found for a top level LogicalPackage", cp.equals(parent));//$NON-NLS-1$
+		assertEquals(cp, parent, "Wrong parent found for a top level LogicalPackage");//$NON-NLS-1$
 	}
 
-	public void testGetParentOfLogicalPackagetWithLogicalPackageParent() throws Exception{
-
+	@Test
+	public void testGetParentOfLogicalPackagetWithLogicalPackageParent() throws Exception {
 		LogicalPackage cp= new LogicalPackage(fPack41);
 		cp.add(fPack42);
 		cp.add(fInternalPack4);
@@ -267,11 +268,11 @@ public class PackagesViewContentProviderTests extends TestCase {
 		parentCp.add(fPack32);
 		parentCp.add(fInternalPack3);
 
-		//initialize map
+		// Initialize map
 		fProvider.getChildren(fJProject2);
 
 		Object parent= fProvider.getParent(cp);
-		assertTrue("Wrong parent found for a top level LogicalPackage", parentCp.equals(parent));//$NON-NLS-1$
+		assertEquals(parentCp, parent, "Wrong parent found for a top level LogicalPackage");//$NON-NLS-1$
 	}
 
 //	public void testGetParentWithPFRootFocus(){
@@ -287,10 +288,9 @@ public class PackagesViewContentProviderTests extends TestCase {
 //		assertTrue("Wrong parent found for a mid level Fragment with Root Focus", expectedParent.equals(parent));		//$NON-NLS-1$
 //	}
 
+	@Test
 	public void testGetParentPFwithProjectFocus(){
-		Object[] children= fProvider.getChildren(fJProject2);
-		for (int i= 0; i < children.length; i++) {
-			Object object= children[i];
+		for (Object object : fProvider.getChildren(fJProject2)) {
 			fProvider.getChildren(object);
 		}
 
@@ -299,14 +299,14 @@ public class PackagesViewContentProviderTests extends TestCase {
 		cp.add(fInternalPack3);
 
 		Object parent= fProvider.getParent(fPack41);
-		assertTrue("Wrong parent found for a mid level Fragment with Root Focus", cp.equals(parent));		//$NON-NLS-1$
+		assertEquals(cp, parent, "Wrong parent found for a mid level Fragment with Root Focus");		//$NON-NLS-1$
 	}
 
+	@Test
 	public void testGetParentWithRootFocusAfterProjectFocus(){
 		//set up map with project focus
-		Object[] children= fProvider.getChildren(fJProject2);
-		for (int i= 0; i < children.length; i++) {
-			Object object= children[i];
+		Object[] actualChildren= fProvider.getChildren(fJProject2);
+		for (Object object : actualChildren) {
 			fProvider.getChildren(object);
 		}
 
@@ -321,34 +321,33 @@ public class PackagesViewContentProviderTests extends TestCase {
 
 		Object[] expectedChildren= new Object[]{fPack21, fPack12, cp, defaultCp};
 
-		assertTrue("expected children of project with focus", compareArrays(children, expectedChildren));//$NON-NLS-1$
+		assertTrue(compareArrays(actualChildren, expectedChildren), "expected children of project with focus");//$NON-NLS-1$
 
 		//set up map with root focus
-		children= fProvider.getChildren(fRoot1);
-		for (int i= 0; i < children.length; i++) {
-			Object object= children[i];
+		for (Object object : fProvider.getChildren(fRoot1)) {
 			fProvider.getChildren(object);
-		}
-
-//		Object parent= fProvider.getParent(fPack41);
+		}//		Object parent= fProvider.getParent(fPack41);
 //		Object expectedParent= fPack31;
 //		assertTrue("Wrong parent found for a mid level Fragment with Project Focus", expectedParent.equals(parent));//$NON-NLS-1$
 	}
 
-	public void testGetParentTopLevelFragment() throws Exception{
-		Object parent= fProvider.getParent(fPack21);
+	@Test
+	public void testGetParentTopLevelFragment() throws Exception {
+		Object actualParent= fProvider.getParent(fPack21);
 		Object expectedParent= fRoot1;
-		assertTrue("Wrong parent found for a top level PackageFragment", expectedParent.equals(parent)); //$NON-NLS-1$
+		assertEquals(expectedParent, actualParent, "Wrong parent found for a top level PackageFragment"); //$NON-NLS-1$
 
 	}
 
-	public void testGetParentMidLevelFragment() throws Exception{
+	@Test
+	public void testGetParentMidLevelFragment() throws Exception {
 		Object expectedParent= fPack12;
-		Object parent= fProvider.getParent(fPack17);
-		assertTrue("Wrong parent found for a NON top level PackageFragment", expectedParent.equals(parent)); //$NON-NLS-1$
+		Object actualParent= fProvider.getParent(fPack17);
+		assertEquals(expectedParent, actualParent, "Wrong parent found for a NON top level PackageFragment"); //$NON-NLS-1$
 
 	}
 
+	@Test
 	public void testBug123424_1() throws Exception {
 		IClasspathEntry[] rawClasspath= fJProject2.getRawClasspath();
 		IClasspathEntry src1= rawClasspath[1];
@@ -356,10 +355,11 @@ public class PackagesViewContentProviderTests extends TestCase {
 		element.setAttribute(CPListElement.INCLUSION, new IPath[] {new Path("pack3/pack5/")});
 		fJProject2.setRawClasspath(new IClasspathEntry[] {rawClasspath[0], element.getClasspathEntry(), rawClasspath[2]}, null);
 		Object[] expectedChildren= new Object[]{fPack12.getResource(), fPack32.getResource()};
-		Object[] children= fProvider.getChildren(fRoot2);
-		assertTrue("Wrong children found for project", compareArrays(children, expectedChildren));//$NON-NLS-1$
+		Object[] actualChildren= fProvider.getChildren(fRoot2);
+		assertTrue(compareArrays(actualChildren, expectedChildren), "Wrong children found for project");//$NON-NLS-1$
 	}
 
+	@Test
 	public void testBug123424_2() throws Exception {
 		IClasspathEntry[] rawClasspath= fJProject2.getRawClasspath();
 		IClasspathEntry src1= rawClasspath[1];
@@ -367,17 +367,15 @@ public class PackagesViewContentProviderTests extends TestCase {
 		element.setAttribute(CPListElement.INCLUSION, new IPath[] {new Path("pack3/pack5/")});
 		fJProject2.setRawClasspath(new IClasspathEntry[] {rawClasspath[0], element.getClasspathEntry(), rawClasspath[2]}, null);
 		Object[] expectedChildren= new Object[]{fPack42.getResource(), fPack52};
-		Object[] children= fProvider.getChildren(fPack32.getResource());
-		assertTrue("Wrong children found for project", compareArrays(children, expectedChildren));//$NON-NLS-1$
+		Object[] actualChildren= fProvider.getChildren(fPack32.getResource());
+		assertTrue(compareArrays(actualChildren, expectedChildren), "Wrong children found for project");//$NON-NLS-1$
 	}
 
 	/*
 	 * @see TestCase#setUp()
 	 */
-	@Override
-	protected void setUp() throws Exception {
-		super.setUp();
-
+	@BeforeEach
+	public void setUp() throws Exception {
 		fWorkspace= ResourcesPlugin.getWorkspace();
 		assertNotNull(fWorkspace);
 
@@ -389,21 +387,22 @@ public class PackagesViewContentProviderTests extends TestCase {
 		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "bin");//$NON-NLS-1$//$NON-NLS-2$
 		fJProject2= JavaProjectHelper.createJavaProject("TestProject2", "bin");//$NON-NLS-1$//$NON-NLS-2$
 
-		assertNotNull("project1 null", fJProject1);//$NON-NLS-1$
-		assertNotNull("project2 null", fJProject2);//$NON-NLS-1$
+		assertNotNull(fJProject1, "project1 null");//$NON-NLS-1$
+		assertNotNull(fJProject2, "project2 null");//$NON-NLS-1$
 
 
 		//------------set up project #1 : External Jar and zip file-------
 
 		IPackageFragmentRoot jdk= JavaProjectHelper.addVariableRTJar(fJProject1, "JRE_LIB_TEST", null, null);//$NON-NLS-1$
-		assertTrue("jdk not found", jdk != null);//$NON-NLS-1$
+		assertNotNull(jdk, "jdk not found");//$NON-NLS-1$
 
 
 		//---Create zip file-------------------
 
 		java.io.File junitSrcArchive= JavaTestPlugin.getDefault().getFileInPlugin(JavaProjectHelper.JUNIT_SRC_381);
 
-		assertTrue("junit src not found", junitSrcArchive != null && junitSrcArchive.exists());//$NON-NLS-1$
+		assertNotNull(junitSrcArchive, "junit src not found");//$NON-NLS-1$
+		assertTrue(junitSrcArchive.exists(), "junit src not found");//$NON-NLS-1$
 
 		fArchiveFragmentRoot= JavaProjectHelper.addSourceContainerWithImport(fJProject1, "src", junitSrcArchive, JavaProjectHelper.JUNIT_SRC_ENCODING);//$NON-NLS-1$
 
@@ -411,9 +410,9 @@ public class PackagesViewContentProviderTests extends TestCase {
 		fPackJunitSamples= fArchiveFragmentRoot.getPackageFragment("junit.samples");//$NON-NLS-1$
 		fPackJunitSamplesMoney= fArchiveFragmentRoot.getPackageFragment("junit.samples.money");//$NON-NLS-1$
 
-		assertNotNull("creating fPackJunit", fPackJunit);//$NON-NLS-1$
-		assertNotNull("creating fPackJunitSamples", fPackJunitSamples);//$NON-NLS-1$
-		assertNotNull("creating fPackJunitSamplesMoney",fPackJunitSamplesMoney);//$NON-NLS-1$
+		assertNotNull(fPackJunit, "creating fPackJunit");//$NON-NLS-1$
+		assertNotNull(fPackJunitSamples, "creating fPackJunitSamples");//$NON-NLS-1$
+		assertNotNull(fPackJunitSamplesMoney,"creating fPackJunitSamplesMoney");//$NON-NLS-1$
 
 		fPackJunitSamplesMoney.getCompilationUnit("IMoney.java");//$NON-NLS-1$
 		fPackJunitSamplesMoney.getCompilationUnit("Money.java");//$NON-NLS-1$
@@ -426,7 +425,8 @@ public class PackagesViewContentProviderTests extends TestCase {
 
 		//----------------Set up internal jar----------------------------
 		File myInternalJar= JavaTestPlugin.getDefault().getFileInPlugin(new Path("testresources/compoundtest.jar"));//$NON-NLS-1$
-		assertTrue("lib not found", myInternalJar != null && myInternalJar.exists());//$NON-NLS-1$
+		assertNotNull(myInternalJar, "lib not found");//$NON-NLS-1$
+		assertTrue(myInternalJar.exists(), "lib not found");//$NON-NLS-1$
 
 		fInternalJarRoot= JavaProjectHelper.addLibraryWithImport(fJProject2, Path.fromOSString(myInternalJar.getPath()), null, null);
 
@@ -475,7 +475,7 @@ public class PackagesViewContentProviderTests extends TestCase {
 		setUpMockView();
 	}
 
-	public void setUpMockView() throws Exception{
+	public void setUpMockView() throws Exception {
 
 		fWorkbench= PlatformUI.getWorkbench();
 		assertNotNull(fWorkbench);
@@ -491,7 +491,7 @@ public class PackagesViewContentProviderTests extends TestCase {
 			//create map and set listener
 			fProvider.inputChanged(null,null,fJProject2);
 		} else {
-			assertTrue("Unable to get view",false);//$NON-NLS-1$
+			fail("Unable to get view");//$NON-NLS-1$
 		}
 
 		assertNotNull(fProvider);
@@ -500,9 +500,8 @@ public class PackagesViewContentProviderTests extends TestCase {
 	/*
 	 * @see TestCase#tearDown()
 	 */
-	@Override
-	protected void tearDown() throws Exception {
-
+	@AfterEach
+	public void tearDown() throws Exception {
 		JavaProjectHelper.delete(fJProject1);
 		JavaProjectHelper.delete(fJProject2);
 		fProvider.inputChanged(null, null, null);
@@ -510,16 +509,13 @@ public class PackagesViewContentProviderTests extends TestCase {
 
 		if (fEnableAutoBuildAfterTesting)
 			CoreUtility.setAutoBuilding(true);
-
-
-		super.tearDown();
 	}
 
 	private boolean compareArrays(Object[] children, Object[] expectedChildren) {
 		if(children.length!=expectedChildren.length)
 			return false;
-		for (int i= 0; i < children.length; i++) {
-			Object child= children[i];
+
+		for (Object child : children) {
 			if (child instanceof IJavaElement) {
 				IJavaElement el= (IJavaElement) child;
 				if(!contains(el, expectedChildren))
@@ -534,43 +530,43 @@ public class PackagesViewContentProviderTests extends TestCase {
 					return false;
 			}
 		}
+
 		return true;
 	}
 
 	private boolean contains(IResource res, Object[] expectedChildren) {
-		for (int i= 0; i < expectedChildren.length; i++) {
-			Object object= expectedChildren[i];
+		for (Object object : expectedChildren) {
 			if (object instanceof IResource) {
 				IResource expres= (IResource) object;
 				if(expres.equals(res))
 					return true;
 			}
 		}
+
 		return false;
 	}
 
 	private boolean contains(IJavaElement fragment, Object[] expectedChildren) {
-		for (int i= 0; i < expectedChildren.length; i++) {
-			Object object= expectedChildren[i];
+		for (Object object : expectedChildren) {
 			if (object instanceof IJavaElement) {
 				IJavaElement expfrag= (IJavaElement) object;
 				if(expfrag.equals(fragment))
 					return true;
 			}
 		}
+
 		return false;
 	}
 
 	private boolean contains(LogicalPackage lp, Object[] expectedChildren) {
-		for (int i= 0; i < expectedChildren.length; i++) {
-			Object object= expectedChildren[i];
+		for (Object object : expectedChildren) {
 			if (object instanceof LogicalPackage) {
 				LogicalPackage explp= (LogicalPackage) object;
 				if (explp.equals(lp))
 					return true;
 			}
 		}
+
 		return false;
 	}
-
 }

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -134,7 +137,7 @@ public class MockPluginView extends PackageExplorerPart {
 			fAddedObject= object;
 			fAddedParentObject= parentObject;
 		}
-		
+
 		@Override
 		public Widget[] testFindItems(Object element) {
 			return new Widget[1]; // for https://bugs.eclipse.org/311212
@@ -143,7 +146,7 @@ public class MockPluginView extends PackageExplorerPart {
 
 	/**
 	 * Returns whether the given object was refreshed.
-	 * 
+	 *
 	 * @param c the object to test
 	 * @return <code>true</code> if the object was refreshed
 	 */
@@ -204,16 +207,13 @@ public class MockPluginView extends PackageExplorerPart {
 
 	/**
 	 * Sets the folding preference.
-	 * 
+	 *
 	 * @param fold <code>true</code> to enable folding, <code>false</code> otherwise
 	 */
 	public void setFolding(boolean fold) {
 		JavaPlugin.getDefault().getPreferenceStore().setValue(PreferenceConstants.APPEARANCE_FOLD_PACKAGES_IN_PACKAGE_EXPLORER, fold);
 	}
 
-	/**
-	 *
-	 */
 	public void clear() {
 		fRefreshedObjects.clear();
 		fRemovedObjects.clear();

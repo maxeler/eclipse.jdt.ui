@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -13,8 +16,6 @@ package org.eclipse.jdt.internal.ui.refactoring.reorg;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.events.SelectionAdapter;
 import org.eclipse.swt.events.SelectionEvent;
-import org.eclipse.swt.events.TraverseEvent;
-import org.eclipse.swt.events.TraverseListener;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Button;
@@ -47,7 +48,7 @@ import org.eclipse.jdt.ui.JavaElementLabels;
 import org.eclipse.jdt.internal.ui.refactoring.QualifiedNameComponent;
 import org.eclipse.jdt.internal.ui.refactoring.RefactoringMessages;
 import org.eclipse.jdt.internal.ui.util.SWTUtil;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 
 
 public class ReorgMoveWizard extends RefactoringWizard {
@@ -254,13 +255,10 @@ public class ReorgMoveWizard extends RefactoringWizard {
 				firstLine.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
 
 				Control label= super.addLabel(firstLine);
-				label.addTraverseListener(new TraverseListener() {
-					@Override
-					public void keyTraversed(TraverseEvent e) {
-						if (e.detail == SWT.TRAVERSE_MNEMONIC && e.doit) {
-							e.detail= SWT.TRAVERSE_NONE;
-							getTreeViewer().getTree().setFocus();
-						}
+				label.addTraverseListener(e -> {
+					if (e.detail == SWT.TRAVERSE_MNEMONIC && e.doit) {
+						e.detail= SWT.TRAVERSE_NONE;
+						getTreeViewer().getTree().setFocus();
 					}
 				});
 

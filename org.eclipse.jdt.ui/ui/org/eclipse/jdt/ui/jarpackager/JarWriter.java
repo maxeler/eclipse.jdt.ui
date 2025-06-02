@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -37,12 +40,12 @@ import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.ResourcesPlugin;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.jarpackager.JarPackagerMessages;
 import org.eclipse.jdt.internal.ui.jarpackager.JarPackagerUtil;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 
 /**
  * Creates a JAR file for the given JAR package data.
@@ -54,7 +57,7 @@ import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
  *
  * @deprecated use {@link org.eclipse.jdt.ui.jarpackager.JarWriter3 JarWriter3} instead.
  */
-@Deprecated
+@Deprecated(forRemoval= true, since= "2024-12")
 public class JarWriter {
 	private JarOutputStream fJarOutputStream;
 	private JarPackageData fJarPackage;
@@ -121,26 +124,13 @@ public class JarWriter {
 	 * 								in the status object.
 	 */
 	public void write(IFile resource, IPath destinationPath) throws CoreException {
-		ByteArrayOutputStream output= new ByteArrayOutputStream();
-		BufferedInputStream contentStream= null;
-		try {
-			contentStream= new BufferedInputStream(resource.getContents(false));
+		try (ByteArrayOutputStream output= new ByteArrayOutputStream();
+				BufferedInputStream contentStream= new BufferedInputStream(resource.getContents(false))) {
 			int chunkSize= 4096;
 			byte[] readBuffer= new byte[chunkSize];
 			int count;
 			while ((count= contentStream.read(readBuffer, 0, chunkSize)) != -1)
 				output.write(readBuffer, 0, count);
-		} catch (IOException ex) {
-			throw JarPackagerUtil.createCoreException(ex.getLocalizedMessage(), ex);
-		} finally {
-			try {
-				if (contentStream != null)
-					contentStream.close();
-			} catch (IOException ex) {
-				throw JarPackagerUtil.createCoreException(ex.getLocalizedMessage(), ex);
-			}
-		}
-		try {
 			IPath fileLocation= resource.getLocation();
 			long lastModified= System.currentTimeMillis();
 			File file= null;
@@ -277,9 +267,7 @@ public class JarWriter {
 
 	private void registerInWorkspaceIfNeeded() {
 		IPath jarPath= fJarPackage.getAbsoluteJarLocation();
-		IProject[] projects= ResourcesPlugin.getWorkspace().getRoot().getProjects();
-		for (int i= 0; i < projects.length; i++) {
-			IProject project= projects[i];
+		for (IProject project : ResourcesPlugin.getWorkspace().getRoot().getProjects()) {
 			// The Jar is always put into the local file system. So it can only be
 			// part of a project if the project is local as well. So using getLocation
 			// is currently save here.

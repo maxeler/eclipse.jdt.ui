@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -43,10 +46,10 @@ import org.eclipse.ui.views.navigator.ResourceComparator;
 
 import org.eclipse.jdt.core.IClasspathEntry;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
 import org.eclipse.jdt.internal.ui.dialogs.StatusInfo;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 import org.eclipse.jdt.internal.ui.wizards.IStatusChangeListener;
 import org.eclipse.jdt.internal.ui.wizards.NewWizardMessages;
 import org.eclipse.jdt.internal.ui.wizards.TypedElementSelectionValidator;
@@ -75,7 +78,7 @@ public class NativeLibrariesConfigurationBlock {
 	private final IStatusChangeListener fListener;
 	private final String fOrginalValue;
 
-	public NativeLibrariesConfigurationBlock(IStatusChangeListener listener, Shell parent, String nativeLibPath, IClasspathEntry parentEntry) {
+	public NativeLibrariesConfigurationBlock(IStatusChangeListener listener, String nativeLibPath, IClasspathEntry parentEntry) {
 		fListener= listener;
 		fEntry= parentEntry;
 
@@ -191,7 +194,7 @@ public class NativeLibrariesConfigurationBlock {
 			currPath= currPath.removeLastSegments(1);
 		}
 
-		DirectoryDialog dialog= new DirectoryDialog(fShell);
+		DirectoryDialog dialog= new DirectoryDialog(fShell, SWT.SHEET);
 		dialog.setMessage(NewWizardMessages.NativeLibrariesDialog_external_message);
 		dialog.setText(NewWizardMessages.NativeLibrariesDialog_extfiledialog_text);
 		dialog.setFilterPath(currPath.toOSString());

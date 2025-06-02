@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *   Jesper Kamstrup Linnet (eclipse@kamstrup-linnet.dk) - initial API and implementation
@@ -25,6 +28,7 @@ import org.eclipse.jface.viewers.Viewer;
 
 import org.eclipse.ui.progress.DeferredTreeContentManager;
 
+import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IMember;
 import org.eclipse.jdt.core.IMethod;
 import org.eclipse.jdt.core.IType;
@@ -53,7 +57,7 @@ public class CallHierarchyContentProvider implements ITreeContentProvider {
 	 * <strong> It has been replaced in 3.6 by API:
 	 * {@link PreferenceConstants#PREF_DEFAULT_EXPAND_WITH_CONSTRUCTORS_MEMBERS}</strong>
 	 * </p>
-	 * 
+	 *
 	 * @since 3.5
 	 */
 	public static final String OLD_PREF_DEFAULT_EXPAND_WITH_CONSTRUCTORS= "CallHierarchy.defaultExpandWithConstructors"; //$NON-NLS-1$
@@ -63,7 +67,7 @@ public class CallHierarchyContentProvider implements ITreeContentProvider {
     private DeferredTreeContentManager fManager;
     private CallHierarchyViewPart fPart;
 
-    private class MethodWrapperRunnable implements IRunnableWithProgress {
+    private static class MethodWrapperRunnable implements IRunnableWithProgress {
         private MethodWrapper fMethodWrapper;
         private MethodWrapper[] fCalls= null;
 
@@ -125,6 +129,13 @@ public class CallHierarchyContentProvider implements ITreeContentProvider {
 								MethodCall anonymousConstructor= new MethodCall(anonymousClass);
 								CallerMethodWrapper anonymousWrapper= (CallerMethodWrapper)caller.createMethodWrapper(anonymousConstructor);
 								return new Object[] { anonymousWrapper, new RealCallers(methodWrapper, caller.getMethodCall()) };
+							} if (type.isLambda()) {
+								IJavaElement definingMethod = type.getParent();
+								if (definingMethod instanceof IMember) {
+									MethodCall methodCall = new MethodCall((IMember) definingMethod);
+									MethodWrapper wrapper = caller.createMethodWrapper(methodCall);
+									return new Object [] { wrapper, new RealCallers(methodWrapper, caller.getMethodCall()) };
+								}
 							} else {
 								IMember[] constructors= JavaElementUtil.getAllConstructors(type);
 								if (constructors.length == 0) {
@@ -160,8 +171,8 @@ public class CallHierarchyContentProvider implements ITreeContentProvider {
 	/**
 	 * Sets the default "expand with constructors" mode for the method wrapper. Does nothing if the
 	 * mode has already been set.
-	 * 
-	 * 
+	 *
+	 *
 	 * @param wrapper the caller method wrapper
 	 * @since 3.5
 	 */
@@ -175,9 +186,8 @@ public class CallHierarchyContentProvider implements ITreeContentProvider {
 					boolean withConstructors= false;
 					if (type != null) {
 						boolean anonymousPref= PreferenceConstants.getPreferenceStore().getBoolean(PreferenceConstants.PREF_ANONYMOUS_EXPAND_WITH_CONSTRUCTORS);
-						if (anonymousPref && type.isAnonymous()) {
-							withConstructors= true;
-						} else if (isInTheDefaultExpandWithConstructorList(method)) {
+						if ((anonymousPref && (type.isAnonymous() || type.isLambda()))
+								|| isInTheDefaultExpandWithConstructorList(method)) {
 							withConstructors= true;
 						}
 					}
@@ -192,7 +202,7 @@ public class CallHierarchyContentProvider implements ITreeContentProvider {
 
 	/**
 	 * Checks whether given caller method wrapper can be expanded with constructors.
-	 * 
+	 *
 	 * @param wrapper the caller method wrapper
 	 * @return <code> true</code> if the wrapper can be expanded with constructors, <code>false</code> otherwise
 	 * @since 3.5
@@ -210,24 +220,24 @@ public class CallHierarchyContentProvider implements ITreeContentProvider {
 		}
 		return true;
 	}
-	
+
 	/**
 	 * Checks if the method or its declaring type matches the pre-defined array of methods and types
 	 * for default expand with constructors.
-	 * 
+	 *
 	 * @param method the wrapped method
 	 * @return <code>true</code> if method or type matches the pre-defined list, <code>false</code>
 	 *         otherwise
-	 * 
+	 *
 	 * @since 3.5
 	 */
 	static boolean isInTheDefaultExpandWithConstructorList(IMethod method) {
 		String serializedMembers= PreferenceConstants.getPreferenceStore().getString(PreferenceConstants.PREF_DEFAULT_EXPAND_WITH_CONSTRUCTORS_MEMBERS);
 		if (serializedMembers.length() == 0)
 			return false;
-		
+
 		String[] defaultMemberPatterns= serializedMembers.split(";"); //$NON-NLS-1$
-		
+
 		String methodName= method.getElementName();
 		IType declaringType= method.getDeclaringType();
 		String declaringTypeName= declaringType.getFullyQualifiedName('.');
@@ -245,13 +255,11 @@ public class CallHierarchyContentProvider implements ITreeContentProvider {
 		} catch (JavaModelException e) {
 			return false;
 		}
-		
-		for (int i= 0; i < defaultMemberPatterns.length; i++) {
-			String defaultMemberPattern= defaultMemberPatterns[i];
+
+		for (String defaultMemberPattern : defaultMemberPatterns) {
 			int pos= defaultMemberPattern.lastIndexOf('.');
 			String defaultTypeName= defaultMemberPattern.substring(0, pos);
 			String defaultMethodName= defaultMemberPattern.substring(pos + 1);
-			
 			if ("*".equals(defaultMethodName)) { //$NON-NLS-1$
 				if (declaringTypeName.equals(defaultTypeName)) {
 					return true;
@@ -267,8 +275,7 @@ public class CallHierarchyContentProvider implements ITreeContentProvider {
 			if (superClassName != null && JavaModelUtil.isMatchingName(superClassName, defaultTypeName)) {
 				return true;
 			}
-			for (int j= 0; j < superInterfaceNames.length; j++) {
-				String superInterfaceName= superInterfaceNames[j];
+			for (String superInterfaceName : superInterfaceNames) {
 				if (JavaModelUtil.isMatchingName(superInterfaceName, defaultTypeName)) {
 					return true;
 				}
@@ -279,10 +286,10 @@ public class CallHierarchyContentProvider implements ITreeContentProvider {
 
 	/**
 	 * Strips type arguments from the given type name and returns only erased type name.
-	 * 
+	 *
 	 * @param typeName the type name
 	 * @return the erased type name
-	 * 
+	 *
 	 * @since 3.6
 	 */
 	private static String stripTypeArguments(String typeName) {
@@ -303,12 +310,7 @@ public class CallHierarchyContentProvider implements ITreeContentProvider {
         } catch (InterruptedException e) {
         	final CallerMethodWrapper element= (CallerMethodWrapper)methodWrapper;
         	if (!isExpandWithConstructors(element)) {
-        		Display.getDefault().asyncExec(new Runnable() {
-        			@Override
-					public void run() {
-    					collapseAndRefresh(element);
-        			}
-        		});
+        		Display.getDefault().asyncExec(() -> collapseAndRefresh(element));
         	}
         }
 
@@ -318,7 +320,7 @@ public class CallHierarchyContentProvider implements ITreeContentProvider {
 
     /**
      * Returns whether the given element is an "Expand witch Constructors" node.
-     * 
+     *
 	 * @param element a method wrapped
 	 * @return <code>true</code> iff the element is an "Expand witch Constructors" node
 	 * @since 3.5
@@ -329,22 +331,22 @@ public class CallHierarchyContentProvider implements ITreeContentProvider {
 
 	/**
      * Collapses and refreshes the given element when search has been canceled.
-     * 
+     *
      * @param element the element on which search has been canceled and which has to be collapsed
      * @since 3.5
      */
     protected void collapseAndRefresh(MethodWrapper element) {
     	CallHierarchyViewer viewer= fPart.getViewer();
-    	
+
 		/* Problem case: The user expands the RealCallers node and then unchecks "Expand with Constructors"
 		 * while the search for the real callers is still in progress.
-		 * 
+		 *
 		 * In this scenario, the RealCallers is not even part of the current tree any more, since the
 		 * ExpandWithConstructorsAction already toggled the flag and refreshed the tree.
-    	 * 
+    	 *
     	 * But since setExpandedState(element, false) walks up the getParent() chain of the given element,
     	 * this causes the parent's children to be created, which would wrongly start a deferred search.
-    	 * 
+    	 *
     	 * The fix is to do nothing when the RealCaller's parent is expandWithConstructors.
 		 */
     	boolean elementStays= true;
@@ -354,13 +356,13 @@ public class CallHierarchyContentProvider implements ITreeContentProvider {
 		if (elementStays) {
     		viewer.setExpandedState(element, false);
     	}
-    	
+
     	viewer.refresh(element);
     }
 
 	/**
      * Returns the call hierarchy view part.
-	 * 
+	 *
 	 * @return the call hierarchy view part
 	 * @since 3.5
 	 */
@@ -420,9 +422,8 @@ public class CallHierarchyContentProvider implements ITreeContentProvider {
 				return false;
 			}
 			return true;
-		} else if (element instanceof TreeRoot) {
-			return true;
-		} else if (element instanceof DeferredMethodWrapper) {
+		} else if (element instanceof TreeRoot
+				|| element instanceof DeferredMethodWrapper) {
 			// Err on the safe side by returning true even though
 			// we don't know for sure that there are children.
 			return true;
@@ -452,28 +453,21 @@ public class CallHierarchyContentProvider implements ITreeContentProvider {
      */
     void cancelJobs(MethodWrapper[] wrappers) {
         if (fManager != null && wrappers != null) {
-        	for (int i= 0; i < wrappers.length; i++) {
-				MethodWrapper wrapper= wrappers[i];
-				fManager.cancel(wrapper);
-			}
+        	for (MethodWrapper wrapper : wrappers) {
+        		fManager.cancel(wrapper);
+        	}
             if (fPart != null) {
                 fPart.setCancelEnabled(false);
             }
         }
     }
 
-    /**
-     *
-     */
     public void doneFetching() {
         if (fPart != null) {
             fPart.setCancelEnabled(false);
         }
     }
 
-    /**
-     *
-     */
     public void startFetching() {
         if (fPart != null) {
             fPart.setCancelEnabled(true);

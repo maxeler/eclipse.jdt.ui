@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2014 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2017 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -26,6 +29,7 @@ public final class JavaUIMessages extends NLS {
 
 	public static String FilteredTypesSelectionDialog_TypeFiltersPreferencesAction_label;
 	public static String GenerateHashCodeEqualsDialog_blocks_button;
+	public static String GenerateHashCodeEqualsDialog_j7hashequals_button;
 	public static String GenerateHashCodeEqualsDialog_instanceof_button;
 	public static String JavaPlugin_additionalInfo_affordance;
 	public static String JavaPlugin_internal_error;
@@ -44,13 +48,15 @@ public final class JavaUIMessages extends NLS {
 	public static String OpenTypeAction_label;
 	public static String OpenTypeAction_dialogTitle;
 	public static String OpenTypeAction_dialogMessage;
+	public static String OpenTypeSelectionDialog_open;
+
 
 	public static String JavaUI_defaultDialogMessage;
 
 	public static String MultiElementListSelectionDialog_pageInfoMessage;
 	public static String PackageSelectionDialog_progress_findEmpty;
 	public static String PackageSelectionDialog_progress_search;
-	
+
 
 	public static String TypeInfoViewer_job_label;
 	public static String TypeInfoViewer_job_error;
@@ -76,7 +82,7 @@ public final class JavaUIMessages extends NLS {
 	public static String TypeSelectionDialog_error3Message;
 	public static String TypeSelectionDialog_error3Title;
 	public static String TypeSelectionDialog_progress_consistency;
-	
+
 	/**
 	 * DO NOT REMOVE, used in a product.
 	 * @deprecated As of 3.6
@@ -99,7 +105,6 @@ public final class JavaUIMessages extends NLS {
 	public static String PackageSelectionDialog_error3Message;
 	public static String PackageSelectionDialog_nopackages_title;
 	public static String PackageSelectionDialog_nopackages_message;
-	public static String ProblemMarkerManager_problem_marker_update_job_description;
 
 	public static String OverrideMethodDialog_groupMethodsByTypes;
 	public static String OverrideMethodDialog_dialog_title;
@@ -107,12 +112,15 @@ public final class JavaUIMessages extends NLS {
 	public static String OverrideMethodDialog_selectioninfo_more;
 	public static String OverrideMethodDialog_link_tooltip;
 	public static String OverrideMethodDialog_link_message;
+	public static String OverrideMethodDialog_searchtext_message;
+	public static String OverrideMethodDialog_filter_description;
 
 	public static String GenerateHashCodeEqualsDialog_dialog_title;
 	public static String GenerateHashCodeEqualsDialog_selectioninfo_more;
 	public static String GenerateHashCodeEqualsDialog_no_entries;
 	public static String GenerateHashCodeEqualsDialog_select_at_least_one_field;
 	public static String GenerateHashCodeEqualsDialog_select_fields_to_include;
+	public static String GenerateHashCodeEqualsDialog_generate;
 
 	public static String GenerateToStringDialog_defaultTemplateName;
 	public static String GenerateToStringDialog_dialog_title;
@@ -153,6 +161,7 @@ public final class JavaUIMessages extends NLS {
 	public static String GenerateToStringDialog_newTemplateNameArg;
 	public static String GenerateToStringDialog_skip_null_button;
 	public static String GenerateToStringDialog_sort_button;
+	public static String GenerateToStringDialog_generate_button;
 	public static String GenerateToStringDialog_template_content;
 	public static String GenerateToStringDialog_template_name;
 	public static String GenerateToStringDialog_templateEdition_NewWindowTitle;
@@ -171,16 +180,8 @@ public final class JavaUIMessages extends NLS {
 	public static String GenerateToStringDialog_teplatesManagerEditButton;
 	public static String GenerateToStringDialog_up_button;
 
-	public static String JavaElementLabels_default_package;
-	public static String JavaElementLabels_anonym_type;
-	public static String JavaElementLabels_anonym;
-	public static String JavaElementLabels_import_container;
 	public static String JavaElementLabels_initializer;
 	public static String JavaElementLabels_category;
-	public static String JavaElementLabels_concat_string;
-	public static String JavaElementLabels_comma_string;
-	public static String JavaElementLabels_declseparator_string;
-	public static String JavaElementLabels_category_separator_string;
 	public static String JavaElementLabels_onClassPathOf;
 	public static String JavaElementLinks_title;
 
@@ -225,6 +226,8 @@ public final class JavaUIMessages extends NLS {
 	public static String JavaOutlineControl_statusFieldText_hideInheritedMembers;
 	public static String JavaOutlineControl_statusFieldText_showInheritedMembers;
 
+	public static String WithoutTestCodeDecorator_suffix_withoutTestCode;
+
 	public static String RenameSupport_not_available;
 	public static String RenameSupport_dialog_title;
 
@@ -232,12 +235,10 @@ public final class JavaUIMessages extends NLS {
 	public static String CoreUtility_buildall_taskname;
 	public static String CoreUtility_buildproject_taskname;
 
-	public static String FilteredTypesSelectionDialog_default_package;
 	public static String FilteredTypesSelectionDialog_dialogMessage;
 	public static String FilteredTypesSelectionDialog_error_type_doesnot_exist;
 	public static String FilteredTypesSelectionDialog_library_name_format;
 	public static String FilteredTypesSelectionDialog_searchJob_taskName;
-	public static String FilteredTypeSelectionDialog_showContainerForDuplicatesAction;
 	public static String FilteredTypeSelectionDialog_titleFormat;
 
 	public static String InitializeAfterLoadJob_starter_job_name;

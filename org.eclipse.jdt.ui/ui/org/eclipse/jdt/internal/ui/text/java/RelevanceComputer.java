@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -16,7 +19,7 @@ public class RelevanceComputer {
 
 	/**
 	 * Computes the relevance for a given <code>CompletionProposal</code>.
-	 * 
+	 *
 	 * @param proposal the proposal to compute the relevance for
 	 * @return the relevance for <code>proposal</code>
 	 */
@@ -38,9 +41,8 @@ public class RelevanceComputer {
 			case CompletionProposal.METHOD_NAME_REFERENCE:
 			case CompletionProposal.METHOD_DECLARATION:
 			case CompletionProposal.ANNOTATION_ATTRIBUTE_REF:
-				return baseRelevance + 4;
 			case CompletionProposal.POTENTIAL_METHOD_DECLARATION:
-				return baseRelevance + 4 /* + 99 */;
+				return baseRelevance + 4;
 			case CompletionProposal.FIELD_REF:
 				return baseRelevance + 5;
 			case CompletionProposal.LOCAL_VARIABLE_REF:
@@ -49,5 +51,8 @@ public class RelevanceComputer {
 			default:
 				return baseRelevance;
 		}
+	}
+
+	private RelevanceComputer() {
 	}
 }

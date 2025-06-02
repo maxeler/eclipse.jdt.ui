@@ -1,22 +1,31 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.text.tests;
 
-import junit.extensions.TestSetup;
-import junit.framework.Test;
-import junit.framework.TestCase;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.extension.AfterEachCallback;
+import org.junit.jupiter.api.extension.BeforeEachCallback;
+import org.junit.jupiter.api.extension.ExtensionContext;
 
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 import org.eclipse.jdt.text.tests.performance.EditorTestHelper;
 import org.eclipse.jdt.text.tests.performance.ResourceTestHelper;
+
+import org.eclipse.core.runtime.CoreException;
 
 import org.eclipse.text.tests.Accessor;
 
@@ -29,6 +38,7 @@ import org.eclipse.jface.text.Position;
 import org.eclipse.jface.text.source.SourceViewer;
 
 import org.eclipse.jdt.core.IJavaProject;
+import org.eclipse.jdt.core.JavaCore;
 
 import org.eclipse.jdt.ui.PreferenceConstants;
 
@@ -39,22 +49,19 @@ import org.eclipse.jdt.internal.ui.javaeditor.SemanticHighlightingManager;
 import org.eclipse.jdt.internal.ui.javaeditor.SemanticHighlightingPresenter;
 import org.eclipse.jdt.internal.ui.javaeditor.SemanticHighlightings;
 
+public class AbstractSemanticHighlightingTest {
 
-public class AbstractSemanticHighlightingTest extends TestCase {
-
-	protected static class SemanticHighlightingTestSetup extends TestSetup {
+	protected static class SemanticHighlightingTestSetup implements BeforeEachCallback, AfterEachCallback {
 
 		private IJavaProject fJavaProject;
 		private final String fTestFilename;
 
-		public SemanticHighlightingTestSetup(Test test, String testFilename) {
-			super(test);
+		public SemanticHighlightingTestSetup(String testFilename) {
 			fTestFilename= testFilename;
 		}
 
 		@Override
-		protected void setUp() throws Exception {
-			super.setUp();
+		public void beforeEach(ExtensionContext context) throws Exception {
 			fJavaProject= EditorTestHelper.createJavaProject(PROJECT, LINKED_FOLDER);
 
 			disableAllSemanticHighlightings();
@@ -64,12 +71,20 @@ public class AbstractSemanticHighlightingTest extends TestCase {
 			assertTrue(EditorTestHelper.joinReconciler(fSourceViewer, 0, 10000, 100));
 		}
 
+		public void updateCompliance(String compliance, boolean enablePreview) {
+			fJavaProject.setOption(JavaCore.COMPILER_SOURCE, compliance);
+			fJavaProject.setOption(JavaCore.COMPILER_CODEGEN_TARGET_PLATFORM, compliance);
+			fJavaProject.setOption(JavaCore.COMPILER_COMPLIANCE, compliance);
+			fJavaProject.setOption(JavaCore.COMPILER_RELEASE, JavaCore.ENABLED);
+			fJavaProject.setOption(JavaCore.COMPILER_PB_ENABLE_PREVIEW_FEATURES, enablePreview ? JavaCore.ENABLED: JavaCore.DISABLED);
+		}
+
 		protected String getTestFilename() {
 			return "/SHTest/src/SHTest.java";
 		}
 
 		@Override
-		protected void tearDown () throws Exception {
+		public void afterEach(ExtensionContext context) {
 			EditorTestHelper.closeEditor(fEditor);
 			fEditor= null;
 			fSourceViewer= null;
@@ -77,16 +92,18 @@ public class AbstractSemanticHighlightingTest extends TestCase {
 			IPreferenceStore store= JavaPlugin.getDefault().getPreferenceStore();
 
 			SemanticHighlighting[] semanticHighlightings= SemanticHighlightings.getSemanticHighlightings();
-			for (int i= 0, n= semanticHighlightings.length; i < n; i++) {
-				String enabledPreferenceKey= SemanticHighlightings.getEnabledPreferenceKey(semanticHighlightings[i]);
+			for (SemanticHighlighting semanticHighlighting : semanticHighlightings) {
+				String enabledPreferenceKey= SemanticHighlightings.getEnabledPreferenceKey(semanticHighlighting);
 				if (!store.isDefault(enabledPreferenceKey))
 					store.setToDefault(enabledPreferenceKey);
 			}
 
 			if (fJavaProject != null)
-				JavaProjectHelper.delete(fJavaProject);
-
-			super.tearDown();
+				try {
+					JavaProjectHelper.delete(fJavaProject);
+				} catch (CoreException e) {
+					e.printStackTrace();
+				}
 		}
 	}
 
@@ -98,9 +115,8 @@ public class AbstractSemanticHighlightingTest extends TestCase {
 
 	private static SourceViewer fSourceViewer;
 
-	@Override
-	protected void setUp() throws Exception {
-		super.setUp();
+	@BeforeEach
+	public void before() throws Exception {
 		disableAllSemanticHighlightings();
 	}
 
@@ -119,11 +135,10 @@ public class AbstractSemanticHighlightingTest extends TestCase {
 	}
 
 	String toString(Position[] positions) throws BadLocationException {
-		StringBuffer buf= new StringBuffer();
+		StringBuilder buf= new StringBuilder();
 		IDocument document= fSourceViewer.getDocument();
 		buf.append("Position[] expected= new Position[] {\n");
-		for (int i= 0, n= positions.length; i < n; i++) {
-			Position position= positions[i];
+		for (Position position : positions) {
 			int line= document.getLineOfOffset(position.getOffset());
 			int column= position.getOffset() - document.getLineOffset(line);
 			buf.append("\tcreatePosition(" + line + ", " + column + ", " + position.getLength() + "),\n");
@@ -158,9 +173,7 @@ public class AbstractSemanticHighlightingTest extends TestCase {
 
 	private static void disableAllSemanticHighlightings() {
 		IPreferenceStore store= JavaPlugin.getDefault().getPreferenceStore();
-		SemanticHighlighting[] semanticHilightings= SemanticHighlightings.getSemanticHighlightings();
-		for (int i= 0, n= semanticHilightings.length; i < n; i++) {
-			SemanticHighlighting semanticHilighting= semanticHilightings[i];
+		for (SemanticHighlighting semanticHilighting : SemanticHighlightings.getSemanticHighlightings()) {
 			if (store.getBoolean(SemanticHighlightings.getEnabledPreferenceKey(semanticHilighting)))
 				store.setValue(SemanticHighlightings.getEnabledPreferenceKey(semanticHilighting), false);
 		}

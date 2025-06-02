@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2003, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  * IBM Corporation - initial API and implementation
@@ -147,7 +150,7 @@ public class JavaNavigatorViewActionProvider extends CommonActionProvider {
 		// If no memento try an restore from preference store
 		if (state == null) {
 			IPreferenceStore store= JavaPlugin.getDefault().getPreferenceStore();
-			state= new Integer(store.getInt(TAG_LAYOUT));
+			state= store.getInt(TAG_LAYOUT);
 		}
 
 		if (state.intValue() == FLAT_LAYOUT)
@@ -167,10 +170,10 @@ public class JavaNavigatorViewActionProvider extends CommonActionProvider {
 		// If no memento try to restore from preference store
 		if (showLibrariesNodeState == null) {
 			IPreferenceStore store= JavaPlugin.getDefault().getPreferenceStore();
-			showLibrariesNodeState= new Boolean(store.getString(TAG_LIBRARIES_NODE).equals(IPreferenceStore.STRING_DEFAULT_DEFAULT) || store.getBoolean((TAG_LIBRARIES_NODE)));
+			showLibrariesNodeState= IPreferenceStore.STRING_DEFAULT_DEFAULT.equals(store.getString(TAG_LIBRARIES_NODE)) || store.getBoolean((TAG_LIBRARIES_NODE));
 		}
 
-		boolean showLibrariesNode = showLibrariesNodeState.booleanValue();
+		boolean showLibrariesNode = showLibrariesNodeState;
 		fStateModel.setBooleanProperty(Values.IS_LIBRARIES_NODE_SHOWN, showLibrariesNode);
 		fShowLibrariesNodeActionGroup.setShowLibrariesNode(showLibrariesNode);
 	}

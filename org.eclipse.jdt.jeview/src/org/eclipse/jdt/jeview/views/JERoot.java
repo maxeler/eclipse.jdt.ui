@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2005, 2007 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -35,16 +38,16 @@ public class JERoot extends JEAttribute {
 					return new JEJarEntryResource(null, null, (IJarEntryResource) element);
 				else
 					throw new IllegalArgumentException(String.valueOf(element));
-				
+
 			}
 		}.mapToList(javaElementsOrResources);
-		
+
 //		fJavaElements= Mapper.build(javaElements, new Mapper<IJavaElement, JavaElement>() {
 //			@Override public JavaElement map(IJavaElement element) {
 //				return new JavaElement(null, element);
 //			}
 //		});
-		
+
 //		fJavaElements= new ArrayList<JavaElement>(javaElements.size());
 //		for (IJavaElement javaElement : javaElements) {
 //			fJavaElements.add(new JavaElement(null, javaElement));
@@ -65,10 +68,10 @@ public class JERoot extends JEAttribute {
 	public Object getWrappedObject() {
 		return null;
 	}
-	
+
 	@Override
 	public String getLabel() {
-		StringBuffer buf = new StringBuffer("root: ");
+		StringBuilder buf = new StringBuilder("root: ");
 		boolean first= true;
 		for (JEAttribute att : fJEAttributes) {
 			if (! first)
@@ -86,11 +89,11 @@ public class JERoot extends JEAttribute {
 		if (obj == null || !obj.getClass().equals(getClass())) {
 			return false;
 		}
-		
+
 		JERoot other= (JERoot) obj;
 		return fJEAttributes.equals(other.fJEAttributes);
 	}
-	
+
 	@Override
 	public int hashCode() {
 		return fJEAttributes.hashCode();

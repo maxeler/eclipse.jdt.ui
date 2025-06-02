@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -19,7 +22,7 @@ import org.eclipse.jface.text.Region;
 
 /**
  * Provides the inherited double click behavior and allows <code>@identifier</code> to be selected.
- * 
+ *
  * @since 3.1
  */
 public class JavadocDoubleClickStrategy extends PartitionDoubleClickSelector {
@@ -31,7 +34,7 @@ public class JavadocDoubleClickStrategy extends PartitionDoubleClickSelector {
 
 	/**
 	 * Returns a region describing the word around <code>position</code>.
-	 * 
+	 *
 	 * @param document the document
 	 * @param position the offset around which to return the word
 	 * @return the word's region, or <code>null</code> for no selection
@@ -48,7 +51,7 @@ public class JavadocDoubleClickStrategy extends PartitionDoubleClickSelector {
 			IRegion line= document.getLineInformationOfOffset(position);
 			if (position == line.getOffset() + line.getLength())
 				return null;
-			
+
 			int start= word.getOffset();
 			int end= start + word.getLength();
 

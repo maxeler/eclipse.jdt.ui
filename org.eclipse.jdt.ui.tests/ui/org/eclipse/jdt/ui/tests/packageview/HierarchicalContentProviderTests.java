@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -17,9 +20,17 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.AfterEachCallback;
+import org.junit.jupiter.api.extension.BeforeEachCallback;
+import org.junit.jupiter.api.extension.ExtensionContext;
+import org.junit.jupiter.api.extension.RegisterExtension;
+
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 import org.eclipse.jdt.testplugin.JavaTestPlugin;
 
+import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.Path;
 
 import org.eclipse.jdt.core.IClassFile;
@@ -35,15 +46,9 @@ import org.eclipse.jdt.ui.PreferenceConstants;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.packageview.PackageExplorerContentProvider;
 
-import junit.extensions.TestSetup;
-import junit.framework.Test;
-import junit.framework.TestCase;
-import junit.framework.TestSuite;
+public class HierarchicalContentProviderTests {
 
-
-public class HierarchicalContentProviderTests extends TestCase {
-
-	private static class MyTestSetup extends TestSetup {
+	private static class MyTestSetup implements BeforeEachCallback, AfterEachCallback {
 
 		public static IJavaProject fJProject;
 		public static IPackageFragmentRoot fJAR;
@@ -51,11 +56,8 @@ public class HierarchicalContentProviderTests extends TestCase {
 
 		public static List<String> fExpectedInJAR, fExpectedInCF;
 
-		public MyTestSetup(Test test) {
-			super(test);
-		}
 		@Override
-		protected void setUp() throws Exception {
+		public void beforeEach(ExtensionContext context) throws Exception {
 			fJProject= JavaProjectHelper.createJavaProject("Testing", "bin");
 			JavaProjectHelper.addRTJar(fJProject);
 
@@ -71,49 +73,30 @@ public class HierarchicalContentProviderTests extends TestCase {
 
 		private static List<String> getExpected(IPackageFragmentRoot root) throws JavaModelException {
 			ArrayList<String> res= new ArrayList<>();
-			IJavaElement[] packages= root.getChildren();
-			for (int i= 0; i < packages.length; i++) {
-				IJavaElement[] files= ((IPackageFragment) packages[i]).getChildren();
-				for (int j= 0; j < files.length; j++) {
-					testAndAdd(files[j], res);
+			for (IJavaElement p : root.getChildren()) {
+				for (IJavaElement file : ((IPackageFragment) p).getChildren()) {
+					testAndAdd(file, res);
 				}
 			}
 			return res;
 		}
 
 		@Override
-		protected void tearDown() throws Exception {
-			JavaProjectHelper.delete(fJProject);
+		public void afterEach(ExtensionContext context) {
+			try {
+				JavaProjectHelper.delete(fJProject);
+			} catch (CoreException e) {
+				// TODO Auto-generated catch block
+				e.printStackTrace();
+			}
 			fExpectedInJAR= null;
 			fExpectedInCF= null;
 		}
 	}
 
 
-	private static final Class<HierarchicalContentProviderTests> THIS= HierarchicalContentProviderTests.class;
-
-	public HierarchicalContentProviderTests(String name) {
-		super(name);
-	}
-
-	public static Test suite() {
-		return setUpTest(new TestSuite(THIS));
-	}
-
-	public static Test setUpTest(Test test) {
-		return new MyTestSetup(test);
-	}
-
-	@Override
-	protected void setUp() throws Exception {
-		super.setUp();
-	}
-
-	@Override
-	protected void tearDown() throws Exception {
-		super.tearDown();
-	}
-
+	@RegisterExtension
+	public MyTestSetup mytestsetup=new MyTestSetup();
 
 	private static void testAndAdd(Object curr, List<String> res) {
 		if (curr instanceof ICompilationUnit || curr instanceof IClassFile) {
@@ -122,21 +105,25 @@ public class HierarchicalContentProviderTests extends TestCase {
 		}
 	}
 
+	@Test
 	public void testJARHierarchical() {
 		List<String> res= collectChildren(MyTestSetup.fJAR, false, false);
 		assertEquals(MyTestSetup.fExpectedInJAR, res);
 	}
 
+	@Test
 	public void testJARFoldedHierarchical() {
 		List<String> res= collectChildren(MyTestSetup.fJAR, true, false);
 		assertEquals(MyTestSetup.fExpectedInJAR, res);
 	}
 
+	@Test
 	public void testClassFolderHierarchical() {
 		List<String> res= collectChildren(MyTestSetup.fClassfolder, false, false);
 		assertEquals(MyTestSetup.fExpectedInCF, res);
 	}
 
+	@Test
 	public void testClassFolderFoldedHierarchical() {
 		List<String> res= collectChildren(MyTestSetup.fClassfolder, true, false);
 		assertEquals(MyTestSetup.fExpectedInCF, res);
@@ -146,15 +133,15 @@ public class HierarchicalContentProviderTests extends TestCase {
 
 
 	private void assertEquals(List<String> expected, List<String> current) {
-		assertEquals(getString(expected), getString(current));
+		Assertions.assertEquals(getString(expected), getString(current));
 	}
 
 
 	private String getString(List<String> list) {
 		Collections.sort(list, Collator.getInstance());
-		StringBuffer buf= new StringBuffer();
-		for (int i= 0; i < list.size(); i++) {
-			buf.append(list.get(i)).append('\n');
+		StringBuilder buf= new StringBuilder();
+		for (String element : list) {
+			buf.append(element).append('\n');
 		}
 		return buf.toString();
 	}
@@ -174,9 +161,7 @@ public class HierarchicalContentProviderTests extends TestCase {
 
 
 	private void collectChildren(PackageExplorerContentProvider provider, Object elem, List<String> result) {
-		Object[] children= provider.getChildren(elem);
-		for (int i= 0; i < children.length; i++) {
-			Object curr= children[i];
+		for (Object curr : provider.getChildren(elem)) {
 			testAndAdd(curr, result);
 			if (curr instanceof IPackageFragment) {
 				collectChildren(provider, curr, result);

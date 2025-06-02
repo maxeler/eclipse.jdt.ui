@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -92,7 +95,6 @@ public class MainMethodSearchEngine{
 	 * @param scope the search scope
 	 * @param style search style constants (see {@link IJavaElementSearchConstants})
 	 * @return the types found
-	 * @throws CoreException
 	 */
 	public IType[] searchMainMethods(IProgressMonitor pm, IJavaSearchScope scope, int style) throws CoreException {
 		List<IType> typesFound= new ArrayList<>(200);
@@ -115,8 +117,6 @@ public class MainMethodSearchEngine{
 	 * @param scope the search scope
 	 * @param style style search style constants (see {@link IJavaElementSearchConstants})
 	 * @return the types found
-	 * @throws InvocationTargetException
-	 * @throws InterruptedException
 	 */
 	public IType[] searchMainMethods(IRunnableContext context, final IJavaSearchScope scope, final int style) throws InvocationTargetException, InterruptedException  {
 		int allFlags=  IJavaElementSearchConstants.CONSIDER_EXTERNAL_JARS | IJavaElementSearchConstants.CONSIDER_BINARIES;
@@ -124,14 +124,11 @@ public class MainMethodSearchEngine{
 
 		final IType[][] res= new IType[1][];
 
-		IRunnableWithProgress runnable= new IRunnableWithProgress() {
-			@Override
-			public void run(IProgressMonitor pm) throws InvocationTargetException {
-				try {
-					res[0]= searchMainMethods(pm, scope, style);
-				} catch (CoreException e) {
-					throw new InvocationTargetException(e);
-				}
+		IRunnableWithProgress runnable= pm -> {
+			try {
+				res[0]= searchMainMethods(pm, scope, style);
+			} catch (CoreException e) {
+				throw new InvocationTargetException(e);
 			}
 		};
 		context.run(true, true, runnable);

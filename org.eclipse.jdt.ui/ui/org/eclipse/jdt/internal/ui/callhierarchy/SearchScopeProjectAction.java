@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *   Jesper Kamstrup Linnet (eclipse@kamstrup-linnet.dk) - initial API and implementation
@@ -46,8 +49,8 @@ class SearchScopeProjectAction extends SearchScopeAction {
 		}
 
 		HashSet<IJavaProject> projects= new HashSet<>();
-		for (int i= 0; i < members.length; i++) {
-			projects.add(members[i].getJavaProject());
+		for (IMember member : members) {
+			projects.add(member.getJavaProject());
 		}
 		return SearchEngine.createJavaSearchScope(
 				projects.toArray(new IJavaProject[projects.size()]),
@@ -64,8 +67,8 @@ class SearchScopeProjectAction extends SearchScopeAction {
 		IMember[] members= fGroup.getView().getInputElements();
 		if (members != null) {
 			HashSet<String> projectNames= new HashSet<>();
-			for (int i= 0; i < members.length; i++) {
-				projectNames.add(members[i].getJavaProject().getElementName());
+			for (IMember member : members) {
+				projectNames.add(member.getJavaProject().getElementName());
 			}
 			JavaSearchScopeFactory factory= JavaSearchScopeFactory.getInstance();
 			return factory.getProjectScopeDescription(

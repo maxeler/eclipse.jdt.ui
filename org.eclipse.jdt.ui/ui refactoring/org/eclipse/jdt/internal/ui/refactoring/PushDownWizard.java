@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -14,7 +17,6 @@ import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
@@ -32,28 +34,20 @@ import org.eclipse.swt.widgets.Table;
 import org.eclipse.swt.widgets.TableColumn;
 
 import org.eclipse.core.runtime.Assert;
-import org.eclipse.core.runtime.IProgressMonitor;
 
 import org.eclipse.jface.dialogs.Dialog;
 import org.eclipse.jface.dialogs.IDialogConstants;
 import org.eclipse.jface.layout.PixelConverter;
-import org.eclipse.jface.operation.IRunnableWithProgress;
 import org.eclipse.jface.viewers.ArrayContentProvider;
 import org.eclipse.jface.viewers.CellEditor;
-import org.eclipse.jface.viewers.CheckStateChangedEvent;
 import org.eclipse.jface.viewers.ColumnWeightData;
 import org.eclipse.jface.viewers.ComboBoxCellEditor;
-import org.eclipse.jface.viewers.DoubleClickEvent;
 import org.eclipse.jface.viewers.ICellModifier;
-import org.eclipse.jface.viewers.ICheckStateListener;
-import org.eclipse.jface.viewers.IDoubleClickListener;
 import org.eclipse.jface.viewers.ILabelProvider;
 import org.eclipse.jface.viewers.ISelection;
-import org.eclipse.jface.viewers.ISelectionChangedListener;
 import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.jface.viewers.ITableLabelProvider;
 import org.eclipse.jface.viewers.LabelProvider;
-import org.eclipse.jface.viewers.SelectionChangedEvent;
 import org.eclipse.jface.viewers.StructuredSelection;
 import org.eclipse.jface.viewers.TableLayout;
 import org.eclipse.jface.window.Window;
@@ -162,7 +156,7 @@ public final class PushDownWizard extends RefactoringWizard {
 					return null;
 
 				final MemberActionInfo info= (MemberActionInfo) element;
-				return new Integer(info.getAction());
+				return Integer.valueOf(info.getAction());
 			}
 
 			@Override
@@ -170,7 +164,7 @@ public final class PushDownWizard extends RefactoringWizard {
 				if (!ACTION_PROPERTY.equals(property))
 					return;
 
-				final int action= ((Integer) value).intValue();
+				final int action= ((Integer) value);
 				MemberActionInfo info;
 				if (element instanceof Item) {
 					info= (MemberActionInfo) ((Item) element).getData();
@@ -197,16 +191,17 @@ public final class PushDownWizard extends RefactoringWizard {
 
 		private static int countEditableInfos(final MemberActionInfo[] infos) {
 			int result= 0;
-			for (int index= 0; index < infos.length; index++) {
-				if (infos[index].isEditable())
+			for (MemberActionInfo info : infos) {
+				if (info.isEditable()) {
 					result++;
+				}
 			}
 			return result;
 		}
 
 		private static void setInfoAction(final MemberActionInfo[] infos, final int action) {
-			for (int index= 0; index < infos.length; index++) {
-				infos[index].setAction(action);
+			for (MemberActionInfo info : infos) {
+				info.setAction(action);
 			}
 		}
 
@@ -247,10 +242,8 @@ public final class PushDownWizard extends RefactoringWizard {
 		}
 
 		private int countInfosForAction(final int action) {
-			final MemberActionInfo[] infos= (MemberActionInfo[]) fTableViewer.getInput();
 			int count= 0;
-			for (int index= 0; index < infos.length; index++) {
-				final MemberActionInfo info= infos[index];
+			for (MemberActionInfo info : (MemberActionInfo[]) fTableViewer.getInput()) {
 				if (info.getAction() == action)
 					count++;
 			}
@@ -362,35 +355,19 @@ public final class PushDownWizard extends RefactoringWizard {
 
 			fTableViewer= new PullPushCheckboxTableViewer(table);
 			fTableViewer.setUseHashlookup(true);
-			fTableViewer.setContentProvider(new ArrayContentProvider());
+			fTableViewer.setContentProvider(ArrayContentProvider.getInstance());
 			fTableViewer.setLabelProvider(new MemberActionInfoLabelProvider());
-			fTableViewer.addSelectionChangedListener(new ISelectionChangedListener() {
-
-				@Override
-				public void selectionChanged(final SelectionChangedEvent event) {
-					PushDownInputPage.this.updateButtonEnablementState((IStructuredSelection) event.getSelection());
-				}
+			fTableViewer.addSelectionChangedListener(event -> PushDownInputPage.this.updateButtonEnablementState((IStructuredSelection) event.getSelection()));
+			fTableViewer.addCheckStateListener(event -> {
+				final boolean checked= event.getChecked();
+				final MemberActionInfo info= (MemberActionInfo) event.getElement();
+				if (checked)
+					info.setAction(MemberActionInfo.PUSH_DOWN_ACTION);
+				else
+					info.setAction(MemberActionInfo.NO_ACTION);
+				updateWizardPage(null, true);
 			});
-			fTableViewer.addCheckStateListener(new ICheckStateListener() {
-
-				@Override
-				public void checkStateChanged(final CheckStateChangedEvent event) {
-					final boolean checked= event.getChecked();
-					final MemberActionInfo info= (MemberActionInfo) event.getElement();
-					if (checked)
-						info.setAction(MemberActionInfo.PUSH_DOWN_ACTION);
-					else
-						info.setAction(MemberActionInfo.NO_ACTION);
-					updateWizardPage(null, true);
-				}
-			});
-			fTableViewer.addDoubleClickListener(new IDoubleClickListener() {
-
-				@Override
-				public void doubleClick(final DoubleClickEvent event) {
-					PushDownInputPage.this.editSelectedMembers();
-				}
-			});
+			fTableViewer.addDoubleClickListener(event -> PushDownInputPage.this.editSelectedMembers());
 
 			fTableViewer.setInput(fProcessor.getMemberActionInfos());
 			updateWizardPage(null, false);
@@ -428,9 +405,9 @@ public final class PushDownWizard extends RefactoringWizard {
 		private Map<String, Integer> createStringMappingForSelectedElements() {
 			final Map<String, Integer> result= new HashMap<>();
 			int action= MemberActionInfo.PUSH_DOWN_ACTION;
-			result.put(MemberActionInfoLabelProvider.getActionLabel(action), new Integer(action));
+			result.put(MemberActionInfoLabelProvider.getActionLabel(action), action);
 			int action1= MemberActionInfo.PUSH_ABSTRACT_ACTION;
-			result.put(MemberActionInfoLabelProvider.getActionLabel(action1), new Integer(action1));
+			result.put(MemberActionInfoLabelProvider.getActionLabel(action1), action1);
 			return result;
 		}
 
@@ -444,7 +421,7 @@ public final class PushDownWizard extends RefactoringWizard {
 						selectedMembers[0].getMember(), JavaElementLabels.M_PARAMETER_TYPES)) : Messages.format(RefactoringMessages.PushDownInputPage_Mark_selected_members_plural, String
 						.valueOf(selectedMembers.length));
 				final Map<String, Integer> stringMapping= createStringMappingForSelectedElements();
-				final String[] keys= stringMapping.keySet().toArray(new String[stringMapping.keySet().size()]);
+				final String[] keys= stringMapping.keySet().toArray(new String[stringMapping.size()]);
 				Arrays.sort(keys);
 				final int initialSelectionIndex= getInitialSelectionIndexForEditDialog(stringMapping, keys);
 
@@ -452,7 +429,7 @@ public final class PushDownWizard extends RefactoringWizard {
 				dialog.setBlockOnOpen(true);
 				if (dialog.open() == Window.CANCEL)
 					return;
-				final int action= stringMapping.get(dialog.getSelectedString()).intValue();
+				final int action= stringMapping.get(dialog.getSelectedString());
 				setInfoAction(selectedMembers, action);
 			} finally {
 				updateWizardPage(preserved, true);
@@ -468,8 +445,7 @@ public final class PushDownWizard extends RefactoringWizard {
 		private MemberActionInfo[] getActiveInfos() {
 			final MemberActionInfo[] infos= fProcessor.getMemberActionInfos();
 			final List<MemberActionInfo> result= new ArrayList<>(infos.length);
-			for (int index= 0; index < infos.length; index++) {
-				final MemberActionInfo info= infos[index];
+			for (MemberActionInfo info : infos) {
 				if (info.isActive())
 					result.add(info);
 			}
@@ -482,9 +458,10 @@ public final class PushDownWizard extends RefactoringWizard {
 				return -1;
 
 			final int code= infos[0].getAction();
-			for (int index= 0; index < infos.length; index++) {
-				if (code != infos[index].getAction())
+			for (MemberActionInfo info : infos) {
+				if (code != info.getAction()) {
 					return -1;
+				}
 			}
 			return code;
 		}
@@ -493,9 +470,9 @@ public final class PushDownWizard extends RefactoringWizard {
 			final int commonActionCode= getCommonActionCodeForSelectedInfos();
 			if (commonActionCode == -1)
 				return 0;
-			for (final Iterator<String> iterator= mapping.keySet().iterator(); iterator.hasNext();) {
-				final String key= iterator.next();
-				final int action= mapping.get(key).intValue();
+			for (Map.Entry<String, Integer> entry : mapping.entrySet()) {
+				String key = entry.getKey();
+				final int action= entry.getValue();
 				if (commonActionCode == action) {
 					for (int index= 0; index < keys.length; index++) {
 						if (key.equals(keys[index]))
@@ -510,8 +487,8 @@ public final class PushDownWizard extends RefactoringWizard {
 		private IMember[] getMembers() {
 			final MemberActionInfo[] infos= (MemberActionInfo[]) fTableViewer.getInput();
 			final List<IMember> result= new ArrayList<>(infos.length);
-			for (int index= 0; index < infos.length; index++) {
-				result.add(infos[index].getMember());
+			for (MemberActionInfo info : infos) {
+				result.add(info.getMember());
 			}
 			return result.toArray(new IMember[result.size()]);
 		}
@@ -524,18 +501,14 @@ public final class PushDownWizard extends RefactoringWizard {
 
 		public void markAdditionalRequiredMembersAsMembersToPushDown() {
 			try {
-				PlatformUI.getWorkbench().getActiveWorkbenchWindow().run(false, false, new IRunnableWithProgress() {
-
-					@Override
-					public void run(final IProgressMonitor pm) throws InvocationTargetException {
-						try {
-							fProcessor.computeAdditionalRequiredMembersToPushDown(pm);
-							updateWizardPage(null, true);
-						} catch (final JavaModelException e) {
-							throw new InvocationTargetException(e);
-						} finally {
-							pm.done();
-						}
+				PlatformUI.getWorkbench().getActiveWorkbenchWindow().run(false, false, pm -> {
+					try {
+						fProcessor.computeAdditionalRequiredMembersToPushDown(pm);
+						updateWizardPage(null, true);
+					} catch (final JavaModelException e) {
+						throw new InvocationTargetException(e);
+					} finally {
+						pm.done();
 					}
 				});
 			} catch (final InvocationTargetException e) {
@@ -547,10 +520,11 @@ public final class PushDownWizard extends RefactoringWizard {
 
 		private void setActionForMembers(final IMember[] members, final int action) {
 			final MemberActionInfo[] infos= (MemberActionInfo[]) fTableViewer.getInput();
-			for (int offset= 0; offset < members.length; offset++) {
-				for (int index= 0; index < infos.length; index++) {
-					if (infos[index].getMember().equals(members[offset]))
-						infos[index].setAction(action);
+			for (IMember member : members) {
+				for (MemberActionInfo info : infos) {
+					if (info.getMember().equals(member)) {
+						info.setAction(action);
+					}
 				}
 			}
 		}
@@ -559,20 +533,16 @@ public final class PushDownWizard extends RefactoringWizard {
 			final ComboBoxCellEditor comboBoxCellEditor= new ComboBoxCellEditor();
 			comboBoxCellEditor.setStyle(SWT.READ_ONLY);
 			fTableViewer.setCellEditors(new CellEditor[] { null, comboBoxCellEditor});
-			fTableViewer.addSelectionChangedListener(new ISelectionChangedListener() {
-
-				@Override
-				public void selectionChanged(final SelectionChangedEvent event) {
-					if (comboBoxCellEditor.getControl() == null & !table.isDisposed())
-						comboBoxCellEditor.create(table);
-					Assert.isTrue(event.getSelection() instanceof IStructuredSelection);
-					final IStructuredSelection ss= (IStructuredSelection) event.getSelection();
-					if (ss.size() != 1)
-						return;
-					final MemberActionInfo mac= (MemberActionInfo) ss.getFirstElement();
-					comboBoxCellEditor.setItems(MemberActionInfoLabelProvider.getAvailableActionLabels(mac));
-					comboBoxCellEditor.setValue(new Integer(mac.getAction()));
-				}
+			fTableViewer.addSelectionChangedListener(event -> {
+				if (comboBoxCellEditor.getControl() == null && !table.isDisposed())
+					comboBoxCellEditor.create(table);
+				Assert.isTrue(event.getSelection() instanceof IStructuredSelection);
+				final IStructuredSelection ss= (IStructuredSelection) event.getSelection();
+				if (ss.size() != 1)
+					return;
+				final MemberActionInfo mac= (MemberActionInfo) ss.getFirstElement();
+				comboBoxCellEditor.setItems(MemberActionInfoLabelProvider.getAvailableActionLabels(mac));
+				comboBoxCellEditor.setValue(Integer.valueOf(mac.getAction()));
 			});
 
 			final ICellModifier cellModifier= new PushDownCellModifier();

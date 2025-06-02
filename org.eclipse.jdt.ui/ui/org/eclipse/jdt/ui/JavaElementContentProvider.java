@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -153,15 +156,11 @@ public class JavaElementContentProvider extends StandardJavaElementContentProvid
 				Object grandparent= internalGetParent(parent);
 				// 1GE8SI6: ITPJUI:WIN98 - Rename is not shown in Packages View
 				// avoid posting a refresh to an invisible parent
-				if (parent.equals(fInput)) {
+				if (parent.equals(fInput) || !(fViewer.testFindItem(parent) == null)) {
 					postRefresh(parent);
 				} else {
-					// refresh from grandparent if parent isn't visible yet
-					if (fViewer.testFindItem(parent) == null)
-						postRefresh(grandparent);
-					else {
-						postRefresh(parent);
-					}
+				    // refresh from grandparent if parent isn't visible yet
+					postRefresh(grandparent);
 				}
 			} else {
 				postAdd(parent, element);
@@ -188,9 +187,8 @@ public class JavaElementContentProvider extends StandardJavaElementContentProvid
 		}
 
 		if (delta.getResourceDeltas() != null) {
-			IResourceDelta[] rd= delta.getResourceDeltas();
-			for (int i= 0; i < rd.length; i++) {
-				processResourceDelta(rd[i], element);
+			for (IResourceDelta r : delta.getResourceDeltas()) {
+				processResourceDelta(r, element);
 			}
 		}
 
@@ -215,8 +213,8 @@ public class JavaElementContentProvider extends StandardJavaElementContentProvid
 				postRefresh(element);
 			return;
 		}
-		for (int i= 0; i < affectedChildren.length; i++) {
-			processDelta(affectedChildren[i]);
+		for (IJavaElementDelta affectedChild : affectedChildren) {
+			processDelta(affectedChild);
 		}
 	}
 
@@ -232,14 +230,11 @@ public class JavaElementContentProvider extends StandardJavaElementContentProvid
 	 * Updates the package icon
 	 */
 	 private void updatePackageIcon(final IJavaElement element) {
-	 	postRunnable(new Runnable() {
-			@Override
-			public void run() {
-				// 1GF87WR: ITPUI:ALL - SWTEx + NPE closing a workbench window.
-				Control ctrl= fViewer.getControl();
-				if (ctrl != null && !ctrl.isDisposed())
-					fViewer.update(element, new String[]{IBasicPropertyConstants.P_IMAGE});
-			}
+	 	postRunnable(() -> {
+			// 1GF87WR: ITPUI:ALL - SWTEx + NPE closing a workbench window.
+			Control ctrl= fViewer.getControl();
+			if (ctrl != null && !ctrl.isDisposed())
+				fViewer.update(element, new String[]{IBasicPropertyConstants.P_IMAGE});
 		});
 	 }
 
@@ -276,43 +271,35 @@ public class JavaElementContentProvider extends StandardJavaElementContentProvid
 			return;
 		}
 
-		for (int i= 0; i < affectedChildren.length; i++)
-			processResourceDelta(affectedChildren[i], resource);
+		for (IResourceDelta affectedChild : affectedChildren) {
+			processResourceDelta(affectedChild, resource);
+		}
 	}
 
 	private void postRefresh(final Object root) {
-		postRunnable(new Runnable() {
-			@Override
-			public void run() {
-				// 1GF87WR: ITPUI:ALL - SWTEx + NPE closing a workbench window.
-				Control ctrl= fViewer.getControl();
-				if (ctrl != null && !ctrl.isDisposed())
-					fViewer.refresh(root);
-			}
+		postRunnable(() -> {
+			// 1GF87WR: ITPUI:ALL - SWTEx + NPE closing a workbench window.
+			Control ctrl= fViewer.getControl();
+			if (ctrl != null && !ctrl.isDisposed())
+				fViewer.refresh(root);
 		});
 	}
 
 	private void postAdd(final Object parent, final Object element) {
-		postRunnable(new Runnable() {
-			@Override
-			public void run() {
-				// 1GF87WR: ITPUI:ALL - SWTEx + NPE closing a workbench window.
-				Control ctrl= fViewer.getControl();
-				if (ctrl != null && !ctrl.isDisposed())
-					fViewer.add(parent, element);
-			}
+		postRunnable(() -> {
+			// 1GF87WR: ITPUI:ALL - SWTEx + NPE closing a workbench window.
+			Control ctrl= fViewer.getControl();
+			if (ctrl != null && !ctrl.isDisposed())
+				fViewer.add(parent, element);
 		});
 	}
 
 	private void postRemove(final Object element) {
-		postRunnable(new Runnable() {
-			@Override
-			public void run() {
-				// 1GF87WR: ITPUI:ALL - SWTEx + NPE closing a workbench window.
-				Control ctrl= fViewer.getControl();
-				if (ctrl != null && !ctrl.isDisposed())
-					fViewer.remove(element);
-			}
+		postRunnable(() -> {
+			// 1GF87WR: ITPUI:ALL - SWTEx + NPE closing a workbench window.
+			Control ctrl= fViewer.getControl();
+			if (ctrl != null && !ctrl.isDisposed())
+				fViewer.remove(element);
 		});
 	}
 

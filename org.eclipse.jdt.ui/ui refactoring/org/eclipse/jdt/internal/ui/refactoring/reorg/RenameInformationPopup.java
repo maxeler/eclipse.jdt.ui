@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2007, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2007, 2018 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -17,15 +20,11 @@ import org.eclipse.swt.custom.StyledText;
 import org.eclipse.swt.events.ControlAdapter;
 import org.eclipse.swt.events.ControlEvent;
 import org.eclipse.swt.events.ControlListener;
-import org.eclipse.swt.events.DisposeEvent;
-import org.eclipse.swt.events.DisposeListener;
 import org.eclipse.swt.events.KeyEvent;
 import org.eclipse.swt.events.KeyListener;
 import org.eclipse.swt.events.MouseAdapter;
 import org.eclipse.swt.events.MouseEvent;
 import org.eclipse.swt.events.MouseListener;
-import org.eclipse.swt.events.PaintEvent;
-import org.eclipse.swt.events.PaintListener;
 import org.eclipse.swt.events.SelectionAdapter;
 import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.events.ShellAdapter;
@@ -62,6 +61,10 @@ import org.eclipse.jface.bindings.keys.IKeyLookup;
 import org.eclipse.jface.bindings.keys.KeyLookupFactory;
 import org.eclipse.jface.bindings.keys.KeyStroke;
 import org.eclipse.jface.dialogs.IDialogSettings;
+import org.eclipse.jface.preference.JFacePreferences;
+import org.eclipse.jface.resource.ColorRegistry;
+import org.eclipse.jface.resource.JFaceColors;
+import org.eclipse.jface.resource.JFaceResources;
 import org.eclipse.jface.util.Geometry;
 import org.eclipse.jface.util.Util;
 
@@ -79,6 +82,7 @@ import org.eclipse.jface.text.source.ISourceViewer;
 import org.eclipse.ui.IPartListener2;
 import org.eclipse.ui.IWorkbenchPart;
 import org.eclipse.ui.IWorkbenchPartReference;
+import org.eclipse.ui.IWorkbenchWindow;
 import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.dialogs.PreferencesUtil;
 import org.eclipse.ui.keys.IBindingService;
@@ -107,28 +111,29 @@ public class RenameInformationPopup implements IWidgetTokenKeeper, IWidgetTokenK
 			fEditor.getSite().getShell().addControlListener(this);
 			viewer.addTextListener(this);
 			viewer.addViewportListener(this);
-			fPopup.addDisposeListener(new DisposeListener() {
-				@Override
-				public void widgetDisposed(DisposeEvent e) {
-					fEditor.getSite().getWorkbenchWindow().getPartService().removePartListener(PopupVisibilityManager.this);
-					if (! textWidget.isDisposed()) {
-						textWidget.removeControlListener(PopupVisibilityManager.this);
-						textWidget.removeMouseListener(PopupVisibilityManager.this);
-						textWidget.removeKeyListener(PopupVisibilityManager.this);
-					}
-					fEditor.getSite().getShell().removeControlListener(PopupVisibilityManager.this);
-					viewer.removeTextListener(PopupVisibilityManager.this);
-					viewer.removeViewportListener(PopupVisibilityManager.this);
-					if (fMenuImage != null) {
-						fMenuImage.dispose();
-						fMenuImage= null;
-					}
-					if (fMenuManager != null) {
-						fMenuManager.dispose();
-						fMenuManager= null;
-					}
-					fRenameLinkedMode.cancel();
+			fPopup.addDisposeListener(e -> {
+				IWorkbenchWindow workbenchWindow= fEditor.getSite().getWorkbenchWindow();
+				if (workbenchWindow == null) {
+					return; // happens on eclipse restart
 				}
+				workbenchWindow.getPartService().removePartListener(PopupVisibilityManager.this);
+				if (! textWidget.isDisposed()) {
+					textWidget.removeControlListener(PopupVisibilityManager.this);
+					textWidget.removeMouseListener(PopupVisibilityManager.this);
+					textWidget.removeKeyListener(PopupVisibilityManager.this);
+				}
+				fEditor.getSite().getShell().removeControlListener(PopupVisibilityManager.this);
+				viewer.removeTextListener(PopupVisibilityManager.this);
+				viewer.removeViewportListener(PopupVisibilityManager.this);
+				if (fMenuImage != null) {
+					fMenuImage.dispose();
+					fMenuImage= null;
+				}
+				if (fMenuManager != null) {
+					fMenuManager.dispose();
+					fMenuManager= null;
+				}
+				fRenameLinkedMode.cancel();
 			});
 		}
 
@@ -340,26 +345,17 @@ public class RenameInformationPopup implements IWidgetTokenKeeper, IWidgetTokenK
 					return;
 
 				final Shell editorShell= fEditor.getSite().getShell();
-				display.asyncExec(new Runnable() {
-					// post to UI thread since editor shell only gets activated after popup has lost focus
-					@Override
-					public void run() {
-						Shell activeShell= display.getActiveShell();
-						if (activeShell != editorShell) {
-							fRenameLinkedMode.cancel();
-						}
+				display.asyncExec(() -> {
+					Shell activeShell= display.getActiveShell();
+					if (activeShell != editorShell) {
+						fRenameLinkedMode.cancel();
 					}
 				});
 			}
 		});
 
 		if (! MAC) { // carbon and cocoa draw their own border...
-			fPopup.addPaintListener(new PaintListener() {
-				@Override
-				public void paintControl(PaintEvent pe) {
-					pe.gc.drawPolygon(getPolygon(true));
-				}
-			});
+			fPopup.addPaintListener(pe -> pe.gc.drawPolygon(getPolygon(true)));
 		}
 
 //		fPopup.moveBelow(null); // make sure hovers are on top of the info popup
@@ -617,7 +613,7 @@ public class RenameInformationPopup implements IWidgetTokenKeeper, IWidgetTokenK
 			return;
 		}
 		fSnapPositionChanged= false;
-		
+
 		boolean isUnderLeft= fSnapPosition == SNAP_POSITION_UNDER_LEFT_FIELD;
 		boolean isOverLeft= fSnapPosition == SNAP_POSITION_OVER_LEFT_FIELD;
 		fPopupLayout.marginTop= isUnderLeft ? HAH : 0;
@@ -701,8 +697,8 @@ public class RenameInformationPopup implements IWidgetTokenKeeper, IWidgetTokenK
 
 	private void createContent(Composite parent) {
 		Display display= parent.getDisplay();
-		Color foreground= display.getSystemColor(SWT.COLOR_INFO_FOREGROUND);
-		Color background= display.getSystemColor(SWT.COLOR_INFO_BACKGROUND);
+		Color foreground= getInformationForegroundColor(display);
+		Color background= getInformationBackgroundColor(display);
 		addMoveSupport(fPopup, parent);
 
 		StyledText hint= new StyledText(fPopup, SWT.READ_ONLY | SWT.SINGLE);
@@ -781,7 +777,7 @@ public class RenameInformationPopup implements IWidgetTokenKeeper, IWidgetTokenK
 			@Override
 			public void menuAboutToShow(IMenuManager manager) {
 				boolean canRefactor= ! fRenameLinkedMode.isOriginalName();
-				
+
 				IAction refactorAction= new Action(ReorgMessages.RenameInformationPopup_RenameInWorkspace) {
 					@Override
 					public void run() {
@@ -872,9 +868,8 @@ public class RenameInformationPopup implements IWidgetTokenKeeper, IWidgetTokenK
 	private static void recursiveSetBackgroundColor(Control control, Color color) {
 		control.setBackground(color);
 		if (control instanceof Composite) {
-			Control[] children= ((Composite) control).getChildren();
-			for (int i= 0; i < children.length; i++) {
-				recursiveSetBackgroundColor(children[i], color);
+			for (Control child : ((Composite) control).getChildren()) {
+				recursiveSetBackgroundColor(child, color);
 			}
 		}
 	}
@@ -915,5 +910,27 @@ public class RenameInformationPopup implements IWidgetTokenKeeper, IWidgetTokenK
 		if (fToolBar != null && ! fToolBar.isDisposed())
 			showMenu(fToolBar);
 		return true;
+	}
+
+	private static Color getInformationForegroundColor(Display display) {
+		ColorRegistry colorRegistry = JFaceResources.getColorRegistry();
+		Color foreground = colorRegistry.get(JFacePreferences.INFORMATION_FOREGROUND_COLOR);
+
+		if (foreground == null) {
+			return JFaceColors.getInformationViewerForegroundColor(display);
+		}
+
+		return foreground;
+	}
+
+	private static Color getInformationBackgroundColor(Display display) {
+		ColorRegistry colorRegistry = JFaceResources.getColorRegistry();
+		Color background = colorRegistry.get(JFacePreferences.INFORMATION_BACKGROUND_COLOR);
+
+		if (background == null) {
+			return JFaceColors.getInformationViewerBackgroundColor(display);
+		}
+
+		return background;
 	}
 }

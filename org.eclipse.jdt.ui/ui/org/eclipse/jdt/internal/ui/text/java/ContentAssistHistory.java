@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2005, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -31,7 +34,6 @@ import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.transform.OutputKeys;
 import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerException;
-import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
 
@@ -49,7 +51,7 @@ import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.NullProgressMonitor;
-import org.eclipse.core.runtime.Preferences;
+import org.eclipse.core.runtime.preferences.IEclipsePreferences;
 
 import org.eclipse.jdt.core.Flags;
 import org.eclipse.jdt.core.IType;
@@ -59,6 +61,7 @@ import org.eclipse.jdt.core.JavaModelException;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.JavaUIException;
 import org.eclipse.jdt.internal.ui.JavaUIStatus;
+import org.eclipse.jdt.internal.ui.util.XmlProcessorFactoryJdtUi;
 
 /**
  * An LRU cache for code assist.
@@ -82,7 +85,7 @@ public final class ContentAssistHistory {
 
 		public void store(ContentAssistHistory history, StreamResult result) throws CoreException {
 			try {
-				DocumentBuilderFactory factory= DocumentBuilderFactory.newInstance();
+				DocumentBuilderFactory factory= XmlProcessorFactoryJdtUi.createDocumentBuilderFactoryWithErrorOnDOCTYPE();
 				DocumentBuilder builder= factory.newDocumentBuilder();
 				Document document= builder.newDocument();
 
@@ -91,31 +94,26 @@ public final class ContentAssistHistory {
 				rootElement.setAttribute(ATTRIBUTE_MAX_RHS, Integer.toString(history.fMaxRHS));
 				document.appendChild(rootElement);
 
-				for (Iterator<String> leftHandSides= history.fLHSCache.keySet().iterator(); leftHandSides.hasNext();) {
-					String lhs= leftHandSides.next();
+				for (Entry<String, MRUSet<String>> entry : history.fLHSCache.entrySet()) {
+					String lhs = entry.getKey();
 					Element lhsElement= document.createElement(NODE_LHS);
 					lhsElement.setAttribute(ATTRIBUTE_NAME, lhs);
 					rootElement.appendChild(lhsElement);
-
-					MRUSet<String> rightHandSides= history.fLHSCache.get(lhs);
-					for (Iterator<String> rhsIterator= rightHandSides.iterator(); rhsIterator.hasNext();) {
-						String rhs= rhsIterator.next();
+					for (String rhs : entry.getValue()) {
 						Element rhsElement= document.createElement(NODE_RHS);
 						rhsElement.setAttribute(ATTRIBUTE_NAME, rhs);
 						lhsElement.appendChild(rhsElement);
 					}
 				}
 
-				Transformer transformer=TransformerFactory.newInstance().newTransformer();
+				Transformer transformer= XmlProcessorFactoryJdtUi.createTransformerFactoryWithErrorOnDOCTYPE().newTransformer();
 				transformer.setOutputProperty(OutputKeys.METHOD, "xml"); //$NON-NLS-1$
 				transformer.setOutputProperty(OutputKeys.ENCODING, "UTF-8"); //$NON-NLS-1$
 				transformer.setOutputProperty(OutputKeys.INDENT, "no"); //$NON-NLS-1$
 				DOMSource source = new DOMSource(document);
 
 				transformer.transform(source, result);
-			} catch (TransformerException e) {
-				throw createException(e, JavaTextMessages.ContentAssistHistory_serialize_error);
-			} catch (ParserConfigurationException e) {
+			} catch (TransformerException | ParserConfigurationException e) {
 				throw createException(e, JavaTextMessages.ContentAssistHistory_serialize_error);
 			}
 		}
@@ -123,18 +121,14 @@ public final class ContentAssistHistory {
 		public ContentAssistHistory load(InputSource source) throws CoreException {
 			Element root;
 			try {
-				DocumentBuilder parser = DocumentBuilderFactory.newInstance().newDocumentBuilder();
+				DocumentBuilder parser = XmlProcessorFactoryJdtUi.createDocumentBuilderFactoryWithErrorOnDOCTYPE().newDocumentBuilder();
 				parser.setErrorHandler(new DefaultHandler());
 				root = parser.parse(source).getDocumentElement();
-			} catch (SAXException e) {
-				throw createException(e, JavaTextMessages.ContentAssistHistory_deserialize_error);
-			} catch (ParserConfigurationException e) {
-				throw createException(e, JavaTextMessages.ContentAssistHistory_deserialize_error);
-			} catch (IOException e) {
+			} catch (SAXException | ParserConfigurationException | IOException e) {
 				throw createException(e, JavaTextMessages.ContentAssistHistory_deserialize_error);
 			}
 
-			if (root == null || !root.getNodeName().equalsIgnoreCase(NODE_ROOT))
+			if (root == null || !NODE_ROOT.equalsIgnoreCase(root.getNodeName()))
 				return null;
 
 			int maxLHS= parseNaturalInt(root.getAttribute(ATTRIBUTE_MAX_LHS), DEFAULT_TRACKED_LHS);
@@ -148,7 +142,7 @@ public final class ContentAssistHistory {
 				Node lhsNode= list.item(i);
 				if (lhsNode.getNodeType() == Node.ELEMENT_NODE) {
 					Element lhsElement= (Element) lhsNode;
-					if (lhsElement.getNodeName().equalsIgnoreCase(NODE_LHS)) {
+					if (NODE_LHS.equalsIgnoreCase(lhsElement.getNodeName())) {
 						String lhs= lhsElement.getAttribute(ATTRIBUTE_NAME);
 						if (lhs != null) {
 							Set<String> cache= history.getCache(lhs);
@@ -158,7 +152,7 @@ public final class ContentAssistHistory {
 								Node rhsNode= children.item(j);
 								if (rhsNode.getNodeType() == Node.ELEMENT_NODE) {
 									Element rhsElement= (Element) rhsNode;
-									if (rhsElement.getNodeName().equalsIgnoreCase(NODE_RHS)) {
+									if (NODE_RHS.equalsIgnoreCase(rhsElement.getNodeName())) {
 										String rhs= rhsElement.getAttribute(ATTRIBUTE_NAME);
 										if (rhs != null) {
 											cache.add(rhs);
@@ -377,10 +371,10 @@ public final class ContentAssistHistory {
 			ITypeHierarchy hierarchy= rhs.newSupertypeHierarchy(getProgressMonitor());
 			if (hierarchy.contains(lhs)) {
 				// TODO remember for every member of the LHS hierarchy or not? Yes for now.
-				IType[] allLHSides= hierarchy.getAllSupertypes(lhs);
 				String rhsQualifiedName= rhs.getFullyQualifiedName();
-				for (int i= 0; i < allLHSides.length; i++)
-					rememberInternal(allLHSides[i], rhsQualifiedName);
+				for (IType lhSide : hierarchy.getAllSupertypes(lhs)) {
+					rememberInternal(lhSide, rhsQualifiedName);
+				}
 				rememberInternal(lhs, rhsQualifiedName);
 			}
 		} catch (JavaModelException x) {
@@ -404,7 +398,7 @@ public final class ContentAssistHistory {
 			int rank= 1;
 			for (Iterator<String> it= rhsCache.iterator(); it.hasNext(); rank++) {
 				String type= it.next();
-				history.put(type, new Integer(rank));
+				history.put(type, rank);
 			}
 			return new RHSHistory(history);
 		}
@@ -419,8 +413,7 @@ public final class ContentAssistHistory {
 	 */
 	public Map<String, RHSHistory> getEntireHistory() {
 		HashMap<String, RHSHistory> map= new HashMap<>((int) (fLHSCache.size() / 0.75));
-		for ( Iterator<Entry<String, MRUSet<String>>> it= fLHSCache.entrySet().iterator(); it.hasNext();) {
-			Entry<String, MRUSet<String>> entry= it.next();
+		for (Entry<String, MRUSet<String>> entry : fLHSCache.entrySet()) {
 			String lhs= entry.getKey();
 			map.put(lhs, getHistory(lhs));
 		}
@@ -462,12 +455,12 @@ public final class ContentAssistHistory {
 	 * @param preferences the preferences to store the history into
 	 * @param key the key under which to store the history
 	 * @throws CoreException if serialization fails
-	 * @see #load(Preferences, String) on how to restore a history stored by this method
+	 * @see #load(IEclipsePreferences, String) on how to restore a history stored by this method
 	 */
-	public static void store(ContentAssistHistory history, Preferences preferences, String key) throws CoreException {
+	public static void store(ContentAssistHistory history, IEclipsePreferences preferences, String key) throws CoreException {
 		StringWriter writer= new StringWriter();
 		new ReaderWriter().store(history, new StreamResult(writer));
-		preferences.setValue(key, writer.toString());
+		preferences.put(key, writer.toString());
 	}
 
 	/**
@@ -478,11 +471,11 @@ public final class ContentAssistHistory {
 	 * @return the deserialized history, or <code>null</code> if there is nothing stored under the
 	 *         given key
 	 * @throws CoreException if deserialization fails
-	 * @see #store(ContentAssistHistory, Preferences, String) on how to store a history such that it
+	 * @see #store(ContentAssistHistory, IEclipsePreferences, String) on how to store a history such that it
 	 *      can be read by this method
 	 */
-	public static ContentAssistHistory load(Preferences preferences, String key) throws CoreException {
-		String value= preferences.getString(key);
+	public static ContentAssistHistory load(IEclipsePreferences preferences, String key) throws CoreException {
+		String value= preferences.get(key, ""); //$NON-NLS-1$
 		if (value != null && value.length() > 0) {
 			return new ReaderWriter().load(new InputSource(new StringReader(value)));
 		}

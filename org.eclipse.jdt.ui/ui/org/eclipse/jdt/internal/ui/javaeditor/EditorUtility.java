@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2019 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,8 +15,10 @@ package org.eclipse.jdt.internal.ui.javaeditor;
 
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.osgi.framework.Bundle;
@@ -30,7 +35,6 @@ import org.eclipse.core.runtime.NullProgressMonitor;
 import org.eclipse.core.runtime.Platform;
 import org.eclipse.core.runtime.SafeRunner;
 import org.eclipse.core.runtime.Status;
-import org.eclipse.core.runtime.SubProgressMonitor;
 import org.eclipse.core.runtime.content.IContentDescription;
 import org.eclipse.core.runtime.content.IContentType;
 
@@ -101,6 +105,7 @@ import org.eclipse.jdt.internal.ui.IJavaStatusConstants;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.compare.JavaCompareUtilities;
 import org.eclipse.jdt.internal.ui.text.LineComparator;
+import org.eclipse.jdt.internal.ui.util.Progress;
 
 
 /**
@@ -161,6 +166,10 @@ public class EditorUtility {
 	 */
 	public static IEditorPart openInEditor(Object inputElement, boolean activate) throws PartInitException {
 
+		return openInSpecificEditor(inputElement, null, activate);
+	}
+
+	public static IEditorPart openInSpecificEditor(Object inputElement, String editorID, boolean activate) throws PartInitException {
 		if (inputElement instanceof IFile) {
 			IFile file= (IFile) inputElement;
 			if (!isClassFile(file))
@@ -169,19 +178,22 @@ public class EditorUtility {
 		}
 
 		IEditorPart editor= findEditor(inputElement, activate);
-		if (editor != null)
+		if (editor != null && (editorID == null || editorID.equals(editor.getEditorSite().getId())))
 			return editor;
 
 		IEditorInput input= getEditorInput(inputElement);
 		if (input == null)
-			throwPartInitException(JavaEditorMessages.EditorUtility_no_editorInput, IJavaStatusConstants.EDITOR_NO_EDITOR_INPUT);
+			throw new PartInitException(new Status(IStatus.ERROR, JavaUI.ID_PLUGIN, IJavaStatusConstants.EDITOR_NO_EDITOR_INPUT, JavaEditorMessages.EditorUtility_no_editorInput, null));
 
-		return openInEditor(input, getEditorID(input), activate);
+		if (editorID == null) {
+			editorID = getEditorID(input);
+		}
+		return openInEditor(input, editorID, activate);
 	}
-	
+
 	/**
 	 * Tries to find the editor for the given input element.
-	 * 
+	 *
 	 * @param inputElement the input element
 	 * @param activate <code>true</code> if the found editor should be activated
 	 * @return the editor or <code>null</code>
@@ -200,9 +212,12 @@ public class EditorUtility {
 		 */
 		if (inputElement instanceof IJavaElement) {
 			ICompilationUnit cu= (ICompilationUnit)((IJavaElement)inputElement).getAncestor(IJavaElement.COMPILATION_UNIT);
-			if (cu != null) {
-				IWorkbenchPage page= JavaPlugin.getActivePage();
-				IEditorPart editor= page != null ? editor= page.getActiveEditor() : null;
+			if (cu == null) {
+				return null;
+			}
+			IWorkbenchPage page= JavaPlugin.getActivePage();
+			if (page!= null) {
+				IEditorPart editor= page.getActiveEditor();
 				if (editor != null) {
 					boolean isCompareEditorInput= isCompareEditorInput(editor.getEditorInput());
 					if (isCompareEditorInput || !JavaModelUtil.isPrimary(cu)) {
@@ -256,10 +271,10 @@ public class EditorUtility {
 		// Support for non-Java editor
 		try {
 			ISourceRange range= null;
-			if (element instanceof ICompilationUnit)
+			if (element instanceof ICompilationUnit
+					|| element instanceof IClassFile) {
 				return;
-			else if (element instanceof IClassFile)
-				return;
+			}
 
 			if (element instanceof ISourceReference)
 				range= ((ISourceReference)element).getNameRange();
@@ -300,7 +315,7 @@ public class EditorUtility {
 			gotoMarkerTarget= (IGotoMarker)editor;
 		else
 			gotoMarkerTarget= editor != null ? (IGotoMarker)editor.getAdapter(IGotoMarker.class) : null;
-		if (gotoMarkerTarget != null) {
+		if (gotoMarkerTarget != null && editor !=null) {
 			final IEditorInput input= editor.getEditorInput();
 			if (input instanceof IFileEditorInput) {
 				WorkspaceModifyOperation op = new WorkspaceModifyOperation() {
@@ -308,9 +323,11 @@ public class EditorUtility {
 					protected void execute(IProgressMonitor monitor) throws CoreException {
 						IMarker marker= null;
 						try {
-							marker= ((IFileEditorInput)input).getFile().createMarker(IMarker.TEXT);
-							marker.setAttribute(IMarker.CHAR_START, offset);
-							marker.setAttribute(IMarker.CHAR_END, offset + length);
+							Map<String,Object> attributes = new HashMap<>();
+							attributes.put(IMarker.CHAR_START, Integer.valueOf(offset));
+							attributes.put(IMarker.CHAR_END, Integer.valueOf(offset + length));
+
+							marker= ((IFileEditorInput)input).getFile().createMarker(IMarker.TEXT, attributes);
 
 							gotoMarkerTarget.gotoMarker(marker);
 
@@ -351,11 +368,11 @@ public class EditorUtility {
 
 	private static IEditorPart openInEditor(IFile file, boolean activate) throws PartInitException {
 		if (file == null)
-			throwPartInitException(JavaEditorMessages.EditorUtility_file_must_not_be_null);
+			throw new PartInitException(new Status(IStatus.ERROR, JavaUI.ID_PLUGIN, IStatus.OK, JavaEditorMessages.EditorUtility_file_must_not_be_null, null));
 
 		IWorkbenchPage p= JavaPlugin.getActivePage();
 		if (p == null)
-			throwPartInitException(JavaEditorMessages.EditorUtility_no_active_WorkbenchPage);
+			throw new PartInitException(new Status(IStatus.ERROR, JavaUI.ID_PLUGIN, IStatus.OK, JavaEditorMessages.EditorUtility_no_active_WorkbenchPage, null));
 
 		IEditorPart editorPart= IDE.openEditor(p, file, activate);
 		initializeHighlightRange(editorPart);
@@ -368,41 +385,31 @@ public class EditorUtility {
 
 		IWorkbenchPage p= JavaPlugin.getActivePage();
 		if (p == null)
-			throwPartInitException(JavaEditorMessages.EditorUtility_no_active_WorkbenchPage);
+			throw new PartInitException(new Status(IStatus.ERROR, JavaUI.ID_PLUGIN, IStatus.OK, JavaEditorMessages.EditorUtility_no_active_WorkbenchPage, null));
 
 		IEditorPart editorPart= p.openEditor(input, editorID, activate);
 		initializeHighlightRange(editorPart);
 		return editorPart;
 	}
 
-	private static void throwPartInitException(String message, int code) throws PartInitException {
-		IStatus status= new Status(IStatus.ERROR, JavaUI.ID_PLUGIN, code, message, null);
-		throw new PartInitException(status);
-	}
-
-	private static void throwPartInitException(String message) throws PartInitException {
-		throwPartInitException(message, IStatus.OK);
-	}
-
 	private static void initializeHighlightRange(IEditorPart editorPart) {
 		if (editorPart instanceof ITextEditor) {
 			IAction toggleAction= editorPart.getEditorSite().getActionBars().getGlobalActionHandler(ITextEditorActionDefinitionIds.TOGGLE_SHOW_SELECTED_ELEMENT_ONLY);
-			boolean enable= toggleAction != null;
-			if (enable && editorPart instanceof JavaEditor)
-				enable= JavaPlugin.getDefault().getPreferenceStore().getBoolean(PreferenceConstants.EDITOR_SHOW_SEGMENTS);
-			else
-				enable= enable && toggleAction.isEnabled() && toggleAction.isChecked();
-			if (enable) {
-				if (toggleAction instanceof TextEditorAction) {
-					// Reset the action
-					((TextEditorAction)toggleAction).setEditor(null);
-					// Restore the action
-					((TextEditorAction)toggleAction).setEditor((ITextEditor)editorPart);
-				} else {
-					// Uncheck
-					toggleAction.run();
-					// Check
-					toggleAction.run();
+			if (toggleAction!= null) {
+				if ((editorPart instanceof JavaEditor)
+						? JavaPlugin.getDefault().getPreferenceStore().getBoolean(PreferenceConstants.EDITOR_SHOW_SEGMENTS)
+						: (toggleAction.isEnabled() && toggleAction.isChecked())) {
+					if (toggleAction instanceof TextEditorAction) {
+						// Reset the action
+						((TextEditorAction)toggleAction).setEditor(null);
+						// Restore the action
+						((TextEditorAction)toggleAction).setEditor((ITextEditor)editorPart);
+					} else {
+						// Uncheck
+						toggleAction.run();
+						// Check
+						toggleAction.run();
+					}
 				}
 			}
 		}
@@ -411,7 +418,7 @@ public class EditorUtility {
 	public static String getEditorID(IEditorInput input) throws PartInitException {
 		Assert.isNotNull(input);
 		if (input instanceof IFileEditorInput)
-			return IDE.getEditorDescriptor(((IFileEditorInput)input).getFile()).getId();
+			return IDE.getEditorDescriptor(((IFileEditorInput)input).getFile(), true, false).getId();
 
 		String name= input.getName();
 
@@ -423,11 +430,16 @@ public class EditorUtility {
 				hasSource= false;
 			}
 
-			if (!hasSource)
-				name= "*.class without source"; //$NON-NLS-1$
+			if (!hasSource) {
+				if (JavaModelUtil.MODULE_INFO_CLASS.equals(name)) {
+					name= "module-info.class without source"; //$NON-NLS-1$
+				} else {
+					name= "*.class without source"; //$NON-NLS-1$
+				}
+			}
 		}
 
-		return IDE.getEditorDescriptor(name).getId();
+		return IDE.getEditorDescriptor(name, true, false).getId();
 	}
 
 	/**
@@ -597,6 +609,41 @@ public class EditorUtility {
 	}
 
 	/**
+	 * Returns the Java project for a given text editor or <code>null</code> if no corresponding
+	 * Java project exists.
+	 *
+	 * @param editor the text editor
+	 *
+	 * @return the corresponding Java project
+	 *
+	 * @since 3.19
+	 */
+	public static IJavaProject getJavaProject(ITextEditor editor) {
+		if (editor == null)
+			return null;
+
+		IJavaElement element= null;
+		IEditorInput input= editor.getEditorInput();
+		IDocumentProvider provider= editor.getDocumentProvider();
+		if (provider instanceof ICompilationUnitDocumentProvider) {
+			ICompilationUnitDocumentProvider cudp= (ICompilationUnitDocumentProvider) provider;
+			element= cudp.getWorkingCopy(input);
+		} else if (input instanceof IClassFileEditorInput) {
+			IClassFileEditorInput cfei= (IClassFileEditorInput) input;
+			element= cfei.getClassFile();
+		}
+
+		if (element == null) {
+			if (input != null) {
+				return EditorUtility.getJavaProject(input);
+			}
+			return null;
+		}
+
+		return element.getJavaProject();
+	}
+
+	/**
 	 * Returns an array of all editors that have an unsaved content. If the identical content is
 	 * presented in more than one editor, only one of those editor parts is part of the result.
 	 * @param skipNonResourceEditors if <code>true</code>, editors whose inputs do not adapt to {@link IResource}
@@ -609,13 +656,9 @@ public class EditorUtility {
 		Set<IEditorInput> inputs= new HashSet<>();
 		List<IEditorPart> result= new ArrayList<>(0);
 		IWorkbench workbench= PlatformUI.getWorkbench();
-		IWorkbenchWindow[] windows= workbench.getWorkbenchWindows();
-		for (int i= 0; i < windows.length; i++) {
-			IWorkbenchPage[] pages= windows[i].getPages();
-			for (int x= 0; x < pages.length; x++) {
-				IEditorPart[] editors= pages[x].getDirtyEditors();
-				for (int z= 0; z < editors.length; z++) {
-					IEditorPart ep= editors[z];
+		for (IWorkbenchWindow window : workbench.getWorkbenchWindows()) {
+			for (IWorkbenchPage page : window.getPages()) {
+				for (IEditorPart ep : page.getDirtyEditors()) {
 					IEditorInput input= ep.getEditorInput();
 					if (inputs.add(input)) {
 						if (!skipNonResourceEditors || isResourceEditorInput(input)) {
@@ -631,8 +674,8 @@ public class EditorUtility {
 	private static boolean isResourceEditorInput(IEditorInput input) {
 		if (input instanceof MultiEditorInput) {
 			IEditorInput[] inputs= ((MultiEditorInput) input).getInput();
-			for (int i= 0; i < inputs.length; i++) {
-				if (inputs[i].getAdapter(IResource.class) != null) {
+			for (IEditorInput i : inputs) {
+				if (i.getAdapter(IResource.class) != null) {
 					return true;
 				}
 			}
@@ -671,13 +714,9 @@ public class EditorUtility {
 		Set<IEditorInput> inputs= new HashSet<>();
 		List<IEditorPart> result= new ArrayList<>(0);
 		IWorkbench workbench= PlatformUI.getWorkbench();
-		IWorkbenchWindow[] windows= workbench.getWorkbenchWindows();
-		for (int i= 0; i < windows.length; i++) {
-			IWorkbenchPage[] pages= windows[i].getPages();
-			for (int x= 0; x < pages.length; x++) {
-				IEditorPart[] editors= pages[x].getDirtyEditors();
-				for (int z= 0; z < editors.length; z++) {
-					IEditorPart ep= editors[z];
+		for (IWorkbenchWindow window : workbench.getWorkbenchWindows()) {
+			for (IWorkbenchPage page : window.getPages()) {
+				for (IEditorPart ep : page.getDirtyEditors()) {
 					IEditorInput input= ep.getEditorInput();
 					if (!mustSaveDirtyEditor(ep, input, saveUnknownEditors))
 						continue;
@@ -732,7 +771,7 @@ public class EditorUtility {
 	 * occurred. Each region in the result spans over the size of at least one line. If successive
 	 * lines have changed a region spans over the size of all successive lines. The regions include
 	 * line delimiters.
-	 * 
+	 *
 	 * @param buffer the buffer to compare contents from
 	 * @param monitor to report progress to
 	 * @return the regions of the changed lines
@@ -782,7 +821,7 @@ public class EditorUtility {
 				 * Return regions of all lines which differ comparing <code>oldDocument</code>s
 				 * content with <code>currentDocument</code>s content. Successive lines are merged
 				 * into one region.
-				 * 
+				 *
 				 * @param oldDocument a document containing the old content
 				 * @param currentDocument a document containing the current content
 				 * @return the changed regions
@@ -806,8 +845,7 @@ public class EditorUtility {
 					//     forAll r1,r2 element differences: r1.rightStart()<r2.rightStart() -> r1.rightEnd()<r2.rightStart
 
 					ArrayList<IRegion> regions= new ArrayList<>();
-					for (int i= 0; i < differences.length; i++) {
-						RangeDifference curr= differences[i];
+					for (RangeDifference curr : differences) {
 						if (curr.kind() == RangeDifference.CHANGE && curr.rightLength() > 0) {
 							int startLine= curr.rightStart();
 							int endLine= curr.rightEnd() - 1;
@@ -846,9 +884,26 @@ public class EditorUtility {
 	 */
 	private static IProgressMonitor getSubProgressMonitor(IProgressMonitor monitor, int ticks) {
 		if (monitor != null)
-			return new SubProgressMonitor(monitor, ticks, SubProgressMonitor.PREPEND_MAIN_LABEL_TO_SUBTASK);
+			return Progress.subMonitorPrepend(monitor, ticks);
 
 		return new NullProgressMonitor();
+	}
+
+	private EditorUtility() {
+	}
+
+	/**
+	 * Returns the currently active java editor, or <code>null</code> if it
+	 * cannot be determined.
+	 *
+	 * @return  the currently active java editor, or <code>null</code>
+	 */
+	public static JavaEditor getActiveJavaEditor() {
+		IEditorPart part= JavaPlugin.getActivePage().getActiveEditor();
+		if (part instanceof JavaEditor)
+			return (JavaEditor) part;
+		else
+			return null;
 	}
 
 }

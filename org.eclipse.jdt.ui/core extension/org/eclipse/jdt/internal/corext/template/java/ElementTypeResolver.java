@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2005, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -58,10 +61,9 @@ public class ElementTypeResolver extends TemplateVariableResolver {
 	private void resolve(MultiVariable variable, JavaVariable master, JavaContext context) {
 		Object[] choices= master.getChoices();
 		if (choices instanceof Variable[]) {
-			Variable[] variables= (Variable[]) choices;
 
-			for (int i= 0; i < variables.length; i++)
-				variable.setChoices(variables[i], variables[i].getMemberTypeNames());
+			for (Variable variable2 : (Variable[]) choices)
+				variable.setChoices(variable2, variable2.getMemberTypeNames());
 
 			context.addDependency(master, variable);
 			variable.setKey(master.getCurrentChoice());

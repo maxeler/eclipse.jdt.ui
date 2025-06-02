@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -74,19 +77,19 @@ public class WordQuickFixProcessor implements IQuickFixProcessor {
 
 			for (int index= 0; index < locations.length; index++) {
 				location= locations[index];
-				
+
 				ISourceViewer sourceViewer= null;
 				if (invocationContext instanceof IQuickAssistInvocationContext)
 					sourceViewer= ((IQuickAssistInvocationContext)invocationContext).getSourceViewer();
 				IQuickAssistInvocationContext context= new TextInvocationContext(sourceViewer, location.getOffset(), location.getLength());
-				
+
 				if (location.getProblemId() == JavaSpellingReconcileStrategy.SPELLING_PROBLEM_ID) {
 
 					arguments= location.getProblemArguments();
 					if (arguments != null && arguments.length > 4) {
 
-						sentence= Boolean.valueOf(arguments[3]).booleanValue();
-						match= Boolean.valueOf(arguments[4]).booleanValue();
+						sentence= Boolean.parseBoolean(arguments[3]);
+						match= Boolean.parseBoolean(arguments[4]);
 						fixed= arguments[0].charAt(0) == IHtmlTagConstants.HTML_TAG_PREFIX || arguments[0].charAt(0) == IJavaDocTagConstants.JAVADOC_TAG_PREFIX;
 
 						if ((sentence && match) && !fixed)

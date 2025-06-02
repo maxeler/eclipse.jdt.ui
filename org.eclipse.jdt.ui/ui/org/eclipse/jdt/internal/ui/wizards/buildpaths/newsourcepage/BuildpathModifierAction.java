@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2018 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -62,6 +65,7 @@ public abstract class BuildpathModifierAction extends Action implements ISelecti
 	public static final int CONFIGURE_BUILD_PATH= 16;
 	public static final int RESET_ALL_OUTPUT_FOLDERS= 17;
 	public static final int DROP_DOWN_ACTION= 18;
+	public static final int ADD_SEL_LIB_TO_TEST_BP= 19;
 
 	private final IWorkbenchSite fSite;
 	private final List<Object> fSelectedElements;
@@ -120,8 +124,8 @@ public abstract class BuildpathModifierAction extends Action implements ISelecti
 	}
 
 	protected void informListeners(BuildpathDelta delta) {
-		for (Iterator<IBuildpathModifierListener> iterator= fListeners.iterator(); iterator.hasNext();) {
-	        iterator.next().buildpathChanged(delta);
+		for (IBuildpathModifierListener iBuildpathModifierListener : fListeners) {
+	        iBuildpathModifierListener.buildpathChanged(delta);
         }
 	}
 
@@ -159,16 +163,15 @@ public abstract class BuildpathModifierAction extends Action implements ISelecti
 
 		// get all the view and editor parts
 		List<IWorkbenchPart> parts= new ArrayList<>();
-		IWorkbenchPartReference refs[]= page.getViewReferences();
-		for (int i= 0; i < refs.length; i++) {
-			IWorkbenchPart part= refs[i].getPart(false);
+		for (IWorkbenchPartReference ref : page.getViewReferences()) {
+			IWorkbenchPart part= ref.getPart(false);
 			if (part != null)
 				parts.add(part);
 		}
-		refs= page.getEditorReferences();
-		for (int i= 0; i < refs.length; i++) {
-			if (refs[i].getPart(false) != null)
-				parts.add(refs[i].getPart(false));
+		for (IWorkbenchPartReference ref : page.getEditorReferences()) {
+			if (ref.getPart(false) != null) {
+				parts.add(ref.getPart(false));
+			}
 		}
 
 		Iterator<IWorkbenchPart> itr= parts.iterator();
@@ -185,12 +188,7 @@ public abstract class BuildpathModifierAction extends Action implements ISelecti
 			if (target != null) {
 				// select and reveal resource
 				final ISetSelectionTarget finalTarget= target;
-				page.getWorkbenchWindow().getShell().getDisplay().asyncExec(new Runnable() {
-					@Override
-					public void run() {
-						finalTarget.selectReveal(selection);
-					}
-				});
+				page.getWorkbenchWindow().getShell().getDisplay().asyncExec(() -> finalTarget.selectReveal(selection));
 			}
 		}
 	}

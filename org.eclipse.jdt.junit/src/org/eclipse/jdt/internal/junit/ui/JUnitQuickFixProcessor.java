@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2010 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2025 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -19,7 +22,6 @@ import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.graphics.Point;
 
 import org.eclipse.core.runtime.CoreException;
-import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.NullProgressMonitor;
 import org.eclipse.core.runtime.OperationCanceledException;
 
@@ -27,8 +29,6 @@ import org.eclipse.core.resources.IFile;
 
 import org.eclipse.text.edits.MalformedTreeException;
 import org.eclipse.text.edits.TextEdit;
-
-import org.eclipse.jface.operation.IRunnableWithProgress;
 
 import org.eclipse.jface.text.BadLocationException;
 import org.eclipse.jface.text.IDocument;
@@ -60,17 +60,17 @@ import org.eclipse.jdt.internal.junit.BasicElementLabels;
 import org.eclipse.jdt.internal.junit.JUnitCorePlugin;
 import org.eclipse.jdt.internal.junit.Messages;
 import org.eclipse.jdt.internal.junit.util.ExceptionHandler;
-import org.eclipse.jdt.internal.junit.util.JUnitStubUtility;
 
 import org.eclipse.jdt.ui.CodeStyleConfiguration;
 import org.eclipse.jdt.ui.ISharedImages;
 import org.eclipse.jdt.ui.JavaUI;
+import org.eclipse.jdt.ui.PreferenceConstants;
 import org.eclipse.jdt.ui.text.java.ClasspathFixProcessor;
+import org.eclipse.jdt.ui.text.java.ClasspathFixProcessor.ClasspathFixProposal;
 import org.eclipse.jdt.ui.text.java.IInvocationContext;
 import org.eclipse.jdt.ui.text.java.IJavaCompletionProposal;
 import org.eclipse.jdt.ui.text.java.IProblemLocation;
 import org.eclipse.jdt.ui.text.java.IQuickFixProcessor;
-import org.eclipse.jdt.ui.text.java.ClasspathFixProcessor.ClasspathFixProposal;
 
 public class JUnitQuickFixProcessor implements IQuickFixProcessor {
 
@@ -103,7 +103,10 @@ public class JUnitQuickFixProcessor implements IQuickFixProcessor {
 			if (IProblem.UndefinedType == id) {
 				res= getAddJUnitToBuildPathProposals(context, problem, res);
 			} else if (id == IProblem.UndefinedMethod) {
-				res= getAddAssertImportProposals(context, problem, res);
+				String currentPreferenceValue= PreferenceConstants.getPreferenceStore().getString(PreferenceConstants.CODEASSIST_FAVORITE_STATIC_MEMBERS);
+				if (!currentPreferenceValue.contains("org.junit.Assert.*")) { //$NON-NLS-1$
+					res= getAddAssertImportProposals(context, problem, res);
+				}
 			}
 		}
 		if (res == null || res.isEmpty()) {
@@ -131,36 +134,73 @@ public class JUnitQuickFixProcessor implements IQuickFixProcessor {
 		try {
 			ICompilationUnit unit= context.getCompilationUnit();
 			String qualifiedName= null;
+			String qualifiedName1= null;
 
 			String s= unit.getBuffer().getText(location.getOffset(), location.getLength());
-			if (s.equals("TestCase") || s.equals("TestSuite")) { //$NON-NLS-1$ //$NON-NLS-2$
+			switch (s) {
+			case "TestCase": //$NON-NLS-1$
+			case "TestSuite": //$NON-NLS-1$
 				qualifiedName= "junit.framework." + s; //$NON-NLS-1$
-			} else if (s.equals("RunWith")) { //$NON-NLS-1$
+				break;
+			case "RunWith": //$NON-NLS-1$
 				qualifiedName= "org.junit.runner.RunWith"; //$NON-NLS-1$
-			} else if (s.equals("Test")) { //$NON-NLS-1$
+				break;
+			case "Test": //$NON-NLS-1$
 				ASTNode node= location.getCoveredNode(context.getASTRoot());
 				if (node != null && node.getLocationInParent() == MarkerAnnotation.TYPE_NAME_PROPERTY) {
 					qualifiedName= "org.junit.Test"; //$NON-NLS-1$
+					qualifiedName1= "org.junit.jupiter.api.Test"; //$NON-NLS-1$
 				} else {
 					qualifiedName= "junit.framework.Test"; //$NON-NLS-1$
 				}
+				break;
+			case "TestFactory": //$NON-NLS-1$
+				qualifiedName= "org.junit.jupiter.api.TestFactory"; //$NON-NLS-1$
+				break;
+			case "Testable": //$NON-NLS-1$
+				qualifiedName= "org.junit.platform.commons.annotation.Testable"; //$NON-NLS-1$
+				break;
+			case "TestTemplate": //$NON-NLS-1$
+				qualifiedName= "org.junit.jupiter.api.TestTemplate"; //$NON-NLS-1$
+				break;
+			case "ParameterizedTest": //$NON-NLS-1$
+				qualifiedName= "org.junit.jupiter.params.ParameterizedTest"; //$NON-NLS-1$
+				break;
+			case "RepeatedTest": //$NON-NLS-1$
+				qualifiedName= "org.junit.jupiter.api.RepeatedTest"; //$NON-NLS-1$
+				break;
+			default:
+				break;
 			}
-			if (qualifiedName != null) {
-				IJavaProject javaProject= unit.getJavaProject();
-				if (javaProject.findType(qualifiedName) != null) {
-					return proposals;
+			IJavaProject javaProject= unit.getJavaProject();
+			if (!foundInProjectClasspath(javaProject, qualifiedName) || !foundInProjectClasspath(javaProject, qualifiedName1)) {
+				if (qualifiedName != null) {
+					proposals= addProposal(context, proposals, qualifiedName, javaProject);
 				}
-				ClasspathFixProposal[] fixProposals= ClasspathFixProcessor.getContributedFixImportProposals(javaProject, qualifiedName, null);
-				for (ClasspathFixProposal fixProposal : fixProposals) {
-					if (proposals == null)
-						proposals= new ArrayList<>();
-					proposals.add(new JUnitClasspathFixCorrectionProposal(javaProject, fixProposal, getImportRewrite(context.getASTRoot(), qualifiedName)));
+				if (qualifiedName1 != null) {
+					proposals= addProposal(context, proposals, qualifiedName1, javaProject);
 				}
+			} else {
+				return proposals;
 			}
 		} catch (JavaModelException e) {
 		    JUnitPlugin.log(e.getStatus());
 		}
 		return proposals;
+	}
+
+	private ArrayList<IJavaCompletionProposal> addProposal(IInvocationContext context, ArrayList<IJavaCompletionProposal> proposals, String qualifiedName, IJavaProject javaProject) {
+		ClasspathFixProposal[] fixProposals= ClasspathFixProcessor.getContributedFixImportProposals(javaProject, qualifiedName, null);
+		for (ClasspathFixProposal fixProposal : fixProposals) {
+			if (proposals == null)
+				proposals= new ArrayList<>();
+			proposals.add(new JUnitClasspathFixCorrectionProposal(javaProject, fixProposal, getImportRewrite(context.getASTRoot(), qualifiedName)));
+		}
+		return proposals;
+	}
+
+	private boolean foundInProjectClasspath(IJavaProject javaProject, String qualifiedName) throws JavaModelException {
+		return qualifiedName != null && javaProject.findType(qualifiedName) != null;
 	}
 
 	private ImportRewrite getImportRewrite(CompilationUnit astRoot, String typeToImport) {
@@ -173,10 +213,6 @@ public class JUnitQuickFixProcessor implements IQuickFixProcessor {
 	}
 
 	private boolean isInsideJUnit4Test(IInvocationContext context) {
-		if (!JUnitStubUtility.is50OrHigher(context.getCompilationUnit().getJavaProject())) {
-			return false;
-		}
-
 		ASTNode node= context.getCoveringNode();
 		while (node != null && !(node instanceof BodyDeclaration)) {
 			node= node.getParent();
@@ -224,21 +260,18 @@ public class JUnitQuickFixProcessor implements IQuickFixProcessor {
 		@Override
 		public void apply(IDocument document) {
 			try {
-				PlatformUI.getWorkbench().getActiveWorkbenchWindow().run(false, true, new IRunnableWithProgress() {
-					@Override
-					public void run(IProgressMonitor monitor) throws InvocationTargetException, InterruptedException {
-						try {
-							Change change= createChange();
-							change.initializeValidationData(new NullProgressMonitor());
-							PerformChangeOperation op= new PerformChangeOperation(change);
-							op.setUndoManager(RefactoringCore.getUndoManager(), getDisplayString());
-							op.setSchedulingRule(fJavaProject.getProject().getWorkspace().getRoot());
-							op.run(monitor);
-						} catch (CoreException e) {
-							throw new InvocationTargetException(e);
-						} catch (OperationCanceledException e) {
-							throw new InterruptedException();
-						}
+				PlatformUI.getWorkbench().getActiveWorkbenchWindow().run(false, true, monitor -> {
+					try {
+						Change change= createChange();
+						change.initializeValidationData(new NullProgressMonitor());
+						PerformChangeOperation op= new PerformChangeOperation(change);
+						op.setUndoManager(RefactoringCore.getUndoManager(), getDisplayString());
+						op.setSchedulingRule(fJavaProject.getProject().getWorkspace().getRoot());
+						op.run(monitor);
+					} catch (CoreException e1) {
+						throw new InvocationTargetException(e1);
+					} catch (OperationCanceledException e1) {
+						throw new InterruptedException();
 					}
 				});
 			} catch (InvocationTargetException e) {
@@ -303,9 +336,7 @@ public class JUnitQuickFixProcessor implements IQuickFixProcessor {
 				rewrite.addStaticImport("org.junit.Assert", fMethodName, true); //$NON-NLS-1$
 				TextEdit edit= rewrite.rewriteImports(null);
 				edit.apply(document);
-			} catch (MalformedTreeException e) {
-			} catch (CoreException e) {
-			} catch (BadLocationException e) {
+			} catch (BadLocationException | MalformedTreeException | CoreException e) {
 			}
 		}
 

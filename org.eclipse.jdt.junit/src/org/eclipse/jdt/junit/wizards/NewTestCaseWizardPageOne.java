@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2014 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2025 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -20,11 +23,7 @@ import java.util.List;
 import java.util.ListIterator;
 import java.util.Map;
 
-import com.ibm.icu.text.UTF16;
-
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.events.ModifyEvent;
-import org.eclipse.swt.events.ModifyListener;
 import org.eclipse.swt.events.SelectionAdapter;
 import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.events.SelectionListener;
@@ -56,6 +55,7 @@ import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.IMethod;
+import org.eclipse.jdt.core.IOrdinaryClassFile;
 import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.ISourceRange;
@@ -63,6 +63,7 @@ import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.core.ITypeHierarchy;
 import org.eclipse.jdt.core.JavaModelException;
 import org.eclipse.jdt.core.Signature;
+import org.eclipse.jdt.core.manipulation.CodeGeneration;
 import org.eclipse.jdt.core.search.IJavaSearchScope;
 import org.eclipse.jdt.core.search.SearchEngine;
 
@@ -81,7 +82,6 @@ import org.eclipse.jdt.internal.junit.util.LayoutUtil;
 import org.eclipse.jdt.internal.junit.wizards.MethodStubsSelectionButtonGroup;
 import org.eclipse.jdt.internal.junit.wizards.WizardMessages;
 
-import org.eclipse.jdt.ui.CodeGeneration;
 import org.eclipse.jdt.ui.IJavaElementSearchConstants;
 import org.eclipse.jdt.ui.JavaElementLabels;
 import org.eclipse.jdt.ui.JavaUI;
@@ -110,7 +110,7 @@ public class NewTestCaseWizardPageOne extends NewTypeWizardPage {
 	public final static String CLASS_UNDER_TEST= PAGE_NAME + ".classundertest"; //$NON-NLS-1$
 
 	/**
-	 * Field ID of the Junit4 toggle
+	 * Field ID of the JUnit version radio buttons
 	 * @since 3.2
 	 */
 	public final static String JUNIT4TOGGLE= PAGE_NAME + ".junit4toggle"; //$NON-NLS-1$
@@ -154,12 +154,54 @@ public class NewTestCaseWizardPageOne extends NewTypeWizardPage {
 	private JavaTypeCompletionProcessor fClassToTestCompletionProcessor;
 
 
-	private Button fJUnit4Toggle;
-	private boolean fIsJunit4;
-	private IStatus fJunit4Status; // status
-	private boolean fIsJunit4Enabled;
+	private Button fJUnit3Button;
+	private Button fJUnit4Button;
+	private Button fJUnit5Button;
+
+	private IStatus fJUnitStatus; // status
+	private boolean fIsJUnitEnabled;
 	private Link fLink;
 	private Label fImage;
+
+	private JUnitVersion fJUnitVersion= JUnitVersion.VERSION_3;
+
+	/**
+	 * Available JUnit versions.
+	 *
+	 * @since 3.11
+	 */
+	public enum JUnitVersion {
+		VERSION_3(new String[] {
+				/* IDX_SETUP_CLASS */ WizardMessages.NewTestCaseWizardPageOne_methodStub_setUpBeforeClass,
+				/* IDX_TEARDOWN_CLASS */ WizardMessages.NewTestCaseWizardPageOne_methodStub_tearDownAfterClass,
+				/* IDX_SETUP */ WizardMessages.NewTestCaseWizardPageOne_methodStub_setUp,
+				/* IDX_TEARDOWN */ WizardMessages.NewTestCaseWizardPageOne_methodStub_tearDown,
+				/* IDX_CONSTRUCTOR */ WizardMessages.NewTestCaseWizardPageOne_methodStub_constructor
+		}),
+		VERSION_4(new String[] {
+				/* IDX_SETUP_CLASS */ WizardMessages.NewJ4TestCaseWizardPageOne_methodStub_setUpBeforeClass,
+				/* IDX_TEARDOWN_CLASS */ WizardMessages.NewJ4TestCaseWizardPageOne_methodStub_tearDownAfterClass,
+				/* IDX_SETUP */ WizardMessages.NewJ4TestCaseWizardPageOne_methodStub_setUp,
+				/* IDX_TEARDOWN */ WizardMessages.NewJ4TestCaseWizardPageOne_methodStub_tearDown,
+				/* IDX_CONSTRUCTOR */ WizardMessages.NewTestCaseWizardPageOne_methodStub_constructor
+		}),
+		VERSION_5(new String[] {
+				/* IDX_SETUP_CLASS */ WizardMessages.NewJ5TestCaseWizardPageOne_methodStub_setUpBeforeClass,
+				/* IDX_TEARDOWN_CLASS */ WizardMessages.NewJ5TestCaseWizardPageOne_methodStub_tearDownAfterClass,
+				/* IDX_SETUP */ WizardMessages.NewJ5TestCaseWizardPageOne_methodStub_setUp,
+				/* IDX_TEARDOWN */ WizardMessages.NewJ5TestCaseWizardPageOne_methodStub_tearDown,
+				/* IDX_CONSTRUCTOR */ WizardMessages.NewTestCaseWizardPageOne_methodStub_constructor
+		});
+
+		/**
+		 * @since 3.12
+		 */
+		public final String[] buttonNames;
+
+		JUnitVersion(String[] buttonNames) {
+			this.buttonNames= buttonNames;
+		}
+	}
 
 	/**
 	 * Creates a new <code>NewTestCaseCreationWizardPage</code>.
@@ -174,16 +216,9 @@ public class NewTestCaseWizardPageOne extends NewTypeWizardPage {
 		setTitle(WizardMessages.NewTestCaseWizardPageOne_title);
 		setDescription(WizardMessages.NewTestCaseWizardPageOne_description);
 
-		String[] buttonNames= new String[] {
-			/* IDX_SETUP_CLASS */ WizardMessages.NewTestCaseWizardPageOne_methodStub_setUpBeforeClass,
-			/* IDX_TEARDOWN_CLASS */ WizardMessages.NewTestCaseWizardPageOne_methodStub_tearDownAfterClass,
-			/* IDX_SETUP */ WizardMessages.NewTestCaseWizardPageOne_methodStub_setUp,
-			/* IDX_TEARDOWN */ WizardMessages.NewTestCaseWizardPageOne_methodStub_tearDown,
-			/* IDX_CONSTRUCTOR */ WizardMessages.NewTestCaseWizardPageOne_methodStub_constructor
-		};
 		enableCommentControl(true);
 
-		fMethodStubsButtons= new MethodStubsSelectionButtonGroup(SWT.CHECK, buttonNames, 2) {
+		fMethodStubsButtons= new MethodStubsSelectionButtonGroup(SWT.CHECK, fJUnitVersion, 2) {
 			@Override
 			protected void doWidgetSelected(SelectionEvent e) {
 				super.doWidgetSelected(e);
@@ -198,8 +233,8 @@ public class NewTestCaseWizardPageOne extends NewTypeWizardPage {
 
 		fClassUnderTestText= ""; //$NON-NLS-1$
 
-		fJunit4Status= new JUnitStatus();
-		fIsJunit4= false;
+		fJUnitStatus= new JUnitStatus();
+		setJUnitVersion(fJUnitVersion);
 	}
 
 	/**
@@ -209,7 +244,7 @@ public class NewTestCaseWizardPageOne extends NewTypeWizardPage {
 	public void init(IStructuredSelection selection) {
 		IJavaElement element= getInitialJavaElement(selection);
 
-		initContainerPage(element);
+		initContainerPage(element, true);
 		initTypePage(element);
 		// put default class to test
 		if (element != null) {
@@ -228,8 +263,8 @@ public class NewTestCaseWizardPageOne extends NewTypeWizardPage {
 					if (element instanceof IClassFile) {
 						try {
 							IClassFile cf= (IClassFile) element;
-							if (cf.isStructureKnown())
-								classToTest= cf.getType();
+							if (cf instanceof IOrdinaryClassFile && cf.isStructureKnown())
+								classToTest= ((IOrdinaryClassFile) cf).getType();
 						} catch(JavaModelException e) {
 							JUnitPlugin.log(e);
 						}
@@ -249,38 +284,104 @@ public class NewTestCaseWizardPageOne extends NewTypeWizardPage {
 
 		restoreWidgetValues();
 
+		boolean isJunit5= false;
 		boolean isJunit4= false;
 		if (element != null && element.getElementType() != IJavaElement.JAVA_MODEL) {
 			IJavaProject project= element.getJavaProject();
-			isJunit4= CoreTestSearchEngine.hasTestAnnotation(project);
-			if (!isJunit4 && !CoreTestSearchEngine.hasTestCaseType(project) && JUnitStubUtility.is50OrHigher(project)) {
-				isJunit4= true;
+			isJunit5= CoreTestSearchEngine.hasJUnit5TestAnnotation(project);
+			if (!isJunit5) {
+				isJunit4= CoreTestSearchEngine.hasJUnit4TestAnnotation(project);
+				if (!isJunit4) {
+					if (!CoreTestSearchEngine.hasTestCaseType(project)) {
+						isJunit5= true;
+					}
+				}
 			}
 		}
-		setJUnit4(isJunit4, true);
+		if (isJunit5) {
+			setJUnitVersion(JUnitVersion.VERSION_5);
+		} else if (isJunit4) {
+			setJUnitVersion(JUnitVersion.VERSION_4);
+		} else {
+			setJUnitVersion(JUnitVersion.VERSION_3);
+		}
+		setEnabled(true);
 		updateStatus(getStatusList());
 	}
 
-	private IStatus junit4Changed() {
+	private IStatus junitStatusChanged() {
 		JUnitStatus status= new JUnitStatus();
 		return status;
 	}
 
 	/**
 	 * Specifies if the test should be created as JUnit 4 test.
-	 * @param isJUnit4 If set, a Junit 4 test will be created
-	 * @param isEnabled if <code>true</code> the modifier fields are
-	 * editable; otherwise they are read-only
+	 * @param isJUnit4 if set, a JUnit 4 test will be created; otherwise a JUnit 3 test will be
+	 *            created
+	 * @param isEnabled if <code>true</code>, the modifier fields are editable; otherwise they are
+	 *            read-only
 	 *
 	 * @since 3.2
+	 * @deprecated use {@link #setJUnitVersion(JUnitVersion)} and {@link #setEnabled(boolean)}
+	 *             instead
 	 */
+	@Deprecated
 	public void setJUnit4(boolean isJUnit4, boolean isEnabled) {
-		fIsJunit4Enabled= isEnabled;
-		if (fJUnit4Toggle != null && !fJUnit4Toggle.isDisposed()) {
-			fJUnit4Toggle.setSelection(isJUnit4);
-			fJUnit4Toggle.setEnabled(isEnabled);
+		setEnabled(isEnabled);
+		if (isJUnit4) {
+			setJUnitVersion(JUnitVersion.VERSION_4);
+		} else {
+			setJUnitVersion(JUnitVersion.VERSION_3);
 		}
-		internalSetJUnit4(isJUnit4);
+	}
+
+	/**
+	 * Specifies the JUnit version to create the test.
+	 *
+	 * @param version the JUnit version
+	 * @since 3.11
+	 */
+	public void setJUnitVersion(JUnitVersion version) {
+		internalSetJUnit(version);
+		switch (fJUnitVersion) {
+			case VERSION_5:
+				if (fJUnit5Button != null && !fJUnit5Button.isDisposed()) {
+					fJUnit5Button.setSelection(true);
+				}
+				break;
+			case VERSION_4:
+				if (fJUnit4Button != null && !fJUnit4Button.isDisposed()) {
+					fJUnit4Button.setSelection(true);
+				}
+				break;
+			case VERSION_3:
+				if (fJUnit3Button != null && !fJUnit3Button.isDisposed()) {
+					fJUnit3Button.setSelection(true);
+				}
+				break;
+			default:
+				break;
+		}
+	}
+
+	/**
+	 * Specifies if the JUnit version radio buttons are enabled.
+	 *
+	 * @param enabled if <code>true</code>, the JUnit version radio buttons are enabled; otherwise they
+	 *            are read-only
+	 * @since 3.11
+	 */
+	public void setEnabled(boolean enabled) {
+		fIsJUnitEnabled= enabled;
+		if (fJUnit5Button != null && !fJUnit5Button.isDisposed()) {
+			fJUnit5Button.setEnabled(fIsJUnitEnabled);
+		}
+		if (fJUnit4Button != null && !fJUnit4Button.isDisposed()) {
+			fJUnit4Button.setEnabled(fIsJUnitEnabled);
+		}
+		if (fJUnit3Button != null && !fJUnit3Button.isDisposed()) {
+			fJUnit3Button.setEnabled(fIsJUnitEnabled);
+		}
 	}
 
 	/**
@@ -288,15 +389,28 @@ public class NewTestCaseWizardPageOne extends NewTypeWizardPage {
 	 * @return returns <code>true</code> if the test should be created as Junit 4 test
 	 *
 	 * @since 3.2
+	 * @deprecated use {@link #getJUnitVersion()} instead
 	 */
+	@Deprecated
 	public boolean isJUnit4() {
-		return fIsJunit4;
+		return getJUnitVersion() == JUnitVersion.VERSION_4;
 	}
 
-	private void internalSetJUnit4(boolean isJUnit4) {
-		fIsJunit4= isJUnit4;
-		fJunit4Status= junit4Changed();
-		if (isDefaultSuperClass() || getSuperClass().trim().equals("")) //$NON-NLS-1$
+	/**
+	 * Returns the JUnit version to create the test.
+	 *
+	 * @return the JUnit version to create the test
+	 * @since 3.11
+	 */
+	public JUnitVersion getJUnitVersion() {
+		return fJUnitVersion;
+	}
+
+	private void internalSetJUnit(JUnitVersion version) {
+		fJUnitVersion= version;
+		fMethodStubsButtons.updateButtons(version);
+		fJUnitStatus= junitStatusChanged();
+		if (isDefaultSuperClass() || "".equals(getSuperClass().trim())) //$NON-NLS-1$
 			setSuperClass(getDefaultSuperClassName(), true);
 		fSuperClassStatus= superClassChanged(); //validate superclass field when toggled
 		handleFieldChanged(JUNIT4TOGGLE);
@@ -304,32 +418,33 @@ public class NewTestCaseWizardPageOne extends NewTypeWizardPage {
 
 	/**
 	 * Returns whether the super class name is one of the default super class names.
-	 * 
+	 *
 	 * @return <code>true</code> if the super class name is one of the default super class names,
 	 *         <code>false</code> otherwise
 	 * @since 3.7
 	 */
 	private boolean isDefaultSuperClass() {
 		String superClass= getSuperClass();
-		return superClass.equals(getJUnit3TestSuperclassName()) || superClass.equals("java.lang.Object"); //$NON-NLS-1$
+		return superClass.equals(getJUnit3TestSuperclassName()) || "java.lang.Object".equals(superClass); //$NON-NLS-1$
 	}
 
 	@Override
 	protected void handleFieldChanged(String fieldName) {
 		super.handleFieldChanged(fieldName);
-		if (fieldName.equals(CONTAINER)) {
+		if (CONTAINER.equals(fieldName)) {
 			fClassUnderTestStatus= classUnderTestChanged();
 			if (fClassUnderTestButton != null && !fClassUnderTestButton.isDisposed()) {
 				fClassUnderTestButton.setEnabled(getPackageFragmentRoot() != null);
 			}
-			fJunit4Status= junit4Changed();
+			fJUnitStatus= junitStatusChanged();
 
 			updateBuildPathMessage();
-		} else if (fieldName.equals(JUNIT4TOGGLE)) {
+		} else if (JUNIT4TOGGLE.equals(fieldName)) {
 			updateBuildPathMessage();
-			fMethodStubsButtons.setEnabled(IDX_SETUP_CLASS, isJUnit4());
-			fMethodStubsButtons.setEnabled(IDX_TEARDOWN_CLASS, isJUnit4());
-			fMethodStubsButtons.setEnabled(IDX_CONSTRUCTOR, !isJUnit4());
+			boolean isJUnit3= getJUnitVersion() == JUnitVersion.VERSION_3;
+			fMethodStubsButtons.setEnabled(IDX_SETUP_CLASS, !isJUnit3);
+			fMethodStubsButtons.setEnabled(IDX_TEARDOWN_CLASS, !isJUnit3);
+			fMethodStubsButtons.setEnabled(IDX_CONSTRUCTOR, isJUnit3);
 		}
 		updateStatus(getStatusList());
 	}
@@ -346,7 +461,7 @@ public class NewTestCaseWizardPageOne extends NewTypeWizardPage {
 				fClassUnderTestStatus,
 				fModifierStatus,
 				fSuperClassStatus,
-				fJunit4Status
+				fJUnitStatus
 		};
 	}
 
@@ -379,7 +494,8 @@ public class NewTestCaseWizardPageOne extends NewTypeWizardPage {
 		//set default and focus
 		String classUnderTest= getClassUnderTestText();
 		if (classUnderTest.length() > 0) {
-			setTypeName(Signature.getSimpleName(classUnderTest)+TEST_SUFFIX, true);
+			String typeName= getUniqueJavaTypeName(getPackageFragment(), Signature.getSimpleName(classUnderTest)+TEST_SUFFIX);
+			setTypeName(typeName, true);
 		}
 
 		Dialog.applyDialogFont(composite);
@@ -418,12 +534,7 @@ public class NewTestCaseWizardPageOne extends NewTypeWizardPage {
 		fClassUnderTestControl.setEnabled(true);
 		fClassUnderTestControl.setFont(composite.getFont());
 		fClassUnderTestControl.setText(fClassUnderTestText);
-		fClassUnderTestControl.addModifyListener(new ModifyListener() {
-			@Override
-			public void modifyText(ModifyEvent e) {
-				internalSetClassUnderText(((Text) e.widget).getText());
-			}
-		});
+		fClassUnderTestControl.addModifyListener(modifyEvent -> internalSetClassUnderText(((Text) modifyEvent.widget).getText()));
 		GridData gd= new GridData();
 		gd.horizontalAlignment= GridData.FILL;
 		gd.grabExcessHorizontalSpace= true;
@@ -454,7 +565,7 @@ public class NewTestCaseWizardPageOne extends NewTypeWizardPage {
 	}
 
 	/**
-	 * Creates the controls for the JUnit 4 toggle control. Expects a <code>GridLayout</code> with
+	 * Creates the controls for the JUnit version radio buttons. Expects a <code>GridLayout</code> with
 	 * at least 3 columns.
 	 *
 	 * @param composite the parent composite
@@ -465,31 +576,54 @@ public class NewTestCaseWizardPageOne extends NewTypeWizardPage {
 	protected void createJUnit4Controls(Composite composite, int nColumns) {
 		Composite inner= new Composite(composite, SWT.NONE);
 		inner.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, false, false, nColumns, 1));
-		GridLayout layout= new GridLayout(2, false);
+		GridLayout layout= new GridLayout(3, false);
 		layout.marginHeight= 0;
 		layout.marginWidth= 0;
 		inner.setLayout(layout);
 
-		SelectionAdapter listener= new SelectionAdapter() {
+		JUnitVersion version= getJUnitVersion();
+
+		fJUnit3Button= new Button(inner, SWT.RADIO);
+		fJUnit3Button.setText(WizardMessages.NewTestCaseWizardPageOne_junit3_radio_label);
+		fJUnit3Button.setLayoutData(new GridData(GridData.FILL, GridData.CENTER, false, false, 1, 1));
+		fJUnit3Button.setSelection(version == JUnitVersion.VERSION_3);
+		fJUnit3Button.setEnabled(fIsJUnitEnabled);
+		fJUnit3Button.addSelectionListener(new SelectionAdapter() {
 			@Override
 			public void widgetSelected(SelectionEvent e) {
-				boolean isSelected= ((Button) e.widget).getSelection();
-				internalSetJUnit4(isSelected);
+				if (((Button) e.widget).getSelection()) {
+					internalSetJUnit(JUnitVersion.VERSION_3);
+				}
 			}
-		};
+		});
 
-		Button junti3Toggle= new Button(inner, SWT.RADIO);
-		junti3Toggle.setText(WizardMessages.NewTestCaseWizardPageOne_junit3_radio_label);
-		junti3Toggle.setLayoutData(new GridData(GridData.FILL, GridData.CENTER, false, false, 1, 1));
-		junti3Toggle.setSelection(!fIsJunit4);
-		junti3Toggle.setEnabled(fIsJunit4Enabled);
+		fJUnit4Button= new Button(inner, SWT.RADIO);
+		fJUnit4Button.setText(WizardMessages.NewTestCaseWizardPageOne_junit4_radio_label);
+		fJUnit4Button.setSelection(version == JUnitVersion.VERSION_4);
+		fJUnit4Button.setEnabled(fIsJUnitEnabled);
+		fJUnit4Button.setLayoutData(new GridData(GridData.FILL, GridData.CENTER, false, false, 1, 1));
+		fJUnit4Button.addSelectionListener(new SelectionAdapter() {
+			@Override
+			public void widgetSelected(SelectionEvent e) {
+				if (((Button) e.widget).getSelection()) {
+					internalSetJUnit(JUnitVersion.VERSION_4);
+				}
+			}
+		});
 
-		fJUnit4Toggle= new Button(inner, SWT.RADIO);
-		fJUnit4Toggle.setText(WizardMessages.NewTestCaseWizardPageOne_junit4_radio_label);
-		fJUnit4Toggle.setSelection(fIsJunit4);
-		fJUnit4Toggle.setEnabled(fIsJunit4Enabled);
-		fJUnit4Toggle.setLayoutData(new GridData(GridData.FILL, GridData.CENTER, false, false, 1, 1));
-		fJUnit4Toggle.addSelectionListener(listener);
+		fJUnit5Button= new Button(inner, SWT.RADIO);
+		fJUnit5Button.setText(WizardMessages.NewTestCaseWizardPageOne_junit5_radio_label);
+		fJUnit5Button.setSelection(version == JUnitVersion.VERSION_5);
+		fJUnit5Button.setEnabled(fIsJUnitEnabled);
+		fJUnit5Button.setLayoutData(new GridData(GridData.FILL, GridData.CENTER, false, false, 1, 1));
+		fJUnit5Button.addSelectionListener(new SelectionAdapter() {
+			@Override
+			public void widgetSelected(SelectionEvent e) {
+				if (((Button) e.widget).getSelection()) {
+					internalSetJUnit(JUnitVersion.VERSION_5);
+				}
+			}
+		});
 	}
 
 	/**
@@ -570,24 +704,9 @@ public class NewTestCaseWizardPageOne extends NewTypeWizardPage {
 			return;
 		}
 
-		String message= null;
-		IPackageFragmentRoot root= getPackageFragmentRoot();
-		if (root != null) {
-			IJavaProject project= root.getJavaProject();
-			if (project.exists()) {
-				if (isJUnit4()) {
-					if (!JUnitStubUtility.is50OrHigher(project)) {
-						message= WizardMessages.NewTestCaseWizardPageOne_linkedtext_java5required;
-					}
-				}
-			}
-		}
-		fLink.setVisible(message != null);
-		fImage.setVisible(message != null);
+		fLink.setVisible(false);
+		fImage.setVisible(false);
 
-		if (message != null) {
-			fLink.setText(message);
-		}
 	}
 
 
@@ -738,12 +857,14 @@ public class NewTestCaseWizardPageOne extends NewTypeWizardPage {
 			createTearDown(type, imports);
 		}
 
-		if (fClassUnderTest != null || isJUnit4()) {
+		if (fClassUnderTest != null || fJUnitVersion != JUnitVersion.VERSION_3) {
 			createTestMethodStubs(type, imports);
 		}
 
-		if (isJUnit4()) {
+		if (fJUnitVersion == JUnitVersion.VERSION_4) {
 			imports.addStaticImport("org.junit.Assert", "*", false); //$NON-NLS-1$ //$NON-NLS-2$
+		} else if (fJUnitVersion == JUnitVersion.VERSION_5) {
+			imports.addStaticImport("org.junit.jupiter.api.Assertions", "*", false); //$NON-NLS-1$ //$NON-NLS-2$
 		}
 
 	}
@@ -775,16 +896,16 @@ public class NewTestCaseWizardPageOne extends NewTypeWizardPage {
 			content= JUnitStubUtility.genStub(type.getCompilationUnit(), getTypeName(), methodTemplate, settings, null, imports);
 		} else {
 			final String delimiter= getLineDelimiter();
-			StringBuffer buffer= new StringBuffer(32);
+			StringBuilder buffer= new StringBuilder(32);
 			buffer.append("public "); //$NON-NLS-1$
 			buffer.append(getTypeName());
 			buffer.append('(');
-			if (!isJUnit4()) {
+			if (fJUnitVersion == JUnitVersion.VERSION_3) {
 				buffer.append(imports.addImport("java.lang.String")).append(" name"); //$NON-NLS-1$ //$NON-NLS-2$
 			}
 			buffer.append(") {"); //$NON-NLS-1$
 			buffer.append(delimiter);
-			if (!isJUnit4()) {
+			if (fJUnitVersion == JUnitVersion.VERSION_3) {
 				buffer.append("super(name);").append(delimiter); //$NON-NLS-1$
 			}
 			buffer.append('}');
@@ -816,7 +937,7 @@ public class NewTestCaseWizardPageOne extends NewTypeWizardPage {
 		String content= null;
 		IMethod methodTemplate= findInHierarchy(type, methodName);
 		String annotation= null;
-		if (isJUnit4()) {
+		if (fJUnitVersion != JUnitVersion.VERSION_3) {
 			annotation= '@' + imports.addImport(annotationType);
 		}
 
@@ -829,7 +950,7 @@ public class NewTestCaseWizardPageOne extends NewTypeWizardPage {
 			content= JUnitStubUtility.genStub(type.getCompilationUnit(), getTypeName(), methodTemplate, settings, annotation, imports);
 		} else {
 			final String delimiter= getLineDelimiter();
-			StringBuffer buffer= new StringBuffer();
+			StringBuilder buffer= new StringBuilder();
 			if (settings.createComments) {
 				String[] excSignature= { Signature.createTypeSignature("java.lang.Exception", true) }; //$NON-NLS-1$
 				String comment= CodeGeneration.getMethodComment(type.getCompilationUnit(), type.getElementName(), methodName, new String[0], excSignature, Signature.SIG_VOID, null, delimiter);
@@ -841,9 +962,9 @@ public class NewTestCaseWizardPageOne extends NewTypeWizardPage {
 				buffer.append(annotation).append(delimiter);
 			}
 
-			if (isJUnit4()) {
+			if (fJUnitVersion == JUnitVersion.VERSION_4) {
 				buffer.append("public "); //$NON-NLS-1$
-			} else {
+			} else if (fJUnitVersion == JUnitVersion.VERSION_3) {
 				buffer.append("protected "); //$NON-NLS-1$
 			}
 			if (isStatic) {
@@ -863,25 +984,29 @@ public class NewTestCaseWizardPageOne extends NewTypeWizardPage {
 
 
 	private void createSetUp(IType type, ImportsManager imports) throws CoreException {
-		createSetupStubs(type, "setUp", false, "org.junit.Before", imports); //$NON-NLS-1$ //$NON-NLS-2$
+		String annotationType= fJUnitVersion == JUnitVersion.VERSION_4 ? "org.junit.Before" : "org.junit.jupiter.api.BeforeEach"; //$NON-NLS-1$ //$NON-NLS-2$
+		createSetupStubs(type, "setUp", false, annotationType, imports); //$NON-NLS-1$
 	}
 
 	private void createTearDown(IType type, ImportsManager imports) throws CoreException {
-		createSetupStubs(type, "tearDown", false, "org.junit.After", imports); //$NON-NLS-1$ //$NON-NLS-2$
+		String annotationType= fJUnitVersion == JUnitVersion.VERSION_4 ? "org.junit.After" : "org.junit.jupiter.api.AfterEach"; //$NON-NLS-1$ //$NON-NLS-2$
+		createSetupStubs(type, "tearDown", false, annotationType, imports); //$NON-NLS-1$
 	}
 
 	private void createSetUpClass(IType type, ImportsManager imports) throws CoreException {
-		createSetupStubs(type, "setUpBeforeClass", true, "org.junit.BeforeClass", imports); //$NON-NLS-1$ //$NON-NLS-2$
+		String annotationType= fJUnitVersion == JUnitVersion.VERSION_4 ? "org.junit.BeforeClass" : "org.junit.jupiter.api.BeforeAll"; //$NON-NLS-1$ //$NON-NLS-2$
+		createSetupStubs(type, "setUpBeforeClass", true, annotationType, imports); //$NON-NLS-1$
 	}
 
 	private void createTearDownClass(IType type, ImportsManager imports) throws CoreException {
-		createSetupStubs(type, "tearDownAfterClass", true, "org.junit.AfterClass", imports); //$NON-NLS-1$ //$NON-NLS-2$
+		String annotationType= fJUnitVersion == JUnitVersion.VERSION_4 ? "org.junit.AfterClass" : "org.junit.jupiter.api.AfterAll"; //$NON-NLS-1$ //$NON-NLS-2$
+		createSetupStubs(type, "tearDownAfterClass", true, annotationType, imports); //$NON-NLS-1$
 	}
 
 	private void createTestMethodStubs(IType type, ImportsManager imports) throws CoreException {
 		IMethod[] methods= fPage2.getCheckedMethods();
 		if (methods.length == 0) {
-			if (isJUnit4()) {
+			if (fJUnitVersion != JUnitVersion.VERSION_3) {
 				List<String> names= new ArrayList<>();
 				createTestMethod(type, imports, null, null, names);
 			}
@@ -889,8 +1014,7 @@ public class NewTestCaseWizardPageOne extends NewTypeWizardPage {
 		}
 		/* find overloaded methods */
 		IMethod[] allMethodsArray= fPage2.getAllMethods();
-		List<IMethod> allMethods= new ArrayList<>();
-		allMethods.addAll(Arrays.asList(allMethodsArray));
+		List<IMethod> allMethods= new ArrayList<>(Arrays.asList(allMethodsArray));
 		List<IMethod> overloadedMethods= getOverloadedMethods(allMethods);
 
 		/* used when for example both sum and Sum methods are present. Then
@@ -905,7 +1029,7 @@ public class NewTestCaseWizardPageOne extends NewTypeWizardPage {
 
 	/**
 	 * Creates a test method.
-	 * 
+	 *
 	 * @param type the type to create the method
 	 * @param imports the imports manager
 	 * @param method the method or <code>null</code>
@@ -949,13 +1073,19 @@ public class NewTestCaseWizardPageOne extends NewTypeWizardPage {
 		if (isAddComments() && method != null) {
 			appendMethodComment(buffer, method);
 		}
-		if (isJUnit4()) {
+		if (fJUnitVersion == JUnitVersion.VERSION_4) {
 			ISourceRange typeSourceRange= type.getSourceRange();
 			int pos= typeSourceRange.getOffset() + typeSourceRange.getLength() - 1;
 			buffer.append('@').append(imports.addImport(JUnitCorePlugin.JUNIT4_ANNOTATION_NAME, pos)).append(getLineDelimiter());
+		} else if (fJUnitVersion == JUnitVersion.VERSION_5) {
+			ISourceRange typeSourceRange= type.getSourceRange();
+			int pos= typeSourceRange.getOffset() + typeSourceRange.getLength() - 1;
+			buffer.append('@').append(imports.addImport(JUnitCorePlugin.JUNIT5_JUPITER_TEST_ANNOTATION_NAME, pos)).append(getLineDelimiter());
 		}
 
-		buffer.append("public ");//$NON-NLS-1$
+		if (fJUnitVersion != JUnitVersion.VERSION_5) {
+			buffer.append("public ");//$NON-NLS-1$
+		}
 		if (fPage2.getCreateFinalMethodStubsButtonSelection())
 			buffer.append("final "); //$NON-NLS-1$
 		buffer.append("void ");//$NON-NLS-1$
@@ -977,7 +1107,7 @@ public class NewTestCaseWizardPageOne extends NewTypeWizardPage {
 				buffer.replace(index, index + 1, QUESTION_MARK_TAG);
 			else if (!Character.isJavaIdentifierPart(character)) {
 				// Check for surrogates
-				if (!UTF16.isSurrogate(character)) {
+				if (!Character.isSurrogate(character)) {
 					/*
 					 * XXX: Here we should create the code point and test whether
 					 * it is a Java identifier part. Currently this is not possible
@@ -1019,7 +1149,7 @@ public class NewTestCaseWizardPageOne extends NewTypeWizardPage {
 
 	private void appendParameterNamesToMethodName(StringBuffer buffer, String[] parameters) {
 		for (String parameter : parameters) {
-			final StringBuffer buf= new StringBuffer(Signature.getSimpleName(Signature.toString(Signature.getElementType(parameter))));
+			final StringBuilder buf= new StringBuilder(Signature.getSimpleName(Signature.toString(Signature.getElementType(parameter))));
 			final char character= buf.charAt(0);
 			if (buf.length() > 0 && !Character.isUpperCase(character))
 				buf.setCharAt(0, Character.toUpperCase(character));
@@ -1103,19 +1233,31 @@ public class NewTestCaseWizardPageOne extends NewTypeWizardPage {
 			try {
 				IJavaProject project= root.getJavaProject();
 				if (project.exists()) {
-					if (isJUnit4()) {
-						if (!JUnitStubUtility.is50OrHigher(project)) {
-							status.setError(WizardMessages.NewTestCaseWizardPageOne_error_java5required);
-							return status;
+					boolean noMatch= false;
+					if (fJUnitVersion != null) {
+						switch (fJUnitVersion) {
+							case VERSION_5:
+								if (project.findType(JUnitCorePlugin.JUNIT5_TESTABLE_ANNOTATION_NAME) == null) {
+									status.setWarning(WizardMessages.NewTestCaseWizardPageOne__error_junit5NotOnbuildpath);
+									return status;
+								}
+								break;
+							case VERSION_4:
+								if (project.findType(JUnitCorePlugin.JUNIT4_ANNOTATION_NAME) == null) {
+									status.setWarning(WizardMessages.NewTestCaseWizardPageOne__error_junit4NotOnbuildpath);
+									return status;
+								}
+								break;
+								//$CASES-OMITTED$
+							default:
+								noMatch= true;
+								break;
 						}
-						if (project.findType(JUnitCorePlugin.JUNIT4_ANNOTATION_NAME) == null) {
-							status.setWarning(WizardMessages.NewTestCaseWizardPageOne__error_junit4NotOnbuildpath);
-							return status;
-						}
-					} else {
-						if (project.findType(JUnitCorePlugin.TEST_SUPERCLASS_NAME) == null) {
-							status.setWarning(WizardMessages.NewTestCaseWizardPageOne_error_junitNotOnbuildpath);
-							return status;
+						if (noMatch) {
+							if (project.findType(JUnitCorePlugin.TEST_SUPERCLASS_NAME) == null) {
+								status.setWarning(WizardMessages.NewTestCaseWizardPageOne_error_junitNotOnbuildpath);
+								return status;
+							}
 						}
 					}
 				}
@@ -1132,13 +1274,13 @@ public class NewTestCaseWizardPageOne extends NewTypeWizardPage {
 			return stat;
 		String superClassName= getSuperClass();
 		JUnitStatus status= new JUnitStatus();
-		boolean isJUnit4= isJUnit4();
-		if (superClassName == null || superClassName.trim().equals("")) { //$NON-NLS-1$
-			if (!isJUnit4)
+		boolean isJUnit3= fJUnitVersion == JUnitVersion.VERSION_3;
+		if (superClassName == null || superClassName.trim().isEmpty()) {
+			if (isJUnit3)
 				status.setError(WizardMessages.NewTestCaseWizardPageOne_error_superclass_empty);
 			return status;
 		}
-		if (isJUnit4 && superClassName.equals("java.lang.Object")) //$NON-NLS-1$
+		if (!isJUnit3 && "java.lang.Object".equals(superClassName)) //$NON-NLS-1$
 			return status;
 		if (getPackageFragmentRoot() != null) {
 			try {
@@ -1151,7 +1293,7 @@ public class NewTestCaseWizardPageOne extends NewTypeWizardPage {
 					status.setError(WizardMessages.NewTestCaseWizardPageOne_error_superclass_is_interface);
 					return status;
 				}
-				if (!isJUnit4 && !CoreTestSearchEngine.isTestImplementor(type)) { // TODO: expensive!
+				if (isJUnit3 && !CoreTestSearchEngine.isTestImplementor(type)) { // TODO: expensive!
 					status.setError(Messages.format(WizardMessages.NewTestCaseWizardPageOne_error_superclass_not_implementing_test_interface, BasicElementLabels.getJavaElementName(JUnitCorePlugin.TEST_INTERFACE_NAME)));
 					return status;
 				}
@@ -1228,7 +1370,7 @@ public class NewTestCaseWizardPageOne extends NewTypeWizardPage {
 	 * returned. Implementors can override this behavior to return the name of a
 	 * subclass instead.
 	 *
-	 * @return the fully qualified name of a subclass of the JUnit 3 TestCase class. 
+	 * @return the fully qualified name of a subclass of the JUnit 3 TestCase class.
 	 *
 	 * @since 3.7
 	 */
@@ -1238,12 +1380,23 @@ public class NewTestCaseWizardPageOne extends NewTypeWizardPage {
 
 	/**
 	 * Returns the default value for the super class field.
-	 * 
+	 *
 	 * @return the default value for the super class field
 	 * @since 3.7
 	 */
 	private String getDefaultSuperClassName() {
-		return isJUnit4() ? "java.lang.Object" : getJUnit3TestSuperclassName(); //$NON-NLS-1$
+		return fJUnitVersion != JUnitVersion.VERSION_3 ? "java.lang.Object" : getJUnit3TestSuperclassName(); //$NON-NLS-1$
 	}
 
+	/**
+	 * @since 3.11
+	 */
+	@Override
+	public int getModifiers() {
+		int modifiers= super.getModifiers();
+		if (fJUnitVersion == JUnitVersion.VERSION_5) {
+			modifiers&= ~F_PUBLIC;
+		}
+		return modifiers;
+	}
 }

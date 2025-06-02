@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,14 +15,12 @@ package org.eclipse.jdt.ui.actions;
 
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
-import java.util.Iterator;
 
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IAdaptable;
 import org.eclipse.core.runtime.IPath;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.OperationCanceledException;
-import org.eclipse.core.runtime.SubProgressMonitor;
 
 import org.eclipse.core.resources.IFile;
 import org.eclipse.core.resources.IResource;
@@ -35,6 +36,7 @@ import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 
 import org.eclipse.jdt.internal.ui.IJavaHelpContextIds;
@@ -42,7 +44,7 @@ import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.actions.ActionMessages;
 import org.eclipse.jdt.internal.ui.actions.WorkbenchRunnableAdapter;
 import org.eclipse.jdt.internal.ui.util.ExceptionHandler;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
+import org.eclipse.jdt.internal.ui.util.Progress;
 import org.eclipse.jdt.internal.ui.wizards.buildpaths.ArchiveFileFilter;
 
 /**
@@ -88,8 +90,8 @@ public class AddToClasspathAction extends SelectionDispatchAction {
 	private static boolean checkEnabled(IStructuredSelection selection) throws JavaModelException {
 		if (selection.isEmpty())
 			return false;
-		for (Iterator<?> iter= selection.iterator(); iter.hasNext();) {
-			if (! canBeAddedToBuildPath(iter.next()))
+		for (Object name : selection) {
+			if (! canBeAddedToBuildPath(name))
 				return false;
 		}
 		return true;
@@ -119,10 +121,10 @@ public class AddToClasspathAction extends SelectionDispatchAction {
 				@Override
 				public void run(IProgressMonitor monitor) throws CoreException {
 					monitor.beginTask(ActionMessages.AddToClasspathAction_progressMessage, files.length);
-					for (int i= 0; i < files.length; i++) {
-						monitor.subTask(BasicElementLabels.getPathLabel(files[i].getFullPath(), false));
-						IJavaProject project= JavaCore.create(files[i].getProject());
-						addToClassPath(project, files[i].getFullPath(), new SubProgressMonitor(monitor, 1));
+					for (IFile file : files) {
+						monitor.subTask(BasicElementLabels.getPathLabel(file.getFullPath(), false));
+						IJavaProject project= JavaCore.create(file.getProject());
+						addToClassPath(project, file.getFullPath(), Progress.subMonitor(monitor, 1));
 					}
 				}
 
@@ -154,8 +156,7 @@ public class AddToClasspathAction extends SelectionDispatchAction {
 
 	private static IFile[] getJARFiles(IStructuredSelection selection) throws JavaModelException {
 		ArrayList<IFile> list= new ArrayList<>();
-		for (Iterator<?> iter= selection.iterator(); iter.hasNext();) {
-			Object element= iter.next();
+		for (Object element : selection) {
 			if (element instanceof IAdaptable) {
 				IFile file= getCandidate((IAdaptable) element);
 				if (file != null) {

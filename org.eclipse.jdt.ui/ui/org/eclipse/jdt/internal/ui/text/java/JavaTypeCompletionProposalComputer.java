@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2005, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2005, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,7 +14,6 @@
 package org.eclipse.jdt.internal.ui.text.java;
 
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 
@@ -24,9 +26,7 @@ import org.eclipse.jface.text.contentassist.ICompletionProposal;
 import org.eclipse.jdt.core.CompletionContext;
 import org.eclipse.jdt.core.CompletionProposal;
 import org.eclipse.jdt.core.IJavaElement;
-import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.IType;
-import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
 import org.eclipse.jdt.core.Signature;
 
@@ -79,8 +79,8 @@ public class JavaTypeCompletionProposalComputer extends JavaCompletionProposalCo
 					// compute minmimum relevance and already proposed list
 					int relevance= Integer.MAX_VALUE;
 					Set<String> proposed= new HashSet<>();
-					for (Iterator<ICompletionProposal> it= types.iterator(); it.hasNext();) {
-						AbstractJavaCompletionProposal p= (AbstractJavaCompletionProposal) it.next();
+					for (ICompletionProposal iCompletionProposal : types) {
+						AbstractJavaCompletionProposal p= (AbstractJavaCompletionProposal) iCompletionProposal;
 						IJavaElement element= p.getJavaElement();
 						if (element instanceof IType)
 							proposed.add(((IType) element).getFullyQualifiedName());
@@ -90,8 +90,7 @@ public class JavaTypeCompletionProposalComputer extends JavaCompletionProposalCo
 					// insert history types
 					List<String> history= JavaPlugin.getDefault().getContentAssistHistory().getHistory(expectedType.getFullyQualifiedName()).getTypes();
 					relevance-= history.size() + 1;
-					for (Iterator<String> it= history.iterator(); it.hasNext();) {
-						String type= it.next();
+					for (String type : history) {
 						if (proposed.contains(type))
 							continue;
 
@@ -103,10 +102,7 @@ public class JavaTypeCompletionProposalComputer extends JavaCompletionProposalCo
 					}
 				}
 			}
-		} catch (BadLocationException x) {
-			// log & ignore
-			JavaPlugin.log(x);
-		} catch (JavaModelException x) {
+		} catch (BadLocationException | JavaModelException x) {
 			// log & ignore
 			JavaPlugin.log(x);
 		}
@@ -123,34 +119,12 @@ public class JavaTypeCompletionProposalComputer extends JavaCompletionProposalCo
 		proposal.setCompletion(fullyQualifiedType.toCharArray());
 		proposal.setDeclarationSignature(type.getPackageFragment().getElementName().toCharArray());
 		proposal.setFlags(type.getFlags());
-		proposal.setRelevance(relevance);
 		proposal.setReplaceRange(context.getInvocationOffset(), context.getInvocationOffset());
 		proposal.setSignature(Signature.createTypeSignature(fullyQualifiedType, true).toCharArray());
 
-		if (shouldProposeGenerics(context.getProject()))
-			return new LazyGenericTypeProposal(proposal, context);
-		else
-			return new LazyJavaTypeCompletionProposal(proposal, context);
-	}
-
-	/**
-	 * Returns <code>true</code> if generic proposals should be allowed,
-	 * <code>false</code> if not. Note that even though code (in a library)
-	 * may be referenced that uses generics, it is still possible that the
-	 * current source does not allow generics.
-	 *
-	 * @param project the Java project
-	 * @return <code>true</code> if the generic proposals should be allowed,
-	 *         <code>false</code> if not
-	 */
-	protected final boolean shouldProposeGenerics(IJavaProject project) {
-		String sourceVersion;
-		if (project != null)
-			sourceVersion= project.getOption(JavaCore.COMPILER_SOURCE, true);
-		else
-			sourceVersion= JavaCore.getOption(JavaCore.COMPILER_SOURCE);
-
-		return sourceVersion != null && JavaCore.VERSION_1_5.compareTo(sourceVersion) <= 0;
+		LazyGenericTypeProposal p= new LazyGenericTypeProposal(proposal, context);
+		p.setRelevance(relevance);
+		return p;
 	}
 
 	@Override

@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2006, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2006, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     John Kaplan (johnkaplantech@gmail.com) - initial API and implementation
@@ -11,7 +14,10 @@
  *******************************************************************************/
 package org.eclipse.jdt.junit.tests;
 
-import junit.framework.TestCase;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
 
 import org.eclipse.jdt.testplugin.util.DialogCheck;
 
@@ -37,13 +43,15 @@ import org.eclipse.jdt.launching.IJavaLaunchConfigurationConstants;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 
-public class TestEnableAssertions extends TestCase {
+public class TestEnableAssertions {
 	private static final String configName = "NoOneWouldEverThinkOfUsingANameLikeThis"; //$NON-NLS-1$
 
+	@Test
 	public void testAssertionsOnByDefault() {
 		assertTrue(AssertionVMArg.getEnableAssertionsPreference());
 	}
 
+	@Test
 	public void testEnableAssertionsInWizard() {
 		JUnitPreferencePage page = new JUnitPreferencePage();
 
@@ -60,17 +68,18 @@ public class TestEnableAssertions extends TestCase {
 		assertFalse(AssertionVMArg.getEnableAssertionsPreference());
 	}
 
+	@Test
 	public void testJUnitTabGroupSetDefaults() {
 		IWorkbenchPart activePart= JavaPlugin.getActiveWorkbenchWindow().getPartService().getActivePart();
 		if (activePart != null) {
 			ISelectionProvider selectionProvider= activePart.getSite().getSelectionProvider();
 			if (selectionProvider != null) {
 				// make sure there's no active selection, otherwise JUnitLaunchConfigurationTab#setDefaults(ILaunchConfigurationWorkingCopy)
-				// can fail because it tries to initialize attributes on a selection 
+				// can fail because it tries to initialize attributes on a selection
 				selectionProvider.setSelection(new StructuredSelection());
 			}
 		}
-		
+
 		JUnitTabGroup testSubject= new JUnitTabGroup();
 		tabGroupSetDefaultTester(testSubject);
 	}
@@ -90,12 +99,12 @@ public class TestEnableAssertions extends TestCase {
 			ILaunchConfigurationWorkingCopy wcFalse= getNewConfigWorkingCopy();
 			testSubject.createTabs(null, null);
 			testSubject.setDefaults(wcFalse);
-			assertFalse("Enable assertions argument should not be enabled", getAssertArgEnabled(wcFalse));
+			assertFalse(getAssertArgEnabled(wcFalse), "Enable assertions argument should not be enabled");
 
 			AssertionVMArg.setEnableAssertionsPreference(true);
 			ILaunchConfigurationWorkingCopy wcTrue= getNewConfigWorkingCopy();
 			testSubject.setDefaults(wcTrue);
-			assertTrue("Enable assertions argument should be enabled", getAssertArgEnabled(wcTrue));
+			assertTrue(getAssertArgEnabled(wcTrue), "Enable assertions argument should be enabled");
 		} catch (CoreException err) {
 			throw new RuntimeException(err);
 		} finally {

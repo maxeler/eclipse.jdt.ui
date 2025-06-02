@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -36,12 +39,11 @@ import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.Path;
 import org.eclipse.core.runtime.Platform;
 import org.eclipse.core.runtime.Status;
-import org.eclipse.core.runtime.SubProgressMonitor;
+import org.eclipse.core.runtime.SubMonitor;
 import org.eclipse.core.runtime.jobs.IJobManager;
 import org.eclipse.core.runtime.jobs.Job;
 
 import org.eclipse.jface.action.Action;
-import org.eclipse.jface.action.IAction;
 import org.eclipse.jface.action.IMenuManager;
 import org.eclipse.jface.action.Separator;
 import org.eclipse.jface.dialogs.IDialogSettings;
@@ -51,13 +53,10 @@ import org.eclipse.jface.operation.IRunnableWithProgress;
 import org.eclipse.jface.resource.ImageDescriptor;
 import org.eclipse.jface.resource.JFaceResources;
 import org.eclipse.jface.resource.LocalResourceManager;
-import org.eclipse.jface.util.IPropertyChangeListener;
-import org.eclipse.jface.util.PropertyChangeEvent;
 import org.eclipse.jface.viewers.DelegatingStyledCellLabelProvider.IStyledLabelProvider;
 import org.eclipse.jface.viewers.ILabelDecorator;
 import org.eclipse.jface.viewers.ISelection;
 import org.eclipse.jface.viewers.LabelProvider;
-import org.eclipse.jface.viewers.LabelProviderChangedEvent;
 import org.eclipse.jface.viewers.StyledString;
 import org.eclipse.jface.viewers.StyledString.Styler;
 
@@ -89,6 +88,7 @@ import org.eclipse.jdt.core.search.TypeNameMatch;
 import org.eclipse.jdt.core.search.TypeNameMatchRequestor;
 import org.eclipse.jdt.core.search.TypeNameRequestor;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.util.CollectionsUtil;
 import org.eclipse.jdt.internal.corext.util.Messages;
 import org.eclipse.jdt.internal.corext.util.OpenTypeHistory;
@@ -116,7 +116,6 @@ import org.eclipse.jdt.internal.ui.preferences.TypeFilterPreferencePage;
 import org.eclipse.jdt.internal.ui.search.JavaSearchScopeFactory;
 import org.eclipse.jdt.internal.ui.util.ExceptionHandler;
 import org.eclipse.jdt.internal.ui.util.TypeNameMatchLabelProvider;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 import org.eclipse.jdt.internal.ui.workingsets.WorkingSetFilterActionGroup;
 
 
@@ -128,15 +127,7 @@ import org.eclipse.jdt.internal.ui.workingsets.WorkingSetFilterActionGroup;
  */
 public class FilteredTypesSelectionDialog extends FilteredItemsSelectionDialog implements ITypeSelectionComponent {
 
-	/**
-	 * Disabled "Show Container for Duplicates because of
-	 * https://bugs.eclipse.org/bugs/show_bug.cgi?id=184693 .
-	 */
-	private static final boolean BUG_184693= true;
-
 	private static final String DIALOG_SETTINGS= "org.eclipse.jdt.internal.ui.dialogs.FilteredTypesSelectionDialog"; //$NON-NLS-1$
-
-	private static final String SHOW_CONTAINER_FOR_DUPLICATES= "ShowContainerForDuplicates"; //$NON-NLS-1$
 
 	private static final String WORKINGS_SET_SETTINGS= "WorkingSet"; //$NON-NLS-1$
 
@@ -145,8 +136,6 @@ public class FilteredTypesSelectionDialog extends FilteredItemsSelectionDialog i
 	private final TypeItemLabelProvider fTypeInfoLabelProvider;
 
 	private String fTitle;
-
-	private ShowContainerForDuplicatesAction fShowContainerForDuplicatesAction;
 
 	private IJavaSearchScope fSearchScope;
 
@@ -257,7 +246,7 @@ public class FilteredTypesSelectionDialog extends FilteredItemsSelectionDialog i
 		fTypeInfoUtil= new TypeInfoUtil(extension != null ? extension.getImageProvider() : null);
 
 		fTypeInfoLabelProvider= new TypeItemLabelProvider();
-		
+
 		setListLabelProvider(fTypeInfoLabelProvider);
 		setListSelectionLabelDecorator(fTypeInfoLabelProvider);
 
@@ -301,10 +290,6 @@ public class FilteredTypesSelectionDialog extends FilteredItemsSelectionDialog i
 	protected void storeDialog(IDialogSettings settings) {
 		super.storeDialog(settings);
 
-		if (! BUG_184693) {
-			settings.put(SHOW_CONTAINER_FOR_DUPLICATES, fShowContainerForDuplicatesAction.isChecked());
-		}
-
 		if (fFilterActionGroup != null) {
 			XMLMemento memento= XMLMemento.createWriteRoot("workingSet"); //$NON-NLS-1$
 			fFilterActionGroup.saveState(memento);
@@ -323,14 +308,6 @@ public class FilteredTypesSelectionDialog extends FilteredItemsSelectionDialog i
 	@Override
 	protected void restoreDialog(IDialogSettings settings) {
 		super.restoreDialog(settings);
-
-		if (! BUG_184693) {
-			boolean showContainer= settings.getBoolean(SHOW_CONTAINER_FOR_DUPLICATES);
-			fShowContainerForDuplicatesAction.setChecked(showContainer);
-			fTypeInfoLabelProvider.setContainerInfo(showContainer);
-		} else {
-			fTypeInfoLabelProvider.setContainerInfo(true);
-		}
 
 		if (fAllowScopeSwitching) {
 			String setting= settings.get(WORKINGS_SET_SETTINGS);
@@ -365,25 +342,18 @@ public class FilteredTypesSelectionDialog extends FilteredItemsSelectionDialog i
 	protected void fillViewMenu(IMenuManager menuManager) {
 		super.fillViewMenu(menuManager);
 
-		if (! BUG_184693) {
-			fShowContainerForDuplicatesAction= new ShowContainerForDuplicatesAction();
-			menuManager.add(fShowContainerForDuplicatesAction);
-		}
 		if (fAllowScopeSwitching) {
-			fFilterActionGroup= new WorkingSetFilterActionGroup(getShell(), JavaPlugin.getActivePage(), new IPropertyChangeListener() {
-				@Override
-				public void propertyChange(PropertyChangeEvent event) {
-					IWorkingSet ws= (IWorkingSet) event.getNewValue();
-					if (ws == null || (ws.isAggregateWorkingSet() && ws.isEmpty())) {
-						setSearchScope(SearchEngine.createWorkspaceScope());
-						setSubtitle(null);
-					} else {
-						setSearchScope(JavaSearchScopeFactory.getInstance().createJavaSearchScope(ws, true));
-						setSubtitle(ws.getLabel());
-					}
-
-					applyFilter();
+			fFilterActionGroup= new WorkingSetFilterActionGroup(getShell(), JavaPlugin.getActivePage(), event -> {
+				IWorkingSet ws= (IWorkingSet) event.getNewValue();
+				if (ws == null || (ws.isAggregateWorkingSet() && ws.isEmpty())) {
+					setSearchScope(SearchEngine.createWorkspaceScope());
+					setSubtitle(null);
+				} else {
+					setSearchScope(JavaSearchScopeFactory.getInstance().createJavaSearchScope(ws, true));
+					setSubtitle(ws.getLabel());
 				}
+
+				applyFilter();
 			});
 			fFilterActionGroup.fillViewMenu(menuManager);
 		}
@@ -417,16 +387,16 @@ public class FilteredTypesSelectionDialog extends FilteredItemsSelectionDialog i
 
 		List<IType> resultToReturn= new ArrayList<>();
 
-		for (int i= 0; i < newResult.size(); i++) {
-			if (newResult.get(i) instanceof TypeNameMatch) {
-				IType type= ((TypeNameMatch) newResult.get(i)).getType();
+		for (Object element : newResult) {
+			if (element instanceof TypeNameMatch) {
+				IType type= ((TypeNameMatch) element).getType();
 				if (type.exists()) {
 					// items are added to history in the
 					// org.eclipse.ui.dialogs.FilteredItemsSelectionDialog#computeResult()
 					// method
 					resultToReturn.add(type);
 				} else {
-					TypeNameMatch typeInfo= (TypeNameMatch) newResult.get(i);
+					TypeNameMatch typeInfo= (TypeNameMatch) element;
 					IPackageFragmentRoot root= typeInfo.getPackageFragmentRoot();
 					String containerName= JavaElementLabels.getElementLabel(root, JavaElementLabels.ROOT_QUALIFIED);
 					String message= Messages.format(JavaUIMessages.FilteredTypesSelectionDialog_dialogMessage, new String[] { TypeNameMatchLabelProvider.getText(typeInfo, TypeNameMatchLabelProvider.SHOW_FULLYQUALIFIED), containerName });
@@ -461,7 +431,7 @@ public class FilteredTypesSelectionDialog extends FilteredItemsSelectionDialog i
 					String text= ((ITextSelection) selection).getText();
 					if (text != null) {
 						text= text.trim();
-						if (text.length() > 0 && JavaConventions.validateJavaTypeName(text, JavaCore.VERSION_1_3, JavaCore.VERSION_1_3).isOK()) {
+						if (text.length() > 0 && JavaConventions.validateJavaTypeName(text, JavaCore.VERSION_1_8, JavaCore.VERSION_1_8, null).isOK()) {
 							setInitialPattern(text, FULL_SELECTION);
 						}
 					}
@@ -584,13 +554,12 @@ public class FilteredTypesSelectionDialog extends FilteredItemsSelectionDialog i
 			OpenTypeHistory history= OpenTypeHistory.getInstance();
 			if (fgFirstTime || history.isEmpty()) {
 				if (history.needConsistencyCheck()) {
-					monitor.beginTask(JavaUIMessages.TypeSelectionDialog_progress_consistency, 100);
-					refreshSearchIndices(new SubProgressMonitor(monitor, 90));
-					history.checkConsistency(new SubProgressMonitor(monitor, 10));
+					SubMonitor subMonitor= SubMonitor.convert(monitor,JavaUIMessages.TypeSelectionDialog_progress_consistency, 10 );
+					refreshSearchIndices(subMonitor.split(9));
+					history.checkConsistency(subMonitor.split(1));
 				} else {
 					refreshSearchIndices(monitor);
 				}
-				monitor.done();
 				fgFirstTime= false;
 			} else {
 				history.checkConsistency(monitor);
@@ -625,11 +594,12 @@ public class FilteredTypesSelectionDialog extends FilteredItemsSelectionDialog i
 	@Override
 	public void reloadCache(boolean checkDuplicates, IProgressMonitor monitor) {
 		IProgressMonitor remainingMonitor;
+		SubMonitor subMonitor= SubMonitor.convert(monitor, JavaUIMessages.TypeSelectionDialog_progress_consistency, 10);
 		if (ConsistencyRunnable.needsExecution()) {
-			monitor.beginTask(JavaUIMessages.TypeSelectionDialog_progress_consistency, 10);
+
 			try {
 				ConsistencyRunnable runnable= new ConsistencyRunnable();
-				runnable.run(new SubProgressMonitor(monitor, 1));
+				runnable.run(subMonitor.split(1));
 			} catch (InvocationTargetException e) {
 				ExceptionHandler.handle(e, JavaUIMessages.TypeSelectionDialog_error3Title, JavaUIMessages.TypeSelectionDialog_error3Message);
 				close();
@@ -639,12 +609,11 @@ public class FilteredTypesSelectionDialog extends FilteredItemsSelectionDialog i
 				close();
 				return;
 			}
-			remainingMonitor= new SubProgressMonitor(monitor, 9);
+			remainingMonitor= subMonitor.split(8);
 		} else {
-			remainingMonitor= monitor;
+			remainingMonitor= subMonitor;
 		}
 		super.reloadCache(checkDuplicates, remainingMonitor);
-		monitor.done();
 	}
 
 	/*
@@ -654,25 +623,6 @@ public class FilteredTypesSelectionDialog extends FilteredItemsSelectionDialog i
 	public void triggerSearch() {
 		fTypeFilterVersion++;
 		applyFilter();
-	}
-
-	/**
-	 * The <code>ShowContainerForDuplicatesAction</code> provides means to
-	 * show/hide container information for duplicate elements.
-	 */
-	private class ShowContainerForDuplicatesAction extends Action {
-
-		/**
-		 * Creates a new instance of the class
-		 */
-		public ShowContainerForDuplicatesAction() {
-			super(JavaUIMessages.FilteredTypeSelectionDialog_showContainerForDuplicatesAction, IAction.AS_CHECK_BOX);
-		}
-
-		@Override
-		public void run() {
-			fTypeInfoLabelProvider.setContainerInfo(isChecked());
-		}
 	}
 
 	private class TypeFiltersPreferencesAction extends Action {
@@ -694,7 +644,6 @@ public class FilteredTypesSelectionDialog extends FilteredItemsSelectionDialog i
 	 */
 	private class TypeItemLabelProvider extends LabelProvider implements ILabelDecorator, IStyledLabelProvider {
 
-		private boolean fContainerInfo;
 		private LocalResourceManager fImageManager;
 
 		private BoldStylerProvider fBoldStylerProvider;
@@ -718,11 +667,6 @@ public class FilteredTypesSelectionDialog extends FilteredItemsSelectionDialog i
 			}
 		}
 
-		public void setContainerInfo(boolean containerInfo) {
-			fContainerInfo= containerInfo;
-			fireLabelProviderChanged(new LabelProviderChangedEvent(this));
-		}
-
 		@Override
 		public Image getImage(Object element) {
 			if (!(element instanceof TypeNameMatch)) {
@@ -732,7 +676,7 @@ public class FilteredTypesSelectionDialog extends FilteredItemsSelectionDialog i
 			if (contributedImageDescriptor == null) {
 				return TypeNameMatchLabelProvider.getImage((TypeNameMatch) element, TypeNameMatchLabelProvider.SHOW_TYPE_ONLY);
 			} else {
-				return fImageManager.createImage(contributedImageDescriptor);
+				return fImageManager.create(contributedImageDescriptor);
 			}
 		}
 
@@ -741,16 +685,7 @@ public class FilteredTypesSelectionDialog extends FilteredItemsSelectionDialog i
 			if (!(element instanceof TypeNameMatch)) {
 				return super.getText(element);
 			}
-			TypeNameMatch typeMatch= (TypeNameMatch) element;
-			if (fContainerInfo && isDuplicateElement(element)) {
-				return BasicElementLabels.getJavaElementName(fTypeInfoUtil.getFullyQualifiedText(typeMatch));
-			}
-
-			if (!fContainerInfo && isDuplicateElement(element)) {
-				return BasicElementLabels.getJavaElementName(fTypeInfoUtil.getQualifiedText(typeMatch));
-			}
-
-			return BasicElementLabels.getJavaElementName(typeMatch.getSimpleTypeName());
+			return BasicElementLabels.getJavaElementName(fTypeInfoUtil.getFullyQualifiedText((TypeNameMatch) element));
 		}
 
 		@Override
@@ -763,12 +698,7 @@ public class FilteredTypesSelectionDialog extends FilteredItemsSelectionDialog i
 			if (!(element instanceof TypeNameMatch)) {
 				return null;
 			}
-
-			if (fContainerInfo && isDuplicateElement(element)) {
-				return BasicElementLabels.getJavaElementName(fTypeInfoUtil.getFullyQualifiedText((TypeNameMatch) element));
-			}
-
-			return BasicElementLabels.getJavaElementName(fTypeInfoUtil.getQualifiedText((TypeNameMatch) element));
+			return BasicElementLabels.getJavaElementName(fTypeInfoUtil.getFullyQualifiedText((TypeNameMatch) element));
 		}
 
 		@Override
@@ -870,9 +800,8 @@ public class FilteredTypesSelectionDialog extends FilteredItemsSelectionDialog i
 			fProviderExtension= extension;
 			List<IPath> locations= new ArrayList<>();
 			List<String> labels= new ArrayList<>();
-			IVMInstallType[] installs= JavaRuntime.getVMInstallTypes();
-			for (int i= 0; i < installs.length; i++) {
-				processVMInstallType(installs[i], locations, labels);
+			for (IVMInstallType install : JavaRuntime.getVMInstallTypes()) {
+				processVMInstallType(install, locations, labels);
 			}
 			fInstallLocations= CollectionsUtil.toArray(locations, IPath.class);
 			fVMNames= labels.toArray(new String[labels.size()]);
@@ -881,15 +810,14 @@ public class FilteredTypesSelectionDialog extends FilteredItemsSelectionDialog i
 
 		private void processVMInstallType(IVMInstallType installType, List<IPath> locations, List<String> labels) {
 			if (installType != null) {
-				IVMInstall[] installs= installType.getVMInstalls();
-				boolean isMac= Platform.OS_MACOSX.equals(Platform.getOS());
-				for (int i= 0; i < installs.length; i++) {
-					String label= getFormattedLabel(installs[i].getName());
-					LibraryLocation[] libLocations= installs[i].getLibraryLocations();
+				boolean isMac= Platform.OS.isMac();
+				for (IVMInstall install : installType.getVMInstalls()) {
+					String label= getFormattedLabel(install.getName());
+					LibraryLocation[] libLocations = install.getLibraryLocations();
 					if (libLocations != null) {
 						processLibraryLocation(libLocations, label);
 					} else {
-						IPath filePath= Path.fromOSString(installs[i].getInstallLocation().getAbsolutePath());
+						IPath filePath= Path.fromOSString(install.getInstallLocation().getAbsolutePath());
 						// On MacOS X, install locations end in an additional "/Home" segment; remove it.
 						if (isMac && "Home".equals(filePath.lastSegment())) //$NON-NLS-1$
 							filePath= filePath.removeLastSegments(1);
@@ -901,8 +829,7 @@ public class FilteredTypesSelectionDialog extends FilteredItemsSelectionDialog i
 		}
 
 		private void processLibraryLocation(LibraryLocation[] libLocations, String label) {
-			for (int l= 0; l < libLocations.length; l++) {
-				LibraryLocation location= libLocations[l];
+			for (LibraryLocation location : libLocations) {
 				fLib2Name.put(location.getSystemLibraryPath(), label);
 			}
 		}
@@ -911,23 +838,8 @@ public class FilteredTypesSelectionDialog extends FilteredItemsSelectionDialog i
 			return Messages.format(JavaUIMessages.FilteredTypesSelectionDialog_library_name_format, name);
 		}
 
-
-
-		public String getQualifiedText(TypeNameMatch type) {
-			StringBuffer result= new StringBuffer();
-			result.append(type.getSimpleTypeName());
-			String containerName= type.getTypeContainerName();
-			result.append(JavaElementLabels.CONCAT_STRING);
-			if (containerName.length() > 0) {
-				result.append(containerName);
-			} else {
-				result.append(JavaUIMessages.FilteredTypesSelectionDialog_default_package);
-			}
-			return result.toString();
-		}
-
 		public String getFullyQualifiedText(TypeNameMatch type) {
-			StringBuffer result= new StringBuffer();
+			StringBuilder result= new StringBuilder();
 			result.append(type.getSimpleTypeName());
 			String containerName= type.getTypeContainerName();
 			if (containerName.length() > 0) {
@@ -940,7 +852,7 @@ public class FilteredTypesSelectionDialog extends FilteredItemsSelectionDialog i
 		}
 
 		public String getQualificationText(TypeNameMatch type) {
-			StringBuffer result= new StringBuffer();
+			StringBuilder result= new StringBuilder();
 			String containerName= type.getTypeContainerName();
 			if (containerName.length() > 0) {
 				result.append(containerName);
@@ -1114,11 +1026,11 @@ public class FilteredTypesSelectionDialog extends FilteredItemsSelectionDialog i
 
 		/**
 		 * Matches text with filter.
-		 * 
+		 *
 		 * @param text the text to match with the filter
 		 * @return never returns
 		 * @throws UnsupportedOperationException always
-		 * 
+		 *
 		 * @deprecated not used
 		 */
 		@Deprecated
@@ -1195,9 +1107,8 @@ public class FilteredTypesSelectionDialog extends FilteredItemsSelectionDialog i
 		public TypeItemsComparator() {
 			List<String> locations= new ArrayList<>();
 			List<String> labels= new ArrayList<>();
-			IVMInstallType[] installs= JavaRuntime.getVMInstallTypes();
-			for (int i= 0; i < installs.length; i++) {
-				processVMInstallType(installs[i], locations, labels);
+			for (IVMInstallType install : JavaRuntime.getVMInstallTypes()) {
+				processVMInstallType(install, locations, labels);
 			}
 			fInstallLocations= locations.toArray(new String[locations.size()]);
 			fVMNames= labels.toArray(new String[labels.size()]);
@@ -1205,16 +1116,15 @@ public class FilteredTypesSelectionDialog extends FilteredItemsSelectionDialog i
 
 		private void processVMInstallType(IVMInstallType installType, List<String> locations, List<String> labels) {
 			if (installType != null) {
-				IVMInstall[] installs= installType.getVMInstalls();
-				boolean isMac= Platform.OS_MACOSX.equals(Platform.getOS());
+				boolean isMac= Platform.OS.isMac();
 				final String HOME_SUFFIX= "/Home"; //$NON-NLS-1$
-				for (int i= 0; i < installs.length; i++) {
-					String label= getFormattedLabel(installs[i].getName());
-					LibraryLocation[] libLocations= installs[i].getLibraryLocations();
+				for (IVMInstall install : installType.getVMInstalls()) {
+					String label = getFormattedLabel(install.getName());
+					LibraryLocation[] libLocations= install.getLibraryLocations();
 					if (libLocations != null) {
 						processLibraryLocation(libLocations, label);
 					} else {
-						String filePath= installs[i].getInstallLocation().getAbsolutePath();
+						String filePath= install.getInstallLocation().getAbsolutePath();
 						// on MacOS X install locations end in an additional
 						// "/Home" segment; remove it
 						if (isMac && filePath.endsWith(HOME_SUFFIX))
@@ -1227,14 +1137,13 @@ public class FilteredTypesSelectionDialog extends FilteredItemsSelectionDialog i
 		}
 
 		private void processLibraryLocation(LibraryLocation[] libLocations, String label) {
-			for (int l= 0; l < libLocations.length; l++) {
-				LibraryLocation location= libLocations[l];
+			for (LibraryLocation location : libLocations) {
 				fLib2Name.put(location.getSystemLibraryPath().toString(), label);
 			}
 		}
 
 		private String getFormattedLabel(String name) {
-			return MessageFormat.format(JavaUIMessages.FilteredTypesSelectionDialog_library_name_format, new Object[] { name });
+			return MessageFormat.format(JavaUIMessages.FilteredTypesSelectionDialog_library_name_format, name);
 		}
 
 		@Override
@@ -1242,12 +1151,8 @@ public class FilteredTypesSelectionDialog extends FilteredItemsSelectionDialog i
 			int result= compareName(leftInfo.getSimpleTypeName(), rightInfo.getSimpleTypeName());
 			if (result != 0)
 				return result;
-			
+
 			result= compareDeprecation(leftInfo.getModifiers(), rightInfo.getModifiers());
-			if (result != 0)
-				return result;
-			
-			result= compareTypeContainerName(leftInfo.getTypeContainerName(), rightInfo.getTypeContainerName());
 			if (result != 0)
 				return result;
 
@@ -1257,6 +1162,11 @@ public class FilteredTypesSelectionDialog extends FilteredItemsSelectionDialog i
 				return -1;
 			if (leftCategory > rightCategory)
 				return +1;
+
+			result= compareTypeContainerName(leftInfo.getTypeContainerName(), rightInfo.getTypeContainerName());
+			if (result != 0)
+				return result;
+
 			return compareContainerName(leftInfo, rightInfo);
 		}
 
@@ -1264,15 +1174,17 @@ public class FilteredTypesSelectionDialog extends FilteredItemsSelectionDialog i
 			int result= leftString.compareToIgnoreCase(rightString);
 			if (result != 0 || rightString.length() == 0) {
 				return result;
-			} else if (Strings.isLowerCase(leftString.charAt(0)) && !Strings.isLowerCase(rightString.charAt(0))) {
+			} else if (org.eclipse.jdt.internal.core.manipulation.util.Strings.isLowerCase(leftString.charAt(0))
+					&& !org.eclipse.jdt.internal.core.manipulation.util.Strings.isLowerCase(rightString.charAt(0))) {
 				return +1;
-			} else if (Strings.isLowerCase(rightString.charAt(0)) && !Strings.isLowerCase(leftString.charAt(0))) {
+			} else if (org.eclipse.jdt.internal.core.manipulation.util.Strings.isLowerCase(rightString.charAt(0))
+					&& !org.eclipse.jdt.internal.core.manipulation.util.Strings.isLowerCase(leftString.charAt(0))) {
 				return -1;
 			} else {
 				return leftString.compareTo(rightString);
 			}
 		}
-		
+
 		private int compareDeprecation(int leftType, int rightType) {
 			boolean rightIsDeprecated= Flags.isDeprecated(rightType);
 			if (Flags.isDeprecated(leftType))
@@ -1371,9 +1283,8 @@ public class FilteredTypesSelectionDialog extends FilteredItemsSelectionDialog i
 		 */
 		private synchronized void persistHistory() {
 			if (getReturnCode() == OK) {
-				Object[] items= getHistoryItems();
-				for (int i= 0; i < items.length; i++) {
-					OpenTypeHistory.getInstance().accessed((TypeNameMatch) items[i]);
+				for (Object item : getHistoryItems()) {
+					OpenTypeHistory.getInstance().accessed((TypeNameMatch) item);
 				}
 			}
 		}

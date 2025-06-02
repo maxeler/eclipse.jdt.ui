@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,33 +15,25 @@ package org.eclipse.jdt.ui.leaktest.example;
 
 import java.util.ArrayList;
 
+import org.junit.Rule;
+import org.junit.Test;
+
 import org.eclipse.jdt.ui.leaktest.LeakTestCase;
-import org.eclipse.jdt.ui.leaktest.LeakTestSetup;
-
-import junit.framework.Test;
-import junit.framework.TestSuite;
-
+import org.eclipse.jdt.ui.tests.core.rules.LeakTestSetup;
 
 public class LeakTestExample extends LeakTestCase {
 
-	private static final Class<LeakTestExample> THIS= LeakTestExample.class;
+	@Rule
+	public LeakTestSetup projectSetup = new LeakTestSetup();
 
 	private static class MyClass {
 	}
 
-
-	public static Test suite() {
-		return new LeakTestSetup(new TestSuite(THIS));
-	}
-
 	private Object fGlobalReference;
 
-	private ArrayList<Object> fGlobalList= new ArrayList<>();
+	private final ArrayList<Object> fGlobalList= new ArrayList<>();
 
-	public LeakTestExample(String name) {
-		super(name);
-	}
-
+	@Test
 	public void testLeakGlobalReference() throws Exception {
 		fGlobalList.clear();
 
@@ -62,6 +57,7 @@ public class LeakTestExample extends LeakTestCase {
 		assertEqualCount("after clear: ", count1, count3);
 	}
 
+	@Test
 	public void testNoLeakGlobalReference() throws Exception {
 		fGlobalList.clear();
 		Class<MyClass> cl= MyClass.class;

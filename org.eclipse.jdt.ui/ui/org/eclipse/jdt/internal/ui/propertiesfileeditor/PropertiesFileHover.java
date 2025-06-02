@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2010, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -36,7 +39,7 @@ import org.eclipse.jdt.internal.ui.JavaPlugin;
 
 /**
  * Provides the default text hover info if it exists, else provides the native string as hover info.
- * 
+ *
  * @since 3.7
  */
 public class PropertiesFileHover implements ITextHover, ITextHoverExtension, ITextHoverExtension2 {
@@ -62,7 +65,7 @@ public class PropertiesFileHover implements ITextHover, ITextHoverExtension, ITe
 
 	/**
 	 * Hover control creator.
-	 * 
+	 *
 	 * @since 3.7
 	 */
 	private static final class HoverControlCreator extends AbstractReusableInformationControlCreator {
@@ -78,14 +81,14 @@ public class PropertiesFileHover implements ITextHover, ITextHoverExtension, ITe
 
 	/**
 	 * The Properties File hover control.
-	 * 
+	 *
 	 * @since 3.7
 	 */
 	static class PropertiesFileHoverControl extends DefaultInformationControl implements IInformationControlExtension2 {
 
 		/**
 		 * Creates an Properties File hover control with the given shell as parent.
-		 * 
+		 *
 		 * @param parent the parent shell
 		 * @param tooltipAffordanceString the text to be used in the status field or
 		 *            <code>null</code> to hide the status field
@@ -134,11 +137,12 @@ public class PropertiesFileHover implements ITextHover, ITextHoverExtension, ITe
 				return null;
 
 			String type= partition.getType();
-			if (!(type.equals(IPropertiesFilePartitions.PROPERTY_VALUE) || type.equals(IDocument.DEFAULT_CONTENT_TYPE))) {
+			if (!IPropertiesFilePartitions.PROPERTY_VALUE.equals(type)
+					&& !IDocument.DEFAULT_CONTENT_TYPE.equals(type)) {
 				return null;
 			}
 			String escapedString= document.get(partition.getOffset(), partition.getLength());
-			if (type.equals(IPropertiesFilePartitions.PROPERTY_VALUE)) {
+			if (IPropertiesFilePartitions.PROPERTY_VALUE.equals(type)) {
 				escapedString= escapedString.substring(1); //see PropertiesFilePartitionScanner()
 			}
 
@@ -149,9 +153,7 @@ public class PropertiesFileHover implements ITextHover, ITextHoverExtension, ITe
 			}
 			if (escapedString.equals(unescapedString))
 				return null;
-		} catch (BadLocationException e) {
-			JavaPlugin.log(e);
-		} catch (BadPartitioningException e) {
+		} catch (BadLocationException | BadPartitioningException e) {
 			JavaPlugin.log(e);
 		}
 		return unescapedString;

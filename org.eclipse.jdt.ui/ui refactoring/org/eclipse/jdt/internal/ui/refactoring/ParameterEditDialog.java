@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,8 +14,6 @@
 package org.eclipse.jdt.internal.ui.refactoring;
 
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.events.ModifyEvent;
-import org.eclipse.swt.events.ModifyListener;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Composite;
@@ -31,6 +32,7 @@ import org.eclipse.ltk.core.refactoring.RefactoringStatus;
 import org.eclipse.jdt.core.JavaConventions;
 import org.eclipse.jdt.core.JavaCore;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.refactoring.Checks;
 import org.eclipse.jdt.internal.corext.refactoring.ParameterInfo;
 import org.eclipse.jdt.internal.corext.refactoring.RefactoringCoreMessages;
@@ -44,7 +46,6 @@ import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.dialogs.TextFieldNavigationHandler;
 import org.eclipse.jdt.internal.ui.refactoring.contentassist.ControlContentAssistHelper;
 import org.eclipse.jdt.internal.ui.refactoring.contentassist.JavaTypeCompletionProcessor;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 
 public class ParameterEditDialog extends StatusDialog {
 
@@ -57,10 +58,6 @@ public class ParameterEditDialog extends StatusDialog {
 	private Text fDefaultValue;
 
 	/**
-	 * @param parentShell
-	 * @param parameter
-	 * @param canEditType
-	 * @param canEditDefault
 	 * @param context the <code>IPackageFragment</code> for type ContentAssist.
 	 * Can be <code>null</code> if <code>canEditType</code> is <code>false</code>.
 	 */
@@ -104,12 +101,7 @@ public class ParameterEditDialog extends StatusDialog {
 			fType.setLayoutData(gd);
 			fType.setText(fParameter.getNewTypeName());
 			fType.addModifyListener(
-				new ModifyListener() {
-					@Override
-					public void modifyText(ModifyEvent e) {
-						validate((Text)e.widget);
-					}
-				});
+				e -> validate((Text)e.widget));
 			TextFieldNavigationHandler.install(fType);
 			JavaTypeCompletionProcessor processor= new JavaTypeCompletionProcessor(true, false);
 			processor.setCompletionContext(fContext.getCuHandle(), fContext.getBeforeString(), fContext.getAfterString());
@@ -125,12 +117,7 @@ public class ParameterEditDialog extends StatusDialog {
 		fName.setLayoutData(gd);
 		fName.setText(newName);
 		fName.addModifyListener(
-			new ModifyListener() {
-				@Override
-				public void modifyText(ModifyEvent e) {
-					validate((Text)e.widget);
-				}
-			});
+			e -> validate((Text)e.widget));
 		TextFieldNavigationHandler.install(fName);
 
 		if (fEditDefault && fParameter.isAdded()) {
@@ -141,12 +128,7 @@ public class ParameterEditDialog extends StatusDialog {
 			fDefaultValue.setLayoutData(gd);
 			fDefaultValue.setText(fParameter.getDefaultValue());
 			fDefaultValue.addModifyListener(
-				new ModifyListener() {
-					@Override
-					public void modifyText(ModifyEvent e) {
-						validate((Text)e.widget);
-					}
-				});
+				e -> validate((Text)e.widget));
 			TextFieldNavigationHandler.install(fDefaultValue);
 		}
 		applyDialogFont(result);
@@ -180,8 +162,7 @@ public class ParameterEditDialog extends StatusDialog {
 			result[1]= validateName();
 			result[2]= validateType();
 		}
-		for (int i= 0; i < result.length; i++) {
-			IStatus status= result[i];
+		for (IStatus status : result) {
 			if (status != null && !status.isOK()) {
 				updateStatus(status);
 				return;
@@ -212,7 +193,7 @@ public class ParameterEditDialog extends StatusDialog {
 			return createErrorStatus(RefactoringMessages.ParameterEditDialog_name_error);
 		IStatus status= fContext != null
 				? JavaConventionsUtil.validateFieldName(text, fContext.getCuHandle().getJavaProject())
-				: JavaConventions.validateFieldName(text, JavaCore.VERSION_1_3, JavaCore.VERSION_1_3);
+				: JavaConventions.validateFieldName(text, JavaCore.VERSION_1_8, JavaCore.VERSION_1_8);
 		if (status.matches(IStatus.ERROR))
 			return status;
 		if (! Checks.startsWithLowerCase(text))

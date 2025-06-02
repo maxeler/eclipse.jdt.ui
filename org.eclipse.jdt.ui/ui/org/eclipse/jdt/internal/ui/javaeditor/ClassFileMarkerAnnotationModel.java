@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -29,9 +32,6 @@ import org.eclipse.jdt.core.IClassFile;
 import org.eclipse.jdt.core.JavaCore;
 
 
-/**
- *
- */
 public class ClassFileMarkerAnnotationModel extends AbstractMarkerAnnotationModel implements IResourceChangeListener {
 
 	protected IClassFile fClassFile;
@@ -123,11 +123,11 @@ public class ClassFileMarkerAnnotationModel extends AbstractMarkerAnnotationMode
 		return null;
 	}
 
-	private void checkDeltas(IMarkerDelta[] markerDeltas) throws CoreException {
-		for (int i= 0; i < markerDeltas.length; i++) {
-			if (isAffected(markerDeltas[i])) {
-				IMarker marker= markerDeltas[i].getMarker();
-				switch (markerDeltas[i].getKind()) {
+	private void checkDeltas(IMarkerDelta[] markerDeltas) {
+		for (IMarkerDelta markerDelta : markerDeltas) {
+			if (isAffected(markerDelta)) {
+				IMarker marker= markerDelta.getMarker();
+				switch (markerDelta.getKind()) {
 					case IResourceDelta.ADDED :
 						addMarkerAnnotation(marker);
 						fChangesApplied= true;
@@ -150,16 +150,12 @@ public class ClassFileMarkerAnnotationModel extends AbstractMarkerAnnotationMode
 	 */
 	@Override
 	public void resourceChanged(IResourceChangeEvent e) {
-		try {
-			IMarkerDelta[] deltas= e.findMarkerDeltas(null, true);
-			if (deltas != null) {
-				fChangesApplied= false;
-				checkDeltas(deltas);
-				if (fChangesApplied)
-					fireModelChanged();
-			}
-		} catch (CoreException x) {
-			handleCoreException(x, JavaEditorMessages.ClassFileMarkerAnnotationModel_error_resourceChanged);
+		IMarkerDelta[] deltas= e.findMarkerDeltas(null, true);
+		if (deltas != null) {
+			fChangesApplied= false;
+			checkDeltas(deltas);
+			if (fChangesApplied)
+				fireModelChanged();
 		}
 	}
 }

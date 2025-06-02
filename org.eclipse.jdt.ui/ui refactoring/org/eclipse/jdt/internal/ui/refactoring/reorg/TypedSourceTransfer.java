@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -72,19 +75,14 @@ public class TypedSourceTransfer extends ByteArrayTransfer {
 		 *  (String) source of the element
 		 */
 
-		try {
-			ByteArrayOutputStream out = new ByteArrayOutputStream();
-			DataOutputStream dataOut = new DataOutputStream(out);
+		try (ByteArrayOutputStream out = new ByteArrayOutputStream();
+			DataOutputStream dataOut = new DataOutputStream(out)) {
 
 			dataOut.writeInt(sources.length);
 
-			for (int i = 0; i < sources.length; i++) {
-				writeJavaElement(dataOut, sources[i]);
+			for (TypedSource source : sources) {
+				writeJavaElement(dataOut, source);
 			}
-
-			dataOut.close();
-			out.close();
-
 			super.javaToNative(out.toByteArray(), transferData);
 		} catch (IOException e) {
 			//it's best to send nothing if there were problems
@@ -93,19 +91,17 @@ public class TypedSourceTransfer extends ByteArrayTransfer {
 
 	@Override
 	protected Object nativeToJava(TransferData transferData) {
-
-		byte[] bytes = (byte[]) super.nativeToJava(transferData);
+		byte[] bytes= (byte[]) super.nativeToJava(transferData);
 		if (bytes == null)
 			return null;
-		DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes));
-		try {
-			int count = in.readInt();
-			TypedSource[] results = new TypedSource[count];
-			for (int i = 0; i < count; i++) {
-				results[i] = readJavaElement(in);
+
+		try (DataInputStream in= new DataInputStream(new ByteArrayInputStream(bytes))) {
+			int count= in.readInt();
+			TypedSource[] results= new TypedSource[count];
+			for (int i= 0; i < count; i++) {
+				results[i]= readJavaElement(in);
 				Assert.isNotNull(results[i]);
 			}
-			in.close();
 			return results;
 		} catch (IOException e) {
 			return null;

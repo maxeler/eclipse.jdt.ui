@@ -1,15 +1,20 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2025 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *     David Saff (saff@mit.edu) - bug 102632: [JUnit] Support for JUnit 4.
  *     Robert Konigsberg <konigsberg@google.com> - [JUnit] Improve discoverability of the ability to run a single method under JUnit Tests - https://bugs.eclipse.org/bugs/show_bug.cgi?id=285637
  *     Andrej Zachar <andrej@chocolatejar.eu> - [JUnit] Add a filter for ignored tests - https://bugs.eclipse.org/bugs/show_bug.cgi?id=298603
+ *     Gautier de Saint Martin Lacaze <gautier.desaintmartinlacaze@gmail.com> - [JUnit] need 'collapse all' feature in JUnit view - https://bugs.eclipse.org/bugs/show_bug.cgi?id=277806
+ *     Sandra Lions <sandra.lions-piron@oracle.com> - [JUnit] allow to sort by name and by execution time - https://bugs.eclipse.org/bugs/show_bug.cgi?id=219466
  *******************************************************************************/
 package org.eclipse.jdt.internal.junit.ui;
 
@@ -49,6 +54,8 @@ public final class JUnitMessages extends NLS {
 	public static String EnableStackFilterAction_action_tooltip;
 	public static String ExpandAllAction_text;
 	public static String ExpandAllAction_tooltip;
+	public static String CollapseAllAction_text;
+	public static String CollapseAllAction_tooltip;
 	public static String GotoReferencedTestAction_dialog_error;
 	public static String GotoReferencedTestAction_dialog_error_nomethod;
 	public static String GotoReferencedTestAction_dialog_message;
@@ -57,12 +64,14 @@ public final class JUnitMessages extends NLS {
 	public static String GotoReferencedTestAction_selectdialog_title;
 
 	public static String JUnitAddLibraryProposa_junit4_label;
+	public static String JUnitAddLibraryProposa_junit5_label;
 
 	public static String JUnitAddLibraryProposal_info;
 	public static String JUnitAddLibraryProposal_title;
 	public static String JUnitAddLibraryProposal_cannotAdd;
 
 	public static String JUnitAddLibraryProposal_junit4_info;
+	public static String JUnitAddLibraryProposal_junit5_info;
 	public static String JUnitAddLibraryProposal_label;
 
 	public static String JUnitContainerWizardPage_combo_label;
@@ -79,6 +88,8 @@ public final class JUnitMessages extends NLS {
 
 	public static String JUnitContainerWizardPage_option_junit4;
 
+	public static String JUnitContainerWizardPage_option_junit5;
+
 	public static String JUnitClasspathFixProcessor_progress_desc;
 
 	public static String JUnitContainerWizardPage_resolved_label;
@@ -86,8 +97,6 @@ public final class JUnitMessages extends NLS {
 	public static String JUnitContainerWizardPage_source_location_label;
 
 	public static String JUnitContainerWizardPage_source_not_found;
-
-	public static String JUnitContainerWizardPage_warning_java5_required;
 
 	public static String JUnitContainerWizardPage_wizard_description;
 
@@ -97,11 +106,11 @@ public final class JUnitMessages extends NLS {
 
 	public static String JUnitLaunchConfigurationTab_error_invalidProjectName;
 
-	public static String JUnitLaunchConfigurationTab_error_JDK15_required;
-
 	public static String JUnitLaunchConfigurationTab_error_noContainer;
 
 	public static String JUnitLaunchConfigurationTab_error_notJavaProject;
+
+	public static String JUnitLaunchConfigurationTab_error_operation_canceled;
 
 	public static String JUnitLaunchConfigurationTab_error_projectnotdefined;
 
@@ -157,6 +166,24 @@ public final class JUnitMessages extends NLS {
 	public static String JUnitLaunchConfigurationTab_testdialog_message;
 
 	public static String JUnitLaunchConfigurationTab_testdialog_title;
+
+	public static String JUnitLaunchConfigurationTab_addtag_label;
+
+	public static String JUnitLaunchConfigurationTab_addtag_text;
+
+	public static String JUnitLaunchConfigurationTab_includetag_checkbox_label;
+
+	public static String JUnitLaunchConfigurationTab_excludetag_checkbox_label;
+
+	public static String JUnitLaunchConfigurationTab_includetags_description;
+
+	public static String JUnitLaunchConfigurationTab_excludetags_description;
+
+	public static String JUnitLaunchConfigurationTab_addincludeexcludetagdialog_title;
+
+	public static String JUnitLaunchConfigurationTab_includetag_empty_error;
+
+	public static String JUnitLaunchConfigurationTab_excludetag_empty_error;
 
 	public static String JUnitLaunchShortcut_dialog_title;
 
@@ -234,6 +261,9 @@ public final class JUnitMessages extends NLS {
 	public static String ShowNextFailureAction_tooltip;
 	public static String ShowPreviousFailureAction_label;
 	public static String ShowPreviousFailureAction_tooltip;
+	public static String ShowStackTraceInConsoleViewAction_description;
+	public static String ShowStackTraceInConsoleViewAction_label;
+	public static String ShowStackTraceInConsoleViewAction_tooltip;
 	public static String TestMethodSelectionDialog_dialog_title;
 	public static String TestMethodSelectionDialog_error_notfound_message;
 	public static String TestMethodSelectionDialog_error_notfound_title;
@@ -247,13 +277,19 @@ public final class JUnitMessages extends NLS {
 	public static String TestRunnerViewPart_cannotrerun_title;
 	public static String TestRunnerViewPart_cannotrerurn_message;
 	public static String TestRunnerViewPart_configName;
+
+	public static String TestRunnerViewPart__error_cannotrun;
 	public static String TestRunnerViewPart_error_cannotrerun;
+
+	public static String TestRunnerViewPart_error_notests_kind;
 
 	public static String TestRunnerViewPart_ExportTestRunSessionAction_error_title;
 
 	public static String TestRunnerViewPart_ExportTestRunSessionAction_name;
 
 	public static String TestRunnerViewPart_ExportTestRunSessionAction_title;
+
+	public static String TestRunnerViewPart_failures_first_suffix;
 
 	public static String TestRunnerViewPart_ImportTestRunSessionAction_error_title;
 
@@ -299,6 +335,11 @@ public final class JUnitMessages extends NLS {
 	public static String TestRunnerViewPart_show_ignored_only;
 	public static String TestRunnerViewPart_hierarchical_layout;
 
+	public static String TestRunnerViewPart_sort_by_menu;
+	public static String TestRunnerViewPart_toggle_name_label;
+	public static String TestRunnerViewPart_toggle_execution_order_label;
+	public static String TestRunnerViewPart_toggle_execution_time_label;
+
 	public static String TestSessionLabelProvider_testName_elapsedTimeInSeconds;
 
 	public static String TestSessionLabelProvider_testName_JUnitVersion;
@@ -327,4 +368,6 @@ public final class JUnitMessages extends NLS {
 	public static String TestRunnerViewPart_JUnitPasteAction_label;
 
 	public static String TestRunnerViewPart_layout_menu;
+
+	public static String TestSearchEngine_search_message_progress_monitor;
 }

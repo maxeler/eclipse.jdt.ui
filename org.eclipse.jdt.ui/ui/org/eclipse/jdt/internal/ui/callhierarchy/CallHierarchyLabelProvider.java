@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *   Jesper Kamstrup Linnet (eclipse@kamstrup-linnet.dk) - initial API and implementation
@@ -43,6 +46,11 @@ class CallHierarchyLabelProvider extends AppearanceAwareLabelProvider {
 	private static final long TEXTFLAGS= DEFAULT_TEXTFLAGS | JavaElementLabels.ALL_POST_QUALIFIED | JavaElementLabels.P_COMPRESSED;
 
 	private static final int IMAGEFLAGS= DEFAULT_IMAGEFLAGS | JavaElementImageProvider.SMALL_ICONS;
+
+	private static enum SpecialNodeType {
+		CONSTRUCTOR,
+		DECLARATION
+	}
 
 	private ILabelDecorator fDecorator;
 
@@ -85,11 +93,8 @@ class CallHierarchyLabelProvider extends AppearanceAwareLabelProvider {
 		if (isNormalMethodWrapper(element)) {
 			MethodWrapper wrapper= (MethodWrapper)element;
 			String decorated= getElementLabel(wrapper);
-			
-			if (isSpecialConstructorNode(wrapper)) {
-				decorated= Messages.format(CallHierarchyMessages.CallHierarchyLabelProvider_constructor_label, decorated);
-			}
-			return decorated;
+
+			return decorateLabel(decorated, getSpecialNodeType(wrapper));
 		}
 		return getSpecialLabel(element);
 	}
@@ -99,39 +104,66 @@ class CallHierarchyLabelProvider extends AppearanceAwareLabelProvider {
 		if (isNormalMethodWrapper(element)) {
 			MethodWrapper wrapper= (MethodWrapper)element;
 			String decorated= getElementLabel(wrapper);
-			
+
 			StyledString styledLabel= super.getStyledText(wrapper.getMember());
 			StyledString styledDecorated= StyledCellLabelProvider.styleDecoratedString(decorated, StyledString.COUNTER_STYLER, styledLabel);
-			if (isSpecialConstructorNode(wrapper)) {
-				decorated= Messages.format(CallHierarchyMessages.CallHierarchyLabelProvider_constructor_label, decorated);
+			SpecialNodeType nodeType = getSpecialNodeType(wrapper);
+			if (nodeType != null) {
+				decorated = decorateLabel(decorated, nodeType);
 				styledDecorated= StyledCellLabelProvider.styleDecoratedString(decorated, ColoringLabelProvider.INHERITED_STYLER, styledDecorated);
+			}
+			if(wrapper.getMethodCall().isPotential()) {
+				decorated = Messages.format(CallHierarchyMessages.CallHierarchyLabelProvider_potential, decorated);
+				styledDecorated= StyledCellLabelProvider.styleDecoratedString(decorated,
+						StyledString.COUNTER_STYLER, styledDecorated);
 			}
 			return styledDecorated;
 		}
-		
+
 		String specialLabel= getSpecialLabel(element);
 		Styler styler= element instanceof RealCallers ? ColoringLabelProvider.INHERITED_STYLER : null;
 		return new StyledString(specialLabel, styler);
 	}
 
-	
+
 	private boolean isNormalMethodWrapper(Object element) {
 		return element instanceof MethodWrapper && ((MethodWrapper)element).getMember() != null && !(element instanceof RealCallers);
 	}
-	
-	private boolean isSpecialConstructorNode(MethodWrapper wrapper) {
+
+	private SpecialNodeType getSpecialNodeType(MethodWrapper wrapper) {
 		MethodWrapper parentWrapper= wrapper.getParent();
 		if (!CallHierarchyContentProvider.isExpandWithConstructors(parentWrapper))
-			return false;
-		
+			return null;
+
 		IMember member= wrapper.getMember();
 		if (member instanceof IType)
-			return true;
-		
+			return SpecialNodeType.CONSTRUCTOR;
+
 		try {
-			return member instanceof IMethod && ((IMethod)member).isConstructor();
+			if (member instanceof IMethod && ((IMethod)member).isConstructor()) {
+				return SpecialNodeType.CONSTRUCTOR;
+			} else {
+				IMember parentMember = parentWrapper.getMember();
+				if (parentMember instanceof IMethod && ((IMethod)parentMember).isLambdaMethod()) {
+					return SpecialNodeType.DECLARATION;
+				}
+				return null;
+			}
 		} catch (JavaModelException e) {
-			return false; // assume it's not a constructor
+			return null; // assume it's not a constructor
+		}
+	}
+
+	private String decorateLabel(String label, SpecialNodeType nodeType) {
+		switch (nodeType) {
+			case CONSTRUCTOR : {
+				return Messages.format(CallHierarchyMessages.CallHierarchyLabelProvider_constructor_label, label);
+			}
+			case DECLARATION: {
+				return Messages.format(CallHierarchyMessages.CallHierarchyLabelProvider_declaration_label, label);
+			}
+			default:
+				return label;
 		}
 	}
 

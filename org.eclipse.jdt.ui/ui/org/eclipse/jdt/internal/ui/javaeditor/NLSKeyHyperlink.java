@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2010 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -53,7 +56,7 @@ import org.eclipse.jdt.internal.corext.util.Messages;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.propertiesfileeditor.IPropertiesFilePartitions;
 import org.eclipse.jdt.internal.ui.propertiesfileeditor.PropertyKeyHyperlinkDetector;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 
 
 /**
@@ -71,7 +74,7 @@ public class NLSKeyHyperlink implements IHyperlink {
 
 	/**
 	 * Creates a new NLS key hyperlink.
-	 * 
+	 *
 	 * @param region the region of the link
 	 * @param keyName the name of the key
 	 * @param ref the accessor class reference
@@ -114,7 +117,7 @@ public class NLSKeyHyperlink implements IHyperlink {
 
 	/**
 	 * Calculates the region of the NLS key in the properties file and reveals it in editor.
-	 * 
+	 *
 	 * @param keyName the NLS key
 	 * @param propertiesFile the properties file, or <code>null</code>
 	 * @param activeEditor the active editor part
@@ -176,14 +179,13 @@ public class NLSKeyHyperlink implements IHyperlink {
 						// test whether it's the key
 						IHyperlink[] hyperlinks= detector.detectHyperlinks(null, region, false);
 						if (hyperlinks != null) {
-							for (int i= 0; i < hyperlinks.length; i++) {
-								IRegion hyperlinkRegion= hyperlinks[i].getHyperlinkRegion();
+							for (IHyperlink hyperlink : hyperlinks) {
+								IRegion hyperlinkRegion= hyperlink.getHyperlinkRegion();
 								found= key.equals(document.get(hyperlinkRegion.getOffset(), hyperlinkRegion.getLength()));
 							}
 						} else if (document instanceof IDocumentExtension3) {
 							// Fall back: test using properties file partitioning
-							ITypedRegion partition= null;
-							partition= ((IDocumentExtension3)document).getPartition(IPropertiesFilePartitions.PROPERTIES_FILE_PARTITIONING, region.getOffset(), false);
+							ITypedRegion partition= ((IDocumentExtension3)document).getPartition(IPropertiesFilePartitions.PROPERTIES_FILE_PARTITIONING, region.getOffset(), false);
 							found= IDocument.DEFAULT_CONTENT_TYPE.equals(partition.getType())
 							&& key.equals(document.get(partition.getOffset(), partition.getLength()).trim());
 						}
@@ -194,9 +196,7 @@ public class NLSKeyHyperlink implements IHyperlink {
 							offset= region.getOffset();
 					}
 				}
-			} catch (BadLocationException ex) {
-				found= false;
-			} catch (BadPartitioningException e1) {
+			} catch (BadLocationException | BadPartitioningException e1) {
 				found= false;
 			}
 		}
@@ -210,7 +210,7 @@ public class NLSKeyHyperlink implements IHyperlink {
 
 	/**
 	 * Shows the given message as error on the status line.
-	 * 
+	 *
 	 * @param editor the editor part
 	 * @param message message to be displayed
 	 */
@@ -219,21 +219,13 @@ public class NLSKeyHyperlink implements IHyperlink {
 		display.beep();
 		final IEditorStatusLine statusLine= editor.getAdapter(IEditorStatusLine.class);
 		if (statusLine != null) {
-			display.asyncExec(new Runnable() {
-				/*
-				 * @see java.lang.Runnable#run()
-				 */
-				@Override
-				public void run() {
-					statusLine.setMessage(true, message, null);
-				}
-			});
+			display.asyncExec(() -> statusLine.setMessage(true, message, null));
 		}
 	}
 
 	/**
 	 * Shows error message in status line if opening the properties file in editor fails.
-	 * 
+	 *
 	 * @param propertiesFile the propertiesFile
 	 * @param editor the editor part
 	 */

@@ -1,30 +1,32 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *     Ferenc Hechler, ferenc_hechler@users.sourceforge.net - 83258 [jar exporter] Deploy java application as executable jar
  *     Ferenc Hechler <ferenc_hechler@users.sourceforge.net> - [jar exporter] export directory entries in "Runnable JAR File" - https://bugs.eclipse.org/bugs/show_bug.cgi?id=243163
+ *     Microsoft Corporation - moved some methods to JarPackagerUtilCore for jdt.core.manipulation use
  *******************************************************************************/
 package org.eclipse.jdt.ui.jarpackager;
 
-import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URI;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -56,12 +58,13 @@ import org.eclipse.ltk.core.refactoring.RefactoringCore;
 import org.eclipse.ltk.core.refactoring.RefactoringDescriptor;
 import org.eclipse.ltk.core.refactoring.RefactoringDescriptorProxy;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.util.Messages;
+import org.eclipse.jdt.internal.jarpackager.JarPackagerUtilCore;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.jarpackager.JarPackagerMessages;
 import org.eclipse.jdt.internal.ui.jarpackager.JarPackagerUtil;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 
 
 /**
@@ -77,9 +80,31 @@ public class JarWriter3 {
 
 	private Set<String> fDirectories= new HashSet<>();
 
-	private JarOutputStream fJarOutputStream;
+	private final JarOutputStream fJarOutputStream;
 
 	private JarPackageData fJarPackage;
+
+	/**
+	* Gets the fJarOutputStream of this JarWriter3
+	*
+	* @return the fJarOutputStream of this JarWriter3
+	*
+	* @since 3.22
+	*/
+	public JarOutputStream getJarOutputStream() {
+		return fJarOutputStream;
+	}
+
+	/**
+	* Gets the fDirectories of this JarWriter3
+	*
+	* @return the fDirectories of this JarWriter3
+	*
+	* @since 3.22
+	*/
+	public Set<String> getDirectories(){
+		return fDirectories;
+	}
 
 	/**
 	 * Creates an instance which is used to create a JAR based
@@ -98,33 +123,42 @@ public class JarWriter3 {
 		fJarPackage= jarPackage;
 		Assert.isTrue(fJarPackage.isValid(), "The JAR package specification is invalid"); //$NON-NLS-1$
 		if (!canCreateJar(parent))
-			throw new OperationCanceledException();
-
+			throw new OperationCanceledException("Cannot create JAR with path: " + fJarPackage.getAbsoluteJarLocation()); //$NON-NLS-1$
+		JarOutputStream jos= null;
 		try {
 			if (fJarPackage.usesManifest() && fJarPackage.areGeneratedFilesExported()) {
 				Manifest manifest= fJarPackage.getManifestProvider().create(fJarPackage);
-				fJarOutputStream= new JarOutputStream(new BufferedOutputStream(new FileOutputStream(fJarPackage.getAbsoluteJarLocation().toFile())), manifest);
-			} else
-				fJarOutputStream= new JarOutputStream(new BufferedOutputStream(new FileOutputStream(fJarPackage.getAbsoluteJarLocation().toFile())));
+				jos= new JarOutputStream(new BufferedOutputStream(new FileOutputStream(fJarPackage.getAbsoluteJarLocation().toFile())), manifest);
+			} else {
+				jos= new JarOutputStream(new BufferedOutputStream(new FileOutputStream(fJarPackage.getAbsoluteJarLocation().toFile())));
+			}
 			String comment= jarPackage.getComment();
 			if (comment != null)
-				fJarOutputStream.setComment(comment);
+				jos.setComment(comment);
 			if (fJarPackage.isRefactoringAware()) {
 				Assert.isTrue(fJarPackage.areDirectoryEntriesIncluded());
 				final IPath metaPath= new Path(JarPackagerUtil.getMetaEntry());
 				addDirectories(metaPath);
 				addHistory(fJarPackage, new Path(JarPackagerUtil.getRefactoringsEntry()), new NullProgressMonitor());
 			}
+			fJarOutputStream= jos;
 		} catch (IOException exception) {
+			if (jos != null) {
+				try {
+					jos.close();
+				} catch (IOException e) {
+					exception.addSuppressed(e);
+				}
+			}
 			throw JarPackagerUtil.createCoreException(exception.getLocalizedMessage(), exception);
 		}
 	}
-	
+
 	/**
 	 * Creates the directory entries for the given path and writes it to the current archive.
-	 * 
+	 *
 	 * @param destinationPath the path to add
-	 * 
+	 *
 	 * @throws IOException if an I/O error has occurred
 	 */
 	protected void addDirectories(IPath destinationPath) throws IOException {
@@ -133,9 +167,9 @@ public class JarWriter3 {
 
 	/**
 	 * Creates the directory entries for the given path and writes it to the current archive.
-	 * 
+	 *
 	 * @param destPath the path to add
-	 * 
+	 *
 	 * @throws IOException if an I/O error has occurred
 	 * @since 3.5
 	 */
@@ -223,14 +257,16 @@ public class JarWriter3 {
 	 */
 	protected void addFile(IFile resource, IPath path) throws IOException, CoreException {
 		JarEntry newEntry= new JarEntry(path.toString().replace(File.separatorChar, '/'));
-		byte[] readBuffer= new byte[4096];
-
-		if (fJarPackage.isCompressed())
+		byte[] allBytes;
+		try (InputStream contents= resource.getContents(false)) {
+			allBytes= contents.readAllBytes();
+		}
+		if (fJarPackage.isCompressed()) {
 			newEntry.setMethod(ZipEntry.DEFLATED);
 			// Entry is filled automatically.
-		else {
+		} else {
 			newEntry.setMethod(ZipEntry.STORED);
-			JarPackagerUtil.calculateCrcAndSize(newEntry, resource.getContents(false), readBuffer);
+			JarPackagerUtil.setCrcAndSize(newEntry, allBytes);
 		}
 
 		long lastModified= System.currentTimeMillis();
@@ -244,9 +280,8 @@ public class JarWriter3 {
 		// Set modification time
 		newEntry.setTime(lastModified);
 
-		InputStream contentStream = resource.getContents(false);
-
-		addEntry(newEntry, contentStream);
+		fJarOutputStream.putNextEntry(newEntry);
+		fJarOutputStream.write(allBytes);
 	}
 
 	/**
@@ -261,24 +296,7 @@ public class JarWriter3 {
 	 * @since 3.4
 	 */
 	protected void addEntry(JarEntry entry, InputStream content) throws IOException {
-		byte[] readBuffer= new byte[4096];
-		try {
-			fJarOutputStream.putNextEntry(entry);
-			int count;
-			while ((count= content.read(readBuffer, 0, readBuffer.length)) != -1)
-				fJarOutputStream.write(readBuffer, 0, count);
-		} finally  {
-			if (content != null)
-				content.close();
-
-			/*
-			 * Commented out because some JREs throw an NPE if a stream
-			 * is closed twice. This works because
-			 * a) putNextEntry closes the previous entry
-			 * b) closing the stream closes the last entry
-			 */
-			// fJarOutputStream.closeEntry();
-		}
+		JarPackagerUtilCore.addEntry(entry, content, fJarOutputStream);
 	}
 
 	/**
@@ -300,44 +318,22 @@ public class JarWriter3 {
 		Assert.isNotNull(path);
 		Assert.isNotNull(monitor);
 		final RefactoringDescriptorProxy[] proxies= data.getRefactoringDescriptors();
-		Arrays.sort(proxies, new Comparator<RefactoringDescriptorProxy>() {
-
-			@Override
-			public final int compare(final RefactoringDescriptorProxy first, final RefactoringDescriptorProxy second) {
-				final long delta= first.getTimeStamp() - second.getTimeStamp();
-				if (delta > 0)
-					return 1;
-				else if (delta < 0)
-					return -1;
-				return 0;
-			}
+		Arrays.sort(proxies, (first, second) -> {
+			final long delta= first.getTimeStamp() - second.getTimeStamp();
+			if (delta > 0)
+				return 1;
+			else if (delta < 0)
+				return -1;
+			return 0;
 		});
-		File file= null;
-		OutputStream output= null;
-		try {
-			file= File.createTempFile("history", null); //$NON-NLS-1$
-			output= new BufferedOutputStream(new FileOutputStream(file));
-			try {
-				RefactoringCore.getHistoryService().writeRefactoringDescriptors(proxies, output, RefactoringDescriptor.NONE, false, monitor);
-				try {
-					output.close();
-					output= null;
-				} catch (IOException exception) {
-					// Do nothing
-				}
-				writeMetaData(data, file, path);
-			} finally {
-				if (output != null) {
-					try {
-						output.close();
-					} catch (IOException exception) {
-						// Do nothing
-					}
-				}
-			}
+		File file= File.createTempFile("history", null); //$NON-NLS-1$
+		try (OutputStream output= new BufferedOutputStream(new FileOutputStream(file))) {
+			RefactoringCore.getHistoryService().writeRefactoringDescriptors(proxies, output, RefactoringDescriptor.NONE, false, monitor);
+			writeMetaData(data, file, path);
+		} catch (IOException exception) {
+			// Do nothing
 		} finally {
-			if (file != null)
-				file.delete();
+			file.delete();
 		}
 	}
 
@@ -394,9 +390,7 @@ public class JarWriter3 {
 
 	private void registerInWorkspaceIfNeeded() {
 		IPath jarPath= fJarPackage.getAbsoluteJarLocation();
-		IProject[] projects= ResourcesPlugin.getWorkspace().getRoot().getProjects();
-		for (int i= 0; i < projects.length; i++) {
-			IProject project= projects[i];
+		for (IProject project : ResourcesPlugin.getWorkspace().getRoot().getProjects()) {
 			// The Jar is always put into the local file system. So it can only be
 			// part of a project if the project is local as well. So using getLocation
 			// is currently save here.
@@ -462,26 +456,15 @@ public class JarWriter3 {
 		Assert.isNotNull(file);
 		Assert.isNotNull(path);
 		final JarEntry entry= new JarEntry(path.toString().replace(File.separatorChar, '/'));
-		byte[] buffer= new byte[4096];
+		byte[] allBytes= Files.readAllBytes(file.toPath());
 		if (data.isCompressed())
 			entry.setMethod(ZipEntry.DEFLATED);
 		else {
 			entry.setMethod(ZipEntry.STORED);
-			JarPackagerUtil.calculateCrcAndSize(entry, new BufferedInputStream(new FileInputStream(file)), buffer);
+			JarPackagerUtil.setCrcAndSize(entry, allBytes);
 		}
 		entry.setTime(System.currentTimeMillis());
-		final InputStream stream= new BufferedInputStream(new FileInputStream(file));
-		try {
-			fJarOutputStream.putNextEntry(entry);
-			int count;
-			while ((count= stream.read(buffer, 0, buffer.length)) != -1)
-				fJarOutputStream.write(buffer, 0, count);
-		} finally {
-			try {
-				stream.close();
-			} catch (IOException exception) {
-				// Do nothing
-			}
-		}
+		fJarOutputStream.putNextEntry(entry);
+		fJarOutputStream.write(allBytes);
 	}
 }

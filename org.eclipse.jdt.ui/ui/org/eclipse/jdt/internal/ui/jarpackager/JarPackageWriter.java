@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2009 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -16,7 +19,7 @@ import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.io.UnsupportedEncodingException;
+import java.nio.charset.StandardCharsets;
 
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -24,7 +27,6 @@ import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.transform.OutputKeys;
 import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerException;
-import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
 
@@ -53,6 +55,7 @@ import org.eclipse.jdt.ui.jarpackager.JarPackageData;
 
 import org.eclipse.jdt.internal.ui.IJavaStatusConstants;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
+import org.eclipse.jdt.internal.ui.util.XmlProcessorFactoryJdtUi;
 
 /**
  * Writes a JarPackage to an underlying OutputStream
@@ -65,7 +68,7 @@ public class JarPackageWriter extends Object implements IJarDescriptionWriter {
 	/**
 	 * Create a JarPackageWriter on the given output stream. It is the clients responsibility to
 	 * close the output stream.
-	 * 
+	 *
 	 * @param outputStream the the output stream
 	 * @param encoding the encoding
 	 */
@@ -87,14 +90,14 @@ public class JarPackageWriter extends Object implements IJarDescriptionWriter {
 
 	/**
 	 * Writes a XML representation of the JAR specification to to the underlying stream.
-	 * 
+	 *
 	 * @param jarPackage the JAR package data
 	 * @exception IOException if writing to the underlying stream fails
 	 */
 	public void writeXML(JarPackageData jarPackage) throws IOException {
 		Assert.isNotNull(jarPackage);
 		DocumentBuilder docBuilder= null;
-		DocumentBuilderFactory factory= DocumentBuilderFactory.newInstance();
+		DocumentBuilderFactory factory= XmlProcessorFactoryJdtUi.createDocumentBuilderFactoryWithErrorOnDOCTYPE();
 		factory.setValidating(false);
 		try {
 	    	docBuilder= factory.newDocumentBuilder();
@@ -116,7 +119,7 @@ public class JarPackageWriter extends Object implements IJarDescriptionWriter {
 
 		try {
 			// Write the document to the stream
-			Transformer transformer=TransformerFactory.newInstance().newTransformer();
+			Transformer transformer= XmlProcessorFactoryJdtUi.createTransformerFactoryWithErrorOnDOCTYPE().newTransformer();
 			transformer.setOutputProperty(OutputKeys.METHOD, "xml"); //$NON-NLS-1$
 			transformer.setOutputProperty(OutputKeys.ENCODING, fEncoding);
 			transformer.setOutputProperty(OutputKeys.INDENT, "yes"); //$NON-NLS-1$
@@ -156,7 +159,7 @@ public class JarPackageWriter extends Object implements IJarDescriptionWriter {
 		refactoring.setAttribute("structuralOnly", "" + jarPackage.isExportStructuralOnly()); //$NON-NLS-1$ //$NON-NLS-2$
 		refactoring.setAttribute("deprecationInfo", "" + jarPackage.isDeprecationAware()); //$NON-NLS-1$ //$NON-NLS-2$
 		final IProject[] projects= jarPackage.getRefactoringProjects();
-		if (projects != null && projects.length > 0) {
+		if (projects != null) {
 			for (int index= 0; index < projects.length; index++)
 				refactoring.setAttribute("project" + (index + 1), projects[index].getName()); //$NON-NLS-1$
 		}
@@ -170,11 +173,9 @@ public class JarPackageWriter extends Object implements IJarDescriptionWriter {
 					try {
 						final ByteArrayOutputStream stream= new ByteArrayOutputStream();
 						service.writeRefactoringDescriptors(new RefactoringDescriptorProxy[] { proxies[index]}, stream, RefactoringDescriptor.NONE, true, null);
-						refactoring.setAttribute("refactoring" + count, stream.toString("UTF-8")); //$NON-NLS-1$ //$NON-NLS-2$
+						refactoring.setAttribute("refactoring" + count, stream.toString(StandardCharsets.UTF_8)); //$NON-NLS-1$
 					} catch (CoreException exception) {
 						JavaPlugin.log(exception);
-					} catch (UnsupportedEncodingException exception) {
-						Assert.isTrue(false);
 					}
 				}
 			} finally {
@@ -215,9 +216,7 @@ public class JarPackageWriter extends Object implements IJarDescriptionWriter {
 		selectedElements.setAttribute("exportClassFiles", "" + jarPackage.areClassFilesExported()); //$NON-NLS-2$ //$NON-NLS-1$
 		selectedElements.setAttribute("exportOutputFolder", "" + jarPackage.areOutputFoldersExported()); //$NON-NLS-2$ //$NON-NLS-1$
 		selectedElements.setAttribute("exportJavaFiles", "" + jarPackage.areJavaFilesExported()); //$NON-NLS-2$ //$NON-NLS-1$
-		Object[] elements= jarPackage.getElements();
-		for (int i= 0; i < elements.length; i++) {
-			Object element= elements[i];
+		for (Object element : jarPackage.getElements()) {
 			if (element instanceof IResource)
 				add((IResource)element, selectedElements, document);
 			else if (element instanceof IJavaElement)
@@ -229,17 +228,15 @@ public class JarPackageWriter extends Object implements IJarDescriptionWriter {
 	private void xmlWriteSelectedProjects(JarPackageData jarPackage, Document document, Element xmlJarDesc) throws DOMException {
 		Element selectedElements= document.createElement("selectedProjects"); //$NON-NLS-1$
 		xmlJarDesc.appendChild(selectedElements);
-		Object[] elements= jarPackage.getRefactoringProjects();
-		for (int index= 0; index < elements.length; index++) {
-			Object element= elements[index];
-			if (element instanceof IResource)
-				add((IResource)element, selectedElements, document);
+		for (IProject element : jarPackage.getRefactoringProjects()) {
+			if (element != null)
+				add(element, selectedElements, document);
 		}
 	}
 
 	/**
 	 * Closes this stream. It is the client's responsibility to close the stream.
-	 * 
+	 *
 	 * @throws CoreException if closing the stream fails
 	 */
     @Override
@@ -277,10 +274,10 @@ public class JarPackageWriter extends Object implements IJarDescriptionWriter {
 	}
 
 	private void add(IPackageFragment[] packages, Element parent, Document document) {
-		for (int i= 0; i < packages.length; i++) {
+		for (IPackageFragment p : packages) {
 			Element pkg= document.createElement("package"); //$NON-NLS-1$
 			parent.appendChild(pkg);
-			pkg.setAttribute("handleIdentifier", packages[i].getHandleIdentifier()); //$NON-NLS-1$
+			pkg.setAttribute("handleIdentifier", p.getHandleIdentifier()); //$NON-NLS-1$
 		}
 	}
 

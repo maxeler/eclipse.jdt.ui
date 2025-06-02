@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -15,7 +18,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
@@ -137,9 +139,8 @@ public class OpenTypeHistory extends History<TypeNameMatch, TypeNameMatch> {
 		*/
 
 		private boolean processChildrenDelta(IJavaElementDelta delta) {
-			IJavaElementDelta[] children= delta.getAffectedChildren();
-			for (int i= 0; i < children.length; i++) {
-				if (processDelta(children[i])) {
+			for (IJavaElementDelta child : delta.getAffectedChildren()) {
+				if (processDelta(child)) {
 					return true;
 				}
 			}
@@ -226,10 +227,7 @@ public class OpenTypeHistory extends History<TypeNameMatch, TypeNameMatch> {
 		if (fUpdateJob.getState() == Job.RUNNING) {
 			try {
 				Job.getJobManager().join(UpdateJob.FAMILY, monitor);
-			} catch (OperationCanceledException e) {
-				// Ignore and do the consistency check without
-				// waiting for the update job.
-			} catch (InterruptedException e) {
+			} catch (OperationCanceledException | InterruptedException e) {
 				// Ignore and do the consistency check without
 				// waiting for the update job.
 			}
@@ -249,7 +247,7 @@ public class OpenTypeHistory extends History<TypeNameMatch, TypeNameMatch> {
 		// Fetching the timestamp might not be cheap (remote file system
 		// external Jars. So check if we alreay have one.
 		if (!fTimestampMapping.containsKey(info)) {
-			fTimestampMapping.put(info, new Long(getContainerTimestamp(info)));
+			fTimestampMapping.put(info, getContainerTimestamp(info));
 		}
 		super.accessed(info);
 	}
@@ -262,7 +260,7 @@ public class OpenTypeHistory extends History<TypeNameMatch, TypeNameMatch> {
 
 	public synchronized void replace(TypeNameMatch old, TypeNameMatch newMatch) {
 		fTimestampMapping.remove(old);
-		fTimestampMapping.put(newMatch, new Long(getContainerTimestamp(newMatch)));
+		fTimestampMapping.put(newMatch, getContainerTimestamp(newMatch));
 		super.remove(old);
 		super.accessed(newMatch);
 	}
@@ -272,18 +270,16 @@ public class OpenTypeHistory extends History<TypeNameMatch, TypeNameMatch> {
 		int size= values.size();
 		TypeNameMatch[] result= new TypeNameMatch[size];
 		int i= size - 1;
-		for (Iterator<TypeNameMatch> iter= values.iterator(); iter.hasNext();) {
-			result[i]= iter.next();
+		for (TypeNameMatch typeNameMatch : values) {
+			result[i]= typeNameMatch;
 			i--;
 		}
 		return result;
 	}
 
 	public synchronized TypeNameMatch[] getFilteredTypeInfos(TypeInfoFilter filter) {
-		Collection<TypeNameMatch> values= getValues();
 		List<TypeNameMatch> result= new ArrayList<>();
-		for (Iterator<TypeNameMatch> iter= values.iterator(); iter.hasNext();) {
-			TypeNameMatch type= iter.next();
+		for (TypeNameMatch type : getValues()) {
 			if ((filter == null || filter.matchesHistoryElement(type)) && !TypeFilter.isFiltered(type.getFullyQualifiedName()))
 				result.add(type);
 		}
@@ -304,8 +300,7 @@ public class OpenTypeHistory extends History<TypeNameMatch, TypeNameMatch> {
 		List<TypeNameMatch> typesToCheck= new ArrayList<>(getKeys());
 		monitor.beginTask(CorextMessages.TypeInfoHistory_consistency_check, typesToCheck.size());
 		monitor.setTaskName(CorextMessages.TypeInfoHistory_consistency_check);
-		for (Iterator<TypeNameMatch> iter= typesToCheck.iterator(); iter.hasNext();) {
-			TypeNameMatch type= iter.next();
+		for (TypeNameMatch type : typesToCheck) {
 			long currentTimestamp= getContainerTimestamp(type);
 			Long lastTested= fTimestampMapping.get(type);
 			if (lastTested != null && currentTimestamp != IResource.NULL_STAMP && currentTimestamp == lastTested.longValue() && !isContainerDirty(type))
@@ -320,7 +315,7 @@ public class OpenTypeHistory extends History<TypeNameMatch, TypeNameMatch> {
 					if (modifiers != type.getModifiers()) {
 						replace(type, SearchEngine.createTypeNameMatch(jType, modifiers));
 					} else {
-						fTimestampMapping.put(type, new Long(currentTimestamp));
+						fTimestampMapping.put(type, currentTimestamp);
 					}
 				}
 			} catch (JavaModelException e) {
@@ -413,7 +408,7 @@ public class OpenTypeHistory extends History<TypeNameMatch, TypeNameMatch> {
 			}
 		}
 		if (timestamp != IResource.NULL_STAMP) {
-			fTimestampMapping.put(info, new Long(timestamp));
+			fTimestampMapping.put(info, timestamp);
 		}
 		return info;
 	}

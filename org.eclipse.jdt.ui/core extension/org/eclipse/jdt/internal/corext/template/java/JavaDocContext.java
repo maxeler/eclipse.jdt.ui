@@ -1,12 +1,16 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
+ *     Microsoft Corporation - moved template related code to jdt.core.manipulation - https://bugs.eclipse.org/549989
  *******************************************************************************/
 package org.eclipse.jdt.internal.corext.template.java;
 
@@ -25,9 +29,9 @@ import org.eclipse.jface.text.templates.TemplateTranslator;
 
 import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IJavaProject;
-import org.eclipse.jdt.core.JavaCore;
 
-import org.eclipse.jdt.internal.corext.util.Strings;
+import org.eclipse.jdt.internal.core.manipulation.JavaManipulationPlugin;
+import org.eclipse.jdt.internal.core.manipulation.util.Strings;
 
 import org.eclipse.jdt.ui.PreferenceConstants;
 
@@ -78,13 +82,13 @@ public class JavaDocContext extends CompilationUnitContext {
 		if (!template.getContextTypeId().equals(getContextType().getId()))
 			return false;
 
-		if (fForceEvaluation)
+		if (this.isForceEvaluation())
 			return true;
 
 		String key= getKey().toLowerCase();
 		if (template.matches(key, getContextType().getId()) && key.length() != 0) {
 			String templateName= template.getName().toLowerCase();
-			return JavaCore.ENABLED.equals(JavaCore.getOption(JavaCore.CODEASSIST_SUBSTRING_MATCH))
+			return JavaManipulationPlugin.CODEASSIST_SUBSTRING_MATCH_ENABLED
 					? templateName.contains(key)
 					: templateName.startsWith(key);
 		}
@@ -97,7 +101,7 @@ public class JavaDocContext extends CompilationUnitContext {
 	 */
 	@Override
 	public int getStart() {
-		if (fIsManaged && getCompletionLength() > 0)
+		if (this.isManaged() && getCompletionLength() > 0)
 			return super.getStart();
 
 		try {
@@ -153,7 +157,7 @@ public class JavaDocContext extends CompilationUnitContext {
 	@Override
 	public int getEnd() {
 
-		if (fIsManaged || getCompletionLength() == 0)
+		if (this.isManaged() || getCompletionLength() == 0)
 			return super.getEnd();
 
 		try {

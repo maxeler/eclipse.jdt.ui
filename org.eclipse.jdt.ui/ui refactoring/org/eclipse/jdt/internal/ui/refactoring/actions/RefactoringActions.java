@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,9 +15,9 @@ package org.eclipse.jdt.internal.ui.refactoring.actions;
 
 import org.eclipse.jface.text.ITextSelection;
 
-import org.eclipse.jdt.core.IClassFile;
 import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IJavaElement;
+import org.eclipse.jdt.core.IOrdinaryClassFile;
 import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.core.JavaModelException;
 
@@ -47,7 +50,7 @@ public class RefactoringActions {
 			editor, (ITextSelection)editor.getSelectionProvider().getSelection()));
 	}
 
-	private static IType convertToEnclosingOrPrimaryType(IJavaElement element) throws JavaModelException {
+	private static IType convertToEnclosingOrPrimaryType(IJavaElement element) {
 		if (element instanceof IType)
 			return (IType)element;
 		IType result= (IType)element.getAncestor(IJavaElement.TYPE);
@@ -55,8 +58,8 @@ public class RefactoringActions {
 			return result;
 		if (element instanceof ICompilationUnit)
 			return ((ICompilationUnit)element).findPrimaryType();
-		if (element instanceof IClassFile)
-			return ((IClassFile)element).getType();
+		if (element instanceof IOrdinaryClassFile)
+			return ((IOrdinaryClassFile)element).getType();
 		return null;
 	}
 
@@ -81,5 +84,8 @@ public class RefactoringActions {
 		if (! (element instanceof IType))
 			element= element.getAncestor(IJavaElement.TYPE);
 		return (IType)element;
+	}
+
+	private RefactoringActions() {
 	}
 }

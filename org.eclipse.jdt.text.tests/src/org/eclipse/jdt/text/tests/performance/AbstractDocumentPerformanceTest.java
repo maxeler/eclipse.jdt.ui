@@ -1,17 +1,18 @@
 /*******************************************************************************
  * Copyright (c) 2006, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.text.tests.performance;
 
-import java.io.IOException;
-import java.io.InputStreamReader;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
@@ -49,16 +50,9 @@ public abstract class AbstractDocumentPerformanceTest extends TextPerformanceTes
 
 
 	static {
-		String faust;
-		try {
-			faust = FileTool.read(new InputStreamReader(AbstractDocumentPerformanceTest.class.getResourceAsStream("faust1.txt"))).toString();
-		} catch (IOException x) {
-			faust = "";
-			x.printStackTrace();
-		}
-		FAUST1 = faust;
-		FAUST100 = faust.substring(0, 100).intern();
-		FAUST500 = faust.substring(0, 500).intern();
+		FAUST1 = AbstractDocumentLineDifferTest.getFaust();
+		FAUST100 = FAUST1.substring(0, 100).intern();
+		FAUST500 = FAUST1.substring(0, 500).intern();
 
 		// Set local fingerprints
 		LOCAL_FINGERPRINTS.put("measureDeleteInsert", "Document: delete and insert");
@@ -189,9 +183,9 @@ public abstract class AbstractDocumentPerformanceTest extends TextPerformanceTes
 
 		meter.start();
 		for (int times = 0; times < 4; times++)
-			for (int i = 0; i < indices.length; i++) {
-				fDocument.replace(indices[i], REPLACE_LENGTH, null);
-				fDocument.replace(indices[i], 0, replace);
+			for (int index : indices) {
+				fDocument.replace(index, REPLACE_LENGTH, null);
+				fDocument.replace(index, 0, replace);
 			}
 		meter.stop();
 	}

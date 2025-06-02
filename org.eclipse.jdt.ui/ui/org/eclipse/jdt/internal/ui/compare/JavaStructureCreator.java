@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -58,10 +61,11 @@ import org.eclipse.jdt.core.compiler.InvalidInputException;
 import org.eclipse.jdt.core.dom.ASTParser;
 import org.eclipse.jdt.core.dom.CompilationUnit;
 
+
 import org.eclipse.jdt.ui.text.IJavaPartitions;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
-import org.eclipse.jdt.internal.ui.javaeditor.ASTProvider;
+import org.eclipse.jdt.internal.corext.dom.IASTSharedValues;
 
 
 public class JavaStructureCreator extends StructureCreator {
@@ -102,10 +106,11 @@ public class JavaStructureCreator extends StructureCreator {
 			}
 		}
 
+		@SuppressWarnings("unchecked")
 		@Override
-		public Object getAdapter(Class adapter) {
+		public <T> T getAdapter(Class<T> adapter) {
 			if (adapter == ISharedDocumentAdapter.class) {
-				return fAdapter;
+				return (T) fAdapter;
 			}
 			return super.getAdapter(adapter);
 		}
@@ -274,7 +279,7 @@ public class JavaStructureCreator extends StructureCreator {
 				contents.getChars(0, n, buffer, 0);
 			}
 
-			ASTParser parser= ASTParser.newParser(ASTProvider.SHARED_AST_LEVEL);
+			ASTParser parser= ASTParser.newParser(IASTSharedValues.SHARED_AST_LEVEL);
 			if (compilerOptions != null)
 				parser.setCompilerOptions(compilerOptions);
 			parser.setSource(buffer);
@@ -317,7 +322,7 @@ public class JavaStructureCreator extends StructureCreator {
 			return content;
 
 		// replace whitespace by a single blank
-		StringBuffer buf= new StringBuffer();
+		StringBuilder buf= new StringBuilder();
 		char[] b= content.toCharArray();
 
 		// to avoid the trouble when dealing with Unicode
@@ -332,7 +337,7 @@ public class JavaStructureCreator extends StructureCreator {
 					case ITerminalSymbols.TokenNameCOMMENT_LINE:
 					case ITerminalSymbols.TokenNameCOMMENT_BLOCK:
 					case ITerminalSymbols.TokenNameCOMMENT_JAVADOC:
-						StringBuffer tokenStr= new StringBuffer(currentTokenSource.length);
+						StringBuilder tokenStr= new StringBuilder(currentTokenSource.length);
 						tokenStr.append(currentTokenSource);
 						StringTokenizer tokenizer= new StringTokenizer(tokenStr.toString());
 						while (tokenizer.hasMoreTokens()) {
@@ -364,7 +369,7 @@ public class JavaStructureCreator extends StructureCreator {
 	/**
 	 * Tries to detect certain combinations of additions and deletions as renames or signature
 	 * changes and folders them into a single node.
-	 * 
+	 *
 	 * @param differencer the differencer
 	 * @param root the diff container root
 	 */
@@ -372,15 +377,12 @@ public class JavaStructureCreator extends StructureCreator {
 
 		HashMap<String, RewriteInfo> map= new HashMap<>(10);
 
-		Object[] children= root.getChildren();
-		for (int i= 0; i < children.length; i++) {
-			DiffNode diff= (DiffNode) children[i];
+		for (IDiffElement child : root.getChildren()) {
+			DiffNode diff= (DiffNode) child;
 			JavaNode jn= (JavaNode) diff.getId();
-
 			if (jn == null)
 				continue;
 			int type= jn.getTypeCode();
-
 			// we can only combine methods or constructors
 			if (type == JavaNode.METHOD || type == JavaNode.CONSTRUCTOR) {
 
@@ -397,7 +399,7 @@ public class JavaStructureCreator extends StructureCreator {
 				// (non-empty) argument list
 				String argList= jn.extractArgumentList();
 				RewriteInfo argInfo= null;
-				if (argList != null && !argList.equals("()")) { //$NON-NLS-1$
+				if (argList != null && !"()".equals(argList)) { //$NON-NLS-1$
 					argInfo= map.get(argList);
 					if (argInfo == null) {
 						argInfo= new RewriteInfo();
@@ -422,7 +424,6 @@ public class JavaStructureCreator extends StructureCreator {
 					break;
 				}
 			}
-
 			// recurse
 			rewriteTree(differencer, diff);
 		}

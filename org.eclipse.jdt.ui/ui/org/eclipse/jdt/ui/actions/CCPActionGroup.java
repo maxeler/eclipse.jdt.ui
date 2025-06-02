@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -59,7 +62,7 @@ public class CCPActionGroup extends ActionGroup {
 	 * Creates a new <code>CCPActionGroup</code>. The group requires that the selection provided by
 	 * the view part's selection provider is of type
 	 * <code>org.eclipse.jface.viewers.IStructuredSelection</code>.
-	 * 
+	 *
 	 * @param part the view part that owns this action group
 	 * @param includeOnlyCopyActions <code>true</code> if the group only includes the copy actions,
 	 *            <code>false</code> to include all actions
@@ -109,7 +112,7 @@ public class CCPActionGroup extends ActionGroup {
 	/**
 	 * Creates a new <code>CCPActionGroup</code>. The group requires that the selection provided by
 	 * the given selection provider is of type {@link IStructuredSelection}.
-	 * 
+	 *
 	 * @param site the site that will own the action group.
 	 * @param specialSelectionProvider the selection provider used instead of the sites selection
 	 *            provider.
@@ -143,8 +146,8 @@ public class CCPActionGroup extends ActionGroup {
 		}
 
 		if (specialSelectionProvider != null) {
-			for (int i= 0; i < fActions.length; i++) {
-				fActions[i].setSpecialSelectionProvider(specialSelectionProvider);
+			for (SelectionDispatchAction action : fActions) {
+				action.setSpecialSelectionProvider(specialSelectionProvider);
 			}
 		}
 
@@ -154,18 +157,17 @@ public class CCPActionGroup extends ActionGroup {
 	private void registerActionsAsSelectionChangeListeners() {
 		ISelectionProvider provider= fSelectionProvider;
 		ISelection selection= provider.getSelection();
-		for (int i= 0; i < fActions.length; i++) {
-			SelectionDispatchAction action= fActions[i];
-			action.update(selection);
-			provider.addSelectionChangedListener(action);
-		}
+		 for (SelectionDispatchAction action : fActions) {
+			 action.update(selection);
+			 provider.addSelectionChangedListener(action);
+		 }
 	}
 
 	private void deregisterActionsAsSelectionChangeListeners() {
 		ISelectionProvider provider= fSelectionProvider;
-		for (int i= 0; i < fActions.length; i++) {
-			provider.removeSelectionChangedListener(fActions[i]);
-		}
+		 for (SelectionDispatchAction fAction : fActions) {
+			 provider.removeSelectionChangedListener(fAction);
+		 }
 	}
 
 
@@ -186,7 +188,7 @@ public class CCPActionGroup extends ActionGroup {
 			actionBars.setGlobalActionHandler(ActionFactory.DELETE.getId(), fDeleteAction);
 		actionBars.setGlobalActionHandler(ActionFactory.COPY.getId(), fCopyAction);
 		actionBars.setGlobalActionHandler(CopyQualifiedNameAction.ACTION_HANDLER_ID, fCopyQualifiedNameAction);
-		if (fCopyAction != null)
+		if (fCutAction != null)
 			actionBars.setGlobalActionHandler(ActionFactory.CUT.getId(), fCutAction);
 		if (fPasteAction != null)
 			actionBars.setGlobalActionHandler(ActionFactory.PASTE.getId(), fPasteAction);
@@ -195,12 +197,11 @@ public class CCPActionGroup extends ActionGroup {
 	@Override
 	public void fillContextMenu(IMenuManager menu) {
 		super.fillContextMenu(menu);
-		for (int i= 0; i < fActions.length; i++) {
-			SelectionDispatchAction action= fActions[i];
-			if (action == fCutAction && !fCutAction.isEnabled())
-				continue;
-			menu.appendToGroup(ICommonMenuConstants.GROUP_EDIT, action);
-		}
+		 for (SelectionDispatchAction action : fActions) {
+			 if (action == fCutAction && !fCutAction.isEnabled())
+				 continue;
+			 menu.appendToGroup(ICommonMenuConstants.GROUP_EDIT, action);
+		 }
 	}
 
 	/*

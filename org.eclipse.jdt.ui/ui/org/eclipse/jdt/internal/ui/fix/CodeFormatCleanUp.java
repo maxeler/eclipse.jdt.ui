@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -14,6 +17,7 @@ import java.util.ArrayList;
 import java.util.Map;
 
 import org.eclipse.core.runtime.CoreException;
+import org.eclipse.core.runtime.Status;
 
 import org.eclipse.jface.text.IRegion;
 
@@ -50,20 +54,25 @@ public class CodeFormatCleanUp extends AbstractCleanUp {
 		if (compilationUnit == null)
 			return null;
 
-		IRegion[] regions;
-		if (context instanceof MultiLineCleanUpContext) {
-			regions= ((MultiLineCleanUpContext)context).getRegions();
-		} else {
-			regions= null;
+		try {
+			IRegion[] regions;
+			if (context instanceof MultiLineCleanUpContext) {
+				regions= ((MultiLineCleanUpContext)context).getRegions();
+			} else {
+				regions= null;
+			}
+			boolean removeWhitespaces= isEnabled(CleanUpConstants.FORMAT_REMOVE_TRAILING_WHITESPACES);
+			return CodeFormatFix.createCleanUp(compilationUnit,
+					regions,
+					isEnabled(CleanUpConstants.FORMAT_SOURCE_CODE),
+					removeWhitespaces && isEnabled(CleanUpConstants.FORMAT_REMOVE_TRAILING_WHITESPACES_ALL),
+					removeWhitespaces && isEnabled(CleanUpConstants.FORMAT_REMOVE_TRAILING_WHITESPACES_IGNORE_EMPTY),
+					isEnabled(CleanUpConstants.FORMAT_CORRECT_INDENTATION));
+		} catch (CoreException e) {
+			throw new CoreException(Status.error("Error formating " + compilationUnit.getPath(), e)); //$NON-NLS-1$
+		} catch (RuntimeException e) {
+			throw new RuntimeException("Error formating " + compilationUnit.getPath(), e); //$NON-NLS-1$
 		}
-
-		boolean removeWhitespaces= isEnabled(CleanUpConstants.FORMAT_REMOVE_TRAILING_WHITESPACES);
-		return CodeFormatFix.createCleanUp(compilationUnit,
-				regions,
-				isEnabled(CleanUpConstants.FORMAT_SOURCE_CODE),
-				removeWhitespaces && isEnabled(CleanUpConstants.FORMAT_REMOVE_TRAILING_WHITESPACES_ALL),
-				removeWhitespaces && isEnabled(CleanUpConstants.FORMAT_REMOVE_TRAILING_WHITESPACES_IGNORE_EMPTY),
-				isEnabled(CleanUpConstants.FORMAT_CORRECT_INDENTATION));
 	}
 
 	@Override
@@ -88,7 +97,7 @@ public class CodeFormatCleanUp extends AbstractCleanUp {
 
 	@Override
 	public String getPreview() {
-		StringBuffer buf= new StringBuffer();
+		StringBuilder buf= new StringBuilder();
 		buf.append("/**\n"); //$NON-NLS-1$
 		buf.append(" *A Javadoc comment\n"); //$NON-NLS-1$
 		buf.append("* @since 2007\n"); //$NON-NLS-1$

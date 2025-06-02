@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2003, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2003, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -30,7 +33,6 @@ import org.eclipse.core.resources.IWorkspaceRoot;
 
 import org.eclipse.jface.preference.IPreferenceStore;
 import org.eclipse.jface.util.IPropertyChangeListener;
-import org.eclipse.jface.util.PropertyChangeEvent;
 import org.eclipse.jface.viewers.Viewer;
 
 import org.eclipse.ui.IMemento;
@@ -76,20 +78,16 @@ public class JavaNavigatorContentProvider extends
 
 		fStateModel = stateModel;
 		restoreState(memento);
-		fLayoutPropertyListener = new IPropertyChangeListener() {
-			@Override
-			public void propertyChange(PropertyChangeEvent event) {
-				if (Values.IS_LAYOUT_FLAT.equals(event.getProperty())) {
-					if (event.getNewValue() != null) {
-						boolean newValue = ((Boolean) event.getNewValue())
-								.booleanValue() ? true : false;
-						setIsFlatLayout(newValue);
-					}
-				} else if (Values.IS_LIBRARIES_NODE_SHOWN.equals(event.getProperty())) {
-					if (event.getNewValue() != null) {
-						boolean newValue = ((Boolean) event.getNewValue()).booleanValue();
-						setShowLibrariesNode(newValue);
-					}
+		fLayoutPropertyListener = event -> {
+			if (Values.IS_LAYOUT_FLAT.equals(event.getProperty())) {
+				if (event.getNewValue() != null) {
+					boolean newValue1 = ((Boolean) event.getNewValue()) ? true : false;
+					setIsFlatLayout(newValue1);
+				}
+			} else if (Values.IS_LIBRARIES_NODE_SHOWN.equals(event.getProperty())) {
+				if (event.getNewValue() != null) {
+					boolean newValue2 = ((Boolean) event.getNewValue());
+					setShowLibrariesNode(newValue2);
 				}
 			}
 		};
@@ -143,8 +141,7 @@ public class JavaNavigatorContentProvider extends
 
 	private static IProject[] filterResourceProjects(IProject[] projects) {
 		List<IProject> filteredProjects= new ArrayList<>(projects.length);
-		for (int i= 0; i < projects.length; i++) {
-			IProject project= projects[i];
+		for (IProject project : projects) {
 			if (!project.isOpen() || isJavaProject(project))
 				filteredProjects.add(project);
 		}
@@ -261,8 +258,8 @@ public class JavaNavigatorContentProvider extends
 		Object parent = modification.getParent();
 		// As of 3.3, we no longer re-parent additions to IProject.
 		if (parent instanceof IContainer) {
-			IJavaElement element = JavaCore.create((IContainer) parent);
-			if (element != null && element.exists()) {
+			IJavaElement element = convert((IContainer) parent);
+			if (element != null) {
 				// we don't convert the root
 				if( !(element instanceof IJavaModel) && !(element instanceof IJavaProject))
 					modification.setParent(element);
@@ -271,6 +268,18 @@ public class JavaNavigatorContentProvider extends
 			}
 		}
 		return false;
+	}
+
+	private static IJavaElement convert(IResource resource) {
+		IJavaProject javaProject= JavaCore.create(resource.getProject());
+		if (javaProject == null) {
+			return null;
+		}
+		IJavaElement javaElement= JavaCore.create(resource, javaProject);
+		if (javaElement == null || !javaElement.exists()) {
+			return null;
+		}
+		return javaElement;
 	}
 
 	/**
@@ -284,16 +293,18 @@ public class JavaNavigatorContentProvider extends
 	private boolean convertToJavaElements(Set<Object> currentChildren) {
 
 		LinkedHashSet<Object> convertedChildren = new LinkedHashSet<>();
-		IJavaElement newChild;
 		for (Iterator<Object> childrenItr = currentChildren.iterator(); childrenItr
 				.hasNext();) {
 			Object child = childrenItr.next();
 			// only convert IFolders and IFiles
 			if (child instanceof IFolder || child instanceof IFile) {
-				if ((newChild = JavaCore.create((IResource) child)) != null
-						&& newChild.exists()) {
-					childrenItr.remove();
-					convertedChildren.add(newChild);
+				IJavaElement newChild = convert((IResource) child);
+				if (newChild != null) {
+					IJavaProject javaProject= newChild.getJavaProject();
+					if (javaProject != null && javaProject.isOnClasspath(newChild)) {
+						childrenItr.remove();
+						convertedChildren.add(newChild);
+					}
 				}
 			} else if (child instanceof IJavaProject) {
 				childrenItr.remove();
@@ -316,8 +327,7 @@ public class JavaNavigatorContentProvider extends
 	 */
 	private void customize(Object[] javaElements, Set<Object> proposedChildren) {
 		List<?> elementList= Arrays.asList(javaElements);
-		for (Iterator<?> iter= proposedChildren.iterator(); iter.hasNext();) {
-			Object element= iter.next();
+		for (Object element : proposedChildren) {
 			IResource resource= null;
 			if (element instanceof IResource) {
 				resource= (IResource)element;
@@ -331,8 +341,7 @@ public class JavaNavigatorContentProvider extends
 				}
 			}
 		}
-		for (int i= 0; i < javaElements.length; i++) {
-			Object element= javaElements[i];
+		for (Object element : javaElements) {
 			if (element instanceof IJavaElement) {
 				IJavaElement cElement= (IJavaElement)element;
 				IResource resource= cElement.getResource();

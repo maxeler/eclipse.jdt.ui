@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -25,20 +28,17 @@ import org.eclipse.core.runtime.jobs.Job;
 import org.eclipse.jface.viewers.ISelection;
 import org.eclipse.jface.viewers.ISelectionChangedListener;
 import org.eclipse.jface.viewers.ISelectionProvider;
-import org.eclipse.jface.viewers.SelectionChangedEvent;
 
 import org.eclipse.jface.text.ITextSelection;
 
 import org.eclipse.ui.ISelectionListener;
-import org.eclipse.ui.IWorkbenchPart;
 
 import org.eclipse.ui.texteditor.ITextEditor;
 
-import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.ITypeRoot;
+import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.dom.CompilationUnit;
-
-import org.eclipse.jdt.ui.SharedASTProvider;
+import org.eclipse.jdt.core.manipulation.SharedASTProviderCore;
 
 import org.eclipse.jdt.internal.ui.JavaUIMessages;
 import org.eclipse.jdt.internal.ui.javaeditor.EditorUtility;
@@ -78,22 +78,16 @@ public class SelectionListenerWithASTManager {
 			fCurrentJob= null;
 			fAstListeners= new ListenerList<>(ListenerList.IDENTITY);
 
-			fSelectionListener= new ISelectionChangedListener() {
-				@Override
-				public void selectionChanged(SelectionChangedEvent event) {
-					ISelection selection= event.getSelection();
-					if (selection instanceof ITextSelection) {
-						fireSelectionChanged((ITextSelection) selection);
-					}
+			fSelectionListener= event -> {
+				ISelection selection= event.getSelection();
+				if (selection instanceof ITextSelection) {
+					fireSelectionChanged((ITextSelection) selection);
 				}
 			};
 
-			fPostSelectionListener= new ISelectionListener() {
-				@Override
-				public void selectionChanged(IWorkbenchPart part, ISelection selection) {
-					if (part == fPart && selection instanceof ITextSelection)
-						firePostSelectionChanged((ITextSelection) selection);
-				}
+			fPostSelectionListener= (part, selection) -> {
+				if (part == fPart && selection instanceof ITextSelection)
+					firePostSelectionChanged((ITextSelection) selection);
 			};
 		}
 
@@ -141,21 +135,18 @@ public class SelectionListenerWithASTManager {
 			if (fCurrentJob != null) {
 				fCurrentJob.cancel();
 			}
-			IJavaElement input= EditorUtility.getEditorInputJavaElement(fPart, false);
-			if (!(input instanceof ITypeRoot)) {
+			ITypeRoot input= EditorUtility.getEditorInputJavaElement(fPart, false);
+			if (input == null) {
 				return;
 			}
-			final ITypeRoot typeRoot= (ITypeRoot) input;
+			final ITypeRoot typeRoot= input;
 
 
 			fCurrentJob= new Job(JavaUIMessages.SelectionListenerWithASTManager_job_title) {
 				@Override
 				public IStatus run(IProgressMonitor monitor) {
-					if (monitor == null) {
-						monitor= new NullProgressMonitor();
-					}
 					synchronized (fJobLock) {
-						return calculateASTandInform(typeRoot, selection, monitor);
+						return JavaCore.callReadOnly(() -> calculateASTandInform(typeRoot, selection, monitor));
 					}
 				}
 			};
@@ -164,13 +155,16 @@ public class SelectionListenerWithASTManager {
 			fCurrentJob.schedule();
 		}
 
-		protected final IStatus calculateASTandInform(ITypeRoot input, ITextSelection selection, IProgressMonitor monitor) {
+		protected IStatus calculateASTandInform(ITypeRoot input, ITextSelection selection, IProgressMonitor monitor) {
+			if (monitor == null) {
+				monitor= new NullProgressMonitor();
+			}
 			if (monitor.isCanceled()) {
 				return Status.CANCEL_STATUS;
 			}
 			// create AST
 			try {
-				CompilationUnit astRoot= SharedASTProvider.getAST(input, SharedASTProvider.WAIT_ACTIVE_ONLY, monitor);
+				CompilationUnit astRoot= SharedASTProviderCore.getAST(input, SharedASTProviderCore.WAIT_ACTIVE_ONLY, monitor);
 
 				if (astRoot != null && !monitor.isCanceled()) {
 					Iterator<ISelectionListenerWithAST> listeners;

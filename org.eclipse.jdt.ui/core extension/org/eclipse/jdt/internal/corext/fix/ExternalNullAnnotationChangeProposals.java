@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2015 GK Software AG and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2015, 2025 GK Software AG and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     Stephan Herrmann - Initial API and implementation
@@ -16,24 +19,25 @@ import static org.eclipse.jdt.core.util.ExternalAnnotationUtil.NULLABLE;
 import static org.eclipse.jdt.core.util.ExternalAnnotationUtil.annotateMember;
 import static org.eclipse.jdt.core.util.ExternalAnnotationUtil.annotateMethodParameterType;
 import static org.eclipse.jdt.core.util.ExternalAnnotationUtil.annotateMethodReturnType;
+import static org.eclipse.jdt.core.util.ExternalAnnotationUtil.annotateMethodTypeParameter;
 import static org.eclipse.jdt.core.util.ExternalAnnotationUtil.extractGenericSignature;
+import static org.eclipse.jdt.core.util.ExternalAnnotationUtil.extractGenericTypeParametersSignature;
 import static org.eclipse.jdt.core.util.ExternalAnnotationUtil.extractGenericTypeSignature;
 import static org.eclipse.jdt.core.util.ExternalAnnotationUtil.getAnnotationFile;
 import static org.eclipse.jdt.internal.ui.text.spelling.WordCorrectionProposal.getHtmlRepresentation;
 
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
-import java.util.ArrayList;
 import java.util.List;
 
 import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.graphics.Point;
 
 import org.eclipse.core.runtime.CoreException;
+import org.eclipse.core.runtime.IPath;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.NullProgressMonitor;
-import org.eclipse.core.runtime.Path;
 
 import org.eclipse.core.resources.IFile;
 import org.eclipse.core.resources.IProject;
@@ -42,7 +46,6 @@ import org.eclipse.core.resources.IWorkspaceRoot;
 import org.eclipse.jface.text.IDocument;
 import org.eclipse.jface.text.contentassist.IContextInformation;
 
-import org.eclipse.jdt.core.IClasspathAttribute;
 import org.eclipse.jdt.core.IClasspathEntry;
 import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IJavaElement;
@@ -67,6 +70,7 @@ import org.eclipse.jdt.core.dom.SimpleType;
 import org.eclipse.jdt.core.dom.SingleVariableDeclaration;
 import org.eclipse.jdt.core.dom.StructuralPropertyDescriptor;
 import org.eclipse.jdt.core.dom.Type;
+import org.eclipse.jdt.core.dom.TypeDeclaration;
 import org.eclipse.jdt.core.dom.TypeParameter;
 import org.eclipse.jdt.core.dom.VariableDeclaration;
 import org.eclipse.jdt.core.dom.VariableDeclarationFragment;
@@ -75,7 +79,6 @@ import org.eclipse.jdt.core.util.ExternalAnnotationUtil;
 import org.eclipse.jdt.core.util.ExternalAnnotationUtil.MergeStrategy;
 
 import org.eclipse.jdt.internal.corext.dom.ASTNodes;
-import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
 import org.eclipse.jdt.ui.text.java.IJavaCompletionProposal;
@@ -89,12 +92,14 @@ import org.eclipse.jdt.internal.ui.text.correction.IProposalRelevance;
 
 /**
  * Proposals for null annotations that modify external annotations, rather than Java source files.
- * 
+ *
  * @see <a href="https://bugs.eclipse.org/458200">[null] "Annotate" proposals for adding external
  *      null annotations to library classes</a>
  * @since 3.11
  */
 public class ExternalNullAnnotationChangeProposals {
+
+	static final String CONSTRUCTOR_SELECTOR= "<init>"; //$NON-NLS-1$
 
 	static abstract class SignatureAnnotationChangeProposal implements IJavaCompletionProposal, ICommandAccess {
 
@@ -179,9 +184,7 @@ public class ExternalNullAnnotationChangeProposals {
 		public void apply(IDocument document) {
 			try {
 				doAnnotateMember(new NullProgressMonitor());
-			} catch (CoreException e) {
-				JavaPlugin.log(e);
-			} catch (IOException e) {
+			} catch (CoreException | IOException e) {
 				JavaPlugin.log(e);
 			}
 		}
@@ -198,9 +201,12 @@ public class ExternalNullAnnotationChangeProposals {
 
 		@Override
 		public String getAdditionalProposalInfo() {
-			StringBuffer buffer= new StringBuffer();
+			StringBuilder buffer= new StringBuilder();
 			buffer.append("<dl>"); //$NON-NLS-1$
-			buffer.append("<dt>").append(fSelector).append("</dt>"); //$NON-NLS-1$ //$NON-NLS-2$
+			if (fSelector != null)
+				buffer.append("<dt>").append(getHtmlRepresentation(fSelector)).append("</dt>"); //$NON-NLS-1$ //$NON-NLS-2$
+			else
+				buffer.append("<dt>class ").append(getHtmlRepresentation(fAffectedTypeName)).append("</dt>"); //$NON-NLS-1$ //$NON-NLS-2$
 			buffer.append("<dd>").append(getHtmlRepresentation(fSignature)).append("</dd>"); //$NON-NLS-1$ //$NON-NLS-2$
 			buffer.append("<dd>").append(getFullAnnotatedSignatureHTML()).append("</dd>"); //$NON-NLS-1$ //$NON-NLS-2$
 			buffer.append("</dl>"); //$NON-NLS-1$
@@ -290,6 +296,25 @@ public class ExternalNullAnnotationChangeProposals {
 		}
 	}
 
+	static class TypeParameterAnnotationRewriteProposal extends SignatureAnnotationChangeProposal {
+
+		int fParamIdx;
+
+		TypeParameterAnnotationRewriteProposal(int paramIdx) {
+			fParamIdx= paramIdx;
+		}
+
+		@Override
+		protected void dryRun() {
+			fDryRun= ExternalAnnotationUtil.annotateTypeParameter(fCurrentAnnotated, fAnnotatedSignature, fParamIdx, fMergeStrategy);
+		}
+
+		@Override
+		protected void doAnnotateMember(IProgressMonitor monitor) throws CoreException, IOException {
+			annotateMethodTypeParameter(fAffectedTypeName, fAnnotationFile, fSelector, fSignature, fAnnotatedSignature, fParamIdx, fMergeStrategy, monitor);
+		}
+	}
+
 	static class MissingBindingException extends RuntimeException {
 		private static final long serialVersionUID= 1L;
 		ASTNode fNode;
@@ -328,7 +353,7 @@ public class ExternalNullAnnotationChangeProposals {
 		if (binding == null || binding.isRecovered()) throw new MissingBindingException(type);
 		return binding;
 	}
-	
+
 	static IMethodBinding resolveBinding(MethodDeclaration method) {
 		IMethodBinding binding= method.resolveBinding();
 		if (binding == null || binding.isRecovered()) throw new MissingBindingException(method);
@@ -341,8 +366,14 @@ public class ExternalNullAnnotationChangeProposals {
 		return binding;
 	}
 
-	/* Quick assist on class file, propose changes an any type detail. */
-	public static void collectExternalAnnotationProposals(ICompilationUnit cu, ASTNode coveringNode, int offset, ArrayList<IJavaCompletionProposal> resultingCollection) {
+	static ITypeBinding resolveBinding(TypeDeclaration type) {
+		ITypeBinding binding= type.resolveBinding();
+		if (binding == null || binding.isRecovered()) throw new MissingBindingException(type);
+		return binding;
+	}
+
+	/* Quick assist on class file, propose changes on any type detail. */
+	public static void collectExternalAnnotationProposals(ICompilationUnit cu, ASTNode coveringNode, int offset, List<IJavaCompletionProposal> resultingCollection) {
 
 		IJavaProject javaProject= cu.getJavaProject();
 		if (JavaCore.DISABLED.equals(javaProject.getOption(JavaCore.COMPILER_ANNOTATION_NULL_ANALYSIS, true)))
@@ -358,12 +389,21 @@ public class ExternalNullAnnotationChangeProposals {
 		int extraDims= 0; // total number of extra dimensions
 		int outerExtraDims= 0; // number of outer extra dimension preceding the annotation position
 
-		if (coveringNode instanceof Dimension && coveringNode.getLocationInParent() == SingleVariableDeclaration.EXTRA_DIMENSIONS2_PROPERTY) {
+		boolean coversDimension= coveringNode instanceof Dimension;
+		if (coversDimension && coveringNode.getLocationInParent() == SingleVariableDeclaration.EXTRA_DIMENSIONS2_PROPERTY) {
 			// annotating extra dimensions, remember dimension counts
 			variable= (SingleVariableDeclaration) coveringNode.getParent();
 			outer= variable.getType();
 			inner= variable.getType();
 			List<?> extraDimensions= variable.extraDimensions();
+			extraDims= extraDimensions.size();
+			outerExtraDims= extraDimensions.indexOf(coveringNode);
+		} else if (coversDimension && coveringNode.getLocationInParent() == MethodDeclaration.EXTRA_DIMENSIONS2_PROPERTY) {
+			// annotating extra dimensions, remember dimension counts
+			MethodDeclaration method= (MethodDeclaration) coveringNode.getParent();
+			outer= method.getReturnType2();
+			inner= method.getReturnType2();
+			List<?> extraDimensions= method.extraDimensions();
 			extraDims= extraDimensions.size();
 			outerExtraDims= extraDimensions.indexOf(coveringNode);
 		} else if (coveringNode instanceof SingleVariableDeclaration) {
@@ -392,12 +432,20 @@ public class ExternalNullAnnotationChangeProposals {
 				if (coveringNode == null)
 					return;
 			}
-			if (inner.getNodeType() == ASTNode.PRIMITIVE_TYPE)
+			if (inner == null || inner.getNodeType() == ASTNode.PRIMITIVE_TYPE)
 				return; // cannot be annotated
 			outer= inner;
 			ASTNode next;
 			while (((next= outer.getParent()) instanceof Type) || (next instanceof TypeParameter))
 				outer= next;
+		}
+		// may still need to detect varags:
+		ASTNode currentNode = coveringNode;
+		while (variable == null && currentNode instanceof Type) {
+			currentNode = currentNode.getParent();
+			if (currentNode instanceof SingleVariableDeclaration) {
+				variable = (SingleVariableDeclaration) currentNode;
+			}
 		}
 
 		// prepare three renderers for three proposals:
@@ -413,17 +461,11 @@ public class ExternalNullAnnotationChangeProposals {
 				rendererNullable.addDimension(annotateVarargs);
 				rendererRemove.addDimension(annotateVarargs);
 			}
-			for (int i= 0; i < extraDims; i++) {
-				rendererNonNull.addDimension(i == outerExtraDims);
-				rendererNullable.addDimension(i == outerExtraDims);
-				rendererRemove.addDimension(i == outerExtraDims);
-			}
 		}
-		boolean useJava8= JavaModelUtil.is18OrHigher(javaProject.getOption(JavaCore.COMPILER_SOURCE, true));
-		if (!useJava8 && (outer != inner || outerExtraDims > 0)) { // below 1.8 we can only annotate the top type (not type parameter)
-			// still need to handle ParameterizedType (outer) with SimpleType (inner)
-			if (!(outer.getNodeType() == ASTNode.PARAMETERIZED_TYPE && inner.getParent() == outer))
-				return;
+		for (int i= 0; i < extraDims; i++) {
+			rendererNonNull.addDimension(i == outerExtraDims);
+			rendererNullable.addDimension(i == outerExtraDims);
+			rendererRemove.addDimension(i == outerExtraDims);
 		}
 		try {
 			if (outer instanceof Type) {
@@ -432,35 +474,36 @@ public class ExternalNullAnnotationChangeProposals {
 					if (typeBinding.isPrimitive())
 						return;
 				}
-				outer.accept(rendererNonNull);
-				outer.accept(rendererNullable);
-				outer.accept(rendererRemove);
-			} else { // type parameter
-				List<?> siblingList= (List<?>) outer.getParent().getStructuralProperty(outer.getLocationInParent());
-				rendererNonNull.visitTypeParameters(siblingList);
-				rendererNullable.visitTypeParameters(siblingList);
-				rendererRemove.visitTypeParameters(siblingList);
 			}
-		
+			outer.accept(rendererNonNull);
+			outer.accept(rendererNullable);
+			outer.accept(rendererRemove);
+
 			StructuralPropertyDescriptor locationInParent= outer.getLocationInParent();
 			ProposalCreator creator= null;
 			if (locationInParent == MethodDeclaration.RETURN_TYPE2_PROPERTY) {
-				MethodDeclaration method= (MethodDeclaration) ASTNodes.getParent(coveringNode, MethodDeclaration.class);
+				MethodDeclaration method= ASTNodes.getParent(coveringNode, MethodDeclaration.class);
 				creator= new ReturnProposalCreator(cu, resolveBinding(method));
 			} else if (locationInParent == SingleVariableDeclaration.TYPE_PROPERTY) {
 				ASTNode param= outer.getParent();
 				if (param.getLocationInParent() == MethodDeclaration.PARAMETERS_PROPERTY) {
-					MethodDeclaration method= (MethodDeclaration) ASTNodes.getParent(coveringNode, MethodDeclaration.class);
+					MethodDeclaration method= ASTNodes.getParent(coveringNode, MethodDeclaration.class);
 					int paramIdx= method.parameters().indexOf(param);
 					if (paramIdx != -1)
 						creator= new ParameterProposalCreator(cu, resolveBinding(method), paramIdx);
 				}
 			} else if (locationInParent == FieldDeclaration.TYPE_PROPERTY) {
-				FieldDeclaration field= (FieldDeclaration) ASTNodes.getParent(coveringNode, FieldDeclaration.class);
+				FieldDeclaration field= ASTNodes.getParent(coveringNode, FieldDeclaration.class);
 				if (field.fragments().size() > 0) {
 					VariableDeclarationFragment fragment= (VariableDeclarationFragment) field.fragments().get(0);
 					creator= new FieldProposalCreator(cu, resolveBinding(fragment));
 				}
+			} else if (locationInParent == MethodDeclaration.TYPE_PARAMETERS_PROPERTY) {
+				MethodDeclaration method= ASTNodes.getParent(coveringNode, MethodDeclaration.class);
+				creator= new TypeParameterProposalCreator(cu, resolveBinding(method), method.typeParameters().indexOf(outer));
+			} else if (locationInParent == TypeDeclaration.TYPE_PARAMETERS_PROPERTY) {
+				TypeDeclaration type= ASTNodes.getParent(coveringNode, TypeDeclaration.class);
+				creator= new TypeParameterProposalCreator(cu, resolveBinding(type), type.typeParameters().indexOf(outer));
 			}
 			if (creator != null) {
 				createProposalsForType(cu, inner, extraDims, outerExtraDims, annotateVarargs, offset,
@@ -472,20 +515,17 @@ public class ExternalNullAnnotationChangeProposals {
 		}
 	}
 
-	static boolean hasAnnotationPathInWorkspace(IJavaProject javaProject, ICompilationUnit cu) {
-		IPackageFragmentRoot root= (IPackageFragmentRoot) cu.getAncestor(IJavaElement.PACKAGE_FRAGMENT_ROOT);
+	public static boolean hasAnnotationPathInWorkspace(IJavaProject javaProject, IJavaElement element) {
+		IPackageFragmentRoot root= (IPackageFragmentRoot) element.getAncestor(IJavaElement.PACKAGE_FRAGMENT_ROOT);
 		if (root != null) {
 			try {
 				IClasspathEntry resolvedClasspathEntry= root.getResolvedClasspathEntry();
-				for (IClasspathAttribute cpa : resolvedClasspathEntry.getExtraAttributes()) {
-					if (IClasspathAttribute.EXTERNAL_ANNOTATION_PATH.equals(cpa.getName())) {
-						Path annotationPath= new Path(cpa.getValue());
-						IProject project= javaProject.getProject();
-						if (project.exists(annotationPath))
-							return true;
-						IWorkspaceRoot wsRoot= project.getWorkspace().getRoot();
-						return wsRoot.exists(annotationPath);
-					}
+				IProject project= javaProject.getProject();
+				IPath externalAnnotationPath= resolvedClasspathEntry.getExternalAnnotationPath(project, false);
+				if (externalAnnotationPath != null) {
+					IWorkspaceRoot wsRoot= project.getWorkspace().getRoot();
+					if (wsRoot.exists(externalAnnotationPath))
+						return true;
 				}
 			} catch (JavaModelException jme) {
 				return false;
@@ -539,7 +579,9 @@ public class ExternalNullAnnotationChangeProposals {
 		int fParamIdx;
 
 		ParameterProposalCreator(ICompilationUnit cu, IMethodBinding methodBinding, int paramIdx) {
-			super(cu, methodBinding.getDeclaringClass(), methodBinding.getName(), extractGenericSignature(methodBinding));
+			super(cu, methodBinding.getDeclaringClass(),
+					methodBinding.isConstructor() ? CONSTRUCTOR_SELECTOR : methodBinding.getName(),
+					extractGenericSignature(methodBinding));
 			fParamIdx= paramIdx;
 		}
 
@@ -561,10 +603,33 @@ public class ExternalNullAnnotationChangeProposals {
 		}
 	}
 
+	private static class TypeParameterProposalCreator extends ProposalCreator {
+		int fParamIdx;
+
+		TypeParameterProposalCreator(ICompilationUnit cu, IMethodBinding methodBinding, int paramIdx) {
+			super(cu, methodBinding.getDeclaringClass(),
+					methodBinding.isConstructor() ? CONSTRUCTOR_SELECTOR : methodBinding.getName(),
+					extractGenericSignature(methodBinding));
+			fParamIdx= paramIdx;
+		}
+
+		TypeParameterProposalCreator(ICompilationUnit cu, ITypeBinding typeBinding, int paramIdx) {
+			super(cu, typeBinding,
+					null,
+					extractGenericTypeParametersSignature(typeBinding));
+			fParamIdx= paramIdx;
+		}
+
+		@Override
+		SignatureAnnotationChangeProposal doCreate(String annotatedSignature, String label) {
+			return new TypeParameterAnnotationRewriteProposal(fParamIdx);
+		}
+	}
+
 	/* Create one proposal from each of the three given renderers. */
 	static void createProposalsForType(ICompilationUnit cu, ASTNode type, int dims,
 			int outerDims, boolean annotateVarargs, int offset,
-			TypeRenderer rendererNonNull, TypeRenderer rendererNullable, TypeRenderer rendererRemove, ProposalCreator creator, ArrayList<IJavaCompletionProposal> resultingCollection) {
+			TypeRenderer rendererNonNull, TypeRenderer rendererNullable, TypeRenderer rendererRemove, ProposalCreator creator, List<IJavaCompletionProposal> resultingCollection) {
 		SignatureAnnotationChangeProposal operation;
 		String label;
 		// propose adding @NonNull:
@@ -595,10 +660,8 @@ public class ExternalNullAnnotationChangeProposals {
 			ArrayType arrayType= (ArrayType) type;
 			left= new StringBuilder(arrayType.getElementType().toString());
 			dimsRight= new StringBuilder();
-			@SuppressWarnings("rawtypes")
-			List dimensions= arrayType.dimensions();
-			for (int i= 0; i < dimensions.size(); i++) {
-				Dimension dimension= (Dimension) dimensions.get(i);
+			for (Object dimension2 : arrayType.dimensions()) {
+				Dimension dimension= (Dimension) dimension2;
 				if (dimension.getStartPosition() + dimension.getLength() <= offset)
 					left.append("[]"); //$NON-NLS-1$
 				else
@@ -633,10 +696,8 @@ public class ExternalNullAnnotationChangeProposals {
 		if (type.getNodeType() == ASTNode.ARRAY_TYPE) {
 			ArrayType arrayType= (ArrayType) type;
 			StringBuilder buf= new StringBuilder(arrayType.getElementType().toString());
-			@SuppressWarnings("rawtypes")
-			List dimensions= arrayType.dimensions();
-			for (int i= 0; i < dimensions.size(); i++) {
-				Dimension dimension= (Dimension) dimensions.get(i);
+			for (Object dimension2 : arrayType.dimensions()) {
+				Dimension dimension= (Dimension) dimension2;
 				if (dimension.getStartPosition() + dimension.getLength() > offset)
 					buf.append("[]"); //$NON-NLS-1$
 			}
@@ -720,12 +781,11 @@ public class ExternalNullAnnotationChangeProposals {
 
 		@Override
 		public boolean visit(ArrayType array) {
-			@SuppressWarnings("rawtypes")
-			List dimensions= array.dimensions();
+			List<?> dimensions= array.dimensions();
 			boolean annotated= false;
-			for (int i= 0; i < dimensions.size(); i++) {
+			for (Object dimension2 : dimensions) {
 				fBuffer.append('[');
-				Dimension dimension= (Dimension) dimensions.get(i);
+				Dimension dimension= (Dimension) dimension2;
 				if (!annotated && array == fFocusType && dimension.getStartPosition() + dimension.getLength() > fOffset) {
 					fBuffer.append(fAnnotation);
 					annotated= true;
@@ -748,12 +808,11 @@ public class ExternalNullAnnotationChangeProposals {
 					break;
 				}
 			}
+			boolean boundAdded= false;
+			fBuffer.append(':');
 			if (classBound != null) {
-				fBuffer.append(':');
 				classBound.accept(this);
-			} else {
-				ITypeBinding typeBinding= resolveBinding(parameter);
-				fBuffer.append(":L").append(binaryName(typeBinding.getSuperclass())).append(';'); //$NON-NLS-1$
+				boundAdded= true;
 			}
 			for (Object bound : parameter.typeBounds()) {
 				if (bound == classBound)
@@ -761,6 +820,10 @@ public class ExternalNullAnnotationChangeProposals {
 				Type typeBound= (Type) bound;
 				fBuffer.append(':');
 				typeBound.accept(this);
+				boundAdded= true;
+			}
+			if (!boundAdded) {
+				fBuffer.append("Ljava/lang/Object;"); //$NON-NLS-1$
 			}
 			return false;
 		}
@@ -788,9 +851,12 @@ public class ExternalNullAnnotationChangeProposals {
 			fBuffer.append(resolveBinding(node).getBinaryName());
 			return false;
 		}
-	
+
 		String binaryName(ITypeBinding type) {
 			return type.getBinaryName().replace('.', '/');
 		}
+	}
+
+	private ExternalNullAnnotationChangeProposals() {
 	}
 }

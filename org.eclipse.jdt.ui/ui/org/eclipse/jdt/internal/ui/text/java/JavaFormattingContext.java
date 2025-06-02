@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2017 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -21,6 +24,12 @@ import org.eclipse.jdt.core.formatter.DefaultCodeFormatterConstants;
  * @since 3.0
  */
 public class JavaFormattingContext extends FormattingContext {
+
+	/**
+	 * Preference key used for compilation unit's source path (not obligatory, used to recognize
+	 * module-infos)
+	 */
+	public static final String KEY_SOURCE_PATH= "java.formatting.context.sourcePath"; //$NON-NLS-1$
 
 	/*
 	 * @see org.eclipse.jface.text.formatter.IFormattingContext#getPreferenceKeys()
@@ -48,7 +57,7 @@ public class JavaFormattingContext extends FormattingContext {
 	 */
 	@Override
 	public boolean isBooleanPreference(String key) {
-		return !key.equals(DefaultCodeFormatterConstants.FORMATTER_COMMENT_LINE_LENGTH);
+		return !DefaultCodeFormatterConstants.FORMATTER_COMMENT_LINE_LENGTH.equals(key);
 	}
 
 	/*
@@ -56,6 +65,6 @@ public class JavaFormattingContext extends FormattingContext {
 	 */
 	@Override
 	public boolean isIntegerPreference(String key) {
-		return key.equals(DefaultCodeFormatterConstants.FORMATTER_COMMENT_LINE_LENGTH);
+		return DefaultCodeFormatterConstants.FORMATTER_COMMENT_LINE_LENGTH.equals(key);
 	}
 }

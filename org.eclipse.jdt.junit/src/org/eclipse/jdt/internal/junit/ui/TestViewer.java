@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2023 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,17 +14,21 @@
  *         - https://bugs.eclipse.org/bugs/show_bug.cgi?id=102236: [JUnit] display execution time next to each test
  *     Xavier Coulon <xcoulon@redhat.com> - https://bugs.eclipse.org/bugs/show_bug.cgi?id=102512 - [JUnit] test method name cut off before (
  *     Andrej Zachar <andrej@chocolatejar.eu> - [JUnit] Add a filter for ignored tests - https://bugs.eclipse.org/bugs/show_bug.cgi?id=298603
+ *     Gautier de Saint Martin Lacaze <gautier.desaintmartinlacaze@gmail.com> - [JUnit] need 'collapse all' feature in JUnit view - https://bugs.eclipse.org/bugs/show_bug.cgi?id=277806
+ *     Sandra Lions <sandra.lions-piron@oracle.com> - [JUnit] allow to sort by name and by execution time - https://bugs.eclipse.org/bugs/show_bug.cgi?id=219466
  *******************************************************************************/
 
 package org.eclipse.jdt.internal.junit.ui;
 
 import java.util.AbstractList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.ListIterator;
+import java.util.stream.Collectors;
 
 import org.eclipse.jdt.junit.model.ITestElement;
 import org.eclipse.jdt.junit.model.ITestElement.Result;
@@ -38,7 +45,6 @@ import org.eclipse.swt.widgets.TableItem;
 import org.eclipse.core.runtime.CoreException;
 
 import org.eclipse.jface.action.Action;
-import org.eclipse.jface.action.IMenuListener;
 import org.eclipse.jface.action.IMenuManager;
 import org.eclipse.jface.action.MenuManager;
 import org.eclipse.jface.action.Separator;
@@ -51,17 +57,19 @@ import org.eclipse.jface.viewers.StructuredViewer;
 import org.eclipse.jface.viewers.TableViewer;
 import org.eclipse.jface.viewers.TreeViewer;
 import org.eclipse.jface.viewers.Viewer;
+import org.eclipse.jface.viewers.ViewerComparator;
 import org.eclipse.jface.viewers.ViewerFilter;
 
 import org.eclipse.ui.IWorkbenchActionConstants;
 import org.eclipse.ui.part.PageBook;
+import org.eclipse.ui.views.WorkbenchViewerSetup;
 
+import org.eclipse.debug.core.ILaunch;
 import org.eclipse.debug.core.ILaunchConfiguration;
 import org.eclipse.debug.core.ILaunchManager;
 
 import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.IType;
-import org.eclipse.jdt.core.JavaModelException;
 
 import org.eclipse.jdt.internal.junit.launcher.ITestFinder;
 import org.eclipse.jdt.internal.junit.model.TestCaseElement;
@@ -70,6 +78,7 @@ import org.eclipse.jdt.internal.junit.model.TestElement.Status;
 import org.eclipse.jdt.internal.junit.model.TestRoot;
 import org.eclipse.jdt.internal.junit.model.TestRunSession;
 import org.eclipse.jdt.internal.junit.model.TestSuiteElement;
+import org.eclipse.jdt.internal.junit.ui.TestRunnerViewPart.SortingCriterion;
 
 import org.eclipse.jdt.launching.IJavaLaunchConfigurationConstants;
 
@@ -106,13 +115,13 @@ public class TestViewer {
 				return ! fTestRunSession.isRunning() && status == Status.RUNNING;  // rerunning
 		}
 	}
-	
+
 	private final class IgnoredOnlyFilter extends ViewerFilter {
 		@Override
 		public boolean select(Viewer viewer, Object parentElement, Object element) {
 			return select(((TestElement) element));
 		}
-		
+
 		public boolean select(TestElement testElement) {
 			if (hasIgnoredInTestResult(testElement))
 				return true;
@@ -123,9 +132,9 @@ public class TestViewer {
 		/**
 		 * Checks whether a test was skipped i.e. it was ignored (<code>@Ignored</code>) or had any
 		 * assumption failure.
-		 * 
+		 *
 		 * @param testElement the test element (a test suite or a single test case)
-		 * 
+		 *
 		 * @return <code>true</code> if the test element or any of its children has
 		 *         {@link Result#IGNORED} test result
 		 */
@@ -165,11 +174,25 @@ public class TestViewer {
 		public ExpandAllAction() {
 			setText(JUnitMessages.ExpandAllAction_text);
 			setToolTipText(JUnitMessages.ExpandAllAction_tooltip);
+			setImageDescriptor(JUnitPlugin.getImageDescriptor("elcl16/expandall.svg")); //$NON-NLS-1$
 		}
 
 		@Override
 		public void run(){
 			fTreeViewer.expandAll();
+		}
+	}
+
+	private class CollapseAllAction extends Action {
+		public CollapseAllAction() {
+			setText(JUnitMessages.CollapseAllAction_text);
+			setToolTipText(JUnitMessages.CollapseAllAction_tooltip);
+			setImageDescriptor(JUnitPlugin.getImageDescriptor("elcl16/collapseall.svg")); //$NON-NLS-1$
+		}
+
+		@Override
+		public void run(){
+			fTreeViewer.collapseAll();
 		}
 	}
 
@@ -221,6 +244,7 @@ public class TestViewer {
 
 		fTreeViewer= new TreeViewer(fViewerbook, SWT.V_SCROLL | SWT.SINGLE);
 		fTreeViewer.setUseHashlookup(true);
+		WorkbenchViewerSetup.setupViewer(fTreeViewer);
 		fTreeContentProvider= new TestSessionTreeContentProvider();
 		fTreeViewer.setContentProvider(fTreeContentProvider);
 		fTreeLabelProvider= new TestSessionLabelProvider(fTestRunnerPart, TestRunnerViewPart.LAYOUT_HIERARCHICAL);
@@ -247,12 +271,7 @@ public class TestViewer {
 	private void initContextMenu() {
 		MenuManager menuMgr= new MenuManager("#PopupMenu"); //$NON-NLS-1$
 		menuMgr.setRemoveAllWhenShown(true);
-		menuMgr.addMenuListener(new IMenuListener() {
-			@Override
-			public void menuAboutToShow(IMenuManager manager) {
-				handleMenuAboutToShow(manager);
-			}
-		});
+		menuMgr.addMenuListener(this::handleMenuAboutToShow);
 		fTestRunnerPart.getSite().registerContextMenu(menuMgr, fSelectionProvider);
 		Menu menu= menuMgr.createContextMenu(fViewerbook);
 		fTreeViewer.getTree().setMenu(menu);
@@ -265,36 +284,23 @@ public class TestViewer {
 		if (! selection.isEmpty()) {
 			TestElement testElement= (TestElement) selection.getFirstElement();
 
-			String testLabel= testElement.getTestName();
-			String className= testElement.getClassName();
 			if (testElement instanceof TestSuiteElement) {
-				manager.add(new OpenTestAction(fTestRunnerPart, testLabel));
+				TestSuiteElement testSuiteElement= (TestSuiteElement) testElement;
+				manager.add(getOpenTestAction(testSuiteElement));
 				manager.add(new Separator());
 				if (!fTestRunnerPart.lastLaunchIsKeptAlive()) {
-					IType testType= findTestClass(testElement);
-					if (testType != null) {
-						String qualifiedName= testType.getFullyQualifiedName();
-						String testName= qualifiedName.equals(className) ? null : testElement.getTestName();
-						manager.add(new RerunAction(JUnitMessages.RerunAction_label_run, fTestRunnerPart, testElement.getId(), qualifiedName, testName, ILaunchManager.RUN_MODE));
-						manager.add(new RerunAction(JUnitMessages.RerunAction_label_debug, fTestRunnerPart, testElement.getId(), qualifiedName, testName, ILaunchManager.DEBUG_MODE));
-					}
+					addRerunActions(manager, testSuiteElement);
 				}
 			} else {
 				TestCaseElement testCaseElement= (TestCaseElement) testElement;
-				String testMethodName= testCaseElement.getTestMethodName();
-				manager.add(new OpenTestAction(fTestRunnerPart, testCaseElement));
+				manager.add(getOpenTestAction(testCaseElement));
 				manager.add(new Separator());
-				if (fTestRunnerPart.lastLaunchIsKeptAlive()) {
-					manager.add(new RerunAction(JUnitMessages.RerunAction_label_rerun, fTestRunnerPart, testElement.getId(), className, testMethodName, ILaunchManager.RUN_MODE));
-
-				} else {
-					manager.add(new RerunAction(JUnitMessages.RerunAction_label_run, fTestRunnerPart, testElement.getId(), className, testMethodName, ILaunchManager.RUN_MODE));
-					manager.add(new RerunAction(JUnitMessages.RerunAction_label_debug, fTestRunnerPart, testElement.getId(), className, testMethodName, ILaunchManager.DEBUG_MODE));
-				}
+				addRerunActions(manager, testCaseElement);
 			}
 			if (fLayoutMode == TestRunnerViewPart.LAYOUT_HIERARCHICAL) {
 				manager.add(new Separator());
 				manager.add(new ExpandAllAction());
+				manager.add(new CollapseAllAction());
 			}
 
 		}
@@ -307,11 +313,69 @@ public class TestViewer {
 		manager.add(new Separator(IWorkbenchActionConstants.MB_ADDITIONS + "-end")); //$NON-NLS-1$
 	}
 
+	private void addRerunActions(IMenuManager manager, TestCaseElement testCaseElement) {
+		String className= testCaseElement.getClassName();
+		String testMethodName= testCaseElement.getTestMethodName();
+		String[] parameterTypes= testCaseElement.getParameterTypes();
+		if (parameterTypes != null) {
+			String paramTypesStr= Arrays.stream(parameterTypes).collect(Collectors.joining(",")); //$NON-NLS-1$
+			testMethodName= testMethodName + "(" + paramTypesStr + ")"; //$NON-NLS-1$ //$NON-NLS-2$
+		}
+		if (fTestRunnerPart.lastLaunchIsKeptAlive()) {
+			manager.add(new RerunAction(JUnitMessages.RerunAction_label_rerun, fTestRunnerPart, testCaseElement.getId(), className, testMethodName, testCaseElement.getDisplayName(), testCaseElement.getUniqueId(), ILaunchManager.RUN_MODE));
+		} else {
+			manager.add(new RerunAction(JUnitMessages.RerunAction_label_run, fTestRunnerPart, testCaseElement.getId(), className, testMethodName, testCaseElement.getDisplayName(), testCaseElement.getUniqueId(), ILaunchManager.RUN_MODE));
+			manager.add(new RerunAction(JUnitMessages.RerunAction_label_debug, fTestRunnerPart, testCaseElement.getId(), className, testMethodName, testCaseElement.getDisplayName(), testCaseElement.getUniqueId(), ILaunchManager.DEBUG_MODE));
+		}
+	}
+
+	private void addRerunActions(IMenuManager manager, TestSuiteElement testSuiteElement) {
+		String qualifiedName= null;
+		String testMethodName= null; // test method name is null when re-running a regular test class
+
+		String testName= testSuiteElement.getTestName();
+
+		IType testType= findTestClass(testSuiteElement, true);
+		if (testType != null) {
+			qualifiedName= testType.getFullyQualifiedName();
+
+			if (!qualifiedName.equals(testName)) {
+				int index= testName.indexOf('(');
+				if (index > 0) { // test factory method
+					testMethodName= testName.substring(0, index);
+				}
+			}
+			String[] parameterTypes= testSuiteElement.getParameterTypes();
+			if (testMethodName != null && parameterTypes != null) {
+				String paramTypesStr= Arrays.stream(parameterTypes).collect(Collectors.joining(",")); //$NON-NLS-1$
+				testMethodName= testMethodName + "(" + paramTypesStr + ")"; //$NON-NLS-1$ //$NON-NLS-2$
+			}
+		} else {
+			// see bug 443498
+			testType= findTestClass(testSuiteElement.getParent(), false);
+			if (testType != null) {
+				qualifiedName= testType.getFullyQualifiedName();
+
+				String className= testSuiteElement.getSuiteTypeName();
+				if (!qualifiedName.equals(className)) {
+					testMethodName= testName;
+				}
+			}
+		}
+		if (qualifiedName != null) {
+			manager.add(new RerunAction(JUnitMessages.RerunAction_label_run, fTestRunnerPart, testSuiteElement.getId(), qualifiedName, testMethodName, testSuiteElement.getDisplayName(), testSuiteElement.getUniqueId(), ILaunchManager.RUN_MODE));
+			manager.add(new RerunAction(JUnitMessages.RerunAction_label_debug, fTestRunnerPart, testSuiteElement.getId(), qualifiedName, testMethodName, testSuiteElement.getDisplayName(), testSuiteElement.getUniqueId(), ILaunchManager.DEBUG_MODE));
+		}
+	}
+
 	/*
 	 * Returns the element's test class or the next container's test class, which exists, and for which ITestFinder.isTest() is true.
 	 */
-	private IType findTestClass(ITestElement element) {
+	private IType findTestClass(ITestElement element, boolean checkOnlyCurrentElement) {
 		ITestFinder finder= ((TestRunSession)element.getTestRunSession()).getTestRunnerKind().getFinder();
+		if (ITestFinder.NULL.equals(finder)) {
+			return null;
+		}
 		IJavaProject project= fTestRunnerPart.getLaunchedProject();
 		if (project == null)
 			return null;
@@ -320,18 +384,24 @@ public class TestViewer {
 			try {
 				String className= null;
 				if (current instanceof TestRoot) {
-					ILaunchConfiguration configuration= ((TestRunSession)element.getTestRunSession()).getLaunch().getLaunchConfiguration();
-					className= configuration.getAttribute(IJavaLaunchConfigurationConstants.ATTR_MAIN_TYPE_NAME, (String)null);
+					ILaunch launch= ((TestRunSession) element.getTestRunSession()).getLaunch();
+					if (launch != null) {
+						ILaunchConfiguration configuration= launch.getLaunchConfiguration();
+						if (configuration != null) {
+							className= configuration.getAttribute(IJavaLaunchConfigurationConstants.ATTR_MAIN_TYPE_NAME, (String) null);
+						}
+					}
 				} else if (current instanceof TestElement) {
 					className= ((TestElement)current).getClassName();
 				}
 				if (className != null) {
 					IType type= project.findType(className);
-					if (type != null && finder.isTest(type))
+					if (type != null && finder.isTest(type)) {
 						return type;
+					} else if (checkOnlyCurrentElement) {
+						return null;
+					}
 				}
-			} catch (JavaModelException e) {
-				// fall through
 			} catch (CoreException e) {
 				// fall through
 			}
@@ -359,18 +429,9 @@ public class TestViewer {
 
 		OpenTestAction action;
 		if (testElement instanceof TestSuiteElement) {
-			String testName= testElement.getTestName();
-			ITestElement[] children= ((TestSuiteElement) testElement).getChildren();
-			if (testName.startsWith("[") && testName.endsWith("]") //$NON-NLS-1$ //$NON-NLS-2$
-					&& children.length > 0 && children[0] instanceof TestCaseElement) {
-				// a group of parameterized tests
-				action= new OpenTestAction(fTestRunnerPart, (TestCaseElement) children[0]);
-			} else {
-				action= new OpenTestAction(fTestRunnerPart, testName);
-			}
+			action= getOpenTestAction((TestSuiteElement) testElement);
 		} else if (testElement instanceof TestCaseElement) {
-			TestCaseElement testCase= (TestCaseElement)testElement;
-			action= new OpenTestAction(fTestRunnerPart, testCase);
+			action= getOpenTestAction((TestCaseElement) testElement);
 		} else {
 			throw new IllegalStateException(String.valueOf(testElement));
 		}
@@ -379,13 +440,44 @@ public class TestViewer {
 			action.run();
 	}
 
+	private OpenTestAction getOpenTestAction(TestCaseElement testCase) {
+		return new OpenTestAction(fTestRunnerPart, testCase, testCase.getParameterTypes());
+	}
+
+	private OpenTestAction getOpenTestAction(TestSuiteElement testSuite) {
+		String testName= testSuite.getTestName();
+		ITestElement[] children= testSuite.getChildren();
+
+		if (children.length > 0 && children[0] instanceof TestCaseElement tce && tce.isDynamicTest()) {
+			// a group of parameterized tests
+			return new OpenTestAction(fTestRunnerPart, tce, tce.getParameterTypes());
+		}
+		if (children.length == 0) {
+			// check if we have applied the workaround for: https://github.com/eclipse-jdt/eclipse.jdt.ui/issues/945
+			TestCaseElement child= testSuite.getSingleDynamicChild();
+			if (child != null) {
+				// a parameterized test that ran only one test
+				return new OpenTestAction(fTestRunnerPart, child, child.getParameterTypes());
+			}
+		}
+
+		int index= testName.indexOf('(');
+		// test factory method
+		if (index > 0) {
+			return new OpenTestAction(fTestRunnerPart, testSuite.getSuiteTypeName(), testName.substring(0, index), testSuite.getParameterTypes(), true);
+		}
+
+		// regular test class
+		return new OpenTestAction(fTestRunnerPart, testName);
+	}
+
 	private void handleSelected() {
 		IStructuredSelection selection= (IStructuredSelection) fSelectionProvider.getSelection();
-		TestElement testElement= null;
-		if (selection.size() == 1) {
-			testElement= (TestElement) selection.getFirstElement();
+		if (selection.size() == 1 && selection.getFirstElement() instanceof TestElement testElement) {
+			fTestRunnerPart.handleTestSelected(testElement);
+		} else {
+			fTestRunnerPart.handleTestSelected(null);
 		}
-		fTestRunnerPart.handleTestSelected(testElement);
 	}
 
 	public synchronized void setShowTime(boolean showTime) {
@@ -397,7 +489,83 @@ public class TestViewer {
 			fViewerbook.setRedraw(true);
 		}
 	}
-	
+
+	public synchronized void setSortingCriterion(SortingCriterion sortingCriterion) {
+		ViewerComparator viewerComparator;
+		switch (sortingCriterion) {
+			case SORT_BY_EXECUTION_ORDER:
+				viewerComparator= null;
+				break;
+			case SORT_BY_EXECUTION_TIME:
+				viewerComparator= new TestExecutionTimeComparator();
+				break;
+			case SORT_BY_NAME:
+				viewerComparator= new TestNameComparator();
+				break;
+			default:
+				viewerComparator= null;
+				break;
+		}
+		fTableViewer.setComparator(viewerComparator);
+		fTreeViewer.setComparator(viewerComparator);
+	}
+
+	private final class TestNameComparator extends ViewerComparator {
+		@Override
+		public int compare(Viewer viewer, Object o1, Object o2) {
+			return compareName(o1, o2);
+		}
+	}
+
+	private final class TestExecutionTimeComparator extends ViewerComparator {
+		@Override
+		public int compare(Viewer viewer, Object o1, Object o2) {
+			return compareElapsedTime(o1, o2);
+		}
+	}
+
+	private Comparator<ITestElement> getComparator() {
+		SortingCriterion sortingCriterion= fTestRunnerPart.getSortingCriterion();
+		Comparator<ITestElement> comparator;
+		switch (sortingCriterion) {
+			case SORT_BY_EXECUTION_ORDER:
+				comparator= null;
+				break;
+			case SORT_BY_EXECUTION_TIME:
+				comparator= new Comparator<>() {
+					@Override
+					public int compare(ITestElement o1, ITestElement o2) {
+						return compareElapsedTime(o1, o2);
+					}
+				};
+				break;
+			case SORT_BY_NAME:
+				comparator= new Comparator<>() {
+					@Override
+					public int compare(ITestElement o1, ITestElement o2) {
+						return compareName(o1, o2);
+					}
+				};
+				break;
+			default:
+				comparator= null;
+				break;
+		}
+		return comparator;
+	}
+
+	private int compareElapsedTime(Object o1, Object o2) {
+		double elapsedTime1= ((TestElement)o1).getElapsedTimeInSeconds();
+		double elapsedTime2= ((TestElement)o2).getElapsedTimeInSeconds();
+		return Double.compare(elapsedTime2, elapsedTime1);
+	}
+
+	private int compareName(Object o1, Object o2) {
+		String testName1= ((TestElement)o1).getTestName();
+		String testName2= ((TestElement)o2).getTestName();
+		return testName1.toLowerCase().compareTo(testName2.toLowerCase());
+	}
+
 	/**
 	 * It makes sense to display either failed or ignored tests, not both together.
 	 *
@@ -488,7 +656,7 @@ public class TestViewer {
 			fTableHasFilter= filter;
 	}
 
-	private StructuredViewer getActiveViewer() {
+	public StructuredViewer getActiveViewer() {
 		if (fLayoutMode == TestRunnerViewPart.LAYOUT_HIERARCHICAL)
 			return fTreeViewer;
 		else
@@ -542,8 +710,7 @@ public class TestViewer {
 					for (Object element : toUpdate)
 						updateElementInTree((TestElement) element);
 				else {
-					HashSet<Object> toUpdateWithParents= new HashSet<>();
-					toUpdateWithParents.addAll(Arrays.asList(toUpdate));
+					HashSet<Object> toUpdateWithParents= new HashSet<>(Arrays.asList(toUpdate));
 					for (Object element : toUpdate) {
 						TestElement parent= ((TestElement) element).getParent();
 						while (parent != null) {
@@ -668,7 +835,7 @@ public class TestViewer {
 	}
 
 	public void selectFirstFailure() {
-		TestCaseElement firstFailure= getNextChildFailure(fTestRunSession.getTestRoot(), true);
+		TestElement firstFailure= getNextChildFailure(fTestRunSession.getTestRoot(), true);
 		if (firstFailure != null)
 			getActiveViewer().setSelection(new StructuredSelection(firstFailure), true);
 	}
@@ -697,12 +864,18 @@ public class TestViewer {
 		return getNextFailureSibling(selected, showNext);
 	}
 
-	private TestCaseElement getNextFailureSibling(TestElement current, boolean showNext) {
+	private TestElement getNextFailureSibling(TestElement current, boolean showNext) {
 		TestSuiteElement parent= current.getParent();
 		if (parent == null)
 			return null;
 
-		List<ITestElement> siblings= Arrays.asList(parent.getChildren());
+		ITestElement[] elements= parent.getChildren();
+		Comparator<ITestElement> comparator= getComparator();
+		if (comparator != null) {
+			Arrays.sort(elements, comparator);
+		}
+		List<ITestElement> siblings= Arrays.asList(elements);
+
 		if (! showNext)
 			siblings= new ReverseList<>(siblings);
 
@@ -711,26 +884,39 @@ public class TestViewer {
 			TestElement sibling= (TestElement) siblings.get(i);
 			if (sibling.getStatus().isErrorOrFailure()) {
 				if (sibling instanceof TestCaseElement) {
-					return (TestCaseElement) sibling;
+					return sibling;
 				} else {
-					return getNextChildFailure((TestSuiteElement) sibling, showNext);
+					TestSuiteElement testSuiteElement= (TestSuiteElement) sibling;
+					if (testSuiteElement.getChildren().length == 0) {
+						return testSuiteElement;
+					}
+					return getNextChildFailure(testSuiteElement, showNext);
 				}
 			}
 		}
 		return getNextFailureSibling(parent, showNext);
 	}
 
-	private TestCaseElement getNextChildFailure(TestSuiteElement root, boolean showNext) {
-		List<ITestElement> children= Arrays.asList(root.getChildren());
+	private TestElement getNextChildFailure(TestSuiteElement root, boolean showNext) {
+		ITestElement[] elements= root.getChildren();
+		Comparator<ITestElement> comparator= getComparator();
+		if (comparator != null) {
+			Arrays.sort(elements, comparator);
+		}
+		List<ITestElement> children= Arrays.asList(elements);
 		if (! showNext)
 			children= new ReverseList<>(children);
-		for (int i= 0; i < children.size(); i++) {
-			TestElement child= (TestElement) children.get(i);
+		for (ITestElement element : children) {
+			TestElement child= (TestElement) element;
 			if (child.getStatus().isErrorOrFailure()) {
 				if (child instanceof TestCaseElement) {
-					return (TestCaseElement) child;
+					return child;
 				} else {
-					return getNextChildFailure((TestSuiteElement) child, showNext);
+					TestSuiteElement testSuiteElement= (TestSuiteElement) child;
+					if (testSuiteElement.getChildren().length == 0) {
+						return testSuiteElement;
+					}
+					return getNextChildFailure(testSuiteElement, showNext);
 				}
 			}
 		}

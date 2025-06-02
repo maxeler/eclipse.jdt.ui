@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -34,7 +37,7 @@ public abstract class AbstractJavaElementLabelDecorator implements ILightweightL
 		public void elementChanged(ElementChangedEvent event) {
 			List<IJavaElement> changed= new ArrayList<>();
 			processDelta(event.getDelta(), changed);
-			if (changed.size() == 0)
+			if (changed.isEmpty())
 				return;
 
 			fireChange(changed.toArray(new IJavaElement[changed.size()]));
@@ -90,7 +93,7 @@ public abstract class AbstractJavaElementLabelDecorator implements ILightweightL
 			fChangeListener= null;
 		}
 	}
-	
+
 	private void fireChange(IJavaElement[] elements) {
 		if (fListeners != null && !fListeners.isEmpty()) {
 			LabelProviderChangedEvent event= new LabelProviderChangedEvent(this, elements);
@@ -106,9 +109,8 @@ public abstract class AbstractJavaElementLabelDecorator implements ILightweightL
 	protected abstract void processDelta(IJavaElementDelta delta, List<IJavaElement> result);
 
 	protected boolean processChildrenDelta(IJavaElementDelta delta, List<IJavaElement> result) {
-		IJavaElementDelta[] children= delta.getAffectedChildren();
-		for (int i= 0; i < children.length; i++) {
-			processDelta(children[i], result);
+		for (IJavaElementDelta child : delta.getAffectedChildren()) {
+			processDelta(child, result);
 		}
 		return false;
 	}

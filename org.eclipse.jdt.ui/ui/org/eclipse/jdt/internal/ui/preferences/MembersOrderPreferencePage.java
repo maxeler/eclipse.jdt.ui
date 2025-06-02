@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,7 +15,6 @@
 package org.eclipse.jdt.internal.ui.preferences;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 import java.util.StringTokenizer;
 
@@ -42,8 +44,6 @@ import org.eclipse.jdt.internal.ui.IJavaHelpContextIds;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.viewsupport.ImageDescriptorRegistry;
 import org.eclipse.jdt.internal.ui.viewsupport.JavaElementImageProvider;
-import org.eclipse.jdt.internal.ui.wizards.dialogfields.DialogField;
-import org.eclipse.jdt.internal.ui.wizards.dialogfields.IDialogFieldListener;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.ListDialogField;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.SelectionButtonDialogField;
 
@@ -177,12 +177,7 @@ public class MembersOrderPreferencePage extends PreferencePage implements IWorkb
 		createListDialogField(sortComposite, fSortOrderList);
 
 		fUseVisibilitySortField= new SelectionButtonDialogField(SWT.CHECK);
-		fUseVisibilitySortField.setDialogFieldListener(new IDialogFieldListener() {
-			@Override
-			public void dialogFieldChanged(DialogField field) {
-				fVisibilityOrderList.setEnabled(fUseVisibilitySortField.isSelected());
-			}
-		});
+		fUseVisibilitySortField.setDialogFieldListener(field -> fVisibilityOrderList.setEnabled(fUseVisibilitySortField.isSelected()));
 		fUseVisibilitySortField.setLabelText(PreferencesMessages.MembersOrderPreferencePage_usevisibilitysort_label);
 		fUseVisibilitySortField.doFillIntoGrid(sortComposite, 2);
 		fUseVisibilitySortField.setSelection(fUseVisibilitySort);
@@ -267,17 +262,15 @@ public class MembersOrderPreferencePage extends PreferencePage implements IWorkb
 	}
 
 	private void updateList(IPreferenceStore store, ListDialogField<String> list, String str) {
-		StringBuffer buf= new StringBuffer();
-		List<String> curr= list.getElements();
-		for (Iterator<String> iter= curr.iterator(); iter.hasNext();) {
-			String s= iter.next();
+		StringBuilder buf= new StringBuilder();
+		for (String s : list.getElements()) {
 			buf.append(s);
 			buf.append(',');
 		}
 		store.setValue(str, buf.toString());
 	}
 
-	private class MemberSortLabelProvider extends LabelProvider {
+	private static class MemberSortLabelProvider extends LabelProvider {
 
 		public MemberSortLabelProvider() {
 		}
@@ -294,32 +287,36 @@ public class MembersOrderPreferencePage extends PreferencePage implements IWorkb
 			if (element instanceof String) {
 				int visibility= Flags.AccPublic;
 				String s= (String) element;
-				if (s.equals(FIELDS)) {
+				switch (s) {
+				case FIELDS:
 					//0 will give the default field image
 					descriptor= JavaElementImageProvider.getFieldImageDescriptor(false, visibility);
-				} else if (s.equals(CONSTRUCTORS)) {
+					break;
+				case CONSTRUCTORS:
 					descriptor= JavaElementImageProvider.getMethodImageDescriptor(false, visibility);
 					//add a constructor adornment to the image descriptor
 					descriptor= new JavaElementImageDescriptor(descriptor, JavaElementImageDescriptor.CONSTRUCTOR, JavaElementImageProvider.SMALL_SIZE);
-				} else if (s.equals(METHODS)) {
+					break;
+				case METHODS:
+				case INIT:
 					descriptor= JavaElementImageProvider.getMethodImageDescriptor(false, visibility);
-				} else if (s.equals(STATIC_FIELDS)) {
+					break;
+				case STATIC_FIELDS:
 					descriptor= JavaElementImageProvider.getFieldImageDescriptor(false, visibility);
 					//add a static fields adornment to the image descriptor
 					descriptor= new JavaElementImageDescriptor(descriptor, JavaElementImageDescriptor.STATIC, JavaElementImageProvider.SMALL_SIZE);
-				} else if (s.equals(STATIC_METHODS)) {
-					descriptor= JavaElementImageProvider.getMethodImageDescriptor(false, visibility);
-					//add a static methods adornment to the image descriptor
-					descriptor= new JavaElementImageDescriptor(descriptor, JavaElementImageDescriptor.STATIC, JavaElementImageProvider.SMALL_SIZE);
-				} else if (s.equals(INIT)) {
-					descriptor= JavaElementImageProvider.getMethodImageDescriptor(false, visibility);
-				} else if (s.equals(STATIC_INIT)) {
+					break;
+				case STATIC_METHODS://add a static methods adornment to the image descriptor
+				case STATIC_INIT:
 					descriptor= JavaElementImageProvider.getMethodImageDescriptor(false, visibility);
 					descriptor= new JavaElementImageDescriptor(descriptor, JavaElementImageDescriptor.STATIC, JavaElementImageProvider.SMALL_SIZE);
-				} else if (s.equals(TYPES)) {
+					break;
+				case TYPES:
 					descriptor= JavaElementImageProvider.getTypeImageDescriptor(true, false, Flags.AccPublic, false);
-				} else {
+					break;
+				default:
 					descriptor= JavaElementImageProvider.getMethodImageDescriptor(false, Flags.AccPublic);
+					break;
 				}
 				return registry.get(descriptor);
 			}
@@ -334,22 +331,25 @@ public class MembersOrderPreferencePage extends PreferencePage implements IWorkb
 
 			if (element instanceof String) {
 				String s= (String) element;
-				if (s.equals(FIELDS)) {
+				switch (s) {
+				case FIELDS:
 					return PreferencesMessages.MembersOrderPreferencePage_fields_label;
-				} else if (s.equals(METHODS)) {
+				case METHODS:
 					return PreferencesMessages.MembersOrderPreferencePage_methods_label;
-				} else if (s.equals(STATIC_FIELDS)) {
+				case STATIC_FIELDS:
 					return PreferencesMessages.MembersOrderPreferencePage_staticfields_label;
-				} else if (s.equals(STATIC_METHODS)) {
+				case STATIC_METHODS:
 					return PreferencesMessages.MembersOrderPreferencePage_staticmethods_label;
-				} else if (s.equals(CONSTRUCTORS)) {
+				case CONSTRUCTORS:
 					return PreferencesMessages.MembersOrderPreferencePage_constructors_label;
-				} else if (s.equals(INIT)) {
+				case INIT:
 					return PreferencesMessages.MembersOrderPreferencePage_initialisers_label;
-				} else if (s.equals(STATIC_INIT)) {
+				case STATIC_INIT:
 					return PreferencesMessages.MembersOrderPreferencePage_staticinitialisers_label;
-				} else if (s.equals(TYPES)) {
+				case TYPES:
 					return PreferencesMessages.MembersOrderPreferencePage_types_label;
+				default:
+					break;
 				}
 			}
 			return ""; //$NON-NLS-1$
@@ -357,7 +357,7 @@ public class MembersOrderPreferencePage extends PreferencePage implements IWorkb
 	}
 
 
-	private class VisibilitySortLabelProvider extends LabelProvider {
+	private static class VisibilitySortLabelProvider extends LabelProvider {
 
 		public VisibilitySortLabelProvider() {
 		}
@@ -373,14 +373,21 @@ public class MembersOrderPreferencePage extends PreferencePage implements IWorkb
 
 			if (element instanceof String) {
 				String s= (String) element;
-				if (s.equals(PUBLIC)) {
+				switch (s) {
+				case PUBLIC:
 					descriptor= JavaElementImageProvider.getMethodImageDescriptor(false, Flags.AccPublic);
-				} else if (s.equals(PRIVATE)) {
+					break;
+				case PRIVATE:
 					descriptor= JavaElementImageProvider.getMethodImageDescriptor(false, Flags.AccPrivate);
-				} else if (s.equals(PROTECTED)) {
+					break;
+				case PROTECTED:
 					descriptor= JavaElementImageProvider.getMethodImageDescriptor(false, Flags.AccProtected);
-				} else if (s.equals(DEFAULT)) {
+					break;
+				case DEFAULT:
 					descriptor= JavaElementImageProvider.getMethodImageDescriptor(false, Flags.AccDefault);
+					break;
+				default:
+					break;
 				}
 				return registry.get(descriptor);
 			}
@@ -395,14 +402,17 @@ public class MembersOrderPreferencePage extends PreferencePage implements IWorkb
 			if (element instanceof String) {
 				String s= (String) element;
 
-				if (s.equals(PUBLIC)) {
+				switch (s) {
+				case PUBLIC:
 					return PreferencesMessages.MembersOrderPreferencePage_public_label;
-				} else if (s.equals(PRIVATE)) {
+				case PRIVATE:
 					return PreferencesMessages.MembersOrderPreferencePage_private_label;
-				} else if (s.equals(PROTECTED)) {
+				case PROTECTED:
 					return PreferencesMessages.MembersOrderPreferencePage_protected_label;
-				} else if (s.equals(DEFAULT)) {
+				case DEFAULT:
 					return PreferencesMessages.MembersOrderPreferencePage_default_label;
+				default:
+					break;
 				}
 			}
 			return ""; //$NON-NLS-1$

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2007, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -35,7 +38,7 @@ public interface IModifyDialogTabPage {
 	 *
 	 * @param workingValues the values to work with
 	 */
-	public void setWorkingValues(Map<String, String> workingValues);
+	void setWorkingValues(Map<String, String> workingValues);
 
 	/**
 	 * A modify listener which must be informed whenever
@@ -45,7 +48,7 @@ public interface IModifyDialogTabPage {
 	 *
 	 * @param modifyListener the listener to inform
 	 */
-	public void setModifyListener(IModificationListener modifyListener);
+	void setModifyListener(IModificationListener modifyListener);
 
 	/**
 	 * Create the contents of this tab page.
@@ -53,7 +56,7 @@ public interface IModifyDialogTabPage {
 	 * @param parent the parent composite
 	 * @return created content control
 	 */
-	public Composite createContents(Composite parent);
+	Composite createContents(Composite parent);
 
 	/**
 	 * This is called when the page becomes visible.
@@ -62,7 +65,7 @@ public interface IModifyDialogTabPage {
 	 * <li>Setting the focus</li>
 	 * </ul>
 	 */
-	public void makeVisible();
+	void makeVisible();
 
 	/**
 	 * Each tab page should remember where its last focus was, and reset it
@@ -70,6 +73,6 @@ public interface IModifyDialogTabPage {
 	 * initialization on the first tab page to be displayed in order to restore
 	 * the focus of the last session.
 	 */
-	public void setInitialFocus();
+	void setInitialFocus();
 
 }

@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -13,7 +16,7 @@ package org.eclipse.jdt.internal.corext.codemanipulation;
 import java.util.Comparator;
 import java.util.List;
 
-import com.ibm.icu.text.Collator;
+import java.text.Collator;
 
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IProgressMonitor;
@@ -29,7 +32,6 @@ import org.eclipse.jdt.core.dom.AnnotationTypeMemberDeclaration;
 import org.eclipse.jdt.core.dom.BodyDeclaration;
 import org.eclipse.jdt.core.dom.EnumConstantDeclaration;
 import org.eclipse.jdt.core.dom.FieldDeclaration;
-import org.eclipse.jdt.core.dom.Initializer;
 import org.eclipse.jdt.core.dom.MethodDeclaration;
 import org.eclipse.jdt.core.dom.Modifier;
 import org.eclipse.jdt.core.dom.SingleVariableDeclaration;
@@ -37,11 +39,12 @@ import org.eclipse.jdt.core.dom.Type;
 import org.eclipse.jdt.core.dom.VariableDeclarationFragment;
 import org.eclipse.jdt.core.util.CompilationUnitSorter;
 
+import org.eclipse.jdt.internal.core.manipulation.MembersOrderPreferenceCacheCommon;
 import org.eclipse.jdt.internal.corext.dom.ASTNodes;
 import org.eclipse.jdt.internal.corext.util.JdtFlags;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
-import org.eclipse.jdt.internal.ui.javaeditor.ASTProvider;
+import org.eclipse.jdt.internal.corext.dom.IASTSharedValues;
 import org.eclipse.jdt.internal.ui.preferences.MembersOrderPreferenceCache;
 
 /**
@@ -71,37 +74,37 @@ public class SortMembersOperation implements IWorkspaceRunnable {
 					{
 						MethodDeclaration method= (MethodDeclaration) bodyDeclaration;
 						if (method.isConstructor()) {
-							return MembersOrderPreferenceCache.CONSTRUCTORS_INDEX;
+							return MembersOrderPreferenceCacheCommon.CONSTRUCTORS_INDEX;
 						}
 						int flags= method.getModifiers();
 						if (Modifier.isStatic(flags))
-							return MembersOrderPreferenceCache.STATIC_METHODS_INDEX;
+							return MembersOrderPreferenceCacheCommon.STATIC_METHODS_INDEX;
 						else
-							return MembersOrderPreferenceCache.METHOD_INDEX;
+							return MembersOrderPreferenceCacheCommon.METHOD_INDEX;
 					}
 				case ASTNode.FIELD_DECLARATION :
 					{
 						if (JdtFlags.isStatic(bodyDeclaration))
-							return MembersOrderPreferenceCache.STATIC_FIELDS_INDEX;
+							return MembersOrderPreferenceCacheCommon.STATIC_FIELDS_INDEX;
 						else
-							return MembersOrderPreferenceCache.FIELDS_INDEX;
+							return MembersOrderPreferenceCacheCommon.FIELDS_INDEX;
 					}
 				case ASTNode.INITIALIZER :
 					{
-						int flags= ((Initializer) bodyDeclaration).getModifiers();
+						int flags= bodyDeclaration.getModifiers();
 						if (Modifier.isStatic(flags))
-							return MembersOrderPreferenceCache.STATIC_INIT_INDEX;
+							return MembersOrderPreferenceCacheCommon.STATIC_INIT_INDEX;
 						else
-							return MembersOrderPreferenceCache.INIT_INDEX;
+							return MembersOrderPreferenceCacheCommon.INIT_INDEX;
 					}
 				case ASTNode.TYPE_DECLARATION :
 				case ASTNode.ENUM_DECLARATION :
 				case ASTNode.ANNOTATION_TYPE_DECLARATION :
-					return MembersOrderPreferenceCache.TYPE_INDEX;
+					return MembersOrderPreferenceCacheCommon.TYPE_INDEX;
 				case ASTNode.ENUM_CONSTANT_DECLARATION :
-					return MembersOrderPreferenceCache.ENUM_CONSTANTS_INDEX;
+					return MembersOrderPreferenceCacheCommon.ENUM_CONSTANTS_INDEX;
 				case ASTNode.ANNOTATION_TYPE_MEMBER_DECLARATION:
-					return MembersOrderPreferenceCache.METHOD_INDEX; // reusing the method index
+					return MembersOrderPreferenceCacheCommon.METHOD_INDEX; // reusing the method index
 
 			}
 			return 0; // should never happen
@@ -120,7 +123,7 @@ public class SortMembersOperation implements IWorkspaceRunnable {
 		public int compare(BodyDeclaration bodyDeclaration1, BodyDeclaration bodyDeclaration2) {
 			boolean preserved1= fDoNotSortFields && isSortPreserved(bodyDeclaration1);
 			boolean preserved2= fDoNotSortFields && isSortPreserved(bodyDeclaration2);
-			
+
 			// Bug 407759: need to use a common category for all isSortPreserved members that are to be sorted in the same group:
 			int cat1= category(bodyDeclaration1);
 			if (preserved1) {
@@ -134,9 +137,9 @@ public class SortMembersOperation implements IWorkspaceRunnable {
 			if (cat1 != cat2) {
 				return getCategoryIndex(cat1) - getCategoryIndex(cat2);
 			}
-			
+
 			// cat1 == cat2 implies preserved1 == preserved2
-			
+
 			if (preserved1) {
 				return preserveRelativeOrder(bodyDeclaration1, bodyDeclaration2);
 			}
@@ -249,12 +252,12 @@ public class SortMembersOperation implements IWorkspaceRunnable {
 
 		private static int sortPreservedCategory(int category) {
 			switch (category) {
-				case MembersOrderPreferenceCache.STATIC_FIELDS_INDEX:
-				case MembersOrderPreferenceCache.STATIC_INIT_INDEX:
-					return MembersOrderPreferenceCache.STATIC_FIELDS_INDEX;
-				case MembersOrderPreferenceCache.FIELDS_INDEX:
-				case MembersOrderPreferenceCache.INIT_INDEX:
-					return MembersOrderPreferenceCache.FIELDS_INDEX;
+				case MembersOrderPreferenceCacheCommon.STATIC_FIELDS_INDEX:
+				case MembersOrderPreferenceCacheCommon.STATIC_INIT_INDEX:
+					return MembersOrderPreferenceCacheCommon.STATIC_FIELDS_INDEX;
+				case MembersOrderPreferenceCacheCommon.FIELDS_INDEX:
+				case MembersOrderPreferenceCacheCommon.INIT_INDEX:
+					return MembersOrderPreferenceCacheCommon.FIELDS_INDEX;
 				default:
 					return category;
 			}
@@ -272,8 +275,8 @@ public class SortMembersOperation implements IWorkspaceRunnable {
 		}
 
 		private int preserveRelativeOrder(BodyDeclaration bodyDeclaration1, BodyDeclaration bodyDeclaration2) {
-			int value1= ((Integer) bodyDeclaration1.getProperty(CompilationUnitSorter.RELATIVE_ORDER)).intValue();
-			int value2= ((Integer) bodyDeclaration2.getProperty(CompilationUnitSorter.RELATIVE_ORDER)).intValue();
+			int value1= ((Integer) bodyDeclaration1.getProperty(CompilationUnitSorter.RELATIVE_ORDER));
+			int value2= ((Integer) bodyDeclaration2.getProperty(CompilationUnitSorter.RELATIVE_ORDER));
 			return value1 - value2;
 		}
 
@@ -323,7 +326,7 @@ public class SortMembersOperation implements IWorkspaceRunnable {
 	 */
 	@Override
 	public void run(IProgressMonitor monitor) throws CoreException {
-		CompilationUnitSorter.sort(ASTProvider.SHARED_AST_LEVEL, fCompilationUnit, fPositions, new DefaultJavaElementComparator(fDoNotSortFields), 0, monitor);
+		CompilationUnitSorter.sort(IASTSharedValues.SHARED_AST_LEVEL, fCompilationUnit, fPositions, new DefaultJavaElementComparator(fDoNotSortFields), 0, monitor);
 	}
 
 	/**

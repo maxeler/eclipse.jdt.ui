@@ -1,22 +1,29 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2009 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.ui.tests.packageview;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.fail;
+
 import java.io.ByteArrayInputStream;
 import java.io.UnsupportedEncodingException;
 import java.util.Arrays;
 
-import junit.framework.Test;
-import junit.framework.TestCase;
-import junit.framework.TestSuite;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 
@@ -61,26 +68,18 @@ import org.eclipse.jdt.internal.ui.util.CoreUtility;
  *
  * @since 3.0+
  */
-public class ContentProviderTests5 extends TestCase{
+public class ContentProviderTests5{
 	private boolean fEnableAutoBuildAfterTesting;
 	private ITreeContentProvider fProvider;
 
 	private IJavaProject fJProject;
 	private IFile fDotClasspath;
+	private IFolder dotSettings;
 	private IFile fDotProject;
 	private IPackageFragmentRoot jdk;
 
-	public ContentProviderTests5(String name) {
-		super(name);
-	}
-
-	public static Test suite() {
-		return new TestSuite(ContentProviderTests5.class);
-	}
-
-	@Override
-	protected void setUp() throws Exception {
-		super.setUp();
+	@BeforeEach
+	public void setUp() throws Exception {
 
 		IWorkspace workspace= ResourcesPlugin.getWorkspace();
 		assertNotNull(workspace);
@@ -93,23 +92,27 @@ public class ContentProviderTests5 extends TestCase{
 		fJProject= JavaProjectHelper.createJavaProject("TestProject", "bin");
 		assertNotNull(fJProject);
 
-		Object[] resource = fJProject.getNonJavaResources();
-		for (int i = 0; i < resource.length; i++) {
-			Object object = resource[i];
+		for (Object object : fJProject.getNonJavaResources()) {
 			if (object instanceof IFile) {
 				IFile file = (IFile) object;
 				if (".classpath".equals(file.getName()))
 					fDotClasspath = file;
 				else if (".project".equals(file.getName()))
 					fDotProject = file;
+			} else if (object instanceof IFolder) {
+				IFolder folder= (IFolder) object;
+				if(".settings".equals(folder.getName())) {
+					dotSettings= folder;
+				}
 			}
 		}
 		assertNotNull(fDotClasspath);
 		assertNotNull(fDotProject);
+		assertNotNull(dotSettings);
 
 		//add rt.jar
 		jdk= JavaProjectHelper.addVariableRTJar(fJProject, "JRE_LIB_TEST", null, null);
-		assertTrue("jdk not found", jdk != null);
+		assertNotNull(jdk, "jdk not found");
 
 		setUpView();
 	}
@@ -128,7 +131,7 @@ public class ContentProviderTests5 extends TestCase{
 			fProvider= (ITreeContentProvider) packageExplorerPart.getTreeViewer().getContentProvider();
 			setFolding(false);
 		} else {
-			assertTrue("Unable to get view", false);
+			fail("Unable to get view");
 		}
 		assertNotNull(fProvider);
 	}
@@ -137,9 +140,8 @@ public class ContentProviderTests5 extends TestCase{
 		JavaPlugin.getDefault().getPreferenceStore().setValue(PreferenceConstants.APPEARANCE_FOLD_PACKAGES_IN_PACKAGE_EXPLORER, fold);
 	}
 
-	@Override
-	protected void tearDown() throws Exception {
-		super.tearDown();
+	@AfterEach
+	public void tearDown() throws Exception {
 		JavaProjectHelper.delete(fJProject);
 
 		if (fEnableAutoBuildAfterTesting)
@@ -150,6 +152,7 @@ public class ContentProviderTests5 extends TestCase{
 		return new ByteArrayInputStream(string.getBytes(ResourcesPlugin.getEncoding()));
 	}
 
+	@Test
 	public void testProjectSource1() throws Exception { //bug 35851, 66694
 		IPath[] inclusionFilters= {new Path("**"), new Path("excl/incl/")};
 		IPath[] exclusionFilters= {new Path("excl/*"), new Path("x/*.java"), new Path("y/")};
@@ -163,9 +166,11 @@ public class ContentProviderTests5 extends TestCase{
 		description.create(asInputStream("description"), true, null);
 
 		IPackageFragment exclInclPackage= root.createPackageFragment("excl.incl", true, null);
-		ICompilationUnit In= exclInclPackage.createCompilationUnit("In.java", "package excl.incl;\r\n" +
-				"public class In {\r\n" +
-				"}\r\n", true, null);
+		ICompilationUnit In= exclInclPackage.createCompilationUnit("In.java", """
+			package excl.incl;\r
+			public class In {\r
+			}\r
+			""", true, null);
 
 		IFolder excl= fJProject.getProject().getFolder("excl");
 		IFile Ex= excl.getFile("Ex.java");
@@ -186,7 +191,7 @@ public class ContentProviderTests5 extends TestCase{
 		IPackageFragment zPackage= root.createPackageFragment("z", true, null);
 		ICompilationUnit Z= zPackage.createCompilationUnit("Z.java", "package z;public class Z{}", true, null);
 
-		assertEqualElements(new Object[] {defaultPackage, exclInclPackage, xPackage, zPackage, jdk, ab, excl, y, fDotClasspath, fDotProject},
+		assertEqualElements(new Object[] {defaultPackage, exclInclPackage, xPackage, zPackage, jdk, ab, excl, y, fDotClasspath, dotSettings, fDotProject},
 				fProvider.getChildren(fJProject));
 		assertEqualElements(new Object[0], fProvider.getChildren(defaultPackage));
 		assertEqualElements(new Object[] {In},	fProvider.getChildren(exclInclPackage));
@@ -200,6 +205,7 @@ public class ContentProviderTests5 extends TestCase{
 		assertEqualElements(new Object[] {yX, yhidden},	fProvider.getChildren(y));
 	}
 
+	@Test
 	public void testNestedSource1() throws Exception { //bug 35851, 66694
 //		<classpathentry excluding="a-b/a/b/" kind="src" path="src"/>
 //		<classpathentry kind="src" path="src/a-b/a/b"/>
@@ -224,7 +230,7 @@ public class ContentProviderTests5 extends TestCase{
 		ICompilationUnit b= defaultAbab.createCompilationUnit("B.java", "public class B {}", true, null);
 
 
-		assertEqualElements(new Object[] {src, srcabab, jdk, fDotClasspath, fDotProject}, fProvider.getChildren(fJProject));
+		assertEqualElements(new Object[] {src, srcabab, jdk, fDotClasspath, dotSettings, fDotProject}, fProvider.getChildren(fJProject));
 		assertEqualElements(new Object[] {defaultSrc, p, ab}, fProvider.getChildren(src));
 		assertEqualElements(new Object[] {}, fProvider.getChildren(defaultSrc));
 		assertEqualElements(new Object[] {file}, fProvider.getChildren(p));
@@ -235,6 +241,7 @@ public class ContentProviderTests5 extends TestCase{
 		assertEqualElements(new Object[] {b}, fProvider.getChildren(defaultAbab));
 	}
 
+	@Test
 	public void testInclExcl1() throws Exception { //bug 35851, 66694
 //		<classpathentry including="a/b/c/" excluding="a/b/c/d/" kind="src" path="src2"/>
 		IPath[] inclusionFilters= {new Path("a/b/c/")};
@@ -251,7 +258,7 @@ public class ContentProviderTests5 extends TestCase{
 		IContainer b= d.getParent().getParent();
 		IContainer a= b.getParent();
 
-		assertEqualElements(new Object[] {src, jdk, fDotClasspath, fDotProject}, fProvider.getChildren(fJProject));
+		assertEqualElements(new Object[] {src, jdk, fDotClasspath, dotSettings, fDotProject}, fProvider.getChildren(fJProject));
 		assertEqualElements(new Object[] {abc, a}, fProvider.getChildren(src));
 		assertEqualElements(new Object[] {x, d}, fProvider.getChildren(abc));
 		assertEqualElements(new Object[] {dTxt}, fProvider.getChildren(d));
@@ -259,11 +266,10 @@ public class ContentProviderTests5 extends TestCase{
 	}
 
 	private void assertEqualElements(Object[] expected, Object[] actual) {
-		assertEquals("array length", expected.length, actual.length);
+		assertEquals(expected.length, actual.length, "array length");
 		exp: for (int i= 0; i < expected.length; i++) {
 			Object e= expected[i];
-			for (int j= 0; j < actual.length; j++) {
-				Object a= actual[j];
+			for (Object a : actual) {
 				if (e.equals(a))
 					continue exp;
 			}

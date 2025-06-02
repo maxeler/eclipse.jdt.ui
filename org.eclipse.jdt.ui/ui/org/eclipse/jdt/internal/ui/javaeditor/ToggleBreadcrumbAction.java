@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2008, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -51,23 +54,23 @@ public class ToggleBreadcrumbAction extends ResourceAction implements IPropertyC
 	 *
 	 * @param page the workbench page
 	 * @param inContextMenu <code>true</code> iff this action is shown in the context menu of a breadcrumb
-	 * 
+	 *
 	 * @since 3.7
 	 */
 	public ToggleBreadcrumbAction(IWorkbenchPage page, boolean inContextMenu) {
 		super(JavaEditorMessages.getBundleForConstructedKeys(),
 				inContextMenu ? "ToggleBreadcrumbAction.Hide." : "ToggleBreadcrumbAction.", //$NON-NLS-1$ //$NON-NLS-2$
 				inContextMenu ? IAction.AS_PUSH_BUTTON : IAction.AS_CHECK_BOX);
-		
+
 		PlatformUI.getWorkbench().getHelpSystem().setHelp(this, IJavaHelpContextIds.TOGGLE_BREADCRUMB_ACTION);
 		fPage= page;
 		if (!inContextMenu) {
-			JavaPluginImages.setToolImageDescriptors(this, "toggle_breadcrumb.png"); //$NON-NLS-1$
+			JavaPluginImages.setToolImageDescriptors(this, "toggle_breadcrumb.svg"); //$NON-NLS-1$
 			fPage.getWorkbenchWindow().addPerspectiveListener(this);
 		}
 		update();
 	}
-	
+
 	/*
 	 * @see IAction#actionPerformed
 	 */
@@ -95,7 +98,7 @@ public class ToggleBreadcrumbAction extends ResourceAction implements IPropertyC
 	@Override
 	public void propertyChange(PropertyChangeEvent event) {
 		if (event.getProperty().equals(getPreferenceKey()))
-			setChecked(Boolean.valueOf(event.getNewValue().toString()).booleanValue());
+			setChecked(Boolean.parseBoolean(event.getNewValue().toString()));
 	}
 
 	/**
@@ -114,7 +117,7 @@ public class ToggleBreadcrumbAction extends ResourceAction implements IPropertyC
 
 	/**
 	 * Returns the preference key for the breadcrumb. The value depends on the current perspective.
-	 * 
+	 *
 	 * @return the preference key to use
 	 */
 	private String getPreferenceKey() {
@@ -131,7 +134,7 @@ public class ToggleBreadcrumbAction extends ResourceAction implements IPropertyC
 	public void perspectiveActivated(IWorkbenchPage page, IPerspectiveDescriptor perspective) {
 		boolean isChecked= fStore.getBoolean(getPreferenceKey());
 		if (isChecked != isChecked()) {
-			Boolean value= Boolean.valueOf(isChecked);
+			Boolean value= isChecked;
 			fStore.firePropertyChangeEvent(getPreferenceKey(), value, value);
 		}
 	}

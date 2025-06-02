@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -49,31 +52,33 @@ public class GenerateConstructorUsingFieldsValidator implements ISelectionStatus
 
 	private int countSelectedFields(Object[] selection) {
 		int count= 0;
-		for (int index= 0; index < selection.length; index++) {
-			if (selection[index] instanceof IVariableBinding)
+		for (Object s : selection) {
+			if (s instanceof IVariableBinding) {
 				count++;
+			}
 		}
 		return count;
 	}
 
-	private void createSignature(final IMethodBinding constructor, StringBuffer buffer, Object[] selection) {
-		ITypeBinding types[]= constructor.getParameterTypes();
-		for (int index= 0; index < types.length; index++)
-			buffer.append(types[index].getName());
+	private void createSignature(final IMethodBinding constructor, StringBuilder buffer, Object[] selection) {
+		for (ITypeBinding type : constructor.getParameterTypes()) {
+			buffer.append(type.getName());
+		}
 		if (selection != null) {
-			for (int index= 0; index < selection.length; index++)
-				if (selection[index] instanceof IVariableBinding)
-					buffer.append(((IVariableBinding) selection[index]).getType().getErasure().getName());
+			for (Object s : selection) {
+				if (s instanceof IVariableBinding) {
+					buffer.append(((IVariableBinding) s).getType().getErasure().getName());
+				}
+			}
 		}
 	}
 
 	private List<String> getExistingConstructorSignatures() {
 		List<String> existing= new ArrayList<>();
-		IMethodBinding[] methods= fType.getDeclaredMethods();
-		for (int index= 0; index < methods.length; index++) {
-			if (methods[index].isConstructor()) {
-				StringBuffer buffer= new StringBuffer();
-				createSignature(methods[index], buffer, null);
+		for (IMethodBinding method : fType.getDeclaredMethods()) {
+			if (method.isConstructor()) {
+				StringBuilder buffer= new StringBuilder();
+				createSignature(method, buffer, null);
 				existing.add(buffer.toString());
 			}
 		}
@@ -82,7 +87,7 @@ public class GenerateConstructorUsingFieldsValidator implements ISelectionStatus
 
 	@Override
 	public IStatus validate(Object[] selection) {
-		StringBuffer buffer= new StringBuffer();
+		StringBuilder buffer= new StringBuilder();
 		final IMethodBinding constructor= fDialog.getSuperConstructorChoice();
 		createSignature(constructor, buffer, selection);
 		if (fSignatures.contains(buffer.toString()))

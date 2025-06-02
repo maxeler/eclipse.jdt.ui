@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2017 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -32,7 +35,6 @@ import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.transform.OutputKeys;
 import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerException;
-import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
 
@@ -51,6 +53,7 @@ import org.eclipse.swt.SWT;
 import org.eclipse.swt.events.KeyEvent;
 import org.eclipse.swt.graphics.Point;
 import org.eclipse.swt.layout.GridData;
+import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.FileDialog;
@@ -76,7 +79,6 @@ import org.eclipse.jface.dialogs.IDialogSettings;
 import org.eclipse.jface.dialogs.MessageDialog;
 import org.eclipse.jface.dialogs.StatusDialog;
 import org.eclipse.jface.operation.IRunnableContext;
-import org.eclipse.jface.operation.IRunnableWithProgress;
 import org.eclipse.jface.preference.PreferencePage;
 import org.eclipse.jface.resource.StringConverter;
 import org.eclipse.jface.util.BidiUtils;
@@ -113,6 +115,7 @@ import org.eclipse.jdt.internal.ui.IUIConstants;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.dialogs.StatusInfo;
 import org.eclipse.jdt.internal.ui.util.ExceptionHandler;
+import org.eclipse.jdt.internal.ui.util.XmlProcessorFactoryJdtUi;
 import org.eclipse.jdt.internal.ui.wizards.buildpaths.AccessRulesDialog;
 import org.eclipse.jdt.internal.ui.wizards.buildpaths.ArchiveFileFilter;
 import org.eclipse.jdt.internal.ui.wizards.buildpaths.BuildPathSupport;
@@ -122,6 +125,7 @@ import org.eclipse.jdt.internal.ui.wizards.buildpaths.CPListElementSorter;
 import org.eclipse.jdt.internal.ui.wizards.buildpaths.CPListLabelProvider;
 import org.eclipse.jdt.internal.ui.wizards.buildpaths.CPUserLibraryElement;
 import org.eclipse.jdt.internal.ui.wizards.buildpaths.ClasspathAttributeConfigurationDescriptors;
+import org.eclipse.jdt.internal.ui.wizards.buildpaths.ModuleEncapsulationDetail;
 import org.eclipse.jdt.internal.ui.wizards.buildpaths.SourceAttachmentBlock;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.CheckedListDialogField;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.DialogField;
@@ -203,8 +207,7 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 			if (name.length() == 0) {
 				return new StatusInfo(IStatus.ERROR, PreferencesMessages.UserLibraryPreferencePage_LibraryNameDialog_name_error_entername);
 			}
-			for (int i= 0; i < fExistingLibraries.size(); i++) {
-				CPUserLibraryElement curr= fExistingLibraries.get(i);
+			for (CPUserLibraryElement curr : fExistingLibraries) {
 				if (curr != fElementToEdit && name.equals(curr.getName())) {
 					return new StatusInfo(IStatus.ERROR, Messages.format(PreferencesMessages.UserLibraryPreferencePage_LibraryNameDialog_name_error_exists, name));
 				}
@@ -362,7 +365,7 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 		@Override
 		public void changeControlPressed(DialogField field) {
 			String label= isSave() ? PreferencesMessages.UserLibraryPreferencePage_LoadSaveDialog_filedialog_save_title : PreferencesMessages.UserLibraryPreferencePage_LoadSaveDialog_filedialog_load_title;
-			FileDialog dialog= new FileDialog(getShell(), isSave() ? SWT.SAVE : SWT.OPEN);
+			FileDialog dialog= new FileDialog(getShell(), SWT.SHEET | (isSave() ? SWT.SAVE : SWT.OPEN));
 			dialog.setText(label);
 			dialog.setFilterExtensions(new String[] {"*.userlibraries", "*.*"}); //$NON-NLS-1$ //$NON-NLS-2$
 			String lastPath= fLocationField.getText();
@@ -466,14 +469,11 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 					final String charset= encoding;
 					IRunnableContext context= PlatformUI.getWorkbench().getProgressService();
 					try {
-						context.run(true, true, new IRunnableWithProgress() {
-							@Override
-							public void run(IProgressMonitor monitor) throws InvocationTargetException, InterruptedException {
-								try {
-									saveLibraries(elements, file, charset, monitor);
-								} catch (IOException e) {
-									throw new InvocationTargetException(e);
-								}
+						context.run(true, true, monitor -> {
+							try {
+								saveLibraries(elements, file, charset, monitor);
+							} catch (IOException e) {
+								throw new InvocationTargetException(e);
 							}
 						});
 						fSettings.put(PREF_LASTPATH, file.getPath());
@@ -494,14 +494,12 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 				}
 			} else {
 				HashSet<String> map= new HashSet<>(fExistingLibraries.size());
-				for (int k= 0; k < fExistingLibraries.size(); k++) {
-					CPUserLibraryElement elem= fExistingLibraries.get(k);
+				for (CPUserLibraryElement elem : fExistingLibraries) {
 					map.add(elem.getName());
 				}
 				int nReplaced= 0;
 				List<CPUserLibraryElement> elements= getLoadedLibraries();
-				for (int i= 0; i < elements.size(); i++) {
-					CPUserLibraryElement curr= elements.get(i);
+				for (CPUserLibraryElement curr : elements) {
 					if (map.contains(curr.getName())) {
 						nReplaced++;
 					}
@@ -559,12 +557,10 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 		}
 
 		protected static void saveLibraries(List<CPUserLibraryElement> libraries, File file, String encoding, IProgressMonitor monitor) throws IOException {
-			OutputStream stream= new FileOutputStream(file);
-			try {
-				DocumentBuilder docBuilder= null;
-				DocumentBuilderFactory factory= DocumentBuilderFactory.newInstance();
+			try (OutputStream stream= new FileOutputStream(file)) {
+				DocumentBuilderFactory factory= XmlProcessorFactoryJdtUi.createDocumentBuilderFactoryWithErrorOnDOCTYPE();
 				factory.setValidating(false);
-				docBuilder= factory.newDocumentBuilder();
+				DocumentBuilder docBuilder= factory.newDocumentBuilder();
 				Document document= docBuilder.newDocument();
 
 				// Create the document
@@ -573,18 +569,14 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 
 				rootElement.setAttribute(TAG_VERSION, CURRENT_VERSION);
 
-				for (int i= 0; i < libraries.size(); i++) {
+				for (CPUserLibraryElement curr : libraries) {
 					Element libraryElement= document.createElement(TAG_LIBRARY);
 					rootElement.appendChild(libraryElement);
 
-					CPUserLibraryElement curr= libraries.get(i);
 					libraryElement.setAttribute(TAG_NAME, curr.getName());
 					libraryElement.setAttribute(TAG_SYSTEMLIBRARY, String.valueOf(curr.isSystemLibrary()));
 
-					CPListElement[] children= curr.getChildren();
-					for (int k= 0; k < children.length; k++) {
-						CPListElement child= children[k];
-
+					for (CPListElement child : curr.getChildren()) {
 						Element childElement= document.createElement(TAG_ARCHIVE);
 						libraryElement.appendChild(childElement);
 
@@ -609,8 +601,7 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 						if (accessRules != null && accessRules.length > 0) {
 							Element rulesElement= document.createElement(TAG_ACCESSRULES);
 							childElement.appendChild(rulesElement);
-							for (int n= 0; n < accessRules.length; n++) {
-								IAccessRule rule= accessRules[n];
+							for (IAccessRule rule : accessRules) {
 								Element ruleElement= document.createElement(TAG_ACCESSRULE);
 								rulesElement.appendChild(ruleElement);
 								ruleElement.setAttribute(TAG_RULE_KIND, String.valueOf(rule.getKind()));
@@ -621,7 +612,7 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 				}
 
 				// Write the document to the stream
-				Transformer transformer=TransformerFactory.newInstance().newTransformer();
+				Transformer transformer= XmlProcessorFactoryJdtUi.createTransformerFactoryWithErrorOnDOCTYPE().newTransformer();
 				transformer.setOutputProperty(OutputKeys.METHOD, "xml"); //$NON-NLS-1$
 				transformer.setOutputProperty(OutputKeys.ENCODING, encoding);
 				transformer.setOutputProperty(OutputKeys.INDENT, "yes"); //$NON-NLS-1$
@@ -630,16 +621,9 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 				DOMSource source = new DOMSource(document);
 				StreamResult result = new StreamResult(stream);
 				transformer.transform(source, result);
-			} catch (ParserConfigurationException e) {
-				throw new IOException(e.getMessage());
-			} catch (TransformerException e) {
+			} catch (ParserConfigurationException | TransformerException e) {
 				throw new IOException(e.getMessage());
 			} finally {
-				try {
-					stream.close();
-				} catch (IOException e) {
-					// ignore
-				}
 				if (monitor != null) {
 					monitor.done();
 				}
@@ -647,21 +631,16 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 		}
 
 		private static List<CPUserLibraryElement> loadLibraries(File file) throws IOException {
-			InputStream stream= new FileInputStream(file);
 			Element cpElement;
-			try {
-				DocumentBuilder parser = DocumentBuilderFactory.newInstance().newDocumentBuilder();
+			try (InputStream stream= new FileInputStream(file)) {
+				DocumentBuilder parser = XmlProcessorFactoryJdtUi.createDocumentBuilderFactoryWithErrorOnDOCTYPE().newDocumentBuilder();
 				parser.setErrorHandler(new DefaultHandler());
 				cpElement = parser.parse(new InputSource(stream)).getDocumentElement();
-			} catch (SAXException e) {
+			} catch (SAXException | ParserConfigurationException e) {
 				throw new IOException(PreferencesMessages.UserLibraryPreferencePage_LoadSaveDialog_load_badformat);
-			} catch (ParserConfigurationException e) {
-				throw new IOException(PreferencesMessages.UserLibraryPreferencePage_LoadSaveDialog_load_badformat);
-			} finally {
-				stream.close();
 			}
 
-			if (!cpElement.getNodeName().equalsIgnoreCase(TAG_ROOT)) {
+			if (!TAG_ROOT.equalsIgnoreCase(cpElement.getNodeName())) {
 				throw new IOException(PreferencesMessages.UserLibraryPreferencePage_LoadSaveDialog_load_badformat);
 			}
 
@@ -680,7 +659,7 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 				}
 				Element libElement= (Element) lib;
 				String name= libElement.getAttribute(TAG_NAME);
-				boolean isSystem= Boolean.valueOf(libElement.getAttribute(TAG_SYSTEMLIBRARY)).booleanValue();
+				boolean isSystem= Boolean.parseBoolean(libElement.getAttribute(TAG_SYSTEMLIBRARY));
 
 				CPUserLibraryElement newLibrary= new CPUserLibraryElement(name, isSystem, null);
 				result.add(newLibrary);
@@ -694,7 +673,7 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 					Element archiveElement= (Element) archiveNode;
 
 					String pathString= archiveElement.getAttribute(TAG_ARCHIVE_PATH);
-					IPath path= version.equals(VERSION1) ? Path.fromOSString(pathString) : Path.fromPortableString(pathString);
+					IPath path= VERSION1.equals(version) ? Path.fromOSString(pathString) : Path.fromPortableString(pathString);
 					path= path.makeAbsolute(); // only necessary for manually edited files: bug 202373
 
 					IResource resource= root.findMember(path); // support internal JARs: bug 133191
@@ -707,7 +686,7 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 
 					if (archiveElement.hasAttribute(TAG_SOURCEATTACHMENT)) {
 						String sourceAttachString= archiveElement.getAttribute(TAG_SOURCEATTACHMENT);
-						IPath sourceAttach= version.equals(VERSION1) ? Path.fromOSString(sourceAttachString) : Path.fromPortableString(sourceAttachString);
+						IPath sourceAttach= VERSION1.equals(version) ? Path.fromOSString(sourceAttachString) : Path.fromPortableString(sourceAttachString);
 						newArchive.setAttribute(CPListElement.SOURCEATTACHMENT, sourceAttach);
 					}
 					if (archiveElement.hasAttribute(TAG_SOURCE_ATTACHMENT_ENCODING)) {
@@ -806,14 +785,13 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 		fLibraryList= new TreeListDialogField<>(adapter, buttonLabels, new CPListLabelProvider());
 		fLibraryList.setLabelText(PreferencesMessages.UserLibraryPreferencePage_libraries_label);
 
-		String[] names= JavaCore.getUserLibraryNames();
 		ArrayList<CPUserLibraryElement> elements= new ArrayList<>();
 
-		for (int i= 0; i < names.length; i++) {
-			IPath path= new Path(JavaCore.USER_LIBRARY_CONTAINER_ID).append(names[i]);
+		for (String name : JavaCore.getUserLibraryNames()) {
+			IPath path= new Path(JavaCore.USER_LIBRARY_CONTAINER_ID).append(name);
 			try {
 				IClasspathContainer container= JavaCore.getClasspathContainer(path, fDummyProject);
-				elements.add(new CPUserLibraryElement(names[i], container, fDummyProject));
+				elements.add(new CPUserLibraryElement(name, container, fDummyProject));
 			} catch (JavaModelException e) {
 				JavaPlugin.log(e);
 				// ignore
@@ -846,9 +824,7 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 			Object selectedLibrary= map.get(DATA_LIBRARY_TO_SELECT);
 			boolean createIfNotExists= Boolean.TRUE.equals(map.get(DATA_DO_CREATE));
 			if (selectedLibrary instanceof String) {
-				int nElements= fLibraryList.getSize();
-				for (int i= 0; i < nElements; i++) {
-					CPUserLibraryElement curr= fLibraryList.getElement(i);
+				for (CPUserLibraryElement curr : fLibraryList.getElements()) {
 					if (curr.getName().equals(selectedLibrary)) {
 						fLibraryList.selectElements(new StructuredSelection(curr));
 						fLibraryList.expandElement(curr, 1);
@@ -906,20 +882,17 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 	@Override
 	public boolean performOk() {
 		try {
-			PlatformUI.getWorkbench().getProgressService().run(true, true, new IRunnableWithProgress() {
-				@Override
-				public void run(IProgressMonitor monitor) throws InvocationTargetException {
-					try {
-						if (monitor != null) {
-							monitor= new NullProgressMonitor();
-						}
-
-						updateUserLibararies(monitor);
-					} catch (CoreException e) {
-						throw new InvocationTargetException(e);
-					} finally {
-						monitor.done();
+			PlatformUI.getWorkbench().getProgressService().run(true, true, monitor -> {
+				try {
+					if (monitor == null) {
+						monitor= new NullProgressMonitor();
 					}
+
+					updateUserLibararies(monitor);
+				} catch (CoreException e) {
+					throw new InvocationTargetException(e);
+				} finally {
+					monitor.done();
 				}
 			});
 		} catch (InterruptedException e) {
@@ -939,8 +912,7 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 		int nExisting= list.size();
 
 		HashSet<CPUserLibraryElement> newEntries= new HashSet<>(list.size());
-		for (int i= 0; i < nExisting; i++) {
-			CPUserLibraryElement element= list.get(i);
+		for (CPUserLibraryElement element : list) {
 			boolean contained= oldNames.remove(element.getName());
 			if (!contained) {
 				newEntries.add(element);
@@ -998,14 +970,13 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 		CPListElement selElement= elem.getParent();
 		Object parentContainer= selElement.getParentContainer();
 
-		CPListElementAttribute[] allAttributes= selElement.getAllAttributes();
 		boolean canEditEncoding= false;
-		for (int i= 0; i < allAttributes.length; i++) {
-			if (CPListElement.SOURCE_ATTACHMENT_ENCODING.equals(allAttributes[i].getKey())) {
-				canEditEncoding= !(allAttributes[i].isNonModifiable() || allAttributes[i].isNotSupported());
+		for (CPListElementAttribute allAttribute : selElement.getAllAttributes()) {
+			if (CPListElement.SOURCE_ATTACHMENT_ENCODING.equals(allAttribute.getKey())) {
+				canEditEncoding= !allAttribute.isNonModifiable() && !allAttribute.isNotSupported();
 			}
 		}
-		if (key.equals(CPListElement.SOURCEATTACHMENT)) {
+		if (CPListElement.SOURCEATTACHMENT.equals(key)) {
 			IClasspathEntry result= BuildPathDialogAccess.configureSourceAttachment(getShell(), selElement.getClasspathEntry(), canEditEncoding);
 			if (result != null) {
 				selElement.setAttribute(CPListElement.SOURCEATTACHMENT, result.getSourceAttachmentPath());
@@ -1013,7 +984,7 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 				fLibraryList.refresh(parentContainer);
 				fLibraryList.update(selElement);
 			}
-		} else if (key.equals(CPListElement.ACCESSRULES)) {
+		} else if (CPListElement.ACCESSRULES.equals(key)) {
 			AccessRulesDialog dialog= new AccessRulesDialog(getShell(), selElement, null, false);
 			if (dialog.open() == Window.OK) {
 				selElement.setAttribute(CPListElement.ACCESSRULES, dialog.getAccessRules());
@@ -1026,6 +997,11 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 				IClasspathAttribute result= config.performEdit(getShell(), elem.getClasspathAttributeAccess());
 				if (result != null) {
 					elem.setValue(result.getValue());
+					if(CPListElement.TEST.equals(key) || CPListElement.WITHOUT_TEST_CODE.equals(key)) {
+						fLibraryList.refresh(elem.getParent());
+					} else {
+						fLibraryList.refresh(elem);
+					}
 					fLibraryList.refresh(parentContainer);
 				}
 			}
@@ -1034,6 +1010,21 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 
 	protected void doSelectionChanged(TreeListDialogField<CPUserLibraryElement> field) {
 		List<Object> list= field.getSelectedElements();
+		String text;
+		if (list.size() == 1
+				&& list.get(0) instanceof CPListElementAttribute) {
+			String key= ((CPListElementAttribute) list.get(0)).getKey();
+			if (CPListElement.TEST.equals(key) || CPListElement.WITHOUT_TEST_CODE.equals(key)) {
+				text= PreferencesMessages.UserLibraryPreferencePage_libraries_toggle_button;
+			} else {
+				text= PreferencesMessages.UserLibraryPreferencePage_libraries_edit_button;
+			}
+		} else {
+			text= PreferencesMessages.UserLibraryPreferencePage_libraries_edit_button;
+		}
+		Button editButton= field.getButton(IDX_EDIT);
+		if (editButton != null)
+			editButton.setText(text);
 		field.enableButton(IDX_REMOVE, canRemove(list));
 		field.enableButton(IDX_EDIT, canEdit(list));
 		field.enableButton(IDX_ADD, canAdd(list));
@@ -1044,24 +1035,36 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 	}
 
 	protected void doCustomButtonPressed(TreeListDialogField<CPUserLibraryElement> field, int index) {
-		if (index == IDX_NEW) {
+		switch (index) {
+		case IDX_NEW:
 			editUserLibraryElement(null);
-		} else if (index == IDX_ADD) {
+			break;
+		case IDX_ADD:
 			doAdd(field.getSelectedElements());
-		} else if (index == IDX_ADD_EXTERNAL) {
+			break;
+		case IDX_ADD_EXTERNAL:
 			doAddExternal(field.getSelectedElements());
-		} else if (index == IDX_REMOVE) {
+			break;
+		case IDX_REMOVE:
 			doRemove(field.getSelectedElements());
-		} else if (index == IDX_EDIT) {
+			break;
+		case IDX_EDIT:
 			doEdit(field.getSelectedElements());
-		} else if (index == IDX_SAVE) {
+			break;
+		case IDX_SAVE:
 			doSave();
-		} else if (index == IDX_LOAD) {
+			break;
+		case IDX_LOAD:
 			doLoad();
-		} else if (index == IDX_UP) {
+			break;
+		case IDX_UP:
 			doMoveUp(field.getSelectedElements());
-		} else if (index == IDX_DOWN) {
+			break;
+		case IDX_DOWN:
 			doMoveDown(field.getSelectedElements());
+			break;
+		default:
+			break;
 		}
 	}
 
@@ -1113,11 +1116,11 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 	private void editArchiveElement(CPListElement existingElement, CPUserLibraryElement parent) {
 		CPListElement[] elements= openJarFileDialog(existingElement, parent);
 		if (elements != null) {
-			for (int i= 0; i < elements.length; i++) {
+			for (CPListElement element : elements) {
 				if (existingElement != null) {
-					parent.replace(existingElement, elements[i]);
+					parent.replace(existingElement, element);
 				} else {
-					parent.add(elements[i]);
+					parent.add(element);
 				}
 			}
 			fLibraryList.refresh(parent);
@@ -1129,8 +1132,7 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 
 	private void doRemove(List<Object> selected) {
 		Object selectionAfter= null;
-		for (int i= 0; i < selected.size(); i++) {
-			Object curr= selected.get(i);
+		for (Object curr : selected) {
 			if (curr instanceof CPUserLibraryElement) {
 				fLibraryList.removeElement((CPUserLibraryElement) curr);
 			} else if (curr instanceof CPListElement) {
@@ -1147,7 +1149,7 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 				if (attrib.isBuiltIn()) {
 					Object value= null;
 					String key= attrib.getKey();
-					if (key.equals(CPListElement.ACCESSRULES)) {
+					if (CPListElement.ACCESSRULES.equals(key)) {
 						value= new IAccessRule[0];
 					}
 					attrib.getParent().setAttribute(key, value);
@@ -1178,20 +1180,20 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 	private void doAdd(List<Object> list) {
 		if (canAdd(list)) {
 			CPUserLibraryElement parentLibrary = getSingleSelectedLibrary(list);
-			
+
 			IPath selection= getWorkbenchWindowSelection();
-			
+
 			IPath selectedPaths[] = BuildPathDialogAccess.chooseJAREntries(this.getShell(), selection, new IPath[0]);
-			
+
 			if (selectedPaths != null) {
 				List<CPListElement> elements = new ArrayList<>();
-				for (int i= 0; i < selectedPaths.length; i++) {
-					CPListElement cpElement = new CPListElement(parentLibrary, fDummyProject, IClasspathEntry.CPE_LIBRARY, selectedPaths[i], null);
+				for (IPath selectedPath : selectedPaths) {
+					CPListElement cpElement = new CPListElement(parentLibrary, fDummyProject, IClasspathEntry.CPE_LIBRARY, selectedPath, null);
 					cpElement.setAttribute(CPListElement.SOURCEATTACHMENT, BuildPathSupport.guessSourceAttachment(cpElement));
 					cpElement.setAttribute(CPListElement.JAVADOC, BuildPathSupport.guessJavadocLocation(cpElement));
-					
+
 					elements.add(cpElement);
-					
+
 					parentLibrary.add(cpElement);
 				}
 				fLibraryList.refresh(parentLibrary);
@@ -1224,7 +1226,7 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 						}
 					}
 				}
-				
+
 			}
 		}
 		return null;
@@ -1242,8 +1244,7 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 		LoadSaveDialog dialog= new LoadSaveDialog(getShell(), false, existing, fDialogSettings);
 		if (dialog.open() == Window.OK) {
 			HashMap<String, CPUserLibraryElement> map= new HashMap<>(existing.size());
-			for (int k= 0; k < existing.size(); k++) {
-				CPUserLibraryElement elem= existing.get(k);
+			for (CPUserLibraryElement elem : existing) {
 				map.put(elem.getName(), elem);
 			}
 
@@ -1290,18 +1291,17 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 	}
 
 	private boolean canRemove(List<Object> list) {
-		if (list.size() == 0) {
+		if (list.isEmpty()) {
 			return false;
 		}
-		for (int i= 0; i < list.size(); i++) {
-			Object elem= list.get(i);
+		for (Object elem : list) {
 			if (elem instanceof CPListElementAttribute) {
 				CPListElementAttribute attrib= (CPListElementAttribute) elem;
 				if (attrib.isNonModifiable()) {
 					return false;
 				}
 				if (attrib.isBuiltIn()) {
-					if (attrib.getKey().equals(CPListElement.ACCESSRULES)) {
+					if (CPListElement.ACCESSRULES.equals(attrib.getKey())) {
 						return ((IAccessRule[]) attrib.getValue()).length > 0;
 					}
 					if (attrib.getValue() == null) {
@@ -1313,9 +1313,8 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 						return false;
 					}
 				}
-			} else if (elem instanceof CPListElement) {
-				// ok to remove
-			} else if (elem instanceof CPUserLibraryElement) {
+			} else if (elem instanceof CPListElement
+					|| elem instanceof CPUserLibraryElement) {
 				// ok to remove
 			} else { // unknown element
 				return false;
@@ -1326,8 +1325,7 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 
 	private CPUserLibraryElement getCommonParent(List<?> list) {
 		CPUserLibraryElement parent= null;
-		for (int i= 0, len= list.size(); i < len; i++) {
-			Object curr= list.get(i);
+		for (Object curr : list) {
 			if (curr instanceof CPListElement) {
 				Object elemParent= ((CPListElement) curr).getParentContainer();
 				if (parent == null) {
@@ -1394,15 +1392,15 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 		}
 		return false;
 	}
-	
+
 	private CPListElement[] openJarFileDialog(CPListElement existing, Object parent) {
 		if (existing == null) {
-			return doOpenExternalJarFileDialog(existing, parent);
+			return doOpenExternalJarFileDialog(null, parent);
 		}
-		
+
 		IWorkspaceRoot root= ResourcesPlugin.getWorkspace().getRoot();
 		IPath path = existing.getPath();
-		
+
 		if (root.exists(path)) {
 			return doOpenInternalJarFileDialog(existing, parent);
 		}
@@ -1412,21 +1410,21 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 	private CPListElement[] doOpenInternalJarFileDialog(CPListElement existing, Object parent) {
 		IPath path = existing.getPath();
 		IPath selectedPaths[] = BuildPathDialogAccess.chooseJAREntries(this.getShell(), path, new IPath[0]);
-		
+
 		if (selectedPaths != null) {
 			List<CPListElement> elements = new ArrayList<>();
-			for (int i= 0; i < selectedPaths.length; i++) {
-				CPListElement cpElement = new CPListElement(parent, fDummyProject, IClasspathEntry.CPE_LIBRARY, selectedPaths[i], null);
+			for (IPath selectedPath : selectedPaths) {
+				CPListElement cpElement = new CPListElement(parent, fDummyProject, IClasspathEntry.CPE_LIBRARY, selectedPath, null);
 				cpElement.setAttribute(CPListElement.SOURCEATTACHMENT, BuildPathSupport.guessSourceAttachment(cpElement));
 				cpElement.setAttribute(CPListElement.JAVADOC, BuildPathSupport.guessJavadocLocation(cpElement));
-				
+
 				elements.add(cpElement);
 			}
 			return elements.toArray(new CPListElement[0]);
 		}
 		return null;
 	}
-	
+
 	private CPListElement[] doOpenExternalJarFileDialog(CPListElement existing, Object parent) {
 		String lastUsedPath;
 		if (existing != null) {
@@ -1439,7 +1437,7 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 		}
 		String title= (existing == null) ? PreferencesMessages.UserLibraryPreferencePage_browsejar_new_title : PreferencesMessages.UserLibraryPreferencePage_browsejar_edit_title;
 
-		FileDialog dialog= new FileDialog(getShell(), existing == null ? SWT.MULTI : SWT.SINGLE);
+		FileDialog dialog= new FileDialog(getShell(), SWT.SHEET | (existing == null ? SWT.MULTI : SWT.SINGLE));
 		dialog.setText(title);
 		dialog.setFilterExtensions(ArchiveFileFilter.ALL_ARCHIVES_FILTER_EXTENSIONS);
 		dialog.setFilterPath(lastUsedPath);
@@ -1513,6 +1511,9 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 				if (CPListElement.ACCESSRULES.equals(attribute.getKey())) {
 					return (IAccessRule[]) attribute.getValue();
 				}
+				if (CPListElement.MODULE.equals(attribute.getKey())) {
+					return (ModuleEncapsulationDetail[]) attribute.getValue();
+				}
 			}
 			return EMPTY;
 		}
@@ -1529,7 +1530,8 @@ public class UserLibraryPreferencePage extends PreferencePage implements IWorkbe
 
 		@Override
 		public boolean hasChildren(TreeListDialogField<CPUserLibraryElement> field, Object element) {
-			return getChildren(field, element).length > 0;
+			Object[] children= getChildren(field, element);
+			return children == null ? false : children.length > 0;
 		}
 
 	}

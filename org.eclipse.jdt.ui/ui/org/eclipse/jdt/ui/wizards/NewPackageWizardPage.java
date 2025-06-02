@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,20 +15,21 @@
  *******************************************************************************/
 package org.eclipse.jdt.ui.wizards;
 
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
-import java.io.Reader;
-import java.io.UnsupportedEncodingException;
 import java.lang.reflect.InvocationTargetException;
 import java.net.URI;
 
 import org.eclipse.equinox.bidi.StructuredTextTypeHandlerFactory;
 
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.events.SelectionEvent;
+import org.eclipse.swt.events.SelectionListener;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
+import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
+import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Label;
+import org.eclipse.swt.widgets.Link;
 import org.eclipse.swt.widgets.Text;
 
 import org.eclipse.core.filesystem.EFS;
@@ -36,13 +40,9 @@ import org.eclipse.core.runtime.IPath;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.NullProgressMonitor;
-import org.eclipse.core.runtime.Status;
-import org.eclipse.core.runtime.SubProgressMonitor;
 
 import org.eclipse.core.resources.IFile;
-import org.eclipse.core.resources.IFolder;
 import org.eclipse.core.resources.IResource;
-import org.eclipse.core.resources.IWorkspace;
 import org.eclipse.core.resources.ResourcesPlugin;
 
 import org.eclipse.jface.dialogs.Dialog;
@@ -53,35 +53,25 @@ import org.eclipse.jface.viewers.IStructuredSelection;
 
 import org.eclipse.ui.PlatformUI;
 
-import org.eclipse.jdt.core.IBuffer;
 import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.jdt.core.IPackageFragmentRoot;
-import org.eclipse.jdt.core.ISourceRange;
 import org.eclipse.jdt.core.JavaConventions;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
-import org.eclipse.jdt.core.formatter.CodeFormatter;
 
-import org.eclipse.jdt.internal.corext.codemanipulation.StubUtility;
-import org.eclipse.jdt.internal.corext.javadoc.JavaDocCommentReader;
-import org.eclipse.jdt.internal.corext.util.CodeFormatterUtil;
+import org.eclipse.jdt.internal.core.manipulation.StubUtility;
+import org.eclipse.jdt.internal.corext.util.InfoFilesUtil;
 import org.eclipse.jdt.internal.corext.util.JavaConventionsUtil;
 import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 import org.eclipse.jdt.internal.corext.util.Messages;
-import org.eclipse.jdt.internal.corext.util.Strings;
-
-import org.eclipse.jdt.ui.CodeGeneration;
-import org.eclipse.jdt.ui.JavaUI;
 
 import org.eclipse.jdt.internal.ui.IJavaHelpContextIds;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.dialogs.StatusInfo;
 import org.eclipse.jdt.internal.ui.dialogs.TextFieldNavigationHandler;
-import org.eclipse.jdt.internal.ui.javaeditor.DocumentAdapter;
-import org.eclipse.jdt.internal.ui.text.javadoc.JavaDoc2HTMLTextReader;
 import org.eclipse.jdt.internal.ui.wizards.NewWizardMessages;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.DialogField;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.IDialogFieldListener;
@@ -101,7 +91,7 @@ import org.eclipse.jdt.internal.ui.wizards.dialogfields.StringDialogField;
  *
  * @noextend This class is not intended to be subclassed by clients.
  */
-public class NewPackageWizardPage extends NewContainerWizardPage {
+public class NewPackageWizardPage extends NewTypeWizardPage {
 
 	private static final String PACKAGE_INFO_JAVA_FILENAME= JavaModelUtil.PACKAGE_INFO_JAVA;
 
@@ -109,7 +99,7 @@ public class NewPackageWizardPage extends NewContainerWizardPage {
 
 	private static final String PAGE_NAME= "NewPackageWizardPage"; //$NON-NLS-1$
 
-	private static final String PACKAGE= "NewPackageWizardPage.package"; //$NON-NLS-1$
+	private static final String PACKAGE_NAME= "NewPackageWizardPage.package"; //$NON-NLS-1$
 
 	private final static String SETTINGS_CREATEPACKAGE_INFO_JAVA= "create_package_info_java"; //$NON-NLS-1$
 
@@ -117,18 +107,22 @@ public class NewPackageWizardPage extends NewContainerWizardPage {
 
 	private SelectionButtonDialogField fCreatePackageInfoJavaDialogField;
 
+	private boolean fInitialCommentState;
+
 	/*
 	 * Status of last validation of the package field
 	 */
-	private IStatus fPackageStatus;
+	private IStatus fPackageNameStatus;
 
 	private IPackageFragment fCreatedPackageFragment;
+
+	private Link fLinkControl;
 
 	/**
 	 * Creates a new <code>NewPackageWizardPage</code>
 	 */
 	public NewPackageWizardPage() {
-		super(PAGE_NAME);
+		super(false, PAGE_NAME);
 
 		setTitle(NewWizardMessages.NewPackageWizardPage_title);
 		setDescription(NewWizardMessages.NewPackageWizardPage_description);
@@ -145,7 +139,7 @@ public class NewPackageWizardPage extends NewContainerWizardPage {
 		fCreatePackageInfoJavaDialogField.setDialogFieldListener(adapter);
 		fCreatePackageInfoJavaDialogField.setLabelText(NewWizardMessages.NewPackageWizardPage_package_CreatePackageInfoJava);
 
-		fPackageStatus= new StatusInfo();
+		fPackageNameStatus= new StatusInfo();
 	}
 
 	// -------- Initialization ---------
@@ -197,7 +191,8 @@ public class NewPackageWizardPage extends NewContainerWizardPage {
 			}
 		}
 
-		updateStatus(new IStatus[] { fContainerStatus, fPackageStatus });
+		updateStatus(new IStatus[] { fContainerStatus, fPackageNameStatus });
+		setAddComments(StubUtility.doAddComments(getJavaProject()), true); // from project or workspace
 	}
 
 	// -------- UI Creation ---------
@@ -226,6 +221,12 @@ public class NewPackageWizardPage extends NewContainerWizardPage {
 
 		createContainerControls(composite, nColumns);
 		createPackageControls(composite, nColumns);
+		fLinkControl= createCommentWithLinkControls(composite, nColumns, false);
+		if(fAddCommentButton!=null)
+			fAddCommentButton.setEnabled(fInitialCommentState);
+		if(fLinkControl!=null)
+			fLinkControl.setEnabled(fInitialCommentState);
+		enableCommentControl(true);
 
 		setControl(composite);
 		Dialog.applyDialogFont(composite);
@@ -246,12 +247,14 @@ public class NewPackageWizardPage extends NewContainerWizardPage {
 	/**
 	 * Sets the focus to the package name input field.
 	 */
+	@Override
 	protected void setFocus() {
-		fPackageDialogField.setFocus();
+		fPackageDialogField.setFocus(false);
 	}
 
 
-	private void createPackageControls(Composite composite, int nColumns) {
+	@Override
+	protected void createPackageControls(Composite composite, int nColumns) {
 		fPackageDialogField.doFillIntoGrid(composite, nColumns - 1);
 		Text text= fPackageDialogField.getTextControl(null);
 		LayoutUtil.setWidthHint(text, getMaxFieldWidth());
@@ -259,8 +262,24 @@ public class NewPackageWizardPage extends NewContainerWizardPage {
 		DialogField.createEmptySpace(composite);
 
 		TextFieldNavigationHandler.install(text);
-		
-		fCreatePackageInfoJavaDialogField.doFillIntoGrid(composite, nColumns);
+		Control[] doFillIntoGrid= fCreatePackageInfoJavaDialogField.doFillIntoGrid(composite, nColumns);
+		Button createPackageButton= (Button) doFillIntoGrid[0];
+		createPackageButton.addSelectionListener(new SelectionListener() {
+			@Override
+			public void widgetSelected(SelectionEvent e) {
+				if (fAddCommentButton != null)
+					fAddCommentButton.setEnabled(createPackageButton.getSelection());
+				if (fLinkControl != null)
+					fLinkControl.setEnabled(createPackageButton.getSelection());
+
+			}
+
+			@Override
+			public void widgetDefaultSelected(SelectionEvent e) {
+				//nothing to do
+			}
+		});
+		fInitialCommentState = createPackageButton.getSelection();
 		BidiUtils.applyBidiProcessing(fPackageDialogField.getTextControl(null), StructuredTextTypeHandlerFactory.JAVA);
 	}
 
@@ -272,9 +291,9 @@ public class NewPackageWizardPage extends NewContainerWizardPage {
 
 		@Override
 		public void dialogFieldChanged(DialogField field) {
-			fPackageStatus= getPackageStatus(getPackageText());
+			fPackageNameStatus= getPackageStatus(getPackageText());
 			// tell all others
-			handleFieldChanged(PACKAGE);
+			handleFieldChanged(PACKAGE_NAME);
 		}
 	}
 
@@ -286,11 +305,11 @@ public class NewPackageWizardPage extends NewContainerWizardPage {
 	@Override
 	protected void handleFieldChanged(String fieldName) {
 		super.handleFieldChanged(fieldName);
-		if (fieldName == CONTAINER) {
-			fPackageStatus= getPackageStatus(getPackageText());
+		if (CONTAINER.equals(fieldName)) {
+			fPackageNameStatus= getPackageStatus(getPackageText());
 		}
 		// do status line update
-		updateStatus(new IStatus[] { fContainerStatus, fPackageStatus });
+		updateStatus(new IStatus[] { fContainerStatus, fPackageNameStatus });
 	}
 
 	// ----------- validation ----------
@@ -298,16 +317,16 @@ public class NewPackageWizardPage extends NewContainerWizardPage {
 	private IStatus validatePackageName(String text) {
 		IJavaProject project= getJavaProject();
 		if (project == null || !project.exists()) {
-			return JavaConventions.validatePackageName(text, JavaCore.VERSION_1_3, JavaCore.VERSION_1_3);
+			return JavaConventions.validatePackageName(text, JavaCore.VERSION_1_8, JavaCore.VERSION_1_8);
 		}
 		return JavaConventionsUtil.validatePackageName(text, project);
 	}
 
 	/**
 	 * Validates the package name and returns the status of the validation.
-	 * 
+	 *
 	 * @param packName the package name
-	 * 
+	 *
 	 * @return the status of the validation
 	 */
 	private IStatus getPackageStatus(String packName) {
@@ -370,15 +389,13 @@ public class NewPackageWizardPage extends NewContainerWizardPage {
 		}
 		return status;
 	}
-	
+
 	private boolean packageDocumentationAlreadyExists(IPackageFragment pack) throws JavaModelException {
 		ICompilationUnit packageInfoJava= pack.getCompilationUnit(PACKAGE_INFO_JAVA_FILENAME);
 		if (packageInfoJava.exists()) {
 			return true;
 		}
-		Object[] nonJavaResources= pack.getNonJavaResources();
-		for (int i= 0; i < nonJavaResources.length; i++) {
-			Object resource= nonJavaResources[i];
+		for (Object resource : pack.getNonJavaResources()) {
 			if (resource instanceof IFile) {
 				IFile file= (IFile) resource;
 				String fileName= file.getName();
@@ -395,6 +412,7 @@ public class NewPackageWizardPage extends NewContainerWizardPage {
 	 *
 	 * @return the content of the package input field
 	 */
+	@Override
 	public String getPackageText() {
 		return fPackageDialogField.getText();
 	}
@@ -428,17 +446,14 @@ public class NewPackageWizardPage extends NewContainerWizardPage {
 	 * @return A resource or null if the page contains illegal values.
 	 * @since 3.0
 	 */
+	@Override
 	public IResource getModifiedResource() {
 		IPackageFragmentRoot root= getPackageFragmentRoot();
 		if (root != null) {
 			IPackageFragment pack= root.getPackageFragment(getPackageText());
 			IResource packRes= pack.getResource();
 			if (isCreatePackageDocumentation()) {
-				if (JavaModelUtil.is50OrHigher(getJavaProject())) {
-					return pack.getCompilationUnit(PACKAGE_INFO_JAVA_FILENAME).getResource();
-				} else if (packRes instanceof IFolder){
-					return ((IFolder) packRes).getFile(PACKAGE_HTML_FILENAME);
-				}
+				return pack.getCompilationUnit(PACKAGE_INFO_JAVA_FILENAME).getResource();
 			}
 
 			return packRes;
@@ -454,15 +469,13 @@ public class NewPackageWizardPage extends NewContainerWizardPage {
 	 *
 	 * @return the runnable that creates the new package
 	 */
+	@Override
 	public IRunnableWithProgress getRunnable() {
-		return new IRunnableWithProgress() {
-			@Override
-			public void run(IProgressMonitor monitor) throws InvocationTargetException, InterruptedException {
-				try {
-					createPackage(monitor);
-				} catch (CoreException e) {
-					throw new InvocationTargetException(e);
-				}
+		return monitor -> {
+			try {
+				createPackage(monitor);
+			} catch (CoreException e) {
+				throw new InvocationTargetException(e);
 			}
 		};
 	}
@@ -494,7 +507,7 @@ public class NewPackageWizardPage extends NewContainerWizardPage {
 
 		IPackageFragmentRoot root= getPackageFragmentRoot();
 		IPackageFragment pack= root.getPackageFragment(getPackageText());
-		
+
 		if (pack.exists()) {
 			fCreatedPackageFragment= pack;
 		} else {
@@ -502,11 +515,7 @@ public class NewPackageWizardPage extends NewContainerWizardPage {
 		}
 
 		if (isCreatePackageDocumentation()) {
-			if (JavaModelUtil.is50OrHigher(getJavaProject())) {
-				createPackageInfoJava(monitor);
-			} else {
-				createPackageHtml(root, monitor);
-			}
+			createPackageInfoJava(monitor);
 		}
 
 		// save whether package documentation should be created
@@ -525,143 +534,11 @@ public class NewPackageWizardPage extends NewContainerWizardPage {
 	}
 
 	private void createPackageInfoJava(IProgressMonitor monitor) throws CoreException {
-		String lineDelimiter= StubUtility.getLineDelimiterUsed(fCreatedPackageFragment.getJavaProject());
-		StringBuilder content = new StringBuilder();
-		String fileComment= getFileComment(lineDelimiter);
-		String typeComment= getTypeComment(lineDelimiter);
-		
-		if (fileComment != null) {
-			content.append(fileComment);
-			content.append(lineDelimiter);
-		}
+		StringBuilder fileContent= new StringBuilder();
+		fileContent.append("package "); //$NON-NLS-1$
+		fileContent.append(fCreatedPackageFragment.getElementName());
+		fileContent.append(";"); //$NON-NLS-1$
 
-		if (typeComment != null) {
-			content.append(typeComment);
-			content.append(lineDelimiter);
-		} else if (fileComment != null) {
-			// insert an empty file comment to avoid that the file comment becomes the type comment
-			content.append("/**");  //$NON-NLS-1$
-			content.append(lineDelimiter);
-			content.append(" *"); //$NON-NLS-1$
-			content.append(lineDelimiter);
-			content.append(" */"); //$NON-NLS-1$
-			content.append(lineDelimiter);
-		}
-
-		content.append("package "); //$NON-NLS-1$
-		content.append(fCreatedPackageFragment.getElementName());
-		content.append(";"); //$NON-NLS-1$
-
-		ICompilationUnit compilationUnit= fCreatedPackageFragment.createCompilationUnit(PACKAGE_INFO_JAVA_FILENAME, content.toString(), true, monitor);
-
-		JavaModelUtil.reconcile(compilationUnit);
-
-		compilationUnit.becomeWorkingCopy(monitor);
-		try {
-			IBuffer buffer= compilationUnit.getBuffer();
-			ISourceRange sourceRange= compilationUnit.getSourceRange();
-			String originalContent= buffer.getText(sourceRange.getOffset(), sourceRange.getLength());
-
-			String formattedContent= CodeFormatterUtil.format(CodeFormatter.K_COMPILATION_UNIT, originalContent, 0, lineDelimiter, fCreatedPackageFragment.getJavaProject());
-			formattedContent= Strings.trimLeadingTabsAndSpaces(formattedContent);
-			buffer.replace(sourceRange.getOffset(), sourceRange.getLength(), formattedContent);
-			compilationUnit.commitWorkingCopy(true, new SubProgressMonitor(monitor, 1));
-		} finally {
-			compilationUnit.discardWorkingCopy();
-		}
+		InfoFilesUtil.createInfoJavaFile(PACKAGE_INFO_JAVA_FILENAME, fileContent.toString(), fCreatedPackageFragment,this.isAddComments(), monitor);
 	}
-
-	private String getFileComment(String lineDelimiterUsed) throws CoreException {
-		ICompilationUnit cu= fCreatedPackageFragment.getCompilationUnit(PACKAGE_INFO_JAVA_FILENAME);
-		return CodeGeneration.getFileComment(cu, lineDelimiterUsed);
-	}
-
-	private String getTypeComment(String lineDelimiterUsed) throws CoreException {
-		ICompilationUnit cu= fCreatedPackageFragment.getCompilationUnit(PACKAGE_INFO_JAVA_FILENAME);
-		String typeName= PACKAGE_INFO_JAVA_FILENAME.substring(0, PACKAGE_INFO_JAVA_FILENAME.length() - JavaModelUtil.DEFAULT_CU_SUFFIX.length());
-		return CodeGeneration.getTypeComment(cu, typeName, lineDelimiterUsed);
-	}
-
-	private void createPackageHtml(IPackageFragmentRoot root, IProgressMonitor monitor) throws CoreException {
-		IWorkspace workspace= ResourcesPlugin.getWorkspace();
-		IFolder createdPackage= workspace.getRoot().getFolder(fCreatedPackageFragment.getPath());
-		IFile packageHtml= createdPackage.getFile(PACKAGE_HTML_FILENAME);
-		String charset= packageHtml.getCharset();
-		String content= buildPackageHtmlContent(root, charset);
-		try {
-			packageHtml.create(new ByteArrayInputStream(content.getBytes(charset)), false, monitor);
-		} catch (UnsupportedEncodingException e) {
-			String message= "charset " + charset + " not supported by platform"; //$NON-NLS-1$ //$NON-NLS-2$
-			throw new CoreException(new Status(IStatus.ERROR, JavaUI.ID_PLUGIN, message, e));
-		}
-	}
-
-	private String buildPackageHtmlContent(IPackageFragmentRoot root, String charset) throws CoreException {
-		String lineDelimiter= StubUtility.getLineDelimiterUsed(root.getJavaProject());
-		StringBuilder content = new StringBuilder();
-		String fileComment= getFileComment(lineDelimiter);
-		String typeComment= getTypeComment(lineDelimiter);
-
-		content.append("<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 3.2 Final//EN\">"); //$NON-NLS-1$
-		content.append(lineDelimiter);
-		if (fileComment != null) {
-			content.append("<!--"); //$NON-NLS-1$
-			content.append(lineDelimiter);
-			content.append(stripJavaComments(fileComment));
-			content.append(lineDelimiter);
-			content.append("-->"); //$NON-NLS-1$
-			content.append(lineDelimiter);
-		}
-		content.append("<html>"); //$NON-NLS-1$
-		content.append(lineDelimiter);
-		content.append("<head>"); //$NON-NLS-1$
-		content.append(lineDelimiter);
-		content.append("<meta http-equiv=\"Content-Type\" content=\"text/html; charset=");  //$NON-NLS-1$
-		content.append(charset);
-		content.append("\">"); //$NON-NLS-1$
-		content.append(lineDelimiter);
-		content.append("<title>"); //$NON-NLS-1$
-		content.append(fCreatedPackageFragment.getElementName());
-		content.append("</title>"); //$NON-NLS-1$
-		content.append(lineDelimiter);
-		content.append("</head>"); //$NON-NLS-1$
-		content.append(lineDelimiter);
-		content.append("<body>"); //$NON-NLS-1$
-		content.append(lineDelimiter);
-
-		if (typeComment != null) {
-			content.append(stripJavaComments(typeComment));
-			content.append(lineDelimiter);
-		}
-
-		content.append("</body>"); //$NON-NLS-1$
-		content.append(lineDelimiter);
-		content.append("</html>"); //$NON-NLS-1$
-
-		return content.toString();
-	}
-
-	private String stripJavaComments(String comment) {
-		DocumentAdapter documentAdapter= new DocumentAdapter(null, fCreatedPackageFragment.getPath());
-		try {
-			documentAdapter.setContents(comment);
-			return getString(new JavaDoc2HTMLTextReader(new JavaDocCommentReader(documentAdapter, 0, comment.length())));
-		} finally {
-			documentAdapter.close();
-		}
-	}
-
-	private static String getString(Reader reader) {
-		StringBuffer buf= new StringBuffer();
-		char[] buffer= new char[1024];
-		int count;
-		try {
-			while ((count= reader.read(buffer)) != -1)
-				buf.append(buffer, 0, count);
-		} catch (IOException e) {
-			return null;
-		}
-		return buf.toString();
-	}
-	
 }

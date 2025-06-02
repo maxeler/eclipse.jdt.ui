@@ -1,14 +1,22 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.ui.leaktest;
+
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.fail;
+
+import org.junit.Before;
 
 import org.eclipse.jdt.testplugin.util.DisplayHelper;
 
@@ -21,16 +29,12 @@ import org.eclipse.jdt.ui.leaktest.reftracker.ReferenceTracker;
 import org.eclipse.jdt.ui.leaktest.reftracker.ReferenceVisitor;
 import org.eclipse.jdt.ui.leaktest.reftracker.ReferencedObject;
 
-import junit.framework.TestCase;
-
-
 /**
  * Base class for leak test cases.
  */
-public class LeakTestCase extends TestCase {
-
-	public class MulipleCollectorVisitor extends ReferenceVisitor {
-		private ReferenceVisitor[] fVisitors;
+public class LeakTestCase {
+	public static class MulipleCollectorVisitor extends ReferenceVisitor {
+		private final ReferenceVisitor[] fVisitors;
 
 		public MulipleCollectorVisitor(ReferenceVisitor[] visitors) {
 			fVisitors= visitors;
@@ -39,8 +43,8 @@ public class LeakTestCase extends TestCase {
 		@Override
 		public boolean visit(ReferencedObject object, Class<?> clazz, boolean firstVisit) {
 			boolean visitChildren= false;
-			for (int i= 0; i < fVisitors.length; i++) {
-				boolean res= fVisitors[i].visit(object, clazz, firstVisit);
+			for (ReferenceVisitor visitor : fVisitors) {
+				boolean res= visitor.visit(object, clazz, firstVisit);
 				visitChildren |= res;
 			}
 			return visitChildren;
@@ -48,12 +52,12 @@ public class LeakTestCase extends TestCase {
 
 	}
 
-	public LeakTestCase(String name) {
-		super(name);
+	private InstancesOfTypeCollector collect(String requestedTypeName) {
+		return collect(requestedTypeName, false);
 	}
 
-	private InstancesOfTypeCollector collect(String requestedTypeName) {
-		InstancesOfTypeCollector requestor= new InstancesOfTypeCollector(requestedTypeName, false);
+	private InstancesOfTypeCollector collect(String requestedTypeName, boolean includeSubtypes) {
+		InstancesOfTypeCollector requestor= new InstancesOfTypeCollector(requestedTypeName, includeSubtypes);
 		calmDown();
 		new ReferenceTracker(requestor).start(getClass().getClassLoader());
 		return requestor;
@@ -68,8 +72,8 @@ public class LeakTestCase extends TestCase {
 		ReferenceVisitor visitor= new ReferenceVisitor() {
 			@Override
 			public boolean visit(ReferencedObject object, Class<?> clazz, boolean firstVisit) {
-				for (int i= 0; i < requestors.length; i++) {
-					requestors[i].visit(object, clazz, firstVisit);
+				for (InstancesOfTypeCollector requestor : requestors) {
+					requestor.visit(object, clazz, firstVisit);
 				}
 				return true;
 			}
@@ -83,9 +87,8 @@ public class LeakTestCase extends TestCase {
 	 * @see junit.framework.TestCase#setUp()
 	 * @since 3.4
 	 */
-	@Override
-	protected void setUp() throws Exception {
-		super.setUp();
+	@Before
+	public void setUp() throws Exception {
 		// Ensure active page to allow test being run
 		IWorkbenchWindow activeWindow= PlatformUI.getWorkbench().getActiveWorkbenchWindow();
 		if (activeWindow.getActivePage() == null) {
@@ -127,11 +130,29 @@ public class LeakTestCase extends TestCase {
 				return;
 			}
 			numTries--;
-			if (numTries == 0) {
-				assertTrue("Expected instance count: " + expected + ", actual: " + actual + "\n" + requestor.getResultString(), false);
-			}
+			assertNotEquals("Expected instance count: " + expected + ", actual: " + actual + "\n" + requestor.getResultString(), 0, numTries);
   		}
 	}
+
+  	/**
+  	 * Asserts that the instance count of the given class is as expected.
+  	 *
+  	 * @param clazz the class of the instances to count
+  	 * @param includeSubtypes true to include subtypes
+  	 * @param expected the expected instance count
+  	 */
+  	public void assertInstanceCount(final Class<?> clazz, boolean includeSubtypes, final int expected) {
+  		int numTries= 2;
+  		while (true) {
+  			InstancesOfTypeCollector requestor= collect(clazz.getName(), includeSubtypes);
+  			int actual= requestor.getNumberOfResults();
+  			if (expected == actual) {
+  				return;
+  			}
+  			numTries--;
+  			assertNotEquals("Expected instance count: " + expected + ", actual: " + actual + "\n" + requestor.getResultString(), 0, numTries);
+  		}
+  	}
 
 
   	/**
@@ -156,14 +177,14 @@ public class LeakTestCase extends TestCase {
 
 	  		numTries--;
 			if (numTries == 0) {
-	  			StringBuffer buf= new StringBuffer();
+	  			StringBuilder buf= new StringBuilder();
 		  		for (int k= 0; k < requestors.length; k++) {
 					int actual= requestors[k].getNumberOfResults();
 					if (expected[k] != actual) {
 						buf.append("Expected instance count: " + expected[k] + ", actual: " + actual + "\n" + requestors[k].getResultString()).append("\n---------------------\n");
 					}
 				}
-  				assertTrue(buf.toString(), false);
+  				fail(buf.toString());
 			}
   		}
 	}
@@ -182,7 +203,7 @@ public class LeakTestCase extends TestCase {
 	/**
 	 * Assert that two counts are different. The method does not fail if the profile connection has
 	 * not established (e.g. because profiling is not supported on the given platform).
-	 * 
+	 *
 	 * @param startCount the start count
 	 * @param endCount the end count
 	 */
@@ -193,23 +214,23 @@ public class LeakTestCase extends TestCase {
 	/**
 	 * Assert that two counts are different. The method does not fail if the profile connection has
 	 * not established (e.g. because profiling is not supported on the given platform)
-	 * 
+	 *
 	 * @param message Message to be printed if the test fails.
-	 * 
+	 *
 	 * @param startCount the start count
 	 * @param endCount the end count
 	 */
 	protected void assertDifferentCount(String message, int startCount, int endCount) {
 		if (startCount == endCount) {
 			String str= message != null ? message + ": " : "";
-			assertTrue(str + "instance count is not different: (" + startCount + " / " + endCount + " )", false);
+			fail(str + "instance count is not different: (" + startCount + " / " + endCount + " )");
 		}
 	}
 
 	/**
 	 * Assert that two counts are equal. The method does not fail if the profile connection has not
 	 * established (e.g. because profiling is not supported on the given platform).
-	 * 
+	 *
 	 * @param startCount the start count
 	 * @param endCount the end count
 	 */
@@ -220,7 +241,7 @@ public class LeakTestCase extends TestCase {
 	/**
 	 * Assert that two counts are equal. The method does not fail if the profile connection has not
 	 * established (e.g. because profiling is not supported on the given platform).
-	 * 
+	 *
 	 * @param message Message to be printed if the test fails.
 	 * @param startCount the start count
 	 * @param endCount the end count
@@ -229,7 +250,7 @@ public class LeakTestCase extends TestCase {
 		if (startCount != endCount) {
 			// only compare if connection could be established
 			String str= message != null ? message + ": " : "";
-			assertTrue(str + "instance count is not the same: (" + startCount + " / " + endCount + " )", false);
+			fail(str + "instance count is not the same: (" + startCount + " / " + endCount + " )");
 		}
 	}
 }

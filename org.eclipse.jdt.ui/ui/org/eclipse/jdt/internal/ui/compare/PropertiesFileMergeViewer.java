@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -20,7 +23,6 @@ import org.eclipse.swt.widgets.Composite;
 
 import org.eclipse.jface.preference.IPreferenceStore;
 import org.eclipse.jface.util.IPropertyChangeListener;
-import org.eclipse.jface.util.PropertyChangeEvent;
 
 import org.eclipse.jface.text.IDocumentPartitioner;
 import org.eclipse.jface.text.TextViewer;
@@ -71,14 +73,11 @@ public class PropertiesFileMergeViewer extends TextMergeViewer {
 		if (fPreferenceStore == null) {
 			fSourceViewerConfigurations= new ArrayList<>(3);
 			fPreferenceStore= JavaPlugin.getDefault().getCombinedPreferenceStore();
-			fPreferenceChangeListener= new IPropertyChangeListener() {
-				@Override
-				public void propertyChange(PropertyChangeEvent event) {
-					Iterator<SourceViewerConfiguration> iter= fSourceViewerConfigurations.iterator();
-					while (iter.hasNext())
-						((PropertiesFileSourceViewerConfiguration)iter.next()).handlePropertyChangeEvent(event);
-					invalidateTextPresentation();
-				}
+			fPreferenceChangeListener= event -> {
+				Iterator<SourceViewerConfiguration> iter= fSourceViewerConfigurations.iterator();
+				while (iter.hasNext())
+					((PropertiesFileSourceViewerConfiguration)iter.next()).handlePropertyChangeEvent(event);
+				invalidateTextPresentation();
 			};
 			fPreferenceStore.addPropertyChangeListener(fPreferenceChangeListener);
 		}

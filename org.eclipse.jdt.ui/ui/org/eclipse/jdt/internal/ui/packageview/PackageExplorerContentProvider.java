@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,6 +14,7 @@
 package org.eclipse.jdt.internal.ui.packageview;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Iterator;
 import java.util.List;
@@ -47,8 +51,10 @@ import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IJavaElementDelta;
 import org.eclipse.jdt.core.IJavaModel;
 import org.eclipse.jdt.core.IJavaProject;
+import org.eclipse.jdt.core.IModuleDescription;
 import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.jdt.core.IPackageFragmentRoot;
+import org.eclipse.jdt.core.ITypeRoot;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
 
@@ -88,6 +94,14 @@ public class PackageExplorerContentProvider extends StandardJavaElementContentPr
 	private UIJob fUpdateJob;
 
 	/**
+	 * We use a cache to know whether a package has a single child for the hierarchical representation.
+	 * This avoids looping over all packages for each call to
+	 * {@link #getHierarchicalPackageParent(IPackageFragment)}. The cache is cleared on any Java model
+	 * change, as we aim to improve operations which go over all packages on by one.
+	 */
+	private final PackageCache.PerRootCache packageCache;
+
+	/**
 	 * Creates a new content provider for Java elements.
 	 * @param provideMembers if set, members of compilation units and class files are shown
 	 */
@@ -100,6 +114,7 @@ public class PackageExplorerContentProvider extends StandardJavaElementContentPr
 		JavaPlugin.getDefault().getPreferenceStore().addPropertyChangeListener(this);
 
 		fUpdateJob= null;
+		packageCache= new PackageCache.PerRootCache();
 	}
 
 	private boolean arePackagesFoldedInHierarchicalLayout(){
@@ -114,6 +129,8 @@ public class PackageExplorerContentProvider extends StandardJavaElementContentPr
 	public void elementChanged(final ElementChangedEvent event) {
 		final ArrayList<Runnable> runnables= new ArrayList<>();
 		try {
+			clearPackageCache();
+
 			// 58952 delete project does not update Package Explorer [package explorer]
 			// if the input to the viewer is deleted then refresh to avoid the display of stale elements
 			if (inputDeleted(runnables))
@@ -212,9 +229,14 @@ public class PackageExplorerContentProvider extends StandardJavaElementContentPr
 
 	@Override
 	public void dispose() {
-		super.dispose();
+		clearPackageCache();
 		JavaCore.removeElementChangedListener(this);
 		JavaPlugin.getDefault().getPreferenceStore().removePropertyChangeListener(this);
+		super.dispose();
+	}
+
+	private void clearPackageCache() {
+		packageCache.clear();
 	}
 
 	@Override
@@ -225,12 +247,10 @@ public class PackageExplorerContentProvider extends StandardJavaElementContentPr
 
 		// hierarchical package mode
 		ArrayList<Object> result= new ArrayList<>();
-		getHierarchicalPackageChildren(root, null, result);
+		getHierarchicalPackageRootChildren(root, result);
 		if (!isProjectPackageFragmentRoot(root)) {
 			Object[] nonJavaResources= root.getNonJavaResources();
-			for (int i= 0; i < nonJavaResources.length; i++) {
-				result.add(nonJavaResources[i]);
-			}
+			result.addAll(Arrays.asList(nonJavaResources));
 		}
 		return result.toArray();
 	}
@@ -244,13 +264,11 @@ public class PackageExplorerContentProvider extends StandardJavaElementContentPr
 		// hierarchical package mode
 		ArrayList<Object> result= new ArrayList<>();
 
-		getHierarchicalPackageChildren((IPackageFragmentRoot) fragment.getParent(), fragment, result);
+		getHierarchicalPackageChildren(fragment, result);
 		Object[] nonPackages= super.getPackageContent(fragment);
 		if (result.isEmpty())
 			return nonPackages;
-		for (int i= 0; i < nonPackages.length; i++) {
-			result.add(nonPackages[i]);
-		}
+		result.addAll(Arrays.asList(nonPackages));
 		return result.toArray();
 	}
 
@@ -267,9 +285,7 @@ public class PackageExplorerContentProvider extends StandardJavaElementContentPr
 		Object[] others= super.getFolderContent(folder);
 		if (result.isEmpty())
 			return others;
-		for (int i= 0; i < others.length; i++) {
-			result.add(others[i]);
-		}
+		result.addAll(Arrays.asList(others));
 		return result.toArray();
 	}
 
@@ -303,9 +319,7 @@ public class PackageExplorerContentProvider extends StandardJavaElementContentPr
 
 		List<Object> result= new ArrayList<>();
 
-		IPackageFragmentRoot[] roots= project.getPackageFragmentRoots();
-		for (int i= 0; i < roots.length; i++) {
-			IPackageFragmentRoot root= roots[i];
+		for (IPackageFragmentRoot root : project.getPackageFragmentRoots()) {
 			IClasspathEntry classpathEntry= root.getRawClasspathEntry();
 			int entryKind= classpathEntry.getEntryKind();
 			if (entryKind == IClasspathEntry.CPE_CONTAINER) {
@@ -323,9 +337,7 @@ public class PackageExplorerContentProvider extends StandardJavaElementContentPr
 					// filter out package fragments that correspond to projects and
 					// replace them with the package fragments directly
 					Object[] fragments= getPackageFragmentRootContent(root);
-					for (int j= 0; j < fragments.length; j++) {
-						result.add(fragments[j]);
-					}
+					result.addAll(Arrays.asList(fragments));
 				} else {
 					result.add(root);
 				}
@@ -337,17 +349,13 @@ public class PackageExplorerContentProvider extends StandardJavaElementContentPr
 		}
 
 		// separate loop to make sure all containers are on the classpath (even empty ones)
-		IClasspathEntry[] rawClasspath= project.getRawClasspath();
-		for (int i= 0; i < rawClasspath.length; i++) {
-			IClasspathEntry classpathEntry= rawClasspath[i];
+		for (IClasspathEntry classpathEntry : project.getRawClasspath()) {
 			if (classpathEntry.getEntryKind() == IClasspathEntry.CPE_CONTAINER) {
 				result.add(new ClassPathContainer(project, classpathEntry));
 			}
 		}
 		Object[] resources= project.getNonJavaResources();
-		for (int i= 0; i < resources.length; i++) {
-			result.add(resources[i]);
-		}
+		result.addAll(Arrays.asList(resources));
 		return result.toArray();
 	}
 
@@ -400,29 +408,73 @@ public class PackageExplorerContentProvider extends StandardJavaElementContentPr
 
 	// hierarchical packages
 	/**
-	 * Returns the hierarchical packages inside a given fragment or root.
+	 * Returns the hierarchical packages inside a given root.
 	 *
 	 * @param parent the parent package fragment root
+	 * @param result Collection where the resulting elements are added
+	 * @throws JavaModelException if fetching the children fails
+	 */
+	private void getHierarchicalPackageRootChildren(IPackageFragmentRoot parent, Collection<Object> result) throws JavaModelException {
+		boolean is9OrHigher= JavaModelUtil.is9OrHigher(parent.getJavaProject());
+		for (IJavaElement child : parent.getChildren()) {
+			IPackageFragment curr= (IPackageFragment) child;
+			String name= curr.getElementName();
+			if (!name.isEmpty() && name.indexOf('.') == -1) {
+				if (fFoldPackages) {
+					curr= getFolded(curr);
+				}
+				result.add(curr);
+			} else if (curr.isDefaultPackage()) {
+				if (isRelevantPackage(curr, is9OrHigher))
+					result.add(curr);
+				IJavaElement emptyModuleInfo= emptyModuleInfo(curr, is9OrHigher);
+				if (emptyModuleInfo != null)
+					result.add(emptyModuleInfo);
+			}
+		}
+
+		if (is9OrHigher) {
+			IModuleDescription module= parent.getModuleDescription();
+			if (module != null) {
+				result.add(module.getParent());
+			}
+		}
+	}
+
+	/**
+	 * Returns the hierarchical packages inside a given fragment.
+	 *
 	 * @param fragment the package to get the children for or 'null' to get the children of the root
 	 * @param result Collection where the resulting elements are added
 	 * @throws JavaModelException if fetching the children fails
 	 */
-	private void getHierarchicalPackageChildren(IPackageFragmentRoot parent, IPackageFragment fragment, Collection<Object> result) throws JavaModelException {
-		IJavaElement[] children= parent.getChildren();
-		String prefix= fragment != null ? fragment.getElementName() + '.' : ""; //$NON-NLS-1$
-		int prefixLen= prefix.length();
-		for (int i= 0; i < children.length; i++) {
-			IPackageFragment curr= (IPackageFragment) children[i];
-			String name= curr.getElementName();
-			if (name.startsWith(prefix) && name.length() > prefixLen && name.indexOf('.', prefixLen) == -1) {
-				if (fFoldPackages) {
-					curr= getFolded(children, curr);
-				}
-				result.add(curr);
-			} else if (fragment == null && curr.isDefaultPackage()) {
-				result.add(curr);
+	private void getHierarchicalPackageChildren(IPackageFragment fragment, Collection<Object> result) throws JavaModelException {
+		List<IPackageFragment> children = packageCache.getDirectChildren(fragment);
+		for (IPackageFragment child : children) {
+			if (fFoldPackages) {
+				child= getFolded(child);
+			}
+			result.add(child);
+		}
+	}
+
+	boolean isRelevantPackage(IPackageFragment fragment, boolean is9OrHigher) throws JavaModelException {
+		if (is9OrHigher && !JavaModelUtil.containsOrdinaryCompilationUnit(fragment)) {
+			// at 9, a default package containing only module-info should be hidden:
+			return false;
+		}
+		return true;
+	}
+
+	IJavaElement emptyModuleInfo(IPackageFragment fragment, boolean is9OrHigher) throws JavaModelException {
+		if (is9OrHigher) {
+			// at 9, empty module-info.java should be added
+			for (IJavaElement child : fragment.getChildren()) {
+				if (child instanceof ITypeRoot && ((ITypeRoot) child).getChildren().length == 0)
+					return child;
 			}
 		}
+		return null;
 	}
 
 	/**
@@ -432,17 +484,14 @@ public class PackageExplorerContentProvider extends StandardJavaElementContentPr
 	 * @throws CoreException thrown when elements could not be accessed
 	 */
 	private void getHierarchicalPackagesInFolder(IFolder folder, Collection<Object> result) throws CoreException {
-		IResource[] resources= folder.members();
-		for (int i= 0; i < resources.length; i++) {
-			IResource resource= resources[i];
+		for (IResource resource : folder.members()) {
 			if (resource instanceof IFolder) {
 				IFolder curr= (IFolder) resource;
 				IJavaElement element= JavaCore.create(curr);
 				if (element instanceof IPackageFragment) {
 					if (fFoldPackages) {
 						IPackageFragment fragment= (IPackageFragment) element;
-						IPackageFragmentRoot root= (IPackageFragmentRoot) fragment.getParent();
-						element= getFolded(root.getChildren(), fragment);
+						element= getFolded(fragment);
 					}
 					result.add(element);
 				}
@@ -459,7 +508,7 @@ public class PackageExplorerContentProvider extends StandardJavaElementContentPr
 			IPackageFragment element= parent.getPackageFragment(realParentName);
 			if (element.exists()) {
 				try {
-					if (fFoldPackages && isEmpty(element) && findSinglePackageChild(element, parent.getChildren()) != null) {
+					if (fFoldPackages && isEmpty(element) && packageCache.hasSingleChild(element)) {
 						return getHierarchicalPackageParent(element);
 					}
 				} catch (JavaModelException e) {
@@ -479,9 +528,9 @@ public class PackageExplorerContentProvider extends StandardJavaElementContentPr
 		return parent;
 	}
 
-	private static IPackageFragment getFolded(IJavaElement[] children, IPackageFragment pack) throws JavaModelException {
+	private IPackageFragment getFolded(IPackageFragment pack) throws JavaModelException {
 		while (isEmpty(pack)) {
-			IPackageFragment collapsed= findSinglePackageChild(pack, children);
+			IPackageFragment collapsed= packageCache.getSingleChild(pack);
 			if (collapsed == null) {
 				return pack;
 			}
@@ -492,24 +541,6 @@ public class PackageExplorerContentProvider extends StandardJavaElementContentPr
 
 	private static boolean isEmpty(IPackageFragment fragment) throws JavaModelException {
 		return !fragment.containsJavaResources() && fragment.getNonJavaResources().length == 0;
-	}
-
-	private static IPackageFragment findSinglePackageChild(IPackageFragment fragment, IJavaElement[] children) {
-		String prefix= fragment.getElementName() + '.';
-		int prefixLen= prefix.length();
-		IPackageFragment found= null;
-		for (int i= 0; i < children.length; i++) {
-			IJavaElement element= children[i];
-			String name= element.getElementName();
-			if (name.startsWith(prefix) && name.length() > prefixLen && name.indexOf('.', prefixLen) == -1) {
-				if (found == null) {
-					found= (IPackageFragment) element;
-				} else {
-					return null;
-				}
-			}
-		}
-		return found;
 	}
 
 	// ------ delta processing ------
@@ -610,7 +641,7 @@ public class PackageExplorerContentProvider extends StandardJavaElementContentPr
 				return false;
 			}
 			// if the class path has changed we refresh the entire project
-			if ((flags & IJavaElementDelta.F_RESOLVED_CLASSPATH_CHANGED) != 0) {
+			if ((flags & (IJavaElementDelta.F_CLASSPATH_CHANGED | IJavaElementDelta.F_RESOLVED_CLASSPATH_CHANGED)) != 0) {
 				postRefresh(element, ORIGINAL, element, runnables);
 				return false;
 			}
@@ -630,7 +661,7 @@ public class PackageExplorerContentProvider extends StandardJavaElementContentPr
 				if (fViewer.testFindItem(parent) != null)
 					postRefresh(parent, PARENT, element, runnables);
 				return true;
-				
+
 			} else if (element instanceof IPackageFragmentRoot) {
 				// libs and class folders can show up twice (in library container and as resource at original location)
 				IResource resource= element.getResource();
@@ -659,15 +690,10 @@ public class PackageExplorerContentProvider extends StandardJavaElementContentPr
 				Object grandparent= internalGetParent(parent);
 				// 1GE8SI6: ITPJUI:WIN98 - Rename is not shown in Packages View
 				// avoid posting a refresh to an invisible parent
-				if (parent.equals(fInput)) {
+				if (parent.equals(fInput) || fViewer.testFindItem(parent) != null) {
 					postRefresh(parent, PARENT, element, runnables);
-				} else {
-					// refresh from grandparent if parent isn't visible yet
-					if (fViewer.testFindItem(parent) == null)
-						postRefresh(grandparent, GRANT_PARENT, element, runnables);
-					else {
-						postRefresh(parent, PARENT, element, runnables);
-					}
+				} else {// Refresh from grandparent if parent isn't visible yet
+					postRefresh(grandparent, GRANT_PARENT, element, runnables);
 				}
 				return true;
 			} else {
@@ -743,16 +769,16 @@ public class PackageExplorerContentProvider extends StandardJavaElementContentPr
 
 		IResourceDelta[] resourceDeltas= delta.getResourceDeltas();
 		if (resourceDeltas != null) {
-			for (int i= 0; i < resourceDeltas.length; i++) {
-				int kind= resourceDeltas[i].getKind();
+			for (IResourceDelta resourceDelta : resourceDeltas) {
+				int kind= resourceDelta.getKind();
 				if (kind == IResourceDelta.ADDED || kind == IResourceDelta.REMOVED) {
 					count++;
 				}
 			}
 		}
 		IJavaElementDelta[] affectedChildren= delta.getAffectedChildren();
-		for (int i= 0; i < affectedChildren.length; i++) {
-			int kind= affectedChildren[i].getKind();
+		for (IJavaElementDelta affectedChildren1 : affectedChildren) {
+			int kind= affectedChildren1.getKind();
 			if (kind == IJavaElementDelta.ADDED || kind == IJavaElementDelta.REMOVED) {
 				count++;
 			}
@@ -779,22 +805,22 @@ public class PackageExplorerContentProvider extends StandardJavaElementContentPr
 			return;
 		}
 		if (resourceDeltas != null) {
-			for (int i= 0; i < resourceDeltas.length; i++) {
-				if (processResourceDelta(resourceDeltas[i], element, runnables)) {
+			for (IResourceDelta resourceDelta : resourceDeltas) {
+				if (processResourceDelta(resourceDelta, element, runnables)) {
 					return; // early return, element got refreshed
 				}
 			}
 		}
-		for (int i= 0; i < affectedChildren.length; i++) {
-			if (processDelta(affectedChildren[i], runnables)) {
+		for (IJavaElementDelta child : affectedChildren) {
+			if (processDelta(child, runnables)) {
 				return; // early return, element got refreshed
 			}
 		}
 	}
 
 	protected void processAffectedChildren(IJavaElementDelta[] affectedChildren, Collection<Runnable> runnables) throws JavaModelException {
-		for (int i= 0; i < affectedChildren.length; i++) {
-			processDelta(affectedChildren[i], runnables);
+		for (IJavaElementDelta child : affectedChildren) {
+			processDelta(child, runnables);
 		}
 	}
 
@@ -811,13 +837,7 @@ public class PackageExplorerContentProvider extends StandardJavaElementContentPr
 	 * @param runnables the resulting view changes as runnables (type {@link Runnable})
 	 */
 	 private void postUpdateIcon(final IJavaElement element, Collection<Runnable> runnables) {
-		 runnables.add(new Runnable() {
-			@Override
-			public void run() {
-				// 1GF87WR: ITPUI:ALL - SWTEx + NPE closing a workbench window.
-				fViewer.update(element, new String[]{IBasicPropertyConstants.P_IMAGE});
-			}
-		});
+		 runnables.add(() -> fViewer.update(element, new String[]{IBasicPropertyConstants.P_IMAGE}));
 	 }
 
 	/**
@@ -872,8 +892,8 @@ public class PackageExplorerContentProvider extends StandardJavaElementContentPr
 		IResourceDelta[] resourceDeltas= delta.getAffectedChildren();
 
 		int count= 0;
-		for (int i= 0; i < resourceDeltas.length; i++) {
-			int kind= resourceDeltas[i].getKind();
+		for (IResourceDelta resourceDelta : resourceDeltas) {
+			int kind= resourceDelta.getKind();
 			if (kind == IResourceDelta.ADDED || kind == IResourceDelta.REMOVED) {
 				count++;
 				if (count > 1) {
@@ -882,8 +902,8 @@ public class PackageExplorerContentProvider extends StandardJavaElementContentPr
 				}
 			}
 		}
-		for (int i= 0; i < resourceDeltas.length; i++) {
-			if (processResourceDelta(resourceDeltas[i], resource, runnables)) {
+		for (IResourceDelta resourceDelta : resourceDeltas) {
+			if (processResourceDelta(resourceDelta, resource, runnables)) {
 				return false; // early return, element got refreshed
 			}
 		}
@@ -929,59 +949,43 @@ public class PackageExplorerContentProvider extends StandardJavaElementContentPr
 	}
 
 	protected void postRefresh(final List<Object> toRefresh, final boolean updateLabels, Collection<Runnable> runnables) {
-		runnables.add(new Runnable() {
-			@Override
-			public void run() {
-				Object[] elements= toRefresh.toArray();
-				for (int i= 0; i < elements.length; i++) {
-					Object element= elements[i];
-					if (element == null || fViewer.testFindItems(element).length > 0) {
-						fViewer.refresh(element, updateLabels);
-					}
+		runnables.add(() -> {
+			for (Object element : toRefresh.toArray()) {
+				if (element == null || fViewer.testFindItems(element).length > 0) {
+					fViewer.refresh(element, updateLabels);
 				}
 			}
 		});
 	}
 
 	protected void postAdd(final Object parent, final Object element, Collection<Runnable> runnables) {
-		runnables.add(new Runnable() {
-			@Override
-			public void run() {
-				Widget[] items= fViewer.testFindItems(element);
-				for (int i= 0; i < items.length; i++) {
-					Widget item= items[i];
-					if (item instanceof TreeItem && !item.isDisposed()) {
-						TreeItem parentItem= ((TreeItem) item).getParentItem();
-						if (parentItem != null && !parentItem.isDisposed() && parent.equals(parentItem.getData())) {
-							return; // no add, element already added (most likely by a refresh)
-						}
+		runnables.add(() -> {
+			for (Widget item : fViewer.testFindItems(element)) {
+				if (item instanceof TreeItem && !item.isDisposed()) {
+					TreeItem parentItem= ((TreeItem) item).getParentItem();
+					if (parentItem != null && !parentItem.isDisposed() && parent.equals(parentItem.getData())) {
+						return; // no add, element already added (most likely by a refresh)
 					}
 				}
-				fViewer.add(parent, element);
 			}
+			fViewer.add(parent, element);
 		});
 	}
 
 	protected void postRemove(final Object element, Collection<Runnable> runnables) {
-		runnables.add(new Runnable() {
-			@Override
-			public void run() {
-				if (fViewer.testFindItems(element).length > 0) {
-					fViewer.remove(element);
-				}
+		runnables.add(() -> {
+			if (fViewer.testFindItems(element).length > 0) {
+				fViewer.remove(element);
 			}
 		});
 	}
 
 	protected void postProjectStateChanged(final Object root, Collection<Runnable> runnables) {
-		runnables.add(new Runnable() {
-			@Override
-			public void run() {
-				fViewer.refresh(root, true);
-				// trigger a synthetic selection change so that action refresh their
-				// enable state.
-				fViewer.setSelection(fViewer.getSelection());
-			}
+		runnables.add(() -> {
+			fViewer.refresh(root, true);
+			// trigger a synthetic selection change so that action refresh their
+			// enable state.
+			fViewer.setSelection(fViewer.getSelection());
 		});
 	}
 

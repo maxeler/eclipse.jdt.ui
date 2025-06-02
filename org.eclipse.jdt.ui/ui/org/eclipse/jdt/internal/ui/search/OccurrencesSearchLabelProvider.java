@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -19,11 +22,13 @@ import org.eclipse.jface.viewers.StyledString.Styler;
 import org.eclipse.search.ui.text.AbstractTextSearchViewPage;
 import org.eclipse.search.ui.text.Match;
 
+import org.eclipse.jdt.internal.core.manipulation.search.IOccurrencesFinder;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
 import org.eclipse.jdt.internal.ui.JavaPluginImages;
 import org.eclipse.jdt.internal.ui.viewsupport.ColoringLabelProvider;
 
+import org.eclipse.jdt.internal.core.manipulation.search.SearchMessages;
 
 class OccurrencesSearchLabelProvider extends TextSearchLabelProvider implements IStyledLabelProvider {
 
@@ -37,7 +42,7 @@ class OccurrencesSearchLabelProvider extends TextSearchLabelProvider implements 
 	}
 
 	private String getLineNumberLabel(JavaElementLine element) {
-		return Messages.format(SearchMessages.OccurrencesSearchLabelProvider_line_number, new Integer(element.getLineNumber() + 1));
+		return Messages.format(SearchMessages.OccurrencesSearchLabelProvider_line_number, Integer.valueOf(element.getLineNumber() + 1));
 	}
 
 	private String internalGetText(Object element) {
@@ -55,12 +60,10 @@ class OccurrencesSearchLabelProvider extends TextSearchLabelProvider implements 
 		StyledString res= new StyledString();
 		res.append(lineNumberString, StyledString.QUALIFIER_STYLER);
 		res.append(jel.getLineContents());
-		Match[] matches= getPage().getInput().getMatches(jel);
-		for (int i= 0; i < matches.length; i++) {
-			OccurrenceMatch curr= (OccurrenceMatch) matches[i];
+		for (Match match : getPage().getInput().getMatches(jel)) {
+			OccurrenceMatch curr= (OccurrenceMatch) match;
 			int offset= curr.getOriginalOffset() - jel.getLineStartOffset() + lineNumberString.length();
 			int length= curr.getOriginalLength();
-
 			if (offset >= 0 && (offset + length <= res.length())) {
 				if ((curr.getFlags() & IOccurrencesFinder.F_WRITE_OCCURRENCE) != 0) {
 					res.setStyle(offset, length, ColoringLabelProvider.HIGHLIGHT_WRITE_STYLE);

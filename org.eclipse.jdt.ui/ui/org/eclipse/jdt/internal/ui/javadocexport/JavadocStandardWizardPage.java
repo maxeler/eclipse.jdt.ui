@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,18 +14,18 @@
 
 package org.eclipse.jdt.internal.ui.javadocexport;
 
+import static org.eclipse.jdt.internal.ui.javadocexport.JavadocStandardWizardPage.JavadocStandard.LINK_REFERENCES;
+import static org.eclipse.jdt.internal.ui.javadocexport.JavadocStandardWizardPage.JavadocStandard.STYLESHEETSTATUS;
+
 import java.io.File;
 import java.lang.reflect.InvocationTargetException;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.events.ModifyEvent;
-import org.eclipse.swt.events.ModifyListener;
 import org.eclipse.swt.events.SelectionAdapter;
 import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.layout.GridData;
@@ -36,7 +39,6 @@ import org.eclipse.swt.widgets.Text;
 
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IPath;
-import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 
 import org.eclipse.core.resources.IProject;
@@ -75,8 +77,7 @@ import org.eclipse.jdt.internal.ui.wizards.dialogfields.ListDialogField;
 public class JavadocStandardWizardPage extends JavadocWizardPage {
 
 
-	private final int STYLESHEETSTATUS= 1;
-	private final int LINK_REFERENCES= 2;
+	enum JavadocStandard{ STYLESHEETSTATUS,LINK_REFERENCES}
 
 	private JavadocOptionsManager fStore;
 	private Composite fUpperComposite;
@@ -145,7 +146,7 @@ public class JavadocStandardWizardPage extends JavadocWizardPage {
 		SWTUtil.setAccessibilityText(fTitleText, JavadocExportMessages.JavadocStandardWizardPage_titlebutton_description);
 
 		String text= fStore.getTitle();
-		if (!text.equals("")) { //$NON-NLS-1$
+		if (!text.isEmpty()) {
 			fTitleText.setText(text);
 			fTitleButton.setSelection(true);
 		} else
@@ -156,14 +157,14 @@ public class JavadocStandardWizardPage extends JavadocWizardPage {
 		fBasicOptionsGroup.setLayoutData(createGridData(GridData.FILL_HORIZONTAL | GridData.FILL_VERTICAL, 2, 0));
 		fBasicOptionsGroup.setText(JavadocExportMessages.JavadocStandardWizardPage_basicgroup_label);
 
-		new FlaggedButton(fBasicOptionsGroup, JavadocExportMessages.JavadocStandardWizardPage_usebutton_label, new GridData(GridData.FILL_HORIZONTAL), fStore.USE, true);
-		new FlaggedButton(fBasicOptionsGroup, JavadocExportMessages.JavadocStandardWizardPage_hierarchybutton_label, new GridData(GridData.FILL_HORIZONTAL), fStore.NOTREE, false);
-		new FlaggedButton(fBasicOptionsGroup, JavadocExportMessages.JavadocStandardWizardPage_navigartorbutton_label, new GridData(GridData.FILL_HORIZONTAL), fStore.NONAVBAR, false);
+		new FlaggedButton(fBasicOptionsGroup, JavadocExportMessages.JavadocStandardWizardPage_usebutton_label, new GridData(GridData.FILL_HORIZONTAL), JavadocOptionsManager.USE, true);
+		new FlaggedButton(fBasicOptionsGroup, JavadocExportMessages.JavadocStandardWizardPage_hierarchybutton_label, new GridData(GridData.FILL_HORIZONTAL), JavadocOptionsManager.NOTREE, false);
+		new FlaggedButton(fBasicOptionsGroup, JavadocExportMessages.JavadocStandardWizardPage_navigartorbutton_label, new GridData(GridData.FILL_HORIZONTAL), JavadocOptionsManager.NONAVBAR, false);
 
-		fIndexCheck= new FlaggedButton(fBasicOptionsGroup, JavadocExportMessages.JavadocStandardWizardPage_indexbutton_label, new GridData(GridData.FILL_HORIZONTAL), fStore.NOINDEX, false);
+		fIndexCheck= new FlaggedButton(fBasicOptionsGroup, JavadocExportMessages.JavadocStandardWizardPage_indexbutton_label, new GridData(GridData.FILL_HORIZONTAL), JavadocOptionsManager.NOINDEX, false);
 
 		fSeperatedIndexCheck= new FlaggedButton(fBasicOptionsGroup, JavadocExportMessages.JavadocStandardWizardPage_seperateindexbutton_label, createGridData(GridData.GRAB_HORIZONTAL, 1,
-				LayoutUtil.getIndent()), fStore.SPLITINDEX, true);
+				LayoutUtil.getIndent()), JavadocOptionsManager.SPLITINDEX, true);
 		fSeperatedIndexCheck.getButton().setEnabled(fIndexCheck.getButton().getSelection());
 
 		fIndexCheck.getButton().addSelectionListener(new ToggleSelectionAdapter(new Control[] { fSeperatedIndexCheck.getButton()}));
@@ -177,11 +178,11 @@ public class JavadocStandardWizardPage extends JavadocWizardPage {
 		fTagsGroup.setLayoutData(createGridData(GridData.FILL_HORIZONTAL | GridData.FILL_VERTICAL, 2, 0));
 		fTagsGroup.setText(JavadocExportMessages.JavadocStandardWizardPage_tagsgroup_label);
 
-		new FlaggedButton(fTagsGroup, JavadocExportMessages.JavadocStandardWizardPage_authorbutton_label, new GridData(GridData.FILL_HORIZONTAL), fStore.AUTHOR, true);
-		new FlaggedButton(fTagsGroup, JavadocExportMessages.JavadocStandardWizardPage_versionbutton_label, new GridData(GridData.FILL_HORIZONTAL), fStore.VERSION, true);
-		fDeprecatedCheck= new FlaggedButton(fTagsGroup, JavadocExportMessages.JavadocStandardWizardPage_deprecatedbutton_label, new GridData(GridData.FILL_HORIZONTAL), fStore.NODEPRECATED, false);
+		new FlaggedButton(fTagsGroup, JavadocExportMessages.JavadocStandardWizardPage_authorbutton_label, new GridData(GridData.FILL_HORIZONTAL), JavadocOptionsManager.AUTHOR, true);
+		new FlaggedButton(fTagsGroup, JavadocExportMessages.JavadocStandardWizardPage_versionbutton_label, new GridData(GridData.FILL_HORIZONTAL), JavadocOptionsManager.VERSION, true);
+		fDeprecatedCheck= new FlaggedButton(fTagsGroup, JavadocExportMessages.JavadocStandardWizardPage_deprecatedbutton_label, new GridData(GridData.FILL_HORIZONTAL), JavadocOptionsManager.NODEPRECATED, false);
 		fDeprecatedList= new FlaggedButton(fTagsGroup, JavadocExportMessages.JavadocStandardWizardPage_deprecatedlistbutton_label, createGridData(GridData.FILL_HORIZONTAL, 1,
-				LayoutUtil.getIndent()), fStore.NODEPRECATEDLIST, false);
+				LayoutUtil.getIndent()), JavadocOptionsManager.NODEPRECATEDLIST, false);
 		fDeprecatedList.getButton().setEnabled(fDeprecatedCheck.getButton().getSelection());
 
 		fDeprecatedCheck.getButton().addSelectionListener(new ToggleSelectionAdapter(new Control[] { fDeprecatedList.getButton()}));
@@ -202,7 +203,7 @@ public class JavadocStandardWizardPage extends JavadocWizardPage {
 		SWTUtil.setButtonDimensionHint(fStyleSheetBrowseButton);
 
 		String str= fStore.getStyleSheet();
-		if (str.equals("")) { //$NON-NLS-1$
+		if (str.isEmpty()) {
 			//default
 			fStyleSheetText.setEnabled(false);
 			fStyleSheetBrowseButton.setEnabled(false);
@@ -219,12 +220,7 @@ public class JavadocStandardWizardPage extends JavadocWizardPage {
 			}
 		});
 
-		fStyleSheetText.addModifyListener(new ModifyListener() {
-			@Override
-			public void modifyText(ModifyEvent e) {
-				doValidation(STYLESHEETSTATUS);
-			}
-		});
+		fStyleSheetText.addModifyListener(e -> doValidation(STYLESHEETSTATUS));
 
 		fStyleSheetBrowseButton.addSelectionListener(new SelectionAdapter() {
 			@Override
@@ -267,12 +263,8 @@ public class JavadocStandardWizardPage extends JavadocWizardPage {
 
 		String hrefs[]= fStore.getHRefs();
 		if (hrefs.length > 0) {
-			HashSet<String> set= new HashSet<>();
-			for (int i= 0; i < hrefs.length; i++) {
-				set.add(hrefs[i]);
-			}
-			for (int i = 0; i < referencesClasses.length; i++) {
-				JavadocLinkRef curr= referencesClasses[i];
+			HashSet<String> set= new HashSet<>(Arrays.asList(hrefs));
+			for (JavadocLinkRef curr : referencesClasses) {
 				URL url= curr.getURL();
 				if (url != null && set.contains(url.toExternalForm())) {
 					checkedElements.add(curr);
@@ -291,8 +283,7 @@ public class JavadocStandardWizardPage extends JavadocWizardPage {
 	 */
 	private JavadocLinkRef[] getReferencedElements(IJavaProject[] checkedProjects) {
 		HashSet<JavadocLinkRef> result= new HashSet<>();
-		for (int i= 0; i < checkedProjects.length; i++) {
-			IJavaProject project= checkedProjects[i];
+		for (IJavaProject project : checkedProjects) {
 			try {
 				collectReferencedElements(project, result);
 			} catch (CoreException e) {
@@ -304,15 +295,11 @@ public class JavadocStandardWizardPage extends JavadocWizardPage {
 	}
 
 	private void collectReferencedElements(IJavaProject project, HashSet<JavadocLinkRef> result) throws CoreException {
-		IRuntimeClasspathEntry[] unresolved = JavaRuntime.computeUnresolvedRuntimeClasspath(project);
-		for (int i= 0; i < unresolved.length; i++) {
-			IRuntimeClasspathEntry curr= unresolved[i];
+		for (IRuntimeClasspathEntry curr : JavaRuntime.computeUnresolvedRuntimeClasspath(project)) {
 			if (curr.getType() == IRuntimeClasspathEntry.PROJECT) {
 				result.add(new JavadocLinkRef(JavaCore.create((IProject) curr.getResource())));
 			} else {
-				IRuntimeClasspathEntry[] entries= JavaRuntime.resolveRuntimeClasspathEntry(curr, project);
-				for (int k = 0; k < entries.length; k++) {
-					IRuntimeClasspathEntry entry= entries[k];
+				for (IRuntimeClasspathEntry entry : JavaRuntime.resolveRuntimeClasspathEntry(curr, project)) {
 					if (entry.getType() == IRuntimeClasspathEntry.PROJECT) {
 						result.add(new JavadocLinkRef(JavaCore.create((IProject) entry.getResource())));
 					} else if (entry.getType() == IRuntimeClasspathEntry.ARCHIVE) {
@@ -330,7 +317,7 @@ public class JavadocStandardWizardPage extends JavadocWizardPage {
 		}
 	}
 
-	final void doValidation(int VALIDATE) {
+	final void doValidation(JavadocStandard VALIDATE) {
 		switch (VALIDATE) {
 			case STYLESHEETSTATUS :
 				fStyleSheetStatus= new StatusInfo();
@@ -343,7 +330,7 @@ public class JavadocStandardWizardPage extends JavadocWizardPage {
 						String ext= filename.substring(filename.lastIndexOf('.') + 1);
 						if (!file.isFile()) {
 							fStyleSheetStatus.setError(JavadocExportMessages.JavadocStandardWizardPage_stylesheetnopath_error);
-						} else if (!ext.equalsIgnoreCase("css")) { //$NON-NLS-1$
+						} else if (!"css".equalsIgnoreCase(ext)) { //$NON-NLS-1$
 							fStyleSheetStatus.setError(JavadocExportMessages.JavadocStandardWizardPage_stylesheetnotcss_error);
 						}
 					}
@@ -352,8 +339,7 @@ public class JavadocStandardWizardPage extends JavadocWizardPage {
 			case LINK_REFERENCES:
 				fLinkRefStatus= new StatusInfo();
 				List<JavadocLinkRef> list= fListDialogField.getCheckedElements();
-				for (int i= 0; i < list.size(); i++) {
-					JavadocLinkRef curr= list.get(i);
+				for (JavadocLinkRef curr : list) {
 					URL url= curr.getURL();
 					if (url == null) {
 						fLinkRefStatus.setWarning(JavadocExportMessages.JavadocStandardWizardPage_nolinkref_error);
@@ -381,17 +367,11 @@ public class JavadocStandardWizardPage extends JavadocWizardPage {
 		else
 			fStore.setTitle(""); //$NON-NLS-1$
 
-		//don't store the buttons if they are not enabled
-		//this will change when there is a single page aimed at the standard doclet
-		if (true) {
-			Object[] buttons= fButtonsList.toArray();
-			for (int i= 0; i < buttons.length; i++) {
-				FlaggedButton button= (FlaggedButton) buttons[i];
-				if (button.getButton().getEnabled())
-					fStore.setBoolean(button.getFlag(), !(button.getButton().getSelection() ^ button.show()));
-				else
-					fStore.setBoolean(button.getFlag(), false == button.show());
-			}
+		for (FlaggedButton button : fButtonsList) {
+			if (button.getButton().getEnabled())
+				fStore.setBoolean(button.getFlag(), !(button.getButton().getSelection() ^ button.show()));
+			else
+				fStore.setBoolean(button.getFlag(), false == button.show());
 		}
 
 		if (fStyleSheetText.getEnabled())
@@ -404,9 +384,7 @@ public class JavadocStandardWizardPage extends JavadocWizardPage {
 
 	private String[] getHRefs() {
 		HashSet<String> res= new HashSet<>();
-		List<JavadocLinkRef> checked= fListDialogField.getCheckedElements();
-		for (Iterator<JavadocLinkRef> iterator= checked.iterator(); iterator.hasNext();) {
-			JavadocLinkRef element= iterator.next();
+		for (JavadocLinkRef element : fListDialogField.getCheckedElements()) {
 			URL url= element.getURL();
 			if (url != null) {
 				res.add(url.toExternalForm());
@@ -568,12 +546,9 @@ public class JavadocStandardWizardPage extends JavadocWizardPage {
 		@Override
 		protected void okPressed() {
 			try {
-				IWorkspaceRunnable runnable= new IWorkspaceRunnable() {
-					@Override
-					public void run(IProgressMonitor monitor) throws CoreException {
-						URL javadocLocation= fJavadocConfigurationBlock.getJavadocLocation();
-						fElement.setURL(javadocLocation, monitor);
-					}
+				IWorkspaceRunnable runnable= monitor -> {
+					URL javadocLocation= fJavadocConfigurationBlock.getJavadocLocation();
+					fElement.setURL(javadocLocation, monitor);
 				};
 				PlatformUI.getWorkbench().getProgressService().run(true, true, new WorkbenchRunnableAdapter(runnable));
 

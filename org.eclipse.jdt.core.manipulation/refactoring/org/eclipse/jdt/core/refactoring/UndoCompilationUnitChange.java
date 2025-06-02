@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -16,7 +19,7 @@ import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.Status;
-import org.eclipse.core.runtime.SubProgressMonitor;
+import org.eclipse.core.runtime.SubMonitor;
 
 import org.eclipse.core.resources.IFile;
 
@@ -27,9 +30,9 @@ import org.eclipse.ltk.core.refactoring.ContentStamp;
 import org.eclipse.ltk.core.refactoring.UndoTextFileChange;
 
 import org.eclipse.jdt.core.ICompilationUnit;
+import org.eclipse.jdt.core.manipulation.JavaManipulation;
 
 import org.eclipse.jdt.internal.core.manipulation.JavaManipulationMessages;
-import org.eclipse.jdt.internal.core.manipulation.JavaManipulationPlugin;
 import org.eclipse.jdt.internal.core.manipulation.Messages;
 
 /* package */ class UndoCompilationUnitChange extends UndoTextFileChange {
@@ -45,7 +48,7 @@ import org.eclipse.jdt.internal.core.manipulation.Messages;
 		IFile file= (IFile)cunit.getResource();
 		if (file == null) {
 			String message= Messages.format(JavaManipulationMessages.UndoCompilationUnitChange_no_file, TextProcessor.process(cunit.getElementName()));
-			throw new CoreException(new Status(IStatus.ERROR, JavaManipulationPlugin.getPluginId(), message));
+			throw new CoreException(new Status(IStatus.ERROR, JavaManipulation.ID_PLUGIN, message));
 		}
 		return file;
 	}
@@ -62,10 +65,10 @@ import org.eclipse.jdt.internal.core.manipulation.Messages;
 
 	@Override
 	public Change perform(IProgressMonitor pm) throws CoreException {
-		pm.beginTask("", 2); //$NON-NLS-1$
-		fCUnit.becomeWorkingCopy(new SubProgressMonitor(pm,1));
+		SubMonitor subMonitor= SubMonitor.convert(pm, 2);
+		fCUnit.becomeWorkingCopy(subMonitor.split(1));
 		try {
-			return super.perform(new SubProgressMonitor(pm,1));
+			return super.perform(subMonitor.split(1));
 		} finally {
 			fCUnit.discardWorkingCopy();
 		}

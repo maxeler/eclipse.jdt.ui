@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,15 +15,12 @@ package org.eclipse.jdt.internal.ui.preferences;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.Map;
 import java.util.StringTokenizer;
 
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.events.KeyEvent;
 import org.eclipse.swt.events.KeyListener;
-import org.eclipse.swt.events.ModifyEvent;
-import org.eclipse.swt.events.ModifyListener;
 import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.events.SelectionListener;
 import org.eclipse.swt.graphics.Image;
@@ -43,10 +43,8 @@ import org.eclipse.jface.action.Action;
 import org.eclipse.jface.dialogs.Dialog;
 import org.eclipse.jface.layout.PixelConverter;
 import org.eclipse.jface.preference.PreferencePage;
-import org.eclipse.jface.viewers.CheckStateChangedEvent;
 import org.eclipse.jface.viewers.CheckboxTableViewer;
 import org.eclipse.jface.viewers.ColumnWeightData;
-import org.eclipse.jface.viewers.ICheckStateListener;
 import org.eclipse.jface.viewers.ILabelProviderListener;
 import org.eclipse.jface.viewers.IStructuredContentProvider;
 import org.eclipse.jface.viewers.ITableLabelProvider;
@@ -139,7 +137,7 @@ class JavaEditorHoverConfigurationBlock implements IPreferenceConfigurationBlock
 	}
 
 
-	private class JavaEditorTextHoverDescriptorContentProvider implements IStructuredContentProvider {
+	private static class JavaEditorTextHoverDescriptorContentProvider implements IStructuredContentProvider {
 
 		@Override
 		public void inputChanged(Viewer viewer, Object oldInput, Object newInput) {
@@ -281,30 +279,24 @@ class JavaEditorHoverConfigurationBlock implements IPreferenceConfigurationBlock
 		fHoverTableViewer.setContentProvider(new JavaEditorTextHoverDescriptorContentProvider());
 		fHoverTableViewer.setLabelProvider(new JavaEditorTextHoverDescriptorLabelProvider());
 
-		((CheckboxTableViewer)fHoverTableViewer).addCheckStateListener(new ICheckStateListener() {
-			/*
-			 * @see org.eclipse.jface.viewers.ICheckStateListener#checkStateChanged(org.eclipse.jface.viewers.CheckStateChangedEvent)
-			 */
-			@Override
-			public void checkStateChanged(CheckStateChangedEvent event) {
-				String id= ((JavaEditorTextHoverDescriptor)event.getElement()).getId();
-				if (id == null)
-					return;
-				JavaEditorTextHoverDescriptor[] descriptors= getContributedHovers();
-				HoverConfig hoverConfig= null;
-				int i= 0, length= fHoverConfigs.length;
-				while (i < length) {
-					if (id.equals(descriptors[i].getId())) {
-						hoverConfig= fHoverConfigs[i];
-						hoverConfig.fIsEnabled= event.getChecked();
-						fModifierEditor.setEnabled(event.getChecked());
-						fHoverTableViewer.setSelection(new StructuredSelection(descriptors[i]));
-					}
-					i++;
+		((CheckboxTableViewer)fHoverTableViewer).addCheckStateListener(event -> {
+			String id= ((JavaEditorTextHoverDescriptor)event.getElement()).getId();
+			if (id == null)
+				return;
+			JavaEditorTextHoverDescriptor[] descriptors= getContributedHovers();
+			HoverConfig hoverConfig= null;
+			int i= 0, length= fHoverConfigs.length;
+			while (i < length) {
+				if (id.equals(descriptors[i].getId())) {
+					hoverConfig= fHoverConfigs[i];
+					hoverConfig.fIsEnabled= event.getChecked();
+					fModifierEditor.setEnabled(event.getChecked());
+					fHoverTableViewer.setSelection(new StructuredSelection(descriptors[i]));
 				}
-				handleHoverListSelection();
-				updateStatus(hoverConfig);
+				i++;
 			}
+			handleHoverListSelection();
+			updateStatus(hoverConfig);
 		});
 
 		// Text field for modifier string
@@ -323,7 +315,7 @@ class JavaEditorHoverConfigurationBlock implements IPreferenceConfigurationBlock
 
 			@Override
 			public void keyReleased(KeyEvent e) {
-				if (isModifierCandidate && e.stateMask > 0 && e.stateMask == e.stateMask && e.character == 0) {// && e.time -time < 1000) {
+				if (isModifierCandidate && e.stateMask > 0 && e.character == 0) {// && e.time -time < 1000) {
 					String text= fModifierEditor.getText();
 					Point selection= fModifierEditor.getSelection();
 					int i= selection.x - 1;
@@ -355,12 +347,7 @@ class JavaEditorHoverConfigurationBlock implements IPreferenceConfigurationBlock
 			}
 		});
 
-		fModifierEditor.addModifyListener(new ModifyListener() {
-			@Override
-			public void modifyText(ModifyEvent e) {
-				handleModifierModified();
-			}
-		});
+		fModifierEditor.addModifyListener(e -> handleModifierModified());
 
 		// Description
 		Label descriptionLabel= new Label(hoverComposite, SWT.LEFT);
@@ -410,9 +397,7 @@ class JavaEditorHoverConfigurationBlock implements IPreferenceConfigurationBlock
 	void initializeFields() {
 		fModifierEditor.setEnabled(false);
 
-		Iterator<Button> e= fCheckBoxes.keySet().iterator();
-		while (e.hasNext()) {
-			Button b= e.next();
+		for (Button b : fCheckBoxes.keySet()) {
 			String key= fCheckBoxes.get(b);
 			b.setSelection(fStore.getBoolean(key));
 		}
@@ -424,8 +409,8 @@ class JavaEditorHoverConfigurationBlock implements IPreferenceConfigurationBlock
 
 	@Override
 	public void performOk() {
-		StringBuffer buf= new StringBuffer();
-		StringBuffer maskBuf= new StringBuffer();
+		StringBuilder buf= new StringBuilder();
+		StringBuilder maskBuf= new StringBuilder();
 		for (int i= 0; i < fHoverConfigs.length; i++) {
 			buf.append(getContributedHovers()[i].getId());
 			buf.append(JavaEditorTextHoverDescriptor.VALUE_SEPARATOR);
@@ -489,7 +474,7 @@ class JavaEditorHoverConfigurationBlock implements IPreferenceConfigurationBlock
 				modifierString= modifierString.substring(1);
 			}
 
-			if (modifierString.equals(JavaEditorTextHoverDescriptor.NO_MODIFIER))
+			if (JavaEditorTextHoverDescriptor.NO_MODIFIER.equals(modifierString))
 				modifierString= ""; //$NON-NLS-1$
 
 			fHoverConfigs[i].fModifierString= modifierString;
@@ -556,7 +541,7 @@ class JavaEditorHoverConfigurationBlock implements IPreferenceConfigurationBlock
 		while (fStatus.isOK() && i < fHoverConfigs.length) {
 			if (fHoverConfigs[i].fIsEnabled) {
 				String label= getContributedHovers()[i].getLabel();
-				Integer stateMask= new Integer(fHoverConfigs[i].fStateMask);
+				Integer stateMask= fHoverConfigs[i].fStateMask;
 				if (fHoverConfigs[i].fStateMask == -1)
 					fStatus= new StatusInfo(IStatus.ERROR, Messages.format(PreferencesMessages.JavaEditorHoverConfigurationBlock_modifierIsNotValidForHover, new String[] {fHoverConfigs[i].fModifierString, label}));
 				else if (stateMasks.containsKey(stateMask))

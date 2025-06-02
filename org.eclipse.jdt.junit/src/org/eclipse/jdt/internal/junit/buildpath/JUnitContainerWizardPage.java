@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2006, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2006, 2025 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -13,8 +16,6 @@ package org.eclipse.jdt.internal.junit.buildpath;
 import org.eclipse.jdt.junit.JUnitCore;
 
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.events.ModifyEvent;
-import org.eclipse.swt.events.ModifyListener;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Combo;
@@ -40,7 +41,6 @@ import org.eclipse.jdt.internal.junit.BasicElementLabels;
 import org.eclipse.jdt.internal.junit.ui.JUnitMessages;
 import org.eclipse.jdt.internal.junit.util.ExceptionHandler;
 import org.eclipse.jdt.internal.junit.util.JUnitStatus;
-import org.eclipse.jdt.internal.junit.util.JUnitStubUtility;
 
 import org.eclipse.jdt.ui.JavaElementLabels;
 import org.eclipse.jdt.ui.wizards.IClasspathContainerPage;
@@ -53,7 +53,6 @@ import org.eclipse.jdt.internal.ui.util.SWTUtil;
 
 public class JUnitContainerWizardPage extends NewElementWizardPage implements IClasspathContainerPage, IClasspathContainerPageExtension {
 
-	private IJavaProject fProject;
 	private IClasspathEntry fContainerEntryResult;
 	private Combo fVersionCombo;
 	private Text fResolvedPath;
@@ -118,10 +117,7 @@ public class JUnitContainerWizardPage extends NewElementWizardPage implements IC
 		label.setText(JUnitMessages.JUnitContainerWizardPage_combo_label);
 
 		fVersionCombo= new Combo(composite, SWT.READ_ONLY);
-		fVersionCombo.setItems(new String[] {
-				JUnitMessages.JUnitContainerWizardPage_option_junit3,
-				JUnitMessages.JUnitContainerWizardPage_option_junit4
-		});
+		fVersionCombo.setItems(JUnitMessages.JUnitContainerWizardPage_option_junit3, JUnitMessages.JUnitContainerWizardPage_option_junit4, JUnitMessages.JUnitContainerWizardPage_option_junit5);
 		fVersionCombo.setFont(composite.getFont());
 
 		GridData data= new GridData(GridData.BEGINNING, GridData.CENTER, false, false, 1, 1);
@@ -130,15 +126,12 @@ public class JUnitContainerWizardPage extends NewElementWizardPage implements IC
 
 		if (fContainerEntryResult != null && JUnitCore.JUNIT3_CONTAINER_PATH.equals(fContainerEntryResult.getPath())) {
 			fVersionCombo.select(0);
-		} else {
+		} else if (fContainerEntryResult != null && JUnitCore.JUNIT4_CONTAINER_PATH.equals(fContainerEntryResult.getPath())) {
 			fVersionCombo.select(1);
+		} else {
+			fVersionCombo.select(2);
 		}
-		fVersionCombo.addModifyListener(new ModifyListener() {
-			@Override
-			public void modifyText(ModifyEvent e) {
-				doSelectionChanged();
-			}
-		});
+		fVersionCombo.addModifyListener(e -> doSelectionChanged());
 
 		label= new Label(composite, SWT.NONE);
 		label.setFont(composite.getFont());
@@ -168,7 +161,7 @@ public class JUnitContainerWizardPage extends NewElementWizardPage implements IC
 
 		setControl(composite);
 	}
-	
+
 	@Override
 	public void setVisible(boolean visible) {
 		super.setVisible(visible);
@@ -182,7 +175,10 @@ public class JUnitContainerWizardPage extends NewElementWizardPage implements IC
 
 		IClasspathEntry libEntry;
 		IPath containerPath;
-		if (fVersionCombo != null && fVersionCombo.getSelectionIndex() == 1) {
+		if (fVersionCombo != null && fVersionCombo.getSelectionIndex() == 2) {
+			containerPath= JUnitCore.JUNIT5_CONTAINER_PATH;
+			libEntry= BuildPathSupport.getJUnitJupiterApiLibraryEntry();
+		} else if (fVersionCombo != null && fVersionCombo.getSelectionIndex() == 1) {
 			containerPath= JUnitCore.JUNIT4_CONTAINER_PATH;
 			libEntry= BuildPathSupport.getJUnit4LibraryEntry();
 		} else {
@@ -194,10 +190,6 @@ public class JUnitContainerWizardPage extends NewElementWizardPage implements IC
 
 		if (libEntry == null) {
 			status.setError(JUnitMessages.JUnitContainerWizardPage_error_version_not_available);
-		} else if (JUnitCore.JUNIT4_CONTAINER_PATH.equals(containerPath)) {
-			if (fProject != null && !JUnitStubUtility.is50OrHigher(fProject)) {
-				status.setWarning(JUnitMessages.JUnitContainerWizardPage_warning_java5_required);
-			}
 		}
 		fContainerEntryResult= JavaCore.newContainerEntry(containerPath);
 
@@ -220,7 +212,7 @@ public class JUnitContainerWizardPage extends NewElementWizardPage implements IC
 	}
 
 	private String getPathLabel(IPath path) {
-		StringBuffer buf= new StringBuffer(BasicElementLabels.getResourceName(path.lastSegment()));
+		StringBuilder buf= new StringBuilder(BasicElementLabels.getResourceName(path.lastSegment()));
 		buf.append(JavaElementLabels.CONCAT_STRING);
 		buf.append(BasicElementLabels.getPathLabel(path.removeLastSegments(1), true));
 		return buf.toString();
@@ -228,7 +220,6 @@ public class JUnitContainerWizardPage extends NewElementWizardPage implements IC
 
 	@Override
 	public void initialize(IJavaProject project, IClasspathEntry[] currentEntries) {
-		fProject= project;
 	}
 
 }

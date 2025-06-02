@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -25,12 +28,16 @@ import org.eclipse.ui.PlatformUI;
 
 import org.eclipse.ui.texteditor.IUpdate;
 
+import org.eclipse.jdt.core.IClassFile;
 import org.eclipse.jdt.core.IInitializer;
 import org.eclipse.jdt.core.IJavaElement;
+import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.IMember;
+import org.eclipse.jdt.core.IOrdinaryClassFile;
 import org.eclipse.jdt.core.ISourceRange;
 import org.eclipse.jdt.core.ISourceReference;
 import org.eclipse.jdt.core.IType;
+import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
 import org.eclipse.jdt.core.SourceRange;
 import org.eclipse.jdt.core.ToolFactory;
@@ -112,7 +119,10 @@ public class GoToNextPreviousMemberAction extends Action implements IUpdate {
 	private IType[] getTypes() throws JavaModelException {
 		IEditorInput input= fEditor.getEditorInput();
 		if (input instanceof IClassFileEditorInput) {
-			return new IType[] { ((IClassFileEditorInput)input).getClassFile().getType() };
+			IClassFile classFile= ((IClassFileEditorInput)input).getClassFile();
+			if (classFile instanceof IOrdinaryClassFile)
+				return new IType[] { ((IOrdinaryClassFile) classFile).getType() };
+			return new IType[0];
 		} else {
 			return JavaPlugin.getDefault().getWorkingCopyManager().getWorkingCopy(input).getAllTypes();
 		}
@@ -139,7 +149,7 @@ public class GoToNextPreviousMemberAction extends Action implements IUpdate {
 			if (offsetArray.length == 0)
 				return oldSourceRange;
 			Arrays.sort(offsetArray);
-			Integer oldOffset= new Integer(oldSourceRange.getOffset());
+			int oldOffset= oldSourceRange.getOffset();
 			int index= Arrays.binarySearch(offsetArray, oldOffset);
 
 			if (fIsGotoNext)
@@ -153,7 +163,7 @@ public class GoToNextPreviousMemberAction extends Action implements IUpdate {
 	 	}
 	}
 
-	private static Integer getPreviousOffset(int index, Integer[] offsetArray, Integer oldOffset) {
+	private static Integer getPreviousOffset(int index, Integer[] offsetArray, int oldOffset) {
 		if (index == -1)
 			return oldOffset;
 		if (index == 0)
@@ -165,7 +175,7 @@ public class GoToNextPreviousMemberAction extends Action implements IUpdate {
 		return offsetArray[absIndex - 2];
 	}
 
-	private static Integer getNextOffset(int index, Integer[] offsetArray, Integer oldOffset) {
+	private static Integer getNextOffset(int index, Integer[] offsetArray, int oldOffset) {
 		if (index == -1)
 			return offsetArray[0];
 
@@ -189,13 +199,12 @@ public class GoToNextPreviousMemberAction extends Action implements IUpdate {
 	}
 
 	private static ISourceRange createNewSourceRange(Integer offset){
-		return new SourceRange(offset.intValue(), 0);
+		return new SourceRange(offset, 0);
 	}
 
 	private static Integer[] createOffsetArray(IType[] types) throws JavaModelException {
 		List<Integer> result= new ArrayList<>();
-		for (int i= 0; i < types.length; i++) {
-			IType iType= types[i];
+		for (IType iType : types) {
 			addOffset(result, iType.getNameRange().getOffset());
 			addOffset(result, iType.getSourceRange().getOffset() + iType.getSourceRange().getLength());
 			addMemberOffsetList(result, iType.getMethods());
@@ -206,8 +215,8 @@ public class GoToNextPreviousMemberAction extends Action implements IUpdate {
 	}
 
 	private static void addMemberOffsetList(List<Integer> result, IMember[] members) throws JavaModelException {
-		for (int i= 0; i < members.length; i++) {
-			addOffset(result, getOffset(members[i]));
+		for (IMember member : members) {
+			addOffset(result, getOffset(member));
 		}
 	}
 
@@ -223,7 +232,15 @@ public class GoToNextPreviousMemberAction extends Action implements IUpdate {
 
 	private static int firstOpeningBraceOffset(IInitializer iInitializer) throws JavaModelException {
 		try {
-			IScanner scanner= ToolFactory.createScanner(false, false, false, false);
+			IScanner scanner;
+			IJavaProject project = iInitializer.getJavaProject();
+	        if (project != null) {
+	            String sourceLevel = project.getOption(JavaCore.COMPILER_SOURCE, true);
+	            String complianceLevel = project.getOption(JavaCore.COMPILER_COMPLIANCE, true);
+	            scanner = ToolFactory.createScanner(false, false, false, sourceLevel, complianceLevel);
+	        } else {
+	        	scanner= ToolFactory.createScanner(false, false, false, false);
+	        }
 			scanner.setSource(iInitializer.getSource().toCharArray());
 			int token= scanner.getNextToken();
 			while (token != ITerminalSymbols.TokenNameEOF && token != ITerminalSymbols.TokenNameLBRACE)
@@ -244,6 +261,6 @@ public class GoToNextPreviousMemberAction extends Action implements IUpdate {
 
 	private static void addOffset(List<Integer> result, int offset) {
 		if (offset >= 0)
-			result.add(new Integer(offset));
+			result.add(offset);
 	}
 }

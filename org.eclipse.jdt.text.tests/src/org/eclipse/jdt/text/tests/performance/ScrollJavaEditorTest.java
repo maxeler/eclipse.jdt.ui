@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -35,8 +38,6 @@ public class ScrollJavaEditorTest extends ScrollEditorTest {
 
 	/**
 	 * Measure the time spent while scrolling page wise in the Java editor.
-	 *
-	 * @throws Exception
 	 */
 	public void testScrollJavaEditorPageWise() throws Exception {
 		measure(PAGE_WISE);
@@ -44,8 +45,6 @@ public class ScrollJavaEditorTest extends ScrollEditorTest {
 
 	/**
 	 * Measure the time spent while scrolling line wise in the Java editor.
-	 *
-	 * @throws Exception
 	 */
 	public void testScrollJavaEditorLineWiseMoveCaret2() throws Exception {
 		measure(LINE_WISE);
@@ -54,8 +53,6 @@ public class ScrollJavaEditorTest extends ScrollEditorTest {
 	/**
 	 * Measure the time spent while scrolling and selecting line wise in the
 	 * Java editor.
-	 *
-	 * @throws Exception
 	 */
 	public void testScrollJavaEditorLineWiseSelect2() throws Exception {
 		measure(LINE_WISE_SELECT);
@@ -64,8 +61,6 @@ public class ScrollJavaEditorTest extends ScrollEditorTest {
 	/**
 	 * Measure the time spent while scrolling line wise without moving the
 	 * caret in the Java editor.
-	 *
-	 * @throws Exception
 	 */
 	public void testScrollJavaEditorLineWise2() throws Exception {
 		measure(LINE_WISE_NO_CARET_MOVE);
@@ -74,8 +69,6 @@ public class ScrollJavaEditorTest extends ScrollEditorTest {
 	/**
 	 * Measure the time spent while scrolling line wise without moving the
 	 * caret in the Java editor, holding the key combination down.
-	 *
-	 * @throws Exception
 	 */
 	public void testScrollJavaEditorLineWiseSelectHoldKeys() throws Exception {
 		if (BUG_HOLDING_SCROLL_TESTS_DISABLED) {
@@ -88,8 +81,6 @@ public class ScrollJavaEditorTest extends ScrollEditorTest {
 	/**
 	 * Measure the time spent while scrolling line wise without moving the
 	 * caret in the Java editor, holding the key combination down.
-	 *
-	 * @throws Exception
 	 */
 	public void testScrollJavaEditorLineWiseHoldKeys() throws Exception {
 		if (BUG_HOLDING_SCROLL_TESTS_DISABLED) {

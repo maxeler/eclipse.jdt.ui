@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,7 +14,6 @@
 package org.eclipse.jdt.internal.ui.refactoring;
 
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -39,13 +41,10 @@ class ChangeTypeContentProvider implements ITreeContentProvider {
 			return ((RootType)element).getChildren();
 		}
 		ITypeBinding[] superTypes = CollectionsUtil.toArray(getDirectSuperTypes((ITypeBinding)element), ITypeBinding.class);
-		Arrays.sort(superTypes, new Comparator<ITypeBinding>(){
-			@Override
-			public int compare(ITypeBinding o1, ITypeBinding o2) {
-				String name1 = o1.getQualifiedName();
-				String name2 = o2.getQualifiedName();
-				return name1.compareTo(name2);
-			}
+		Arrays.sort(superTypes, (o1, o2) -> {
+			String name1 = o1.getQualifiedName();
+			String name2 = o2.getQualifiedName();
+			return name1.compareTo(name2);
 		});
 		return superTypes;
 	}
@@ -62,9 +61,7 @@ class ChangeTypeContentProvider implements ITreeContentProvider {
 			result.add(type.getSuperclass());
 		}
 		ITypeBinding[] interfaces= type.getInterfaces();
-		for (int i=0; i < interfaces.length; i++){
-			result.add(interfaces[i]);
-		}
+		result.addAll(Arrays.asList(interfaces));
 		if (fGeneralizeType.getOriginalType().isInterface() && type != fGeneralizeType.getObject()){
 			result.add(fGeneralizeType.getObject());
 		}

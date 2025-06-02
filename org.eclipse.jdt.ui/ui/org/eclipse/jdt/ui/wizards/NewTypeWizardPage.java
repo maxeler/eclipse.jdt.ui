@@ -1,23 +1,30 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *     John Kaplan, johnkaplantech@gmail.com - 108071 [code templates] template for body of newly created class
+ *     Microsoft Corporation - [templates][content assist] - Extract the UI related code - https://bugs.eclipse.org/549989
  *******************************************************************************/
 package org.eclipse.jdt.ui.wizards;
 
 import java.lang.reflect.InvocationTargetException;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.eclipse.equinox.bidi.StructuredTextTypeHandlerFactory;
 
@@ -26,8 +33,6 @@ import org.eclipse.swt.events.KeyAdapter;
 import org.eclipse.swt.events.KeyEvent;
 import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.events.SelectionListener;
-import org.eclipse.swt.events.VerifyEvent;
-import org.eclipse.swt.events.VerifyListener;
 import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
@@ -46,7 +51,7 @@ import org.eclipse.core.runtime.IPath;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.NullProgressMonitor;
-import org.eclipse.core.runtime.SubProgressMonitor;
+import org.eclipse.core.runtime.SubMonitor;
 
 import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.ResourcesPlugin;
@@ -82,6 +87,7 @@ import org.eclipse.jdt.core.IField;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.IMethod;
+import org.eclipse.jdt.core.IModuleDescription;
 import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.ISourceRange;
@@ -95,39 +101,45 @@ import org.eclipse.jdt.core.compiler.IProblem;
 import org.eclipse.jdt.core.compiler.IScanner;
 import org.eclipse.jdt.core.compiler.ITerminalSymbols;
 import org.eclipse.jdt.core.compiler.InvalidInputException;
+import org.eclipse.jdt.core.dom.AST;
 import org.eclipse.jdt.core.dom.ASTNode;
 import org.eclipse.jdt.core.dom.ASTParser;
 import org.eclipse.jdt.core.dom.AbstractTypeDeclaration;
 import org.eclipse.jdt.core.dom.CompilationUnit;
 import org.eclipse.jdt.core.dom.ITypeBinding;
 import org.eclipse.jdt.core.dom.ImportDeclaration;
-import org.eclipse.jdt.core.dom.ParameterizedType;
 import org.eclipse.jdt.core.dom.Type;
+import org.eclipse.jdt.core.dom.TypeDeclaration;
+import org.eclipse.jdt.core.dom.rewrite.ASTRewrite;
 import org.eclipse.jdt.core.dom.rewrite.ImportRewrite;
 import org.eclipse.jdt.core.dom.rewrite.ImportRewrite.ImportRewriteContext;
 import org.eclipse.jdt.core.formatter.CodeFormatter;
+import org.eclipse.jdt.core.manipulation.CodeGeneration;
 import org.eclipse.jdt.core.search.IJavaSearchConstants;
 import org.eclipse.jdt.core.search.IJavaSearchScope;
 import org.eclipse.jdt.core.search.SearchEngine;
 
+import org.eclipse.jdt.internal.core.manipulation.StubUtility;
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
+import org.eclipse.jdt.internal.core.manipulation.util.Strings;
 import org.eclipse.jdt.internal.corext.codemanipulation.AddUnimplementedConstructorsOperation;
 import org.eclipse.jdt.internal.corext.codemanipulation.AddUnimplementedMethodsOperation;
 import org.eclipse.jdt.internal.corext.codemanipulation.CodeGenerationSettings;
 import org.eclipse.jdt.internal.corext.codemanipulation.ContextSensitiveImportRewriteContext;
-import org.eclipse.jdt.internal.corext.codemanipulation.StubUtility;
 import org.eclipse.jdt.internal.corext.dom.ASTNodes;
+import org.eclipse.jdt.internal.corext.dom.IASTSharedValues;
 import org.eclipse.jdt.internal.corext.dom.TokenScanner;
 import org.eclipse.jdt.internal.corext.refactoring.StubTypeContext;
 import org.eclipse.jdt.internal.corext.refactoring.TypeContextChecker;
-import org.eclipse.jdt.internal.corext.template.java.JavaContext;
+import org.eclipse.jdt.internal.corext.refactoring.structure.ASTNodeSearchUtil;
+import org.eclipse.jdt.internal.corext.refactoring.structure.CompilationUnitRewrite;
+import org.eclipse.jdt.internal.corext.template.java.TemplateUtils;
 import org.eclipse.jdt.internal.corext.util.CodeFormatterUtil;
 import org.eclipse.jdt.internal.corext.util.JavaConventionsUtil;
 import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 import org.eclipse.jdt.internal.corext.util.Messages;
 import org.eclipse.jdt.internal.corext.util.Resources;
-import org.eclipse.jdt.internal.corext.util.Strings;
 
-import org.eclipse.jdt.ui.CodeGeneration;
 import org.eclipse.jdt.ui.JavaElementLabelProvider;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
@@ -136,15 +148,15 @@ import org.eclipse.jdt.internal.ui.dialogs.FilteredTypesSelectionDialog;
 import org.eclipse.jdt.internal.ui.dialogs.StatusInfo;
 import org.eclipse.jdt.internal.ui.dialogs.TableTextCellEditor;
 import org.eclipse.jdt.internal.ui.dialogs.TextFieldNavigationHandler;
-import org.eclipse.jdt.internal.ui.javaeditor.ASTProvider;
 import org.eclipse.jdt.internal.ui.preferences.CodeTemplatePreferencePage;
 import org.eclipse.jdt.internal.ui.preferences.JavaPreferencesSettings;
+import org.eclipse.jdt.internal.ui.preferences.formatter.FormatterProfileManager;
 import org.eclipse.jdt.internal.ui.refactoring.contentassist.CompletionContextRequestor;
 import org.eclipse.jdt.internal.ui.refactoring.contentassist.ControlContentAssistHelper;
 import org.eclipse.jdt.internal.ui.refactoring.contentassist.JavaPackageCompletionProcessor;
 import org.eclipse.jdt.internal.ui.refactoring.contentassist.JavaTypeCompletionProcessor;
+import org.eclipse.jdt.internal.ui.util.Progress;
 import org.eclipse.jdt.internal.ui.util.SWTUtil;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 import org.eclipse.jdt.internal.ui.wizards.NewWizardMessages;
 import org.eclipse.jdt.internal.ui.wizards.SuperInterfaceSelectionDialog;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.DialogField;
@@ -179,6 +191,8 @@ import org.eclipse.jdt.internal.ui.wizards.dialogfields.StringDialogField;
  * @since 2.0
  */
 public abstract class NewTypeWizardPage extends NewContainerWizardPage {
+
+	private static final Pattern NUM_PATTERN= Pattern.compile("[0-9]+$"); //$NON-NLS-1$
 
 	/**
 	 * Class used in stub creation routines to add needed imports to a
@@ -222,7 +236,7 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 		 * @param insertPosition the offset where the import will be used
 		 * @return Returns the simple type name that can be used in the code or the
 		 * fully qualified type name if an import conflict prevented the import.
-		 * 
+		 *
 		 * @since 3.8
 		 */
 		public String addImport(String qualifiedTypeName, int insertPosition) {
@@ -254,14 +268,14 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 		 *
 		 * @return Returns the simple type name that can be used in the code or the
 		 * fully qualified type name if an import conflict prevented the import.
-		 * 
+		 *
 		 * @since 3.8
 		 */
 		public String addImport(ITypeBinding typeBinding, int insertPosition) {
 			ImportRewriteContext context= new ContextSensitiveImportRewriteContext(fAstRoot, insertPosition, fImportsRewrite);
 			return fImportsRewrite.addImport(typeBinding, context);
 		}
-		
+
 		/**
 		 * Adds a new import declaration for a static type that is sorted in the existing imports.
 		 * If an import already exists or the import would conflict with an import
@@ -307,6 +321,10 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 	public int F_FINAL = Flags.AccFinal;
 	/** Abstract property flag. See The Java Virtual Machine Specification for more details. */
 	public int F_ABSTRACT = Flags.AccAbstract;
+	/** Non-Sealed access Flag. */
+	private int F_NON_SEALED = Flags.AccNonSealed;
+	/** Sealed access Flag. */
+	private int F_SEALED = Flags.AccSealed;
 
 	private final static String PAGE_NAME= "NewTypeWizardPage"; //$NON-NLS-1$
 
@@ -324,24 +342,50 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 	protected final static String INTERFACES= PAGE_NAME + ".interfaces"; //$NON-NLS-1$
 	/** Field ID of the modifier check boxes. */
 	protected final static String MODIFIERS= PAGE_NAME + ".modifiers"; //$NON-NLS-1$
+	/** Field ID of the modifier check boxes.
+	 * @since 3.25*/
+	protected final static String SEALEDMODIFIERS= PAGE_NAME + ".sealedmodifiers"; //$NON-NLS-1$
 	/** Field ID of the method stubs check boxes. */
 	protected final static String METHODS= PAGE_NAME + ".methods"; //$NON-NLS-1$
 
 	private static class InterfaceWrapper {
-		public String interfaceName;
+		private String interfaceName;
+		private IType type;
 
 		public InterfaceWrapper(String interfaceName) {
+			this(interfaceName, null);
+		}
+
+		public InterfaceWrapper(String interfaceName, IType type) {
 			this.interfaceName= interfaceName;
+			this.type= type;
 		}
 
 		@Override
 		public int hashCode() {
-			return interfaceName.hashCode();
+			int hashCode= interfaceName.hashCode();
+			if (type != null) {
+				hashCode &= type.hashCode();
+			}
+			return hashCode;
 		}
 
 		@Override
 		public boolean equals(Object obj) {
-			return obj != null && getClass().equals(obj.getClass()) && ((InterfaceWrapper) obj).interfaceName.equals(interfaceName);
+			return obj != null && getClass().equals(obj.getClass()) && ((InterfaceWrapper) obj).interfaceName.equals(interfaceName) && ((InterfaceWrapper) obj).type == type ;
+		}
+
+		public void setInterfaceName(String newName, IType type) {
+			this.type= type;
+			this.interfaceName= newName;
+		}
+
+		public String getInterfaceName() {
+			return this.interfaceName;
+		}
+
+		public IType getType() {
+			return this.type;
 		}
 	}
 
@@ -354,7 +398,7 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 
 		@Override
 		public String getText(Object element) {
-			return BasicElementLabels.getJavaElementName(((InterfaceWrapper) element).interfaceName);
+			return BasicElementLabels.getJavaElementName(((InterfaceWrapper) element).getInterfaceName());
 		}
 
 		@Override
@@ -378,6 +422,7 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 	 * a handle to the type to be created (does usually not exist, can be null)
 	 */
 	private IType fCurrType;
+	private IType fSuperClass;
 	private StringDialogField fTypeNameDialogField;
 
 	private StringButtonDialogField fSuperClassDialogField;
@@ -385,12 +430,20 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 
 	private SelectionButtonDialogFieldGroup fAccMdfButtons;
 	private SelectionButtonDialogFieldGroup fOtherMdfButtons;
+	private SelectionButtonDialogFieldGroup fSealedMdfButtons;
 
-	private SelectionButtonDialogField fAddCommentButton;
+	private boolean fIsSealedSupported;
+	private boolean fResetSuperClass= true;
+	/**
+	 * @noreference This field is not intended to be referenced by clients.
+	 */
+	protected SelectionButtonDialogField fAddCommentButton;
 	private boolean fUseAddCommentButtonValue; // used for compatibility: Wizards that don't show the comment button control
 	// will use the preferences settings
 
 	private IType fCreatedType;
+
+	private ITypeBinding fCreatedTypeBinding;
 
 	private JavaPackageCompletionProcessor fCurrPackageCompletionProcessor;
 	private JavaTypeCompletionProcessor fEnclosingTypeCompletionProcessor;
@@ -404,8 +457,27 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 	protected IStatus fModifierStatus;
 	protected IStatus fSuperInterfacesStatus;
 
-	private final int PUBLIC_INDEX= 0, DEFAULT_INDEX= 1, PRIVATE_INDEX= 2, PROTECTED_INDEX= 3;
-	private final int ABSTRACT_INDEX= 0, FINAL_INDEX= 1, STATIC_INDEX= 2, ENUM_ANNOT_STATIC_INDEX= 1;
+	/**
+	 * @since 3.25
+	 */
+	protected IStatus fSealedModifierStatus;
+
+	/**
+	 * @since 3.25
+	 */
+	protected IStatus fSealedSuperClassStatus;
+
+	/**
+	 * @since 3.25
+	 */
+	protected IStatus fSealedSuperInterfacesStatus;
+
+
+	private TypeFieldsAdapter fTypeFieldAdapter;
+
+	private static final int PUBLIC_INDEX= 0, DEFAULT_INDEX= 1, PRIVATE_INDEX= 2, PROTECTED_INDEX= 3;
+	private static final int ABSTRACT_INDEX= 0, FINAL_INDEX= 1, STATIC_INDEX= 2, ENUM_ANNOT_STATIC_INDEX= 1;
+	private static final int SEALED_FINAL_INDEX= 3, SEALED_INDEX= 1, NON_SEALED_INDEX= 2;
 
 	private int fTypeKind;
 
@@ -434,6 +506,13 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 	public static final int ANNOTATION_TYPE = 4;
 
 	/**
+	 * Constant to signal that the created type is an record.
+	 * @since 3.21
+	 * @noreference This field is not intended to be referenced by clients.
+	 */
+	public static final int RECORD_TYPE = 5;
+
+	/**
 	 * Creates a new <code>NewTypeWizardPage</code>.
 	 *
 	 * @param isClass <code>true</code> if a new class is to be created; otherwise
@@ -458,28 +537,28 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 
 	    fCreatedType= null;
 
-		TypeFieldsAdapter adapter= new TypeFieldsAdapter();
+		fTypeFieldAdapter= new TypeFieldsAdapter();
 
-		fPackageDialogField= new StringButtonStatusDialogField(adapter);
-		fPackageDialogField.setDialogFieldListener(adapter);
+		fPackageDialogField= new StringButtonStatusDialogField(fTypeFieldAdapter);
+		fPackageDialogField.setDialogFieldListener(fTypeFieldAdapter);
 		fPackageDialogField.setLabelText(getPackageLabel());
 		fPackageDialogField.setButtonLabel(NewWizardMessages.NewTypeWizardPage_package_button);
 		fPackageDialogField.setStatusWidthHint(NewWizardMessages.NewTypeWizardPage_default);
 
 		fEnclosingTypeSelection= new SelectionButtonDialogField(SWT.CHECK);
-		fEnclosingTypeSelection.setDialogFieldListener(adapter);
+		fEnclosingTypeSelection.setDialogFieldListener(fTypeFieldAdapter);
 		fEnclosingTypeSelection.setLabelText(getEnclosingTypeLabel());
 
-		fEnclosingTypeDialogField= new StringButtonDialogField(adapter);
-		fEnclosingTypeDialogField.setDialogFieldListener(adapter);
+		fEnclosingTypeDialogField= new StringButtonDialogField(fTypeFieldAdapter);
+		fEnclosingTypeDialogField.setDialogFieldListener(fTypeFieldAdapter);
 		fEnclosingTypeDialogField.setButtonLabel(NewWizardMessages.NewTypeWizardPage_enclosing_button);
 
 		fTypeNameDialogField= new StringDialogField();
-		fTypeNameDialogField.setDialogFieldListener(adapter);
+		fTypeNameDialogField.setDialogFieldListener(fTypeFieldAdapter);
 		fTypeNameDialogField.setLabelText(getTypeNameLabel());
 
-		fSuperClassDialogField= new StringButtonDialogField(adapter);
-		fSuperClassDialogField.setDialogFieldListener(adapter);
+		fSuperClassDialogField= new StringButtonDialogField(fTypeFieldAdapter);
+		fSuperClassDialogField.setDialogFieldListener(fTypeFieldAdapter);
 		fSuperClassDialogField.setLabelText(getSuperClassLabel());
 		fSuperClassDialogField.setButtonLabel(NewWizardMessages.NewTypeWizardPage_superclass_button);
 
@@ -488,8 +567,8 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 			/* 1 */ null,
 			NewWizardMessages.NewTypeWizardPage_interfaces_remove
 		};
-		fSuperInterfacesDialogField= new ListDialogField<>(adapter, addButtons, new InterfacesListLabelProvider());
-		fSuperInterfacesDialogField.setDialogFieldListener(adapter);
+		fSuperInterfacesDialogField= new ListDialogField<>(fTypeFieldAdapter, addButtons, new InterfacesListLabelProvider());
+		fSuperInterfacesDialogField.setDialogFieldListener(fTypeFieldAdapter);
 		fSuperInterfacesDialogField.setTableColumns(new ListDialogField.ColumnsDescription(1, false));
 		fSuperInterfacesDialogField.setLabelText(getSuperInterfacesLabel());
 		fSuperInterfacesDialogField.setRemoveButtonIndex(2);
@@ -501,7 +580,7 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 			NewWizardMessages.NewTypeWizardPage_modifiers_protected
 		};
 		fAccMdfButtons= new SelectionButtonDialogFieldGroup(SWT.RADIO, buttonNames1, 4);
-		fAccMdfButtons.setDialogFieldListener(adapter);
+		fAccMdfButtons.setDialogFieldListener(fTypeFieldAdapter);
 		fAccMdfButtons.setLabelText(getModifiersLabel());
 		fAccMdfButtons.setSelection(0, true);
 
@@ -519,12 +598,16 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 					NewWizardMessages.NewTypeWizardPage_modifiers_static
 		        };
 		    }
-		    else
-		        buttonNames2= new String[] {};
+			else {
+				if (fTypeKind == RECORD_TYPE) {
+					buttonNames2= new String[] {NewWizardMessages.NewTypeWizardPage_modifiers_static};
+				} else
+					buttonNames2= new String[] {};
+			}
 		}
 
 		fOtherMdfButtons= new SelectionButtonDialogFieldGroup(SWT.CHECK, buttonNames2, 4);
-		fOtherMdfButtons.setDialogFieldListener(adapter);
+		fOtherMdfButtons.setDialogFieldListener(fTypeFieldAdapter);
 
 		fAccMdfButtons.enableSelectionButton(PRIVATE_INDEX, false);
 		fAccMdfButtons.enableSelectionButton(PROTECTED_INDEX, false);
@@ -554,6 +637,57 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 		fSuperClassStatus= new StatusInfo();
 		fSuperInterfacesStatus= new StatusInfo();
 		fModifierStatus= new StatusInfo();
+		fSealedModifierStatus= new StatusInfo();
+		fSealedSuperClassStatus= new StatusInfo();
+		fSealedSuperInterfacesStatus= new StatusInfo();
+	}
+
+	private void initOtherButtons() {
+		String[] buttonNames3= null;
+		switch (fTypeKind) {
+			case CLASS_TYPE:
+				if (fIsSealedSupported) {
+					buttonNames3= new String[] {
+							NewWizardMessages.NewTypeWizardPage_none_label,
+							NewWizardMessages.NewTypeWizardPage_modifiers_sealed,
+							NewWizardMessages.NewTypeWizardPage_modifiers_non_sealed,
+							NewWizardMessages.NewTypeWizardPage_modifiers_final
+					};
+				}
+				break;
+			case INTERFACE_TYPE:
+				if (fIsSealedSupported) {
+					buttonNames3= new String[] {
+							NewWizardMessages.NewTypeWizardPage_none_label,
+							NewWizardMessages.NewTypeWizardPage_modifiers_sealed,
+							NewWizardMessages.NewTypeWizardPage_modifiers_non_sealed
+					};
+				}
+				//$FALL-THROUGH$
+			default:
+				// do nothing
+
+		}
+		fSealedMdfButtons= null;
+		if (buttonNames3 != null) {
+			fSealedMdfButtons= new SelectionButtonDialogFieldGroup(SWT.RADIO, buttonNames3, 4);
+			fSealedMdfButtons.setDialogFieldListener(fTypeFieldAdapter);
+			fSealedMdfButtons.enableSelectionButton(SEALED_INDEX, false);
+			fSealedMdfButtons.enableSelectionButton(NON_SEALED_INDEX, false);
+			fSealedMdfButtons.enableSelectionButton(SEALED_FINAL_INDEX, true);
+			fOtherMdfButtons.enableSelectionButton(FINAL_INDEX, false);
+
+			switch (fTypeKind) {
+				case CLASS_TYPE:
+				case INTERFACE_TYPE:
+					if (fIsSealedSupported) {
+						fSealedMdfButtons.enableSelectionButton(SEALED_INDEX, true);
+					}
+					break;
+				default:
+					// do nothing
+			}
+		}
 	}
 
 	/**
@@ -572,6 +706,7 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 
 		if (elem != null) {
 			project= elem.getJavaProject();
+			setIsNonSealedSupported(project);
 			pack= (IPackageFragment) elem.getAncestor(IJavaElement.PACKAGE_FRAGMENT);
 			if (pack == null && project != null) {
 				pack= getPackage(project);
@@ -614,7 +749,7 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 		if (selection != null) {
 			String text= selection.getText();
 			if (text != null && validateJavaTypeName(text, project).isOK()) {
-				typeName= text;
+				typeName= getUniqueJavaTypeName (pack, text);
 			}
 		}
 
@@ -630,17 +765,55 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 	}
 
 	/**
+	 * Generate a unique type name for some initially given name under the given package fragment.
+	 *
+	 * @param pack the package fragment under which to check for uniqueness
+	 * @param name the type name to check for uniqueness
+	 * @return a type name string that is unique under the given package fragment. If the initial
+	 *         type name is not unique, it is suffixed with a number greater than or equal to 2.
+	 * @since 3.17
+	 */
+	protected String getUniqueJavaTypeName(IPackageFragment pack, String name) {
+		String typeName= name;
+		if (pack != null) {
+			IResource resource= null;
+			boolean initial= true;
+			while (resource == null || resource.exists()) {
+				typeName= Signature.getSimpleName(typeName);
+				Matcher m= NUM_PATTERN.matcher(typeName);
+				if (m.find()) {
+					// String ends with a number: increment it by 1
+					BigDecimal newNumber= null;
+					try {
+						newNumber= new BigDecimal(m.group()).add(new BigDecimal(1));
+						typeName= m.replaceFirst(newNumber.toPlainString());
+					} catch (NumberFormatException e) {
+						typeName= m.replaceFirst("2"); //$NON-NLS-1$
+					}
+				} else {
+					typeName+= (initial ? "" : "2"); //$NON-NLS-1$ //$NON-NLS-2$
+					initial= false;
+				}
+
+				ICompilationUnit cu= pack.getCompilationUnit(getCompilationUnitName(typeName));
+				resource= cu.getResource();
+			}
+		}
+		return typeName;
+	}
+
+	/**
 	 * Checks if the package field has to be pre-filled in this page and returns the package
 	 * fragment to be used for that. The package fragment has the name of the project if the source
 	 * folder does not contain any package and if the project name is a valid package name. If the
 	 * source folder contains exactly one package then the name of that package is used as the
 	 * package fragment's name. <code>null</code> is returned if none of the above is applicable.
-	 * 
+	 *
 	 * @param javaProject the containing Java project of the selection used to initialize this page
-	 * 
+	 *
 	 * @return the package fragment to be pre-filled in this page or <code>null</code> if no
 	 *         suitable package can be suggested for the given project
-	 * 
+	 *
 	 * @since 3.9
 	 */
 	private IPackageFragment getPackage(IJavaProject javaProject) {
@@ -671,7 +844,7 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 							}
 						}
 					}
-					if (noOfPackages == 1) { // use package name
+					if (thePackage != null) { // use package name
 						packName= thePackage.getElementName();
 						return pkgFragmentRoot.getPackageFragment(packName);
 					}
@@ -685,14 +858,14 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 
 	private static IStatus validateJavaTypeName(String text, IJavaProject project) {
 		if (project == null || !project.exists()) {
-			return JavaConventions.validateJavaTypeName(text, JavaCore.VERSION_1_3, JavaCore.VERSION_1_3);
+			return JavaConventions.validateJavaTypeName(text, JavaCore.VERSION_1_8, JavaCore.VERSION_1_8, null);
 		}
 		return JavaConventionsUtil.validateJavaTypeName(text, project);
 	}
 
 	private static IStatus validatePackageName(String text, IJavaProject project) {
 		if (project == null || !project.exists()) {
-			return JavaConventions.validatePackageName(text, JavaCore.VERSION_1_3, JavaCore.VERSION_1_3);
+			return JavaConventions.validatePackageName(text, JavaCore.VERSION_1_8, JavaCore.VERSION_1_8);
 		}
 		return JavaConventionsUtil.validatePackageName(text, project);
 	}
@@ -835,23 +1008,20 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 		Text text= fTypeNameDialogField.getTextControl(null);
 		LayoutUtil.setWidthHint(text, getMaxFieldWidth());
 		TextFieldNavigationHandler.install(text);
-		
-		text.addVerifyListener(new VerifyListener() {
-			@Override
-			public void verifyText(VerifyEvent e) {
-				if (fCanModifyPackage && ! fEnclosingTypeSelection.isSelected() && e.start == 0 && e.end == ((Text) e.widget).getCharCount()) {
-					String typeNameWithoutParameters= getTypeNameWithoutParameters(e.text);
-					int lastDot= typeNameWithoutParameters.lastIndexOf('.');
-					if (lastDot == -1 || lastDot == typeNameWithoutParameters.length() - 1)
-						return;
-					
-					String pack= typeNameWithoutParameters.substring(0, lastDot);
-					if (validatePackageName(pack, null).getSeverity() == IStatus.ERROR)
-						return;
-					
-					fPackageDialogField.setText(pack);
-					e.text= e.text.substring(lastDot + 1);
-				}
+
+		text.addVerifyListener(e -> {
+			if (fCanModifyPackage && ! fEnclosingTypeSelection.isSelected() && e.start == 0 && e.end == ((Text) e.widget).getCharCount()) {
+				String typeNameWithoutParameters= getTypeNameWithoutParameters(getTypeNameWithoutExtension(e.text));
+				int lastDot= typeNameWithoutParameters.lastIndexOf('.');
+				if (lastDot == -1 || lastDot == typeNameWithoutParameters.length() - 1)
+					return;
+
+				String pack= typeNameWithoutParameters.substring(0, lastDot);
+				if (validatePackageName(pack, null).getSeverity() == IStatus.ERROR)
+					return;
+
+				fPackageDialogField.setText(pack);
+				e.text= e.text.substring(lastDot + 1);
 			}
 		});
 	}
@@ -873,13 +1043,25 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 
 		DialogField.createEmptySpace(composite);
 
-		if (fTypeKind == CLASS_TYPE) {
+		if (fTypeKind == CLASS_TYPE || fTypeKind == INTERFACE_TYPE) {
 			DialogField.createEmptySpace(composite);
 
 			control= fOtherMdfButtons.getSelectionButtonsGroup(composite);
 			gd= new GridData(GridData.HORIZONTAL_ALIGN_FILL);
-			gd.horizontalSpan= nColumns - 2;
+			if (fSealedMdfButtons != null) {
+				gd.horizontalSpan= nColumns - 1;
+			} else {
+				gd.horizontalSpan= nColumns - 2;
+			}
 			control.setLayoutData(gd);
+
+			if (fSealedMdfButtons != null) {
+				DialogField.createEmptySpace(composite);
+				control= fSealedMdfButtons.getSelectionButtonsGroup(composite);
+				gd= new GridData(GridData.HORIZONTAL_ALIGN_FILL);
+				gd.horizontalSpan= nColumns - 2;
+				control.setLayoutData(gd);
+			}
 
 			DialogField.createEmptySpace(composite);
 		}
@@ -930,7 +1112,7 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 				BidiUtils.applyBidiProcessing(text, StructuredTextTypeHandlerFactory.JAVA);
 				return control;
 			}
-			
+
 		    @Override
 			protected void doSetFocus() {
 		        if (text != null) {
@@ -962,12 +1144,19 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 				if (element instanceof Item)
 					element = ((Item) element).getData();
 
-				((InterfaceWrapper) element).interfaceName= (String) value;
+				IType interfaceType= null;
+				try {
+					interfaceType= findType(getJavaProject(), (String) value);
+				} catch (JavaModelException e) {
+					//do nothing
+				}
+				((InterfaceWrapper) element).setInterfaceName((String) value, interfaceType);
+
 				fSuperInterfacesDialogField.elementChanged((InterfaceWrapper) element);
 			}
 			@Override
 			public Object getValue(Object element, String property) {
-				return ((InterfaceWrapper) element).interfaceName;
+				return ((InterfaceWrapper) element).getInterfaceName();
 			}
 			@Override
 			public boolean canModify(Object element, String property) {
@@ -1012,6 +1201,29 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
     	link.setLayoutData(new GridData(GridData.FILL, GridData.CENTER, false, false, nColumns, 1));
 		DialogField.createEmptySpace(composite);
 		fAddCommentButton.doFillIntoGrid(composite, nColumns - 1);
+	}
+	/**
+	  * Creates the comment and link in the single line for the preference page links. Expects a
+	  * <code>GridLayout</code> with at least 2 columns.
+	 *
+	 * @param composite the parent composite
+	 * @param nColumns number of columns to span
+	 * @param isModule if it is module or package
+	 * @return link is returned
+	 * @since 3.18
+	 */
+	protected Link createCommentWithLinkControls(Composite composite, int nColumns, boolean isModule) {
+		if(isModule)
+			DialogField.createEmptySpace(composite);
+		fAddCommentButton.doFillIntoGridWithoutMargin(composite, nColumns, !isModule);
+		Link link= new Link(composite, SWT.NONE);
+		link.setText(NewWizardMessages.NewTypeWizardPage_addcomment_description2);
+		link.setLayoutData(new GridData(GridData.FILL, GridData.CENTER, false, false));
+		if(!isModule) {
+			fAddCommentButton.setEnabled(false);
+		}
+		link.addSelectionListener(new TypeFieldsAdapter());
+		return link;
 	}
 
 
@@ -1089,13 +1301,11 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 		} else if (field == fEnclosingTypeDialogField) {
 			IType type= chooseEnclosingType();
 			if (type != null) {
-				fEnclosingTypeDialogField.setText(type.getFullyQualifiedName('.'));
+				setEnclosingType(type);
 			}
 		} else if (field == fSuperClassDialogField) {
 			IType type= chooseSuperClass();
-			if (type != null) {
-				fSuperClassDialogField.setText(SuperInterfaceSelectionDialog.getNameWithTypeParameters(type));
-			}
+			setSuperClass(type);
 		}
 	}
 
@@ -1150,14 +1360,20 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 			fTypeNameStatus= typeNameChanged();
 			fieldName= TYPENAME;
 		} else if (field == fSuperClassDialogField) {
+			setSuperClassType();
 			fSuperClassStatus= superClassChanged();
+			fSealedModifierStatus= sealedModifiersChanged();
 			fieldName= SUPER;
 		} else if (field == fSuperInterfacesDialogField) {
 			fSuperInterfacesStatus= superInterfacesChanged();
+			fSealedModifierStatus= sealedModifiersChanged();
 			fieldName= INTERFACES;
 		} else if (field == fOtherMdfButtons || field == fAccMdfButtons) {
 			fModifierStatus= modifiersChanged();
 			fieldName= MODIFIERS;
+		} else if (field == fSealedMdfButtons) {
+			fSealedModifierStatus= sealedModifiersChanged();
+			fieldName= SEALEDMODIFIERS;
 		} else {
 			fieldName= METHODS;
 		}
@@ -1173,12 +1389,13 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 	@Override
 	protected void handleFieldChanged(String fieldName) {
 		super.handleFieldChanged(fieldName);
-		if (fieldName == CONTAINER) {
+		if (CONTAINER.equals(fieldName)) {
 			fPackageStatus= packageChanged();
 			fEnclosingTypeStatus= enclosingTypeChanged();
 			fTypeNameStatus= typeNameChanged();
 			fSuperClassStatus= superClassChanged();
 			fSuperInterfacesStatus= superInterfacesChanged();
+			fSealedModifierStatus= sealedModifiersChanged();
 		}
 	}
 
@@ -1234,6 +1451,9 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 		String str= (pack == null) ? "" : pack.getElementName(); //$NON-NLS-1$
 		fPackageDialogField.setText(str);
 		updateEnableState();
+		if (fCurrPackage != null) {
+			setIsNonSealedSupported(fCurrPackage.getJavaProject());
+		}
 	}
 
 	/**
@@ -1288,12 +1508,23 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 	}
 
 	/**
-	 * Returns the type name entered into the type input field.
+	 * Returns the type name entered into the type input field (without the default file extension
+	 * <code>java</code>, if entered).
 	 *
 	 * @return the type name
 	 */
 	public String getTypeName() {
-		return fTypeNameDialogField.getText();
+		String typeNameWithExtension= fTypeNameDialogField.getText();
+		return getTypeNameWithoutExtension(typeNameWithExtension);
+	}
+
+	private String getTypeNameWithoutExtension(String typeNameWithExtension) {
+		if (!typeNameWithExtension.endsWith(JavaModelUtil.DEFAULT_CU_SUFFIX)) {
+			return typeNameWithExtension;
+		} else {
+			int extensionOffset= typeNameWithExtension.lastIndexOf(JavaModelUtil.DEFAULT_CU_SUFFIX);
+			return typeNameWithExtension.substring(0, extensionOffset);
+		}
 	}
 
 	/**
@@ -1333,6 +1564,17 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 		if (fOtherMdfButtons.isSelected(STATIC_INDEX)) {
 			mdf+= F_STATIC;
 		}
+		if (fSealedMdfButtons != null) {
+			if (fSealedMdfButtons.isSelected(SEALED_FINAL_INDEX)) {
+				mdf+= F_FINAL;
+			}
+			if (fSealedMdfButtons.isSelected(NON_SEALED_INDEX)) {
+				mdf+= F_NON_SEALED;
+			}
+			if (fSealedMdfButtons.isSelected(SEALED_INDEX)) {
+				mdf+= F_SEALED;
+			}
+		}
 		return mdf;
 	}
 
@@ -1360,10 +1602,22 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 			fOtherMdfButtons.setSelection(ABSTRACT_INDEX, true);
 		}
 		if (Flags.isFinal(modifiers)) {
-			fOtherMdfButtons.setSelection(FINAL_INDEX, true);
+			if (fOtherMdfButtons.isEnabled(FINAL_INDEX))
+				fOtherMdfButtons.setSelection(FINAL_INDEX, true);
+			else if (fSealedMdfButtons != null)
+				fSealedMdfButtons.setSelection(SEALED_FINAL_INDEX, true);
 		}
 		if (Flags.isStatic(modifiers)) {
 			fOtherMdfButtons.setSelection(STATIC_INDEX, true);
+		}
+		if (fSealedMdfButtons != null) {
+			if (Flags.isSealed(modifiers)) {
+				fSealedMdfButtons.setSelection(SEALED_INDEX, true);
+			}
+			if (Flags.isNonSealed(modifiers)) {
+				fSealedMdfButtons.setSelection(NON_SEALED_INDEX, true);
+			}
+			fSealedModifierStatus= sealedModifiersChanged();
 		}
 
 		fAccMdfButtons.setEnabled(canBeModified);
@@ -1379,6 +1633,21 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 		return fSuperClassDialogField.getText();
 	}
 
+	private void setSuperClass(IType type) {
+		if (type != null) {
+			fSuperClass= type;
+			fResetSuperClass= false;
+			fSuperClassDialogField.setText(SuperInterfaceSelectionDialog.getNameWithTypeParameters(type));
+			fResetSuperClass= true;
+		}
+	}
+
+	private void setEnclosingType(IType type) {
+		if (type != null) {
+			fEnclosingTypeDialogField.setText(type.getFullyQualifiedName('.'));
+		}
+	}
+
 	/**
 	 * Sets the super class name.
 	 *
@@ -1392,6 +1661,28 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 	}
 
 	/**
+	 * Sets the super class name.
+	 *
+	 * @param type the binding of superclass
+	 * @param canBeModified if <code>true</code> the superclass name field is editable;
+	 * otherwise it is read-only.
+	 * @since 3.25
+	 */
+	public void setSuperClass(ITypeBinding type, boolean canBeModified) {
+		fSuperClass= null;
+		if (type != null) {
+			IJavaElement jElem= type.getJavaElement();
+			if (jElem instanceof IType) {
+				fSuperClass= (IType) jElem;
+			}
+			this.fResetSuperClass= false;
+			setSuperClass(type.getQualifiedName(), canBeModified);
+			this.fResetSuperClass= true;
+		}
+		fSuperClassStatus= superClassChanged();
+	}
+
+	/**
 	 * Returns the chosen super interfaces.
 	 *
 	 * @return a list of chosen super interfaces. The list's elements
@@ -1400,9 +1691,8 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 	public List<String> getSuperInterfaces() {
 		List<InterfaceWrapper> interfaces= fSuperInterfacesDialogField.getElements();
 		ArrayList<String> result= new ArrayList<>(interfaces.size());
-		for (Iterator<InterfaceWrapper> iter= interfaces.iterator(); iter.hasNext();) {
-			InterfaceWrapper wrapper= iter.next();
-			result.add(wrapper.interfaceName);
+		for (InterfaceWrapper wrapper : interfaces) {
+			result.add(wrapper.getInterfaceName());
 		}
 		return result;
 	}
@@ -1417,11 +1707,34 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 	 */
 	public void setSuperInterfaces(List<String> interfacesNames, boolean canBeModified) {
 		ArrayList<InterfaceWrapper> interfaces= new ArrayList<>(interfacesNames.size());
-		for (Iterator<String> iter= interfacesNames.iterator(); iter.hasNext();) {
-			interfaces.add(new InterfaceWrapper(iter.next()));
+		for (String string : interfacesNames) {
+			interfaces.add(new InterfaceWrapper(string));
 		}
 		fSuperInterfacesDialogField.setElements(interfaces);
 		fSuperInterfacesDialogField.setEnabled(canBeModified);
+	}
+
+	/**
+	 * Sets the super interfaces.
+	 *
+	 * @param interfaceBindings a list of super interface bindings. The method requires that
+	 * the list's elements are of type <code>ITypeBinding</code>
+	 * @param canBeModified if <code>true</code> the super interface field is
+	 * editable; otherwise it is read-only.
+	 * @since 3.25
+	 */
+	public void setSuperInterfacesList(List<ITypeBinding> interfaceBindings, boolean canBeModified) {
+		ArrayList<InterfaceWrapper> interfaces= new ArrayList<>(interfaceBindings.size());
+		for (ITypeBinding typeBinding : interfaceBindings) {
+			IJavaElement jElem= typeBinding.getJavaElement();
+			if (jElem instanceof IType)
+				interfaces.add(new InterfaceWrapper(typeBinding.getQualifiedName(), (IType) jElem));
+			else
+				interfaces.add(new InterfaceWrapper(typeBinding.getQualifiedName()));
+		}
+		fSuperInterfacesDialogField.setElements(interfaces);
+		fSuperInterfacesDialogField.setEnabled(canBeModified);
+		fSuperInterfacesStatus= superInterfacesChanged();
 	}
 
 	/**
@@ -1434,6 +1747,19 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 	 */
 	public boolean addSuperInterface(String superInterface) {
 		return fSuperInterfacesDialogField.addElement(new InterfaceWrapper(superInterface));
+	}
+
+	/**
+	 * Adds a super interface to the end of the list and selects it if it is not in the list yet.
+	 *
+	 * @param superInterface the fully qualified type name of the interface.
+	 * @param type IType java element of the interface.
+	 * @return returns <code>true</code>if the interfaces has been added, <code>false</code>
+	 * if the interface already is in the list.
+	 * @since 3.25
+	 */
+	public boolean addSuperInterface(String superInterface, IType type) {
+		return fSuperInterfacesDialogField.addElement(new InterfaceWrapper(superInterface, type));
 	}
 
 
@@ -1507,11 +1833,7 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 		IStatus status= super.containerChanged();
 	    IPackageFragmentRoot root= getPackageFragmentRoot();
 		if ((fTypeKind == ANNOTATION_TYPE || fTypeKind == ENUM_TYPE) && !status.matches(IStatus.ERROR)) {
-	    	if (root != null && !JavaModelUtil.is50OrHigher(root.getJavaProject())) {
-	    		// error as createType will fail otherwise (bug 96928)
-				return new StatusInfo(IStatus.ERROR, Messages.format(NewWizardMessages.NewTypeWizardPage_warning_NotJDKCompliant, BasicElementLabels.getJavaElementName(root.getJavaProject().getElementName())));
-	    	}
-	    	if (fTypeKind == ENUM_TYPE) {
+	    	if (root != null && fTypeKind == ENUM_TYPE) {
 		    	try {
 		    	    // if findType(...) == null then Enum is unavailable
 		    	    if (findType(root.getJavaProject(), "java.lang.Enum") == null) //$NON-NLS-1$
@@ -1519,6 +1841,22 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 		    	} catch (JavaModelException e) {
 		    	    JavaPlugin.log(e);
 		    	}
+	    	}
+	    }
+		if ((fTypeKind == RECORD_TYPE) && !status.matches(IStatus.ERROR)) {
+	    	if (root != null) {
+	    		if (!JavaModelUtil.is16OrHigher(root.getJavaProject())) {
+	    			return new StatusInfo(IStatus.ERROR, Messages.format(NewWizardMessages.NewTypeWizardPage_warning_NotJDKCompliant2, new String[] {BasicElementLabels.getJavaElementName(root.getJavaProject().getElementName()), "16" })); //$NON-NLS-1$
+	    		}
+	    		try {
+		    	    // if findType(...) == null then Record is unavailable
+		    	    if (findType(root.getJavaProject(), "java.lang.Record") == null) //$NON-NLS-1$
+		    	        return new StatusInfo(IStatus.WARNING, NewWizardMessages.NewTypeWizardPage_warning_RecordClassNotFound);
+		    	} catch (JavaModelException e) {
+		    	    JavaPlugin.log(e);
+		    	}
+	    	} else {
+	    		return new StatusInfo(IStatus.WARNING, NewWizardMessages.NewTypeWizardPage_warning_RecordClassNotFound);
 	    	}
 	    }
 
@@ -1557,10 +1895,18 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 				// continue
 			}
 		} else {
-			status.setWarning(NewWizardMessages.NewTypeWizardPage_warning_DefaultPackageDiscouraged);
+			try {
+				if (project != null && project.getModuleDescription() != null) {
+					status.setError(NewWizardMessages.NewTypeWizardPage_error_PackageNameEmptyForModule);
+				} else {
+					status.setWarning(NewWizardMessages.NewTypeWizardPage_warning_DefaultPackageDiscouraged);
+				}
+			} catch (JavaModelException e) {
+				status.setWarning(NewWizardMessages.NewTypeWizardPage_warning_DefaultPackageDiscouraged);
+			}
 		}
 
-		if (project != null) {
+		if (project != null && root != null) {
 			if (project.exists() && packName.length() > 0) {
 				try {
 					IPath rootPath= root.getPath();
@@ -1726,12 +2072,19 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 	protected IStatus typeNameChanged() {
 		StatusInfo status= new StatusInfo();
 		fCurrType= null;
-		String typeNameWithParameters= getTypeName();
+
+		String typeNameWithExtension = fTypeNameDialogField.getText();
 		// must not be empty
-		if (typeNameWithParameters.length() == 0) {
+		if (typeNameWithExtension.length() == 0) {
 			status.setError(NewWizardMessages.NewTypeWizardPage_error_EnterTypeName);
 			return status;
 		}
+
+		if (typeNameWithExtension.endsWith(JavaModelUtil.DEFAULT_CU_SUFFIX)) {
+			status.setInfo(NewWizardMessages.NewTypeWizardPage_info_FileExtensionNotRequired);
+		}
+
+		String typeNameWithParameters= getTypeName();
 
 		String typeName= getTypeNameWithoutParameters();
 		if (typeName.indexOf('.') != -1) {
@@ -1792,12 +2145,8 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 		}
 
 		if (!typeNameWithParameters.equals(typeName) && project != null) {
-			if (!JavaModelUtil.is50OrHigher(project)) {
-				status.setError(NewWizardMessages.NewTypeWizardPage_error_TypeParameters);
-				return status;
-			}
 			String typeDeclaration= "class " + typeNameWithParameters + " {}"; //$NON-NLS-1$//$NON-NLS-2$
-			ASTParser parser= ASTParser.newParser(ASTProvider.SHARED_AST_LEVEL);
+			ASTParser parser= ASTParser.newParser(IASTSharedValues.SHARED_AST_LEVEL);
 			parser.setSource(typeDeclaration.toCharArray());
 			parser.setProject(project);
 			CompilationUnit compilationUnit= (CompilationUnit) parser.createAST(null);
@@ -1827,25 +2176,258 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 		fSuperClassStubTypeContext= null;
 
 		String sclassName= getSuperClass();
+
 		if (sclassName.length() == 0) {
 			// accept the empty field (stands for java.lang.Object)
 			return status;
 		}
-
+		if (fSuperClass != null) {
+			try {
+				if (fSuperClass.isRecord()) {
+					status.setError(Messages.format(NewWizardMessages.NewTypeWizardPage_error_InvalidSuperClassRecord, BasicElementLabels.getJavaElementName(sclassName)));
+					return status;
+				} else {
+					int flags= fSuperClass.getFlags();
+					if (Flags.isFinal(flags)) {
+						status.setError(Messages.format(NewWizardMessages.NewTypeWizardPage_error_InvalidFinalSuperClass, BasicElementLabels.getJavaElementName(sclassName)));
+						return status;
+					}
+				}
+			} catch (JavaModelException e) {
+				//do nothing
+			}
+		}
 		if (root != null) {
 			Type type= TypeContextChecker.parseSuperClass(sclassName);
 			if (type == null) {
 				status.setError(NewWizardMessages.NewTypeWizardPage_error_InvalidSuperClassName);
 				return status;
 			}
-			if (type instanceof ParameterizedType && ! JavaModelUtil.is50OrHigher(root.getJavaProject())) {
-				status.setError(NewWizardMessages.NewTypeWizardPage_error_SuperClassNotParameterized);
-				return status;
-			}
 		} else {
 			status.setError(""); //$NON-NLS-1$
 		}
+		fSealedSuperClassStatus= validateSealedSuperClassStatus();
+		enableSealedModifierButtonsIfRequired();
 		return status;
+	}
+
+	/**
+	 * Hook provided to get called when the super class get changed. This method validates
+	 * if the sealed super class can be extended by this type
+	 * <p>
+	 * Subclasses may extend this method to perform their own validation.
+	 * </p>
+	 *
+	 * @return the status of the validation
+	 * @since 3.25
+	 */
+	private IStatus validateSealedSuperClassStatus() {
+		StatusInfo status= new StatusInfo();
+		if (fSuperClass != null) {
+			StatusInfo validStatus= canSuperTypeBeExtended(fSuperClass);
+			if (validStatus.isError()) {
+				return validStatus;
+			}
+		}
+		return status;
+	}
+
+	private void enableSealedModifierButtonsIfRequired() {
+		if (fSealedMdfButtons != null) {
+			if (fIsSealedSupported) {
+				if (fSealedSuperClassStatus != null && fSealedSuperClassStatus.isOK()
+						&& fSealedSuperInterfacesStatus != null && fSealedSuperInterfacesStatus.isOK()
+						&& isSuperTypeSealed()) {
+					if (!fSealedMdfButtons.isEnabled(NON_SEALED_INDEX)) {
+						fSealedMdfButtons.enableSelectionButton(NON_SEALED_INDEX, true);
+					}
+				} else {
+					setSealedModifiersButtonDefault();
+				}
+			} else {
+				setSealedModifiersButtonDefault();
+			}
+
+		}
+	}
+
+	private void setSealedModifiersButtonDefault() {
+		if (fSealedMdfButtons != null) {
+			if (isSealedButtonSelected(NON_SEALED_INDEX)) {
+				fSealedMdfButtons.setSelection(0, true);
+			}
+			fSealedMdfButtons.enableSelectionButton(NON_SEALED_INDEX, false);
+			fSealedMdfButtons.setSelection(NON_SEALED_INDEX, false);
+			if (!fIsSealedSupported && isSealedButtonSelected(SEALED_INDEX)) {
+				fSealedMdfButtons.enableSelectionButton(SEALED_INDEX, false);
+				fSealedMdfButtons.setSelection(SEALED_INDEX, false);
+				fSealedMdfButtons.setSelection(0, true);
+			}
+		}
+	}
+
+	private boolean isSealedButtonSelected(int index) {
+		boolean selected= false;
+		if (fSealedMdfButtons != null) {
+			try {
+				Button button= fSealedMdfButtons.getSelectionButton(index);
+				if (button != null && button.isEnabled() && button.getSelection())  {
+					selected= true;
+				}
+			} catch (NullPointerException npe) {
+				//This will be hit when fSealedMdfButtons is not yet initialized.
+				//do nothing
+			}
+		}
+		return selected;
+	}
+
+	private StatusInfo canSuperTypeBeExtended(IType type) {
+		StatusInfo status= new StatusInfo();
+		IJavaProject currJavaProject= getJavaProject();
+		if (fIsSealedSupported && type != null && currJavaProject != null) {
+			try {
+				if (type.isSealed()) {
+					IJavaProject javaProject= type.getJavaProject();
+					if (JavaModelUtil.is9OrHigher(currJavaProject)) {
+						IModuleDescription projectModule= currJavaProject.getModuleDescription();
+						if (projectModule != null
+								&& !projectModule.isAutoModule()) {
+							if (!currJavaProject.equals(javaProject)) {
+								String msg= NewWizardMessages.NewTypeWizardPage_error_class_SealedSuperClassInDifferentModule;
+								switch (fTypeKind) {
+									case INTERFACE_TYPE:
+										msg= NewWizardMessages.NewTypeWizardPage_error_interface_SealedSuperInterfaceInDifferentModule;
+										break;
+									case CLASS_TYPE:
+										if (type.isInterface()) {
+											msg= NewWizardMessages.NewTypeWizardPage_error_class_SealedSuperInterfaceInDifferentModule;
+										}
+										break;
+									default:
+										break;
+								}
+								status.setError(msg);
+							}
+						} else if (fCurrPackage != null) {
+							IPackageFragment scPkgFrag= type.getPackageFragment();
+							if (!fCurrPackage.equals(scPkgFrag)) {
+								if (currJavaProject.equals(javaProject)) {
+									String msg= NewWizardMessages.NewTypeWizardPage_error_class_SealedSuperClassInDifferentPackage;
+									switch (fTypeKind) {
+										case INTERFACE_TYPE:
+											msg= NewWizardMessages.NewTypeWizardPage_error_interface_SealedSuperInterfaceInDifferentPackage;
+											break;
+										case CLASS_TYPE:
+											if (type.isInterface()) {
+												msg= NewWizardMessages.NewTypeWizardPage_error_class_SealedSuperInterfaceInDifferentPackage;
+											}
+											break;
+										default:
+											break;
+									}
+									status.setError(msg);
+								} else {
+									String msg= NewWizardMessages.NewTypeWizardPage_error_class_SealedSuperClassInDifferentProject;
+									switch (fTypeKind) {
+										case INTERFACE_TYPE:
+											msg= NewWizardMessages.NewTypeWizardPage_error_interface_SealedSuperInterfaceInDifferentProject;
+											break;
+										case CLASS_TYPE:
+											if (type.isInterface()) {
+												msg= NewWizardMessages.NewTypeWizardPage_error_class_SealedSuperInterfaceInDifferentProject;
+											}
+											break;
+										default:
+											break;
+									}
+									status.setError(msg);
+								}
+							}
+						}
+					}
+				}
+			} catch (JavaModelException e) {
+				// do nothing
+			}
+		}
+		return status;
+	}
+
+	/**
+	 * @return returns if any of the super types is sealed or not
+	 * @since 3.25
+	 */
+	protected boolean isSuperTypeSealed() {
+		boolean isSealed= false;
+		if (fIsSealedSupported && fSuperClass != null) {
+			try {
+				if (fSuperClass.isSealed()) {
+					isSealed= true;
+				}
+			} catch (JavaModelException e) {
+				// do nothing
+			}
+		}
+		if (!isSealed) {
+			List<InterfaceWrapper> interfaces= fSuperInterfacesDialogField.getElements();
+			for (InterfaceWrapper intWrap : interfaces) {
+				try {
+					IType type= intWrap.getType();
+					if (type != null && type.isSealed()) {
+						isSealed= true;
+					}
+				} catch (JavaModelException e) {
+					//do nothing
+				}
+			}
+		}
+		return isSealed;
+	}
+
+	/**
+	 * @return returns true if the super class is final
+	 * @since 3.30
+	 */
+	protected boolean isSuperClassFinal() {
+		try {
+			return fSuperClass != null && Flags.isFinal(fSuperClass.getFlags());
+		} catch (Exception e) {
+			// fall through
+		}
+		return false;
+	}
+
+	private boolean isSuperClassSealed() {
+		boolean isSealed= false;
+		if (fIsSealedSupported && fSuperClass != null) {
+			try {
+				if (fSuperClass.isSealed()) {
+					isSealed= true;
+				}
+			} catch (JavaModelException e) {
+				// do nothing
+			}
+		}
+		return isSealed;
+	}
+
+	private boolean isValidSealedFlagSelected() {
+		boolean isEnabled= false;
+		if (fSealedMdfButtons != null) {
+			if (fSealedMdfButtons.isEnabled(SEALED_INDEX)
+					&& fSealedMdfButtons.isSelected(SEALED_INDEX)) {
+				isEnabled= true;
+			} else if (fSealedMdfButtons.isEnabled(NON_SEALED_INDEX)
+					&& fSealedMdfButtons.isSelected(NON_SEALED_INDEX)) {
+				isEnabled= true;
+			} else if (fTypeKind != INTERFACE_TYPE
+					&& fSealedMdfButtons.isEnabled(SEALED_FINAL_INDEX)
+					&& fSealedMdfButtons.isSelected(SEALED_FINAL_INDEX)) {
+				isEnabled= true;
+			}
+		}
+		return isEnabled;
 	}
 
 	private StubTypeContext getSuperClassStubTypeContext() {
@@ -1878,17 +2460,39 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 
 		if (root != null) {
 			List<InterfaceWrapper> elements= fSuperInterfacesDialogField.getElements();
-			int nElements= elements.size();
-			for (int i= 0; i < nElements; i++) {
-				String intfname= elements.get(i).interfaceName;
+			for (InterfaceWrapper element : elements) {
+				String intfname= element.getInterfaceName();
 				Type type= TypeContextChecker.parseSuperInterface(intfname);
 				if (type == null) {
 					status.setError(Messages.format(NewWizardMessages.NewTypeWizardPage_error_InvalidSuperInterfaceName, BasicElementLabels.getJavaElementName(intfname)));
 					return status;
 				}
-				if (type instanceof ParameterizedType && ! JavaModelUtil.is50OrHigher(root.getJavaProject())) {
-					status.setError(Messages.format(NewWizardMessages.NewTypeWizardPage_error_SuperInterfaceNotParameterized, BasicElementLabels.getJavaElementName(intfname)));
-					return status;
+			}
+		}
+		fSealedSuperInterfacesStatus= validateSealedSuperInterfacesStatus();
+		enableSealedModifierButtonsIfRequired();
+		return status;
+	}
+
+	/**
+	 * Hook provided to get called when the super interfaces get changed. This method validates
+	 * if the sealed super interfaces can be extended/implemented by this type
+	 * <p>
+	 * Subclasses may extend this method to perform their own validation.
+	 * </p>
+	 *
+	 * @return the status of the validation
+	 * @since 3.25
+	 */
+	protected IStatus validateSealedSuperInterfacesStatus() {
+		StatusInfo status= new StatusInfo();
+		List<InterfaceWrapper> elements= fSuperInterfacesDialogField.getElements();
+		for (InterfaceWrapper element : elements) {
+			IType eType= element.getType();
+			if (eType != null) {
+				StatusInfo validStatus= canSuperTypeBeExtended(eType);
+				if (validStatus.isError()) {
+					status= validStatus;
 				}
 			}
 		}
@@ -1922,6 +2526,20 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 		int modifiers= getModifiers();
 		if (Flags.isFinal(modifiers) && Flags.isAbstract(modifiers)) {
 			status.setError(NewWizardMessages.NewTypeWizardPage_error_ModifiersFinalAndAbstract);
+		}
+		return status;
+	}
+
+	private IStatus sealedModifiersChanged() {
+		StatusInfo status= new StatusInfo();
+		if (isSuperTypeSealed() && !isValidSealedFlagSelected()) {
+			String msg= NewWizardMessages.NewTypeWizardPage_error_SealedFinalNonSealedClass_extend_superclass_notSelected_message;
+			if (fTypeKind == INTERFACE_TYPE) {
+				msg= NewWizardMessages.NewTypeWizardPage_error_SealedFinalNonSealedInterface_extend_superinterface_notSelected_message;
+			} else if (!isSuperClassSealed()) {
+				msg= NewWizardMessages.NewTypeWizardPage_error_SealedFinalNonSealedClass_implement_superinterface_notSelected_message;
+			}
+			status.setError(msg);
 		}
 		return status;
 	}
@@ -1963,7 +2581,7 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 
 		IPackageFragment pack= getPackageFragment();
 		if (pack != null) {
-			dialog.setInitialSelections(new Object[] { pack });
+			dialog.setInitialSelections(pack);
 		}
 
 		if (dialog.open() == Window.OK) {
@@ -2035,6 +2653,21 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 		return null;
 	}
 
+	private void setSuperClassType() {
+		if (this.fResetSuperClass) {
+			fSuperClass= null;
+			IJavaProject project= getJavaProject();
+			if (project == null) {
+				return;
+			}
+			try {
+				this.fSuperClass= project.findType(getSuperClass());
+			} catch (JavaModelException e) {
+				//do nothing
+			}
+		}
+	}
+
 	/**
 	 * Opens a selection dialog that allows to select the super interfaces. The selected interfaces are
 	 * directly added to the wizard page using {@link #addSuperInterface(String)}.
@@ -2088,7 +2721,7 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 
 		if (!pack.exists()) {
 			String packName= pack.getElementName();
-			pack= root.createPackageFragment(packName, true, new SubProgressMonitor(monitor, 1));
+			pack= root.createPackageFragment(packName, true, Progress.subMonitor(monitor, 1));
 		} else {
 			monitor.worked(1);
 		}
@@ -2112,11 +2745,11 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 				lineDelimiter= StubUtility.getLineDelimiterUsed(pack.getJavaProject());
 
 				String cuName= getCompilationUnitName(typeName);
-				ICompilationUnit parentCU= pack.createCompilationUnit(cuName, "", false, new SubProgressMonitor(monitor, 2)); //$NON-NLS-1$
+				ICompilationUnit parentCU= pack.createCompilationUnit(cuName, "", false, Progress.subMonitor(monitor, 2)); //$NON-NLS-1$
 				// create a working copy with a new owner
 
 				needsSave= true;
-				parentCU.becomeWorkingCopy(new SubProgressMonitor(monitor, 1)); // cu is now a (primary) working copy
+				parentCU.becomeWorkingCopy(Progress.subMonitor(monitor, 1)); // cu is now a (primary) working copy
 				connectedCU= parentCU;
 
 				IBuffer buffer= parentCU.getBuffer();
@@ -2151,7 +2784,7 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 				ICompilationUnit parentCU= enclosingType.getCompilationUnit();
 
 				needsSave= !parentCU.isWorkingCopy();
-				parentCU.becomeWorkingCopy(new SubProgressMonitor(monitor, 1)); // cu is now for sure (primary) a working copy
+				parentCU.becomeWorkingCopy(Progress.subMonitor(monitor, 1)); // cu is now for sure (primary) a working copy
 				connectedCU= parentCU;
 
 				CompilationUnit astRoot= createASTForImports(parentCU);
@@ -2160,13 +2793,12 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 
 
 				// add imports that will be removed again. Having the imports solves 14661
-				IType[] topLevelTypes= parentCU.getTypes();
-				for (int i= 0; i < topLevelTypes.length; i++) {
-					imports.addImport(topLevelTypes[i].getFullyQualifiedName('.'));
+				for (IType topLevelType : parentCU.getTypes()) {
+					imports.addImport(topLevelType.getFullyQualifiedName('.'));
 				}
 
 				lineDelimiter= StubUtility.getLineDelimiterUsed(enclosingType);
-				StringBuffer content= new StringBuffer();
+				StringBuilder content= new StringBuilder();
 
 				String comment= getTypeComment(parentCU, lineDelimiter);
 				if (comment != null) {
@@ -2179,9 +2811,9 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 				if (enclosingType.isEnum()) {
 					IField[] fields = enclosingType.getFields();
 					if (fields.length > 0) {
-						for (int i = 0, max = fields.length; i < max; i++) {
-							if (!fields[i].isEnumConstant()) {
-								sibling = fields[i];
+						for (IField field : fields) {
+							if (!field.isEnumConstant()) {
+								sibling = field;
 								break;
 							}
 						}
@@ -2191,7 +2823,7 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 					sibling = elems.length > 0 ? elems[0] : null;
 				}
 
-				createdType= enclosingType.createType(content.toString(), sibling, false, new SubProgressMonitor(monitor, 2));
+				createdType= enclosingType.createType(content.toString(), sibling, false, Progress.subMonitor(monitor, 2));
 
 				indent= StubUtility.getIndentUsed(enclosingType) + 1;
 			}
@@ -2203,7 +2835,7 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 
 			ICompilationUnit cu= createdType.getCompilationUnit();
 
-			imports.create(false, new SubProgressMonitor(monitor, 1));
+			imports.create(false, Progress.subMonitor(monitor, 1));
 
 			JavaModelUtil.reconcile(cu);
 
@@ -2215,10 +2847,10 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 			CompilationUnit astRoot= createASTForImports(imports.getCompilationUnit());
 			imports= new ImportsManager(astRoot);
 
-			createTypeMembers(createdType, imports, new SubProgressMonitor(monitor, 1));
+			createTypeMembers(createdType, imports, Progress.subMonitor(monitor, 1));
 
 			// add imports
-			imports.create(false, new SubProgressMonitor(monitor, 1));
+			imports.create(false, Progress.subMonitor(monitor, 1));
 
 			removeUnusedImports(cu, existingImports, false);
 
@@ -2229,7 +2861,8 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 			IBuffer buf= cu.getBuffer();
 			String originalContent= buf.getText(range.getOffset(), range.getLength());
 
-			String formattedContent= CodeFormatterUtil.format(CodeFormatter.K_CLASS_BODY_DECLARATIONS, originalContent, indent, lineDelimiter, pack.getJavaProject());
+			String formattedContent= CodeFormatterUtil.format(CodeFormatter.K_CLASS_BODY_DECLARATIONS, originalContent, indent, lineDelimiter,
+					FormatterProfileManager.getProjectSettings(pack.getJavaProject()));
 			formattedContent= Strings.trimLeadingTabsAndSpaces(formattedContent);
 			buf.replace(range.getOffset(), range.getLength(), formattedContent);
 			if (!isInnerClass) {
@@ -2241,10 +2874,12 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 			fCreatedType= createdType;
 
 			if (needsSave) {
-				cu.commitWorkingCopy(true, new SubProgressMonitor(monitor, 1));
+				cu.commitWorkingCopy(true, Progress.subMonitor(monitor, 1));
 			} else {
 				monitor.worked(1);
 			}
+
+			updateSealedSuperTypes();
 
 		} finally {
 			if (connectedCU != null) {
@@ -2255,7 +2890,7 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 	}
 
 	private CompilationUnit createASTForImports(ICompilationUnit cu) {
-		ASTParser parser= ASTParser.newParser(ASTProvider.SHARED_AST_LEVEL);
+		ASTParser parser= ASTParser.newParser(IASTSharedValues.SHARED_AST_LEVEL);
 		parser.setSource(cu);
 		parser.setResolveBindings(true);
 		parser.setFocalPosition(0);
@@ -2266,14 +2901,14 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 	private Set<String> getExistingImports(CompilationUnit root) {
 		List<ImportDeclaration> imports= root.imports();
 		Set<String> res= new HashSet<>(imports.size());
-		for (int i= 0; i < imports.size(); i++) {
-			res.add(ASTNodes.asString(imports.get(i)));
+		for (ImportDeclaration import1 : imports) {
+			res.add(ASTNodes.asString(import1));
 		}
 		return res;
 	}
 
 	private void removeUnusedImports(ICompilationUnit cu, Set<String> existingImports, boolean needsSave) throws CoreException {
-		ASTParser parser= ASTParser.newParser(ASTProvider.SHARED_AST_LEVEL);
+		ASTParser parser= ASTParser.newParser(IASTSharedValues.SHARED_AST_LEVEL);
 		parser.setSource(cu);
 		parser.setResolveBindings(true);
 
@@ -2289,15 +2924,12 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 		ImportsManager imports= new ImportsManager(root);
 
 		int importsEnd= ASTNodes.getExclusiveEnd(importsDecls.get(importsDecls.size() - 1));
-		IProblem[] problems= root.getProblems();
-		for (int i= 0; i < problems.length; i++) {
-			IProblem curr= problems[i];
+		for (IProblem curr : root.getProblems()) {
 			if (curr.getSourceEnd() < importsEnd) {
 				int id= curr.getID();
 				if (id == IProblem.UnusedImport || id == IProblem.NotVisibleType) { // not visible problems hide unused -> remove both
 					int pos= curr.getSourceStart();
-					for (int k= 0; k < importsDecls.size(); k++) {
-						ImportDeclaration decl= importsDecls.get(k);
+					for (ImportDeclaration decl : importsDecls) {
 						if (decl.getStartPosition() <= pos && pos < decl.getStartPosition() + decl.getLength()) {
 							if (existingImports.isEmpty() || !existingImports.contains(ASTNodes.asString(decl))) {
 								String name= decl.getName().getFullyQualifiedName();
@@ -2322,7 +2954,7 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 	/**
 	 * Uses the New Java file template from the code template page to generate a
 	 * compilation unit with the given type content.
-	 * 
+	 *
 	 * @param cu The new created compilation unit
 	 * @param typeContent The content of the type, including signature and type
 	 * body.
@@ -2339,7 +2971,7 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 		IPackageFragment pack= (IPackageFragment) cu.getParent();
 		String content= CodeGeneration.getCompilationUnitContent(cu, fileComment, typeComment, typeContent, lineDelimiter);
 		if (content != null) {
-			ASTParser parser= ASTParser.newParser(ASTProvider.SHARED_AST_LEVEL);
+			ASTParser parser= ASTParser.newParser(IASTSharedValues.SHARED_AST_LEVEL);
 			parser.setProject(cu.getJavaProject());
 			parser.setSource(content.toCharArray());
 			CompilationUnit unit= (CompilationUnit) parser.createAST(null);
@@ -2347,7 +2979,7 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 				return content;
 			}
 		}
-		StringBuffer buf= new StringBuffer();
+		StringBuilder buf= new StringBuilder();
 		if (!pack.isDefaultPackage()) {
 			buf.append("package ").append(pack.getElementName()).append(';'); //$NON-NLS-1$
 		}
@@ -2422,7 +3054,7 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 
 
 	private String constructSimpleTypeStub() {
-		StringBuffer buf= new StringBuffer("public class "); //$NON-NLS-1$
+		StringBuilder buf= new StringBuilder("public class "); //$NON-NLS-1$
 		buf.append(getTypeName());
 		buf.append("{ }"); //$NON-NLS-1$
 		return buf.toString();
@@ -2458,9 +3090,16 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 				type= "@interface "; //$NON-NLS-1$
 				templateID= CodeGeneration.ANNOTATION_BODY_TEMPLATE_ID;
 				break;
+			case RECORD_TYPE:
+				type= "record "; //$NON-NLS-1$
+				templateID= CodeGeneration.RECORD_BODY_TEMPLATE_ID;
+				break;
 		}
 		buf.append(type);
 		buf.append(getTypeName());
+		if (fTypeKind == RECORD_TYPE) {
+			buf.append("()"); //$NON-NLS-1$
+		}
 		writeSuperClass(buf, imports);
 		writeSuperInterfaces(buf, imports);
 
@@ -2565,7 +3204,7 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 	protected String getTypeComment(ICompilationUnit parentCU, String lineDelimiter) {
 		if (isAddComments()) {
 			try {
-				StringBuffer typeName= new StringBuffer();
+				StringBuilder typeName= new StringBuilder();
 				if (isEnclosingTypeSelected()) {
 					typeName.append(getEnclosingType().getTypeQualifiedName('.')).append('.');
 				}
@@ -2623,18 +3262,47 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 		try {
 			Template template= JavaPlugin.getDefault().getTemplateStore().findTemplate(name);
 			if (template != null) {
-				return JavaContext.evaluateTemplate(template, parentCU, pos);
+				return TemplateUtils.evaluateTemplate(template, parentCU, pos);
 			}
-		} catch (CoreException e) {
-			JavaPlugin.log(e);
-		} catch (BadLocationException e) {
-			JavaPlugin.log(e);
-		} catch (TemplateException e) {
+		} catch (CoreException | BadLocationException | TemplateException e) {
 			JavaPlugin.log(e);
 		}
 		return null;
 	}
 
+	/**
+	 * Creates the stub for 'public static void main(String[] args)' method
+	 *
+	 * @param type the type for which the main method is to be created
+	 * @param imports an import manager to add all needed import statements
+	 * @return the created method.
+	 * @throws CoreException thrown when the creation fails.
+	 * @since 3.25
+	 */
+	protected IMethod createMainMethod(IType type, ImportsManager imports) throws CoreException{
+		if (type != null ) {
+			StringBuilder buf= new StringBuilder();
+			final String lineDelim= "\n"; // OK, since content is formatted afterwards //$NON-NLS-1$
+			if (isAddComments()) {
+				String comment= CodeGeneration.getMethodComment(type.getCompilationUnit(), type.getTypeQualifiedName('.'), "main", new String[] { "args" }, new String[0], Signature.createTypeSignature("void", true), null, lineDelim); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+				if (comment != null) {
+					buf.append(comment);
+					buf.append(lineDelim);
+				}
+			}
+			buf.append("public static void main("); //$NON-NLS-1$
+			buf.append(imports.addImport("java.lang.String")); //$NON-NLS-1$
+			buf.append("[] args) {"); //$NON-NLS-1$
+			buf.append(lineDelim);
+			final String content= CodeGeneration.getMethodBodyContent(type.getCompilationUnit(), type.getTypeQualifiedName('.'), "main", false, "", lineDelim); //$NON-NLS-1$ //$NON-NLS-2$
+			if (content != null && content.length() != 0)
+				buf.append(content);
+			buf.append(lineDelim);
+			buf.append("}"); //$NON-NLS-1$
+			return type.createMethod(buf.toString(), null, false, null);
+		}
+		return null;
+	}
 
 	/**
 	 * Creates the bodies of all unimplemented methods and constructors and adds them to the type.
@@ -2650,48 +3318,154 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 	 * @throws CoreException thrown when the creation fails.
 	 */
 	protected IMethod[] createInheritedMethods(IType type, boolean doConstructors, boolean doUnimplementedMethods, ImportsManager imports, IProgressMonitor monitor) throws CoreException {
+		SubMonitor subMonitor= SubMonitor.convert(monitor, 3);
 		final ICompilationUnit cu= type.getCompilationUnit();
 		JavaModelUtil.reconcile(cu);
 		IMethod[] typeMethods= type.getMethods();
 		Set<String> handleIds= new HashSet<>(typeMethods.length);
-		for (int index= 0; index < typeMethods.length; index++)
-			handleIds.add(typeMethods[index].getHandleIdentifier());
+		for (IMethod typeMethod : typeMethods) {
+			handleIds.add(typeMethod.getHandleIdentifier());
+		}
 		ArrayList<IMethod> newMethods= new ArrayList<>();
 		CodeGenerationSettings settings= JavaPreferencesSettings.getCodeGenerationSettings(type.getJavaProject());
 		settings.createComments= isAddComments();
-		ASTParser parser= ASTParser.newParser(ASTProvider.SHARED_AST_LEVEL);
+		ASTParser parser= ASTParser.newParser(IASTSharedValues.SHARED_AST_LEVEL);
 		parser.setResolveBindings(true);
 		parser.setSource(cu);
-		CompilationUnit unit= (CompilationUnit) parser.createAST(new SubProgressMonitor(monitor, 1));
+		CompilationUnit unit= (CompilationUnit) parser.createAST(subMonitor.newChild(1));
 		final ITypeBinding binding= ASTNodes.getTypeBinding(unit, type);
 		if (binding != null) {
 			if (doUnimplementedMethods) {
 				AddUnimplementedMethodsOperation operation= new AddUnimplementedMethodsOperation(unit, binding, null, -1, false, true, false);
 				operation.setCreateComments(isAddComments());
-				operation.run(monitor);
+				operation.run(subMonitor.newChild(1));
 				createImports(imports, operation.getCreatedImports());
 			}
 			if (doConstructors) {
-				AddUnimplementedConstructorsOperation operation= new AddUnimplementedConstructorsOperation(unit, binding, null, -1, false, true, false);
+				AddUnimplementedConstructorsOperation operation= new AddUnimplementedConstructorsOperation(unit, binding, null, -1, false, true, false, FormatterProfileManager.getProjectSettings(type.getJavaProject()));
 				operation.setOmitSuper(true);
 				operation.setCreateComments(isAddComments());
-				operation.run(monitor);
+				operation.run(subMonitor.newChild(1));
 				createImports(imports, operation.getCreatedImports());
 			}
 		}
 		JavaModelUtil.reconcile(cu);
-		typeMethods= type.getMethods();
-		for (int index= 0; index < typeMethods.length; index++)
-			if (!handleIds.contains(typeMethods[index].getHandleIdentifier()))
-				newMethods.add(typeMethods[index]);
+		for (IMethod typeMethod : type.getMethods()) {
+			if (!handleIds.contains(typeMethod.getHandleIdentifier())) {
+				newMethods.add(typeMethod);
+			}
+		}
 		IMethod[] methods= new IMethod[newMethods.size()];
 		newMethods.toArray(methods);
 		return methods;
 	}
 
 	private void createImports(ImportsManager imports, String[] createdImports) {
-		for (int index= 0; index < createdImports.length; index++)
-			imports.addImport(createdImports[index]);
+		for (String createdImport : createdImports) {
+			imports.addImport(createdImport);
+		}
+	}
+
+	private ITypeBinding getCreatedTypeBinding(boolean reset) {
+		if (fCreatedTypeBinding != null && !reset)
+			return fCreatedTypeBinding;
+		if (fCreatedType != null) {
+			final ICompilationUnit cu= fCreatedType.getCompilationUnit();
+			ASTParser parser2= ASTParser.newParser(IASTSharedValues.SHARED_AST_LEVEL);
+			parser2.setResolveBindings(true);
+			parser2.setSource(cu);
+			CompilationUnit unit= (CompilationUnit) parser2.createAST(new NullProgressMonitor());
+			try {
+				TypeDeclaration typeDecl= ASTNodeSearchUtil.getTypeDeclarationNode(fCreatedType, unit);
+				if (typeDecl != null) {
+					return typeDecl.resolveBinding();
+				}
+			} catch (JavaModelException e) {
+				// do nothing
+			}
+		}
+		return null;
+	}
+
+	private void updateSealedSuperClass() {
+		updateSealedSuperType(fSuperClass);
+	}
+
+	private void updateSealedSuperInterfaces() {
+		List<InterfaceWrapper> elements= fSuperInterfacesDialogField.getElements();
+		for (InterfaceWrapper element : elements) {
+			updateSealedSuperType(element.getType());
+		}
+	}
+
+	private void updateSealedSuperTypes() {
+		if (fCreatedType != null && isSuperTypeSealed()) {
+			getCreatedTypeBinding(true);
+			updateSealedSuperClass();
+			updateSealedSuperInterfaces();
+		}
+	}
+
+	private boolean isSuperTypeEnclosingType(IType superType) {
+		boolean val= false;
+		if (isEnclosingTypeSelected() && superType != null && superType.equals(fCurrEnclosingType)) {
+			val=  true;
+		}
+		return val;
+	}
+
+	private void updateSealedSuperType(IType superType) {
+		try {
+			if (superType != null
+					&& superType.isSealed() && fCreatedType != null && !isSuperTypeEnclosingType(superType)) {
+				String typeName= getTypeNameWithoutParameters();
+				String[] names= superType.getPermittedSubtypeNames();
+				List<String> nameList= Arrays.asList(names);
+				if (!nameList.contains(typeName)) {
+					final ICompilationUnit cu= superType.getCompilationUnit();
+					IPackageFragment parent= superType.getPackageFragment();
+					IPackageFragment child= fCreatedType.getPackageFragment();
+					boolean importTobeAdded= false;
+					if (parent != null && !parent.equals(child)) {
+						importTobeAdded= true;
+					}
+					JavaModelUtil.reconcile(cu);
+					ASTParser parser= ASTParser.newParser(IASTSharedValues.SHARED_AST_LEVEL);
+					parser.setResolveBindings(true);
+					parser.setSource(cu);
+					CompilationUnitRewrite cuRewrite= new CompilationUnitRewrite(cu);
+					TypeDeclaration typeDecl= ASTNodeSearchUtil.getTypeDeclarationNode(superType, cuRewrite.getRoot());
+					if (typeDecl != null) {
+						ASTRewrite astRewrite= cuRewrite.getASTRewrite();
+						AST ast= astRewrite.getAST();
+						Type astType= ast.newSimpleType(ast.newSimpleName(typeName));
+						astRewrite.getListRewrite(typeDecl, TypeDeclaration.PERMITS_TYPES_PROPERTY).insertLast(astType, null);
+						TextEdit tEdit= astRewrite.rewriteAST();
+						ImportRewrite importRewrite= null;
+						if (importTobeAdded) {
+							ITypeBinding typeBinding= this.getCreatedTypeBinding(false);
+							if (typeBinding != null) {
+								importRewrite= StubUtility.createImportRewrite(cu, true);
+								ImportRewriteContext importRewriteContext= new ContextSensitiveImportRewriteContext(typeDecl.getRoot(), importRewrite);
+								importRewrite.addImport(typeBinding, importRewriteContext);
+							}
+						}
+						try {
+							JavaModelUtil.applyEdit(cu, tEdit, true, new NullProgressMonitor());
+							if (importRewrite != null) {
+								TextEdit iEdit= importRewrite.rewriteImports(new NullProgressMonitor());
+								JavaModelUtil.applyEdit(cu, iEdit, true, new NullProgressMonitor());
+							}
+							cu.commitWorkingCopy(true, new NullProgressMonitor());
+						} catch (CoreException e) {
+							//do nothing
+						}
+					}
+				}
+			}
+		} catch (JavaModelException e) {
+			//do nothing
+		}
 	}
 
 
@@ -2704,18 +3478,60 @@ public abstract class NewTypeWizardPage extends NewContainerWizardPage {
 	 * @return the runnable to create the new type
 	 */
 	public IRunnableWithProgress getRunnable() {
-		return new IRunnableWithProgress() {
-			@Override
-			public void run(IProgressMonitor monitor) throws InvocationTargetException, InterruptedException {
-				try {
-					if (monitor == null) {
-						monitor= new NullProgressMonitor();
-					}
-					createType(monitor);
-				} catch (CoreException e) {
-					throw new InvocationTargetException(e);
+		return monitor -> {
+			try {
+				if (monitor == null) {
+					monitor= new NullProgressMonitor();
 				}
+				createType(monitor);
+			} catch (CoreException e) {
+				throw new InvocationTargetException(e);
 			}
 		};
+	}
+
+	private void setIsNonSealedSupported(IJavaProject project) {
+		fIsSealedSupported= (project != null && JavaModelUtil.is17OrHigher(project));
+		initOtherButtons();
+	}
+
+	/**
+	 * @return the error status based on super class
+	 * @since 3.25
+	 */
+	public IStatus getSuperClassStatus() {
+		return this.fSuperClassStatus;
+	}
+
+	/**
+	 * @return the error status based on super interface
+	 * @since 3.25
+	 */
+	public IStatus getSuperInterfaceStatus() {
+		return this.fSuperInterfacesStatus;
+	}
+
+	/**
+	 * @return the error status based on super class
+	 * @since 3.25
+	 */
+	public IStatus getSealedSuperClassStatus() {
+		return this.fSealedSuperClassStatus;
+	}
+
+	/**
+	 * @return the error status based on super interface
+	 * @since 3.25
+	 */
+	public IStatus getSealedSuperInterfaceStatus() {
+		return this.fSealedSuperInterfacesStatus;
+	}
+
+	/**
+	 * @return the error status based on super type
+	 * @since 3.25
+	 */
+	public IStatus getSealedModifierStatus() {
+		return this.fSealedModifierStatus;
 	}
 }

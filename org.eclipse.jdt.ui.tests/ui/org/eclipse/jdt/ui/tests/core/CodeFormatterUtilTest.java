@@ -1,19 +1,26 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.ui.tests.core;
 
+import static org.junit.Assert.assertNotNull;
+
 import java.util.Hashtable;
 
-import junit.framework.Test;
-import junit.framework.TestSuite;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
 
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 import org.eclipse.jdt.testplugin.TestOptions;
@@ -39,34 +46,24 @@ import org.eclipse.jdt.core.dom.VariableDeclarationFragment;
 import org.eclipse.jdt.core.formatter.CodeFormatter;
 import org.eclipse.jdt.core.formatter.DefaultCodeFormatterConstants;
 
+import org.eclipse.jdt.internal.corext.dom.IASTSharedValues;
 import org.eclipse.jdt.internal.corext.util.CodeFormatterUtil;
 
+import org.eclipse.jdt.ui.tests.core.rules.ProjectTestSetup;
+
 import org.eclipse.jdt.internal.ui.JavaPlugin;
-import org.eclipse.jdt.internal.ui.javaeditor.ASTProvider;
 
 public class CodeFormatterUtilTest extends CoreTests {
 
-	private static final Class<CodeFormatterUtilTest> THIS= CodeFormatterUtilTest.class;
+	@Rule
+	public ProjectTestSetup pts= new ProjectTestSetup();
 
 	private IJavaProject fJProject1;
 
-	public CodeFormatterUtilTest(String name) {
-		super(name);
-	}
-
-	public static Test suite() {
-		return setUpTest(new TestSuite(THIS));
-	}
-
-	public static Test setUpTest(Test test) {
-		return new ProjectTestSetup(test);
-	}
-
-
-	@Override
-	protected void setUp() throws Exception {
+	@Before
+	public void setUp() throws Exception {
 		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "bin");
-		JavaProjectHelper.addRequiredProject(fJProject1, ProjectTestSetup.getProject());
+		JavaProjectHelper.addRequiredProject(fJProject1, pts.getProject());
 
 		Hashtable<String, String> options= TestOptions.getDefaultOptions();
 		options.put(DefaultCodeFormatterConstants.FORMATTER_TAB_CHAR, JavaCore.SPACE);
@@ -75,9 +72,8 @@ public class CodeFormatterUtilTest extends CoreTests {
 		JavaCore.setOptions(options);
 	}
 
-
-	@Override
-	protected void tearDown() throws Exception {
+	@After
+	public void tearDown() throws Exception {
 		JavaProjectHelper.delete(fJProject1);
 	}
 
@@ -86,8 +82,8 @@ public class CodeFormatterUtilTest extends CoreTests {
 			Document doc= createDocument(string, positions);
 			edit.apply(doc, 0);
 			if (positions != null) {
-				for (int i= 0; i < positions.length; i++) {
-					Assert.isTrue(!positions[i].isDeleted, "Position got deleted"); //$NON-NLS-1$
+				for (Position position : positions) {
+					Assert.isTrue(!position.isDeleted, "Position got deleted"); //$NON-NLS-1$
 				}
 			}
 			return doc.get();
@@ -115,11 +111,11 @@ public class CodeFormatterUtilTest extends CoreTests {
 						return true;
 					}
 				});
-				for (int i= 0; i < positions.length; i++) {
+				for (Position position : positions) {
 					try {
-						doc.addPosition(POS_CATEGORY, positions[i]);
+						doc.addPosition(POS_CATEGORY, position);
 					} catch (BadLocationException e) {
-						throw new IllegalArgumentException("Position outside of string. offset: " + positions[i].offset + ", length: " + positions[i].length + ", string size: " + string.length());   //$NON-NLS-1$//$NON-NLS-2$//$NON-NLS-3$
+						throw new IllegalArgumentException("Position outside of string. offset: " + position.offset + ", length: " + position.length + ", string size: " + string.length()); //$NON-NLS-1$//$NON-NLS-2$//$NON-NLS-3$
 					}
 				}
 			}
@@ -130,65 +126,68 @@ public class CodeFormatterUtilTest extends CoreTests {
 	}
 
 
+	@Test
 	public void testCU() throws Exception {
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class A {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("    Runnable run= new Runnable() {};\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String contents= buf.toString();
+		String contents= """
+			package test1;
+			public class A {
+			    public void foo() {
+			    Runnable run= new Runnable() {};
+			    }
+			}
+			""";
 
 
 		String formatted= CodeFormatterUtil.format(CodeFormatter.K_COMPILATION_UNIT, contents, 0, "\n", fJProject1);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class A {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        Runnable run = new Runnable() {\n");
-		buf.append("        };\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected= buf.toString();
+		String expected= """
+			package test1;
+			public class A {
+			    public void foo() {
+			        Runnable run = new Runnable() {
+			        };
+			    }
+			}
+			""";
 		assertEqualString(formatted, expected);
 	}
 
+	@Test
 	public void testCUIndented() throws Exception {
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class A {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("    Runnable run= new Runnable() {};\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String contents= buf.toString();
+		String contents= """
+			package test1;
+			public class A {
+			    public void foo() {
+			    Runnable run= new Runnable() {};
+			    }
+			}
+			""";
 
 
 		String formatted= CodeFormatterUtil.format(CodeFormatter.K_COMPILATION_UNIT, contents, 1, "\n", fJProject1);
 
-		buf= new StringBuffer();
-		buf.append("    package test1;\n");
-		buf.append("    public class A {\n");
-		buf.append("        public void foo() {\n");
-		buf.append("            Runnable run = new Runnable() {\n");
-		buf.append("            };\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		String expected= buf.toString();
+		String expected= """
+			    package test1;
+			    public class A {
+			        public void foo() {
+			            Runnable run = new Runnable() {
+			            };
+			        }
+			    }
+			""";
 		assertEqualString(formatted, expected);
 	}
 
+	@Test
 	public void testCUNewAPI() throws Exception {
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class A {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("    Runnable run= new Runnable() {};\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String contents= buf.toString();
+		String contents= """
+			package test1;
+			public class A {
+			    public void foo() {
+			    Runnable run= new Runnable() {};
+			    }
+			}
+			""";
 
 		TextEdit edit= CodeFormatterUtil.format2(CodeFormatter.K_COMPILATION_UNIT, contents, 0, "\n", null);
 		Document doc= new Document(contents);
@@ -196,30 +195,31 @@ public class CodeFormatterUtilTest extends CoreTests {
 		String formatted= doc.get();
 
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class A {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        Runnable run = new Runnable() {\n");
-		buf.append("        };\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected= buf.toString();
+		String expected= """
+			package test1;
+			public class A {
+			    public void foo() {
+			        Runnable run = new Runnable() {
+			        };
+			    }
+			}
+			""";
 		assertEqualString(formatted, expected);
 	}
 
+	@Test
 	public void testCUNewAPI2() throws Exception {
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class A {\n");
-		buf.append("/**\n");
-		buf.append(" * comment\n");
-		buf.append(" */\n");
-		buf.append("    public void foo() {\n");
-		buf.append("    Runnable run= new Runnable() {};\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String contents= buf.toString();
+		String contents= """
+			package test1;
+			public class A {
+			/**
+			 * comment
+			 */
+			    public void foo() {
+			    Runnable run= new Runnable() {};
+			    }
+			}
+			""";
 
 		TextEdit edit= CodeFormatterUtil.format2(CodeFormatter.K_COMPILATION_UNIT, contents, 0, "\n", null);
 		Document doc= new Document(contents);
@@ -227,30 +227,31 @@ public class CodeFormatterUtilTest extends CoreTests {
 		String formatted= doc.get();
 
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class A {\n");
-		buf.append("    /**\n");
-		buf.append("     * comment\n");
-		buf.append("     */\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        Runnable run = new Runnable() {\n");
-		buf.append("        };\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected= buf.toString();
+		String expected= """
+			package test1;
+			public class A {
+			    /**
+			     * comment
+			     */
+			    public void foo() {
+			        Runnable run = new Runnable() {
+			        };
+			    }
+			}
+			""";
 		assertEqualString(formatted, expected);
 	}
 
+	@Test
 	public void testCUWithPos() throws Exception {
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class A {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("    Runnable run= new Runnable() {};\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String contents= buf.toString();
+		String contents= """
+			package test1;
+			public class A {
+			    public void foo() {
+			    Runnable run= new Runnable() {};
+			    }
+			}
+			""";
 
 		String word1= "new";
 		int start1= contents.indexOf(word1);
@@ -261,27 +262,28 @@ public class CodeFormatterUtilTest extends CoreTests {
 		assertNotNull(edit);
 		String formatted= evaluateFormatterEdit(contents, edit, new Position[] { pos1});
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class A {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        Runnable run = new Runnable() {\n");
-		buf.append("        };\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected= buf.toString();
+		String expected= """
+			package test1;
+			public class A {
+			    public void foo() {
+			        Runnable run = new Runnable() {
+			        };
+			    }
+			}
+			""";
 		assertEqualString(formatted, expected);
 
 		String curr1= formatted.substring(pos1.offset, pos1.offset + pos1.length);
 		assertEqualString(curr1, word1);
 	}
 
+	@Test
 	public void testPackage() throws Exception {
-		StringBuffer buf= new StringBuffer();
-		buf.append("  package   com . test1;");
-		String contents= buf.toString();
+		String contents= """
+			  package   com . test1;\
+			""";
 
-		AST ast= AST.newAST(ASTProvider.SHARED_AST_LEVEL);
+		AST ast= AST.newAST(IASTSharedValues.SHARED_AST_LEVEL, false);
 		PackageDeclaration decl= ast.newPackageDeclaration();
 
 		TextEdit edit= CodeFormatterUtil.format2(decl, contents, 0, "\n", null);
@@ -289,17 +291,17 @@ public class CodeFormatterUtilTest extends CoreTests {
 		Document document= new Document(contents);
 		edit.apply(document);
 
-		buf= new StringBuffer();
-		buf.append("package com.test1;");
-		assertEqualString(document.get(), buf.toString());
+		String str= """
+			package com.test1;""";
+		assertEqualString(document.get(), str);
 	}
 
+	@Test
 	public void testPackageWithPos() throws Exception {
-		StringBuffer buf= new StringBuffer();
-		buf.append("package   com . test1;");
-		String contents= buf.toString();
+		String contents= """
+			package   com . test1;""";
 
-		AST ast= AST.newAST(ASTProvider.SHARED_AST_LEVEL);
+		AST ast= AST.newAST(IASTSharedValues.SHARED_AST_LEVEL, false);
 		PackageDeclaration node= ast.newPackageDeclaration();
 
 		String word1= "com";
@@ -315,9 +317,8 @@ public class CodeFormatterUtilTest extends CoreTests {
 		assertNotNull(edit);
 		String formatted= evaluateFormatterEdit(contents, edit, new Position[] { pos1, pos2});
 
-		buf= new StringBuffer();
-		buf.append("package com.test1;");
-		String expected= buf.toString();
+		String expected= """
+			package com.test1;""";
 		assertEqualString(formatted, expected);
 
 		String curr1= formatted.substring(pos1.offset, pos1.offset + pos1.length);
@@ -328,12 +329,13 @@ public class CodeFormatterUtilTest extends CoreTests {
 
 	}
 
+	@Test
 	public void testVarDeclStatemenetWithPos() throws Exception {
-		StringBuffer buf= new StringBuffer();
-		buf.append("x[ ]=\nnew  int[ offset]");
-		String contents= buf.toString();
+		String contents= """
+			x[ ]=
+			new  int[ offset]""";
 
-		AST ast= AST.newAST(ASTProvider.SHARED_AST_LEVEL);
+		AST ast= AST.newAST(IASTSharedValues.SHARED_AST_LEVEL, false);
 		VariableDeclarationFragment node= ast.newVariableDeclarationFragment();
 
 		String word1= "new";
@@ -349,9 +351,8 @@ public class CodeFormatterUtilTest extends CoreTests {
 		assertNotNull(edit);
 		String formatted= evaluateFormatterEdit(contents, edit, new Position[] { pos1, pos2});
 
-		buf= new StringBuffer();
-		buf.append("x[] = new int[offset]");
-		String expected= buf.toString();
+		String expected= """
+			x[] = new int[offset]""";
 		assertEqualString(formatted, expected);
 
 		String curr1= formatted.substring(pos1.offset, pos1.offset + pos1.length);
@@ -362,14 +363,15 @@ public class CodeFormatterUtilTest extends CoreTests {
 
 	}
 
+	@Test
 	public void testJavadoc() throws Exception {
-		StringBuffer buf= new StringBuffer();
-		buf.append("/** bar\n");
-		buf.append(" * foo\n");
-		buf.append(" */\n");
-		String contents= buf.toString();
+		String contents= """
+			/** bar
+			 * foo
+			 */
+			""";
 
-		AST ast= AST.newAST(ASTProvider.SHARED_AST_LEVEL);
+		AST ast= AST.newAST(IASTSharedValues.SHARED_AST_LEVEL, false);
 		Javadoc node= ast.newJavadoc();
 
 		String word1= "bar";
@@ -385,11 +387,11 @@ public class CodeFormatterUtilTest extends CoreTests {
 		assertNotNull(edit);
 		String formatted= evaluateFormatterEdit(contents, edit, new Position[] { pos1, pos2});
 
-		buf= new StringBuffer();
-		buf.append("/** bar\n");
-		buf.append(" * foo\n");
-		buf.append(" */\n");
-		String expected= buf.toString();
+		String expected= """
+			/** bar
+			 * foo
+			 */
+			""";
 		assertEqualString(formatted, expected);
 
 		String curr1= formatted.substring(pos1.offset, pos1.offset + pos1.length);
@@ -400,14 +402,14 @@ public class CodeFormatterUtilTest extends CoreTests {
 
 	}
 
+	@Test
 	public void testJavadoc2() throws Exception {
-		StringBuffer buf= new StringBuffer();
-		buf.append("/** bar\n");
-		buf.append(" * foo\n");
-		buf.append(" */");
-		String contents= buf.toString();
+		String contents= """
+			/** bar
+			 * foo
+			 */""";
 
-		AST ast= AST.newAST(ASTProvider.SHARED_AST_LEVEL);
+		AST ast= AST.newAST(IASTSharedValues.SHARED_AST_LEVEL, false);
 		Javadoc node= ast.newJavadoc();
 
 		String word1= "bar";
@@ -423,11 +425,11 @@ public class CodeFormatterUtilTest extends CoreTests {
 		assertNotNull(edit);
 		String formatted= evaluateFormatterEdit(contents, edit, new Position[] { pos1, pos2});
 
-		buf= new StringBuffer();
-		buf.append("    /** bar\n");
-		buf.append("     * foo\n");
-		buf.append("     */");
-		String expected= buf.toString();
+		String expected= """
+			    /** bar
+			     * foo
+			     */\
+			""";
 		assertEqualString(formatted, expected);
 
 		String curr1= formatted.substring(pos1.offset, pos1.offset + pos1.length);
@@ -438,14 +440,14 @@ public class CodeFormatterUtilTest extends CoreTests {
 
 	}
 
+	@Test
 	public void testJavadoc3() throws Exception {
-		StringBuffer buf= new StringBuffer();
-		buf.append("/** bar\n");
-		buf.append(" * foo\n");
-		buf.append(" */");
-		String contents= buf.toString();
+		String contents= """
+			/** bar
+			 * foo
+			 */""";
 
-		AST ast= AST.newAST(ASTProvider.SHARED_AST_LEVEL);
+		AST ast= AST.newAST(IASTSharedValues.SHARED_AST_LEVEL, false);
 		Javadoc node= ast.newJavadoc();
 
 		String word1= "bar";
@@ -462,11 +464,10 @@ public class CodeFormatterUtilTest extends CoreTests {
 		assertNotNull(edit);
 		String formatted= evaluateFormatterEdit(contents, edit, new Position[] { pos1, pos2});
 
-		buf= new StringBuffer();
-		buf.append("/** bar\r\n");
-		buf.append(" * foo\r\n");
-		buf.append(" */");
-		String expected= buf.toString();
+		String expected= """
+			/** bar\r
+			 * foo\r
+			 */""";
 		assertEqualString(formatted, expected);
 
 		String curr1= formatted.substring(pos1.offset, pos1.offset + pos1.length);
@@ -477,14 +478,14 @@ public class CodeFormatterUtilTest extends CoreTests {
 
 	}
 
+	@Test
 	public void testCatchClause() throws Exception {
-		StringBuffer buf= new StringBuffer();
-		buf.append("catch\n");
-		buf.append("(Exception e) {\n");
-		buf.append("}");
-		String contents= buf.toString();
+		String contents= """
+			catch
+			(Exception e) {
+			}""";
 
-		AST ast= AST.newAST(ASTProvider.SHARED_AST_LEVEL);
+		AST ast= AST.newAST(IASTSharedValues.SHARED_AST_LEVEL, false);
 		CatchClause node= ast.newCatchClause();
 
 		String word1= "catch";
@@ -500,10 +501,9 @@ public class CodeFormatterUtilTest extends CoreTests {
 		assertNotNull(edit);
 		String formatted= evaluateFormatterEdit(contents, edit, new Position[] { pos1, pos2});
 
-		buf= new StringBuffer();
-		buf.append(" catch (Exception e) {\n");
-		buf.append("}");
-		String expected= buf.toString();
+		String expected= """
+			 catch (Exception e) {
+			}""";
 		assertEqualString(formatted, expected);
 
 		String curr1= formatted.substring(pos1.offset, pos1.offset + pos1.length);
@@ -514,12 +514,12 @@ public class CodeFormatterUtilTest extends CoreTests {
 
 	}
 
+	@Test
 	public void testCatchStringLiteral() throws Exception {
-		StringBuffer buf= new StringBuffer();
-		buf.append("\"Hello\" ");
-		String contents= buf.toString();
+		String contents= """
+			"Hello" """;
 
-		AST ast= AST.newAST(ASTProvider.SHARED_AST_LEVEL);
+		AST ast= AST.newAST(IASTSharedValues.SHARED_AST_LEVEL, false);
 		StringLiteral node= ast.newStringLiteral();
 
 		TextEdit edit= CodeFormatterUtil.format2(node, contents, 0, "\n", null);
@@ -527,26 +527,26 @@ public class CodeFormatterUtilTest extends CoreTests {
 		Document document= new Document(contents);
 		edit.apply(document);
 
-		buf= new StringBuffer();
-		buf.append("\"Hello\"");
-		String expected= buf.toString();
+		String expected= """
+			"Hello\"""";
 		assertEqualString(document.get(), expected);
 
 	}
 
+	@Test
 	public void testFormatSubstring() throws Exception {
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("\n");
-		buf.append("import java.util.Vector;\n");
-		buf.append("\n");
-		buf.append("public class A {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("    Runnable runnable= new Runnable() {};\n");
-		buf.append("    runnable.toString();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String contents= buf.toString();
+		String contents= """
+			package test1;
+			
+			import java.util.Vector;
+			
+			public class A {
+			    public void foo() {
+			    Runnable runnable= new Runnable() {};
+			    runnable.toString();
+			    }
+			}
+			""";
 
 		String formatString= "Runnable runnable= new Runnable() {};";
 		int formatStart= contents.indexOf(formatString);
@@ -569,19 +569,19 @@ public class CodeFormatterUtilTest extends CoreTests {
 		assertNotNull(edit);
 		String formatted= evaluateFormatterEdit(contents, edit, new Position[] { pos1, pos2, pos3});
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("\n");
-		buf.append("import java.util.Vector;\n");
-		buf.append("\n");
-		buf.append("public class A {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        Runnable runnable = new Runnable() {\n");
-		buf.append("        };\n");
-		buf.append("    runnable.toString();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected= buf.toString();
+		String expected= """
+			package test1;
+			
+			import java.util.Vector;
+			
+			public class A {
+			    public void foo() {
+			        Runnable runnable = new Runnable() {
+			        };
+			    runnable.toString();
+			    }
+			}
+			""";
 		assertEqualString(formatted, expected);
 
 		String curr1= formatted.substring(pos1.offset, pos1.getOffset() + pos1.getLength());

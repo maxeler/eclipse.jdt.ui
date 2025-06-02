@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2005, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -79,19 +82,18 @@ public final class JavaSynchronizationCompareAdapter extends AbstractSynchroniza
 
 	@Override
 	public ResourceMapping[] restore(final IMemento memento) {
-		IMemento[] children= memento.getChildren(RESOURCES);
 		final List<ResourceMapping> result= new ArrayList<>();
-		for (int index= 0; index < children.length; index++) {
-			final Integer typeInt= children[index].getInteger(RESOURCE_TYPE);
+		for (IMemento child : memento.getChildren(RESOURCES)) {
+			final Integer typeInt= child.getInteger(RESOURCE_TYPE);
 			if (typeInt == null)
 				continue;
-			final String pathString= children[index].getString(RESOURCE_PATH);
+			final String pathString= child.getString(RESOURCE_PATH);
 			if (pathString == null)
 				continue;
 			IResource resource= null;
 			final IPath path= new Path(pathString);
 			final IWorkspaceRoot root= ResourcesPlugin.getWorkspace().getRoot();
-			switch (typeInt.intValue()) {
+			switch (typeInt) {
 				case IResource.ROOT:
 					resource= root;
 					break;
@@ -111,9 +113,8 @@ public final class JavaSynchronizationCompareAdapter extends AbstractSynchroniza
 					result.add(mapping);
 			}
 		}
-		children= memento.getChildren(WORKING_SETS);
-		for (int index= 0; index < children.length; index++) {
-			final String name= children[index].getString(WORKING_SET_NAME);
+		for (IMemento child : memento.getChildren(WORKING_SETS)) {
+			final String name= child.getString(WORKING_SET_NAME);
 			if (name == null)
 				continue;
 			final IWorkingSet set= PlatformUI.getWorkbench().getWorkingSetManager().getWorkingSet(name);
@@ -123,9 +124,8 @@ public final class JavaSynchronizationCompareAdapter extends AbstractSynchroniza
 					result.add(mapping);
 			}
 		}
-		children= memento.getChildren(MODEL_PROVIDERS);
-		for (int index= 0; index < children.length; index++) {
-			final String id= children[index].getString(MODEL_PROVIDER_ID);
+		for (IMemento child : memento.getChildren(MODEL_PROVIDERS)) {
+			final String id= child.getString(MODEL_PROVIDER_ID);
 			if (id == null)
 				continue;
 			final IModelProviderDescriptor descriptor= ModelProvider.getModelProviderDescriptor(id);
@@ -147,8 +147,8 @@ public final class JavaSynchronizationCompareAdapter extends AbstractSynchroniza
 
 	@Override
 	public void save(final ResourceMapping[] mappings, final IMemento memento) {
-		for (int index= 0; index < mappings.length; index++) {
-			final Object object= mappings[index].getModelObject();
+		for (ResourceMapping mapping : mappings) {
+			final Object object= mapping.getModelObject();
 			if (object instanceof IJavaElement) {
 				final IJavaElement element= (IJavaElement) object;
 				final IResource resource= element.getAdapter(IResource.class);

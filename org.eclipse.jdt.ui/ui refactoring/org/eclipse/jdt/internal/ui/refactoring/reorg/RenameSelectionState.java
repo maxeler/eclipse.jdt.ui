@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2006, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -52,13 +55,11 @@ public class RenameSelectionState {
 		IWorkbenchPage page = dw.getActivePage();
 		if (page == null)
 			return;
-		IViewReference vrefs[]= page.getViewReferences();
-		for(int i= 0; i < vrefs.length; i++) {
-			consider(vrefs[i].getPart(false));
+		for (IViewReference vref : page.getViewReferences()) {
+			consider(vref.getPart(false));
 		}
-		IEditorReference refs[]= page.getEditorReferences();
-		for(int i= 0; i < refs.length; i++) {
-			consider(refs[i].getPart(false));
+		for (IEditorReference ref : page.getEditorReferences()) {
+			consider(ref.getPart(false));
 		}
 	}
 
@@ -121,12 +122,7 @@ public class RenameSelectionState {
 				}
 			}
 			if (changed) {
-				fDisplay.asyncExec(new Runnable() {
-					@Override
-					public void run() {
-						target.selectReveal(newSelection[0]);
-					}
-				});
+				fDisplay.asyncExec(() -> target.selectReveal(newSelection[0]));
 			}
 		}
 	}

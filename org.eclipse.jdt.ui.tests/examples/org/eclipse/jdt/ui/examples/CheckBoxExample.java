@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -75,7 +78,7 @@ public class CheckBoxExample {
 
 	private static Random fgRandom= new Random();
 
-	private class Adapter implements IStringButtonAdapter, IDialogFieldListener, IListAdapter<String> {
+	private static class Adapter implements IStringButtonAdapter, IDialogFieldListener, IListAdapter<String> {
 
 		// -------- IStringButtonAdapter
 		@Override
@@ -87,16 +90,22 @@ public class CheckBoxExample {
 		public void customButtonPressed(ListDialogField<String> field, int index) {
 			if (field instanceof CheckedListDialogField) {
 				CheckedListDialogField<String> list= (CheckedListDialogField<String>)field;
-				if (index == 0) {
+				switch (index) {
+				case 0:
 					list.addElement("element-" + (fgRandom.nextInt() % 1000));
-				} else if (index == 2) {
+					break;
+
+				case 2:
 					System.out.println("---- printing all");
 					List<String> checked= list.getCheckedElements();
-					for (int i= 0; i < checked.size(); i++) {
-						System.out.println(checked.get(i).toString());
+					for (String checkedElement : checked) {
+						System.out.println(checkedElement);
 					}
-				} else {
+					break;
+
+				default:
 					list.setChecked(list.getElement(0), true);
+					break;
 				}
 			}
 		}

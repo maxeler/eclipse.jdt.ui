@@ -1,12 +1,16 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2014 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2025 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
+ *     Taiming Wang <3120205503@bit.edu.cn> - [extract local] Extract Similar Expression in All Methods If End-Users Want. - https://github.com/eclipse-jdt/eclipse.jdt.ui/issues/785
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.refactoring;
 
@@ -19,8 +23,6 @@ public final class RefactoringMessages extends NLS {
 	public static String ChangeExceptionHandler_abort_button;
 
 	public static String ChangeExceptionHandler_dialog_message;
-
-	public static String ChangeExceptionHandler_dialog_title;
 
 	public static String ChangeExceptionHandler_message;
 
@@ -330,11 +332,15 @@ public final class RefactoringMessages extends NLS {
 
 	public static String ExtractTempInputPage_declare_final;
 
+	public static String ExtractTempInputPage_declare_type_var;
+
 	public static String ExtractTempInputPage_enter_name;
 
 	public static String ExtractTempInputPage_extract_local;
 
 	public static String ExtractTempInputPage_replace_all;
+
+	public static String ExtractTempInputPage_replace_all_in_file;
 
 	public static String ExtractTempInputPage_variable_name;
 
@@ -535,6 +541,16 @@ public final class RefactoringMessages extends NLS {
 	public static String JavaStatusContextViewer_no_source_found0;
 
 	public static String JavaTypeCompletionProcessor_no_completion;
+
+	public static String MakeStaticAction_description;
+
+	public static String MakeStaticAction_dialog_title;
+
+	public static String MakeStaticAction_title;
+
+	public static String MakeStaticAction_tooltip;
+
+	public static String MakeStaticAction_unknown_exception;
 
 	public static String ModifyParametersAction_unavailable;
 
@@ -792,6 +808,8 @@ public final class RefactoringMessages extends NLS {
 
 	public static String RenameAction_unavailable;
 
+	public static String RenameAction_unavailable_in_editor;
+
 	public static String RenameCuWizard_defaultPageTitle;
 
 	public static String RenameCuWizard_inputPage_description;
@@ -841,6 +859,10 @@ public final class RefactoringMessages extends NLS {
 	public static String RenameMethodWizard_defaultPageTitle;
 
 	public static String RenameMethodWizard_inputPage_description;
+
+	public static String RenameModule_defaultPageTitle;
+
+	public static String RenameModule_inputPage_description;
 
 	public static String RenamePackageWizard_defaultPageTitle;
 
@@ -926,6 +948,8 @@ public final class RefactoringMessages extends NLS {
 
 	public static String SelfEncapsulateFieldInputPage_description;
 
+	public static String SelfEncapsulateFieldInputPage_selected_field_name;
+
 	public static String SelfEncapsulateFieldInputPage_field_access;
 
 	public static String SelfEncapsulateFieldInputPage_first_method;
@@ -934,7 +958,15 @@ public final class RefactoringMessages extends NLS {
 
 	public static String SelfEncapsulateFieldInputPage_getter_name;
 
+	public static String SelfEncapsulateFieldInputPage_no_getter_name;
+
+	public static String SelfEncapsulateFieldInputPage_no_getter_created;
+
 	public static String SelfEncapsulateFieldInputPage_insert_after;
+
+	public static String SelfEncapsulateFieldInputPage_please_choose_to_generate_a_getter_setter;
+
+	public static String SelfEncapsulateFieldInputPage_final_field;
 
 	public static String SelfEncapsulateFieldInputPage_private;
 
@@ -942,7 +974,13 @@ public final class RefactoringMessages extends NLS {
 
 	public static String SelfEncapsulateFieldInputPage_public;
 
+	public static String SelfEncapsulateFieldInputPage_same;
+
 	public static String SelfEncapsulateFieldInputPage_setter_name;
+
+	public static String SelfEncapsulateFieldInputPage_no_setter_name;
+
+	public static String SelfEncapsulateFieldInputPage_no_setter_created;
 
 	public static String SelfEncapsulateFieldInputPage_use_setter_getter;
 
@@ -960,7 +998,11 @@ public final class RefactoringMessages extends NLS {
 
 	public static String SurroundWithTryMultiCatchAction_label;
 
-	public static String SurroundWithTryMultiCatchAction_not17;
+	public static String SurroundWithTryResourcesAction_label;
+
+	public static String SurroundWithTryResourcesAction_exception;
+
+	public static String SurroundWithTryResourcesAction_dialog_title;
 
 	public static String UseSupertypeAction_to_activate;
 
@@ -991,6 +1033,8 @@ public final class RefactoringMessages extends NLS {
 	public static String SelfEncapsulateFieldInputPage_useexistingsetter_label;
 
 	public static String SelfEncapsulateFieldInputPage_useexistinggetter_label;
+
+	public static String SelfEncapsulateFieldInputPage_access_warning;
 
 
 	static {

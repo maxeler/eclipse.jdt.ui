@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2006, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -43,32 +46,32 @@ public interface ITestKind {
 
 	}
 
-	public static final TestKind NULL = new NullTestKind();
+	TestKind NULL = new NullTestKind();
 
-	public static final String ID = "id"; //$NON-NLS-1$
-	public static final String DISPLAY_NAME = "displayName"; //$NON-NLS-1$
-	public static final String FINDER_CLASS_NAME = "finderClass"; //$NON-NLS-1$
-	public static final String LOADER_PLUGIN_ID = "loaderPluginId"; //$NON-NLS-1$
-	public static final String LOADER_CLASS_NAME = "loaderClass"; //$NON-NLS-1$
-	public static final String PRECEDES = "precedesTestKind"; //$NON-NLS-1$
+	String ID = "id"; //$NON-NLS-1$
+	String DISPLAY_NAME = "displayName"; //$NON-NLS-1$
+	String FINDER_CLASS_NAME = "finderClass"; //$NON-NLS-1$
+	String LOADER_PLUGIN_ID = "loaderPluginId"; //$NON-NLS-1$
+	String LOADER_CLASS_NAME = "loaderClass"; //$NON-NLS-1$
+	String PRECEDES = "precedesTestKind"; //$NON-NLS-1$
 
-	public static final String RUNTIME_CLASSPATH_ENTRY = "runtimeClasspathEntry"; //$NON-NLS-1$
+	String RUNTIME_CLASSPATH_ENTRY = "runtimeClasspathEntry"; //$NON-NLS-1$
 
-	public static final String CLASSPATH_PLUGIN_ID = "pluginId"; //$NON-NLS-1$
-	public static final String CLASSPATH_PATH_TO_JAR = "pathToJar"; //$NON-NLS-1$
+	String CLASSPATH_PLUGIN_ID = "pluginId"; //$NON-NLS-1$
+	String CLASSPATH_PATH_TO_JAR = "pathToJar"; //$NON-NLS-1$
 
-	public abstract ITestFinder getFinder();
+	ITestFinder getFinder();
 
-	public abstract String getId();
-	public abstract String getDisplayName();
-	public abstract String getFinderClassName();
-	public abstract String getLoaderPluginId();
-	public abstract String getLoaderClassName();
-	public abstract String getPrecededKindId();
+	String getId();
+	String getDisplayName();
+	String getFinderClassName();
+	String getLoaderPluginId();
+	String getLoaderClassName();
+	String getPrecededKindId();
 
 
-	public abstract boolean isNull();
+	boolean isNull();
 
-	public abstract JUnitRuntimeClasspathEntry[] getClasspathEntries();
+	JUnitRuntimeClasspathEntry[] getClasspathEntries();
 
 }

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -47,7 +50,7 @@ public class WorkbenchRunnableAdapter implements IRunnableWithProgress, IThreadL
 
 	/**
 	 * Runs a workspace runnable with the workspace lock.
-	 * 
+	 *
 	 * @param runnable the runnable
 	 */
 	public WorkbenchRunnableAdapter(IWorkspaceRunnable runnable) {
@@ -57,7 +60,7 @@ public class WorkbenchRunnableAdapter implements IRunnableWithProgress, IThreadL
 	/**
 	 * Runs a workspace runnable with the given lock or <code>null</code> to run with no lock at
 	 * all.
-	 * 
+	 *
 	 * @param runnable the runnable
 	 * @param rule the scheduling rule, or <code>null</code>
 	 */
@@ -69,7 +72,7 @@ public class WorkbenchRunnableAdapter implements IRunnableWithProgress, IThreadL
 	/**
 	 * Runs a workspace runnable with the given lock or <code>null</code> to run with no lock at
 	 * all.
-	 * 
+	 *
 	 * @param runnable the runnable
 	 * @param rule the scheduling rule, or <code>null</code>
 	 * @param transfer <code>true</code> iff the rule is to be transfered to the modal context
@@ -83,7 +86,7 @@ public class WorkbenchRunnableAdapter implements IRunnableWithProgress, IThreadL
 
 	/**
 	 * Returns the scheduling rule, or <code>null</code> if none.
-	 * 
+	 *
 	 * @return the scheduling rule, or <code>null</code> if none
 	 */
 	public ISchedulingRule getSchedulingRule() {

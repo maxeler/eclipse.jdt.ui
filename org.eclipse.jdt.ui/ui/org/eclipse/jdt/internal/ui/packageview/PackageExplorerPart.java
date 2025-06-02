@@ -1,13 +1,17 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2018 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
- *******************************************************************************/
+ *     Karsten Thoms (itemis) - Bug#223318
+******************************************************************************/
 package org.eclipse.jdt.internal.ui.packageview;
 
 import java.io.IOException;
@@ -15,7 +19,6 @@ import java.io.StringReader;
 import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Iterator;
 import java.util.List;
 
 import org.eclipse.help.IContextProvider;
@@ -52,8 +55,6 @@ import org.eclipse.jface.preference.IPreferenceStore;
 import org.eclipse.jface.util.IPropertyChangeListener;
 import org.eclipse.jface.util.PropertyChangeEvent;
 import org.eclipse.jface.viewers.AbstractTreeViewer;
-import org.eclipse.jface.viewers.DoubleClickEvent;
-import org.eclipse.jface.viewers.IDoubleClickListener;
 import org.eclipse.jface.viewers.IElementComparer;
 import org.eclipse.jface.viewers.ILabelDecorator;
 import org.eclipse.jface.viewers.ISelection;
@@ -83,12 +84,13 @@ import org.eclipse.ui.PartInitException;
 import org.eclipse.ui.WorkbenchException;
 import org.eclipse.ui.XMLMemento;
 import org.eclipse.ui.actions.ActionContext;
+import org.eclipse.ui.internal.views.helpers.EmptyWorkspaceHelper;
 import org.eclipse.ui.part.ISetSelectionTarget;
 import org.eclipse.ui.part.IShowInSource;
 import org.eclipse.ui.part.IShowInTarget;
-import org.eclipse.ui.part.IShowInTargetList;
 import org.eclipse.ui.part.ShowInContext;
 import org.eclipse.ui.part.ViewPart;
+import org.eclipse.ui.views.WorkbenchViewerSetup;
 import org.eclipse.ui.views.framelist.Frame;
 import org.eclipse.ui.views.framelist.FrameAction;
 import org.eclipse.ui.views.framelist.FrameList;
@@ -101,12 +103,14 @@ import org.eclipse.jdt.core.IJarEntryResource;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IJavaModel;
 import org.eclipse.jdt.core.IJavaProject;
+import org.eclipse.jdt.core.IOrdinaryClassFile;
 import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
 
+import org.eclipse.jdt.internal.core.manipulation.MembersOrderPreferenceCacheCommon;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
 import org.eclipse.jdt.ui.IPackagesViewPart;
@@ -123,8 +127,8 @@ import org.eclipse.jdt.internal.ui.dnd.JdtViewerDragSupport;
 import org.eclipse.jdt.internal.ui.dnd.JdtViewerDropSupport;
 import org.eclipse.jdt.internal.ui.filters.OutputFolderFilter;
 import org.eclipse.jdt.internal.ui.javaeditor.EditorUtility;
-import org.eclipse.jdt.internal.ui.preferences.MembersOrderPreferenceCache;
 import org.eclipse.jdt.internal.ui.util.JavaUIHelp;
+import org.eclipse.jdt.internal.ui.util.SWTUtil;
 import org.eclipse.jdt.internal.ui.util.SelectionUtil;
 import org.eclipse.jdt.internal.ui.viewsupport.AppearanceAwareLabelProvider;
 import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
@@ -186,6 +190,9 @@ public class PackageExplorerPart extends ViewPart
 	private Menu fContextMenu;
 
 	private IMemento fMemento;
+
+	private EmptyWorkspaceHelper fEmptyWorkspaceHelper;
+	private Composite fDisplayArea;
 
 	/**
 	 * Helper to open and activate editors.
@@ -251,7 +258,7 @@ public class PackageExplorerPart extends ViewPart
 			fPendingRefreshes= Collections.synchronizedList(new ArrayList<>());
 		}
 		@Override
-		public void add(Object parentElement, Object[] childElements) {
+		public void add(Object parentElement, Object... childElements) {
 			if (fPendingRefreshes.contains(parentElement)) {
 				return;
 			}
@@ -310,15 +317,12 @@ public class PackageExplorerPart extends ViewPart
 		@Override
 		protected void handleInvalidSelection(ISelection invalidSelection, ISelection newSelection) {
 			IStructuredSelection is= (IStructuredSelection)invalidSelection;
-			List<Object> ns= null;
+			List<Object> ns= new ArrayList<>();
 			if (newSelection instanceof IStructuredSelection) {
-				ns= new ArrayList<>(((IStructuredSelection)newSelection).toList());
-			} else {
-				ns= new ArrayList<>();
+				ns.addAll(((IStructuredSelection) newSelection).toList());
 			}
 			boolean changed= false;
-			for (Iterator<?> iter= is.iterator(); iter.hasNext();) {
-				Object element= iter.next();
+			for (Object element : is) {
 				if (element instanceof IJavaProject) {
 					IProject project= ((IJavaProject)element).getProject();
 					if (!project.isOpen() && project.exists()) {
@@ -402,7 +406,7 @@ public class PackageExplorerPart extends ViewPart
 
 	private void restoreRootMode(IMemento memento) {
 		Integer value= memento.getInteger(TAG_ROOT_MODE);
-		fRootMode= value == null ? PROJECTS_AS_ROOTS : value.intValue();
+		fRootMode= value == null ? PROJECTS_AS_ROOTS : value;
 		if (fRootMode != PROJECTS_AS_ROOTS && fRootMode != WORKING_SETS_AS_ROOTS)
 			fRootMode= PROJECTS_AS_ROOTS;
 	}
@@ -482,8 +486,14 @@ public class PackageExplorerPart extends ViewPart
 		final PerformanceStats stats= PerformanceStats.getStats(PERF_CREATE_PART_CONTROL, this);
 		stats.startRun();
 
-		fViewer= createViewer(parent);
+		fEmptyWorkspaceHelper = new EmptyWorkspaceHelper();
+		fDisplayArea= fEmptyWorkspaceHelper.getComposite(parent);
+
+		fViewer= createViewer(fDisplayArea);
 		fViewer.setUseHashlookup(true);
+		WorkbenchViewerSetup.setupViewer(fViewer);
+
+		fEmptyWorkspaceHelper.setNonEmptyControl(fViewer.getControl());
 
 		initDragAndDrop();
 
@@ -511,12 +521,7 @@ public class PackageExplorerPart extends ViewPart
 		initFrameActions();
 		initKeyListener();
 
-		fViewer.addDoubleClickListener(new IDoubleClickListener() {
-			@Override
-			public void doubleClick(DoubleClickEvent event) {
-				fActionSet.handleDoubleClick(event);
-			}
-		});
+		fViewer.addDoubleClickListener(event -> fActionSet.handleDoubleClick(event));
 
 		fOpenAndLinkWithEditorHelper= new OpenAndLinkWithEditorHelper(fViewer) {
 			@Override
@@ -576,7 +581,7 @@ public class PackageExplorerPart extends ViewPart
 
 	/**
 	 * Answers whether this part shows the packages flat or hierarchical.
-	 * @return <true> if flat layout is selected
+	 * @return <code>true</code> if flat layout is selected
 	 *
 	 * @since 2.1
 	 */
@@ -689,15 +694,6 @@ public class PackageExplorerPart extends ViewPart
 		if (key == IShowInSource.class) {
 			return (T) getShowInSource();
 		}
-		if (key == IShowInTargetList.class) {
-			return (T) new IShowInTargetList() {
-				@Override
-				public String[] getShowInTargetIds() {
-					return new String[] { JavaPlugin.ID_RES_NAV };
-				}
-
-			};
-		}
 		if (key == IContextProvider.class) {
 			return (T) JavaUIHelp.getHelpContextProvider(this, IJavaHelpContextIds.PACKAGES_VIEW);
 		}
@@ -728,7 +724,7 @@ public class PackageExplorerPart extends ViewPart
 			if (path.isRoot()) {
 				result= PackagesMessages.PackageExplorer_title;
 			} else {
-				result= BasicElementLabels.getPathLabel(path, false);
+				result= org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels.getPathLabel(path, false);
 			}
 		}
 
@@ -823,9 +819,8 @@ public class PackageExplorerPart extends ViewPart
 
 	@Override
 	public void refresh(IStructuredSelection selection) {
-		Object[] selectedElements= selection.toArray();
-		for (int i= 0; i < selectedElements.length; i++) {
-			fViewer.refresh(selectedElements[i]);
+		for (Object selectedElement : selection.toArray()) {
+			fViewer.refresh(selectedElement);
 		}
 	}
 
@@ -991,7 +986,7 @@ public class PackageExplorerPart extends ViewPart
 	 * Create the KeyListener for doing the refresh on the viewer.
 	 */
 	private void initKeyListener() {
-		fViewer.getControl().addKeyListener(new KeyAdapter() {
+		fDisplayArea.addKeyListener(new KeyAdapter() {
 			@Override
 			public void keyReleased(KeyEvent event) {
 				fActionSet.handleKeyEvent(event);
@@ -1115,21 +1110,18 @@ public class PackageExplorerPart extends ViewPart
 				if (types.length > 0)
 					type= types[0];
 			}
-			else if (element instanceof IClassFile) {
-				IClassFile cf= (IClassFile)element;
+			else if (element instanceof IOrdinaryClassFile) {
+				IOrdinaryClassFile cf= (IOrdinaryClassFile)element;
 				type= cf.getType();
 			}
 			if (type != null) {
 				final IType type2= type;
 				Control ctrl= fViewer.getControl();
 				if (ctrl != null && !ctrl.isDisposed()) {
-					ctrl.getDisplay().asyncExec(new Runnable() {
-						@Override
-						public void run() {
-							Control ctrl2= fViewer.getControl();
-							if (ctrl2 != null && !ctrl2.isDisposed())
-								fViewer.expandToLevel(type2, 1);
-						}
+					ctrl.getDisplay().asyncExec(() -> {
+						Control ctrl2= fViewer.getControl();
+						if (ctrl2 != null && !ctrl2.isDisposed())
+							fViewer.expandToLevel(type2, 1);
 					});
 				}
 			}
@@ -1198,19 +1190,25 @@ public class PackageExplorerPart extends ViewPart
 		if (fViewer == null)
 			return;
 
-		boolean refreshViewer= false;
+		SWTUtil.execDirectOrAsyncIfNecessary(fViewer::getControl, ()-> {
+			boolean refreshViewer= false;
 
-		if (PreferenceConstants.SHOW_CU_CHILDREN.equals(event.getProperty())) {
-			boolean showCUChildren= PreferenceConstants.getPreferenceStore().getBoolean(PreferenceConstants.SHOW_CU_CHILDREN);
-			((StandardJavaElementContentProvider)fViewer.getContentProvider()).setProvideMembers(showCUChildren);
+			if (PreferenceConstants.SHOW_CU_CHILDREN.equals(event.getProperty())) {
+				boolean showCUChildren= PreferenceConstants.getPreferenceStore().getBoolean(PreferenceConstants.SHOW_CU_CHILDREN);
+				((StandardJavaElementContentProvider)fViewer.getContentProvider()).setProvideMembers(showCUChildren);
 
-			refreshViewer= true;
-		} else if (MembersOrderPreferenceCache.isMemberOrderProperty(event.getProperty())) {
-			refreshViewer= true;
-		}
+				refreshViewer= true;
+			} else if (MembersOrderPreferenceCacheCommon.isMemberOrderProperty(event.getProperty())) {
+				refreshViewer= true;
+			} else if (PreferenceConstants.APPEARANCE_SORT_LIBRARY_ENTRIES_BY_NAME.equals(event.getProperty())) {
+				// set new comparator, since it might evaluate this property on construction
+				setComparator();
+				refreshViewer = true; // is this really necessary? setComparator() calls refresh if the comparator changes
+			}
 
-		if (refreshViewer)
-			fViewer.refresh();
+			if (refreshViewer)
+				fViewer.refresh();
+		});
 	}
 
 	@Override
@@ -1262,14 +1260,9 @@ public class PackageExplorerPart extends ViewPart
 	 * @return the <code>IShowInSource</code>
 	 */
 	protected IShowInSource getShowInSource() {
-		return new IShowInSource() {
-			@Override
-			public ShowInContext getShowInContext() {
-				return new ShowInContext(
-					getTreeViewer().getInput(),
-					getTreeViewer().getSelection());
-			}
-		};
+		return () -> new ShowInContext(
+			getTreeViewer().getInput(),
+			getTreeViewer().getSelection());
 	}
 
 	@Override
@@ -1360,6 +1353,22 @@ public class PackageExplorerPart extends ViewPart
             if (revealElementOrParent(element))
 	            return IStatus.OK;
         }
+
+        //we tried removing filters, still element was not found. we can try to select any possible element in it's parent hierarchy. Like 'Link with Editor'
+        ISelection newSelection= new StructuredSelection(element);
+		while (element != null && fViewer.getSelection().isEmpty()) {
+			// Try to select parent in case element is filtered
+			element= getParent(element);
+			if (element != null) {
+				newSelection= new StructuredSelection(element);
+				fViewer.setSelection(newSelection, true);
+			}
+		}
+
+		if (!getSite().getSelectionProvider().getSelection().isEmpty()) {
+			return IStatus.OK;
+		}
+
         return IStatus.ERROR;
     }
 
@@ -1492,10 +1501,11 @@ public class PackageExplorerPart extends ViewPart
 	}
 
 	private void setComparator() {
+		boolean sortLibraryEntriesByName = JavaPlugin.getDefault().getPreferenceStore().getBoolean(PreferenceConstants.APPEARANCE_SORT_LIBRARY_ENTRIES_BY_NAME);
 		if (getRootMode() == WORKING_SETS_AS_ROOTS) {
-			fViewer.setComparator(new WorkingSetAwareJavaElementSorter());
+			fViewer.setComparator(new WorkingSetAwareJavaElementSorter(sortLibraryEntriesByName));
 		} else {
-			fViewer.setComparator(new JavaElementComparator());
+			fViewer.setComparator(new JavaElementComparator(sortLibraryEntriesByName));
 		}
 	}
 }

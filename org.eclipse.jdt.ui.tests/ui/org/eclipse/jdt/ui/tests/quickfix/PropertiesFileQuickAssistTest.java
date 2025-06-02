@@ -1,17 +1,22 @@
 /*******************************************************************************
- * Copyright (c) 2011, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2011, 2025 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.ui.tests.quickfix;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.UnsupportedEncodingException;
 import java.util.Arrays;
@@ -19,13 +24,18 @@ import java.util.Collections;
 import java.util.Hashtable;
 import java.util.List;
 
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
+
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 import org.eclipse.jdt.testplugin.TestOptions;
 
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IPath;
 import org.eclipse.core.runtime.Path;
-import org.eclipse.core.runtime.Preferences;
+import org.eclipse.core.runtime.preferences.IEclipsePreferences;
 
 import org.eclipse.core.resources.IFile;
 import org.eclipse.core.resources.IFolder;
@@ -46,9 +56,9 @@ import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.formatter.DefaultCodeFormatterConstants;
 
-import org.eclipse.jdt.internal.corext.util.Strings;
+import org.eclipse.jdt.internal.core.manipulation.util.Strings;
 
-import org.eclipse.jdt.ui.tests.core.ProjectTestSetup;
+import org.eclipse.jdt.ui.tests.core.rules.ProjectTestSetup;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.propertiesfileeditor.PropertiesAssistContext;
@@ -56,34 +66,19 @@ import org.eclipse.jdt.internal.ui.propertiesfileeditor.PropertiesFileEditor;
 import org.eclipse.jdt.internal.ui.propertiesfileeditor.PropertiesFileEditorMessages;
 import org.eclipse.jdt.internal.ui.propertiesfileeditor.PropertiesQuickAssistProcessor;
 
-import junit.framework.Test;
-import junit.framework.TestCase;
-import junit.framework.TestSuite;
+public class PropertiesFileQuickAssistTest {
 
-public class PropertiesFileQuickAssistTest extends TestCase {
-
-	private static final Class<PropertiesFileQuickAssistTest> THIS= PropertiesFileQuickAssistTest.class;
+	@Rule
+    public ProjectTestSetup projectSetup = new ProjectTestSetup();
 
 	private IJavaProject fJProject;
 	private IPackageFragmentRoot fSourceFolder;
 
-	private String REMOVE_KEY= PropertiesFileEditorMessages.PropertiesCorrectionProcessor_remove_property_label;
-	private String REMOVE_KEYS= PropertiesFileEditorMessages.PropertiesCorrectionProcessor_remove_properties_label;
+	private final String REMOVE_KEY= PropertiesFileEditorMessages.PropertiesCorrectionProcessor_remove_property_label;
+	private final String REMOVE_KEYS= PropertiesFileEditorMessages.PropertiesCorrectionProcessor_remove_properties_label;
 
-	public PropertiesFileQuickAssistTest(String name) {
-		super(name);
-	}
-
-	public static Test suite() {
-		return setUpTest(new TestSuite(THIS));
-	}
-
-	public static Test setUpTest(Test test) {
-		return new ProjectTestSetup(test);
-	}
-
-	@Override
-	protected void setUp() throws Exception {
+	@Before
+	public void setUp() throws Exception {
 		Hashtable<String, String> options= TestOptions.getDefaultOptions();
 		options.put(DefaultCodeFormatterConstants.FORMATTER_TAB_CHAR, JavaCore.SPACE);
 		options.put(DefaultCodeFormatterConstants.FORMATTER_TAB_SIZE, "4");
@@ -92,7 +87,7 @@ public class PropertiesFileQuickAssistTest extends TestCase {
 
 		setPreferences();
 
-		fJProject= ProjectTestSetup.getProject();
+		fJProject= projectSetup.getProject();
 
 		fSourceFolder= JavaProjectHelper.addSourceContainer(fJProject, "src");
 
@@ -100,19 +95,18 @@ public class PropertiesFileQuickAssistTest extends TestCase {
 		JavaProjectHelper.addLibrary(fJProject, JavaProjectHelper.findRtJar(osgiJar)[0]);
 	}
 
-	@Deprecated
 	private void setPreferences() {
-		Preferences corePrefs= JavaPlugin.getJavaCorePluginPreferences();
-		corePrefs.setValue(JavaCore.CODEASSIST_FIELD_PREFIXES, "");
-		corePrefs.setValue(JavaCore.CODEASSIST_STATIC_FIELD_PREFIXES, "");
-		corePrefs.setValue(JavaCore.CODEASSIST_FIELD_SUFFIXES, "");
-		corePrefs.setValue(JavaCore.CODEASSIST_STATIC_FIELD_SUFFIXES, "");
+		IEclipsePreferences corePrefs= JavaPlugin.getJavaCorePluginPreferencesNew();
+		corePrefs.put(JavaCore.CODEASSIST_FIELD_PREFIXES, "");
+		corePrefs.put(JavaCore.CODEASSIST_STATIC_FIELD_PREFIXES, "");
+		corePrefs.put(JavaCore.CODEASSIST_FIELD_SUFFIXES, "");
+		corePrefs.put(JavaCore.CODEASSIST_STATIC_FIELD_SUFFIXES, "");
 	}
 
 
-	@Override
-	protected void tearDown() throws Exception {
-		JavaProjectHelper.clear(fJProject, ProjectTestSetup.getDefaultClasspath());
+	@After
+	public void tearDown() throws Exception {
+		JavaProjectHelper.clear(fJProject, projectSetup.getDefaultClasspath());
 	}
 
 	private static IFile createPropertyFile(IPackageFragment pack, String name, String content) throws UnsupportedEncodingException, CoreException {
@@ -127,23 +121,9 @@ public class PropertiesFileQuickAssistTest extends TestCase {
 	}
 
 	private static void checkContentOfFile(String message, IFile file, String content) throws Exception {
-		InputStream in= file.getContents();
-		try {
-			assertEqualLines(message, content, copyToString(in));
-		} finally {
-			in.close();
+		try (InputStream in= file.getContents()) {
+			assertEqualLines(message, content, new String(in.readAllBytes()));
 		}
-	}
-
-	private static String copyToString(InputStream in) throws Exception {
-		ByteArrayOutputStream out= new ByteArrayOutputStream();
-		int read= in.read();
-		while (read != -1) {
-			out.write(read);
-			read= in.read();
-		}
-		out.close();
-		return out.toString();
 	}
 
 	private static void assertEqualLines(String message, String expected, String actual) {
@@ -180,30 +160,33 @@ public class PropertiesFileQuickAssistTest extends TestCase {
 		return new PropertiesAssistContext(sourceViewer, offset, length, file, sourceViewer.getDocument(), accessorType);
 	}
 
+	@Test
 	public void testCreateFieldInAccessor1() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test", false, null);
 
 		// Accessor class
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test;\n");
-		buf.append("import org.eclipse.osgi.util.NLS;\n");
-		buf.append("public class Accessor extends NLS {\n");
-		buf.append("    private static final String BUNDLE_NAME = \"test.Accessor\";//$NON-NLS-1$\n");
-		buf.append("    static {\n");
-		buf.append("        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);\n");
-		buf.append("    }\n");
-		buf.append("    private Accessor() {\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("Accessor.java", buf.toString(), false, null);
+		String str= """
+			package test;
+			import org.eclipse.osgi.util.NLS;
+			public class Accessor extends NLS {
+			    private static final String BUNDLE_NAME = "test.Accessor";//$NON-NLS-1$
+			    static {
+			        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);
+			    }
+			    private Accessor() {
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("Accessor.java", str, false, null);
 
 		// property file
-		buf= new StringBuffer();
-		buf.append("Test_1=Hello1\n");
-		buf.append("Test_2=Hello2\n");
-		IFile file= createPropertyFile(pack1, "Accessor.properties", buf.toString());
-		
-		int offset= buf.toString().indexOf("est_1");
+		String str1= """
+			Test_1=Hello1
+			Test_2=Hello2
+			""";
+		IFile file= createPropertyFile(pack1, "Accessor.properties", str1);
+
+		int offset= str1.indexOf("est_1");
 		PropertiesAssistContext context= createAssistContext(file, offset, 0);
 		List<ICompletionProposal> proposals= collectAssists(context);
 
@@ -214,46 +197,50 @@ public class PropertiesFileQuickAssistTest extends TestCase {
 		proposal.apply(context.getDocument());
 
 		// Accessor class
-		buf= new StringBuffer();
-		buf.append("package test;\n");
-		buf.append("import org.eclipse.osgi.util.NLS;\n");
-		buf.append("public class Accessor extends NLS {\n");
-		buf.append("    private static final String BUNDLE_NAME = \"test.Accessor\";//$NON-NLS-1$\n");
-		buf.append("    static {\n");
-		buf.append("        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);\n");
-		buf.append("    }\n");
-		buf.append("    private Accessor() {\n");
-		buf.append("    }\n");
-		buf.append("    public static String Test_1;\n");
-		buf.append("}\n");
-		checkContentOfCu("nls file", cu, buf.toString());
+		String str2= """
+			package test;
+			import org.eclipse.osgi.util.NLS;
+			public class Accessor extends NLS {
+			    private static final String BUNDLE_NAME = "test.Accessor";//$NON-NLS-1$
+			    static {
+			        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);
+			    }
+			    private Accessor() {
+			    }
+			    public static String Test_1;
+			}
+			""";
+		checkContentOfCu("nls file", cu, str2);
 	}
 
+	@Test
 	public void testCreateFieldInAccessor2() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test", false, null);
 
 		// Accessor class
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test;\n");
-		buf.append("import org.eclipse.osgi.util.NLS;\n");
-		buf.append("public class Accessor extends NLS {\n");
-		buf.append("    private static final String BUNDLE_NAME = \"test.Accessor\";//$NON-NLS-1$\n");
-		buf.append("    static {\n");
-		buf.append("        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);\n");
-		buf.append("    }\n");
-		buf.append("    private Accessor() {\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("Accessor.java", buf.toString(), false, null);
+		String str= """
+			package test;
+			import org.eclipse.osgi.util.NLS;
+			public class Accessor extends NLS {
+			    private static final String BUNDLE_NAME = "test.Accessor";//$NON-NLS-1$
+			    static {
+			        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);
+			    }
+			    private Accessor() {
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("Accessor.java", str, false, null);
 
 		// property file
-		buf= new StringBuffer();
-		buf.append("Test_1=Hello1\n");
-		buf.append("Test_2=Hello2\n");
-		IFile file= createPropertyFile(pack1, "Accessor.properties", buf.toString());
+		String str1= """
+			Test_1=Hello1
+			Test_2=Hello2
+			""";
+		IFile file= createPropertyFile(pack1, "Accessor.properties", str1);
 
-		int offset1= buf.toString().indexOf("Test_1");
-		int offset2= buf.toString().indexOf("Hello2");
+		int offset1= str1.indexOf("Test_1");
+		int offset2= str1.indexOf("Hello2");
 		PropertiesAssistContext context= createAssistContext(file, offset1, offset2 - offset1);
 		List<ICompletionProposal> proposals= collectAssists(context);
 
@@ -264,52 +251,56 @@ public class PropertiesFileQuickAssistTest extends TestCase {
 		proposal.apply(context.getDocument());
 
 		// Accessor class
-		buf= new StringBuffer();
-		buf.append("package test;\n");
-		buf.append("import org.eclipse.osgi.util.NLS;\n");
-		buf.append("public class Accessor extends NLS {\n");
-		buf.append("    private static final String BUNDLE_NAME = \"test.Accessor\";//$NON-NLS-1$\n");
-		buf.append("    static {\n");
-		buf.append("        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);\n");
-		buf.append("    }\n");
-		buf.append("    private Accessor() {\n");
-		buf.append("    }\n");
-		buf.append("    public static String Test_1;\n");
-		buf.append("    public static String Test_2;\n");
-		buf.append("}\n");
-		checkContentOfCu("nls file", cu, buf.toString());
+		String str2= """
+			package test;
+			import org.eclipse.osgi.util.NLS;
+			public class Accessor extends NLS {
+			    private static final String BUNDLE_NAME = "test.Accessor";//$NON-NLS-1$
+			    static {
+			        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);
+			    }
+			    private Accessor() {
+			    }
+			    public static String Test_1;
+			    public static String Test_2;
+			}
+			""";
+		checkContentOfCu("nls file", cu, str2);
 	}
 
+	@Test
 	public void testCreateFieldInAccessor3() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test", false, null);
 
 		// Accessor class
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test;\n");
-		buf.append("import org.eclipse.osgi.util.NLS;\n");
-		buf.append("public class Accessor extends NLS {\n");
-		buf.append("    private static final String BUNDLE_NAME = \"test.Accessor\";//$NON-NLS-1$\n");
-		buf.append("    static {\n");
-		buf.append("        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);\n");
-		buf.append("    }\n");
-		buf.append("    private Accessor() {\n");
-		buf.append("    }\n");
-		buf.append("    public static String Test_1;\n");
-		buf.append("    public static String Test_2;\n");
-		buf.append("    public static String Test_5;\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("Accessor.java", buf.toString(), false, null);
+		String str= """
+			package test;
+			import org.eclipse.osgi.util.NLS;
+			public class Accessor extends NLS {
+			    private static final String BUNDLE_NAME = "test.Accessor";//$NON-NLS-1$
+			    static {
+			        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);
+			    }
+			    private Accessor() {
+			    }
+			    public static String Test_1;
+			    public static String Test_2;
+			    public static String Test_5;
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("Accessor.java", str, false, null);
 
 		// property file
-		buf= new StringBuffer();
-		buf.append("Test_1=Hello1\n");
-		buf.append("Test_2=Hello2\n");
-		buf.append("Test_3=Hello3\n");
-		buf.append("Test_4=Hello4\n");
-		buf.append("Test_5=Hello5\n");
-		IFile file= createPropertyFile(pack1, "Accessor.properties", buf.toString());
+		String str1= """
+			Test_1=Hello1
+			Test_2=Hello2
+			Test_3=Hello3
+			Test_4=Hello4
+			Test_5=Hello5
+			""";
+		IFile file= createPropertyFile(pack1, "Accessor.properties", str1);
 
-		int offset= buf.toString().indexOf("Test_3");
+		int offset= str1.indexOf("Test_3");
 		PropertiesAssistContext context= createAssistContext(file, offset, 0);
 		List<ICompletionProposal> proposals= collectAssists(context);
 
@@ -320,57 +311,61 @@ public class PropertiesFileQuickAssistTest extends TestCase {
 		proposal.apply(context.getDocument());
 
 		// Accessor class
-		buf= new StringBuffer();
-		buf.append("package test;\n");
-		buf.append("import org.eclipse.osgi.util.NLS;\n");
-		buf.append("public class Accessor extends NLS {\n");
-		buf.append("    private static final String BUNDLE_NAME = \"test.Accessor\";//$NON-NLS-1$\n");
-		buf.append("    static {\n");
-		buf.append("        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);\n");
-		buf.append("    }\n");
-		buf.append("    private Accessor() {\n");
-		buf.append("    }\n");
-		buf.append("    public static String Test_1;\n");
-		buf.append("    public static String Test_2;\n");
-		buf.append("    public static String Test_3;\n");
-		buf.append("    public static String Test_5;\n");
-		buf.append("}\n");
-		checkContentOfCu("nls file", cu, buf.toString());
+		String str2= """
+			package test;
+			import org.eclipse.osgi.util.NLS;
+			public class Accessor extends NLS {
+			    private static final String BUNDLE_NAME = "test.Accessor";//$NON-NLS-1$
+			    static {
+			        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);
+			    }
+			    private Accessor() {
+			    }
+			    public static String Test_1;
+			    public static String Test_2;
+			    public static String Test_3;
+			    public static String Test_5;
+			}
+			""";
+		checkContentOfCu("nls file", cu, str2);
 	}
 
+	@Test
 	public void testCreateFieldInAccessor4() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test", false, null);
 
 		// Accessor class
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test;\n");
-		buf.append("import org.eclipse.osgi.util.NLS;\n");
-		buf.append("public class Accessor extends NLS {\n");
-		buf.append("    private static final String BUNDLE_NAME = \"test.Accessor\";//$NON-NLS-1$\n");
-		buf.append("    static {\n");
-		buf.append("        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);\n");
-		buf.append("    }\n");
-		buf.append("    private Accessor() {\n");
-		buf.append("    }\n");
-		buf.append("    public static String Test_1;\n");
-		buf.append("    public static String Test_2;\n");
-		buf.append("    public static String Test_5;\n");
-		buf.append("    public static String Test_6;\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("Accessor.java", buf.toString(), false, null);
+		String str= """
+			package test;
+			import org.eclipse.osgi.util.NLS;
+			public class Accessor extends NLS {
+			    private static final String BUNDLE_NAME = "test.Accessor";//$NON-NLS-1$
+			    static {
+			        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);
+			    }
+			    private Accessor() {
+			    }
+			    public static String Test_1;
+			    public static String Test_2;
+			    public static String Test_5;
+			    public static String Test_6;
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("Accessor.java", str, false, null);
 
 		// property file
-		buf= new StringBuffer();
-		buf.append("Test_1=Hello1\n");
-		buf.append("Test_2=Hello2\n");
-		buf.append("Test_3=Hello3\n");
-		buf.append("Test_4=Hello4\n");
-		buf.append("Test_5=Hello5\n");
-		buf.append("Test_6=Hello6\n");
-		IFile file= createPropertyFile(pack1, "Accessor.properties", buf.toString());
+		String str1= """
+			Test_1=Hello1
+			Test_2=Hello2
+			Test_3=Hello3
+			Test_4=Hello4
+			Test_5=Hello5
+			Test_6=Hello6
+			""";
+		IFile file= createPropertyFile(pack1, "Accessor.properties", str1);
 
-		int offset1= buf.toString().indexOf("Test_3");
-		int offset2= buf.toString().indexOf("Hello4");
+		int offset1= str1.indexOf("Test_3");
+		int offset2= str1.indexOf("Hello4");
 		PropertiesAssistContext context= createAssistContext(file, offset1, offset2 - offset1);
 		List<ICompletionProposal> proposals= collectAssists(context);
 
@@ -381,59 +376,63 @@ public class PropertiesFileQuickAssistTest extends TestCase {
 		proposal.apply(context.getDocument());
 
 		// Accessor class
-		buf= new StringBuffer();
-		buf.append("package test;\n");
-		buf.append("import org.eclipse.osgi.util.NLS;\n");
-		buf.append("public class Accessor extends NLS {\n");
-		buf.append("    private static final String BUNDLE_NAME = \"test.Accessor\";//$NON-NLS-1$\n");
-		buf.append("    static {\n");
-		buf.append("        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);\n");
-		buf.append("    }\n");
-		buf.append("    private Accessor() {\n");
-		buf.append("    }\n");
-		buf.append("    public static String Test_1;\n");
-		buf.append("    public static String Test_2;\n");
-		buf.append("    public static String Test_3;\n");
-		buf.append("    public static String Test_4;\n");
-		buf.append("    public static String Test_5;\n");
-		buf.append("    public static String Test_6;\n");
-		buf.append("}\n");
-		checkContentOfCu("nls file", cu, buf.toString());
+		String str2= """
+			package test;
+			import org.eclipse.osgi.util.NLS;
+			public class Accessor extends NLS {
+			    private static final String BUNDLE_NAME = "test.Accessor";//$NON-NLS-1$
+			    static {
+			        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);
+			    }
+			    private Accessor() {
+			    }
+			    public static String Test_1;
+			    public static String Test_2;
+			    public static String Test_3;
+			    public static String Test_4;
+			    public static String Test_5;
+			    public static String Test_6;
+			}
+			""";
+		checkContentOfCu("nls file", cu, str2);
 	}
 
+	@Test
 	public void testCreateFieldInAccessor5() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test", false, null);
 
 		// Accessor class
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test;\n");
-		buf.append("import org.eclipse.osgi.util.NLS;\n");
-		buf.append("public class Accessor extends NLS {\n");
-		buf.append("    private static final String BUNDLE_NAME = \"test.Accessor\";//$NON-NLS-1$\n");
-		buf.append("    static {\n");
-		buf.append("        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);\n");
-		buf.append("    }\n");
-		buf.append("    private Accessor() {\n");
-		buf.append("    }\n");
-		buf.append("    public static String Test_1;\n");
-		buf.append("    public static String Test_3;\n");
-		buf.append("    public static String Test_4;\n");
-		buf.append("    public static String Test_6;\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("Accessor.java", buf.toString(), false, null);
+		String str= """
+			package test;
+			import org.eclipse.osgi.util.NLS;
+			public class Accessor extends NLS {
+			    private static final String BUNDLE_NAME = "test.Accessor";//$NON-NLS-1$
+			    static {
+			        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);
+			    }
+			    private Accessor() {
+			    }
+			    public static String Test_1;
+			    public static String Test_3;
+			    public static String Test_4;
+			    public static String Test_6;
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("Accessor.java", str, false, null);
 
 		// property file
-		buf= new StringBuffer();
-		buf.append("Test_1=Hello1\n");
-		buf.append("Test_3=Hello3\n");
-		buf.append("Test_4=Hello4\n");
-		buf.append("Test_6=Hello6\n");
-		buf.append("Test_2=Hello2\n");
-		buf.append("Test_5=Hello5\n");
-		IFile file= createPropertyFile(pack1, "Accessor.properties", buf.toString());
+		String str1= """
+			Test_1=Hello1
+			Test_3=Hello3
+			Test_4=Hello4
+			Test_6=Hello6
+			Test_2=Hello2
+			Test_5=Hello5
+			""";
+		IFile file= createPropertyFile(pack1, "Accessor.properties", str1);
 
-		int offset1= buf.toString().indexOf("Test_2");
-		int offset2= buf.toString().indexOf("Hello5");
+		int offset1= str1.indexOf("Test_2");
+		int offset2= str1.indexOf("Hello5");
 		PropertiesAssistContext context= createAssistContext(file, offset1, offset2 - offset1);
 		List<ICompletionProposal> proposals= collectAssists(context);
 
@@ -444,51 +443,55 @@ public class PropertiesFileQuickAssistTest extends TestCase {
 		proposal.apply(context.getDocument());
 
 		// Accessor class
-		buf= new StringBuffer();
-		buf.append("package test;\n");
-		buf.append("import org.eclipse.osgi.util.NLS;\n");
-		buf.append("public class Accessor extends NLS {\n");
-		buf.append("    private static final String BUNDLE_NAME = \"test.Accessor\";//$NON-NLS-1$\n");
-		buf.append("    static {\n");
-		buf.append("        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);\n");
-		buf.append("    }\n");
-		buf.append("    private Accessor() {\n");
-		buf.append("    }\n");
-		buf.append("    public static String Test_1;\n");
-		buf.append("    public static String Test_2;\n");
-		buf.append("    public static String Test_3;\n");
-		buf.append("    public static String Test_4;\n");
-		buf.append("    public static String Test_5;\n");
-		buf.append("    public static String Test_6;\n");
-		buf.append("}\n");
-		checkContentOfCu("nls file", cu, buf.toString());
+		String str2= """
+			package test;
+			import org.eclipse.osgi.util.NLS;
+			public class Accessor extends NLS {
+			    private static final String BUNDLE_NAME = "test.Accessor";//$NON-NLS-1$
+			    static {
+			        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);
+			    }
+			    private Accessor() {
+			    }
+			    public static String Test_1;
+			    public static String Test_2;
+			    public static String Test_3;
+			    public static String Test_4;
+			    public static String Test_5;
+			    public static String Test_6;
+			}
+			""";
+		checkContentOfCu("nls file", cu, str2);
 	}
 
+	@Test
 	public void testCreateFieldInAccessor6() throws Exception {
 		//https://bugs.eclipse.org/bugs/show_bug.cgi?id=361535
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test", false, null);
 
 		// Accessor class
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test;\n");
-		buf.append("import org.eclipse.osgi.util.NLS;\n");
-		buf.append("public class RandomName extends NLS {\n");
-		buf.append("    private static final String BUNDLE_NAME = \"test.Accessor\";//$NON-NLS-1$\n");
-		buf.append("    static {\n");
-		buf.append("        NLS.initializeMessages(BUNDLE_NAME, RandomName.class);\n");
-		buf.append("    }\n");
-		buf.append("    private RandomName() {\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("RandomName.java", buf.toString(), false, null);
+		String str= """
+			package test;
+			import org.eclipse.osgi.util.NLS;
+			public class RandomName extends NLS {
+			    private static final String BUNDLE_NAME = "test.Accessor";//$NON-NLS-1$
+			    static {
+			        NLS.initializeMessages(BUNDLE_NAME, RandomName.class);
+			    }
+			    private RandomName() {
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("RandomName.java", str, false, null);
 
 		// property file
-		buf= new StringBuffer();
-		buf.append("Test_1=Hello1\n");
-		buf.append("Test_2=Hello2\n");
-		IFile file= createPropertyFile(pack1, "Accessor.properties", buf.toString());
+		String str1= """
+			Test_1=Hello1
+			Test_2=Hello2
+			""";
+		IFile file= createPropertyFile(pack1, "Accessor.properties", str1);
 
-		int offset= buf.toString().indexOf("est_1");
+		int offset= str1.indexOf("est_1");
 		PropertiesAssistContext context= createAssistContext(file, offset, 0);
 		List<ICompletionProposal> proposals= collectAssists(context);
 
@@ -499,45 +502,49 @@ public class PropertiesFileQuickAssistTest extends TestCase {
 		proposal.apply(context.getDocument());
 
 		// Accessor class
-		buf= new StringBuffer();
-		buf.append("package test;\n");
-		buf.append("import org.eclipse.osgi.util.NLS;\n");
-		buf.append("public class RandomName extends NLS {\n");
-		buf.append("    private static final String BUNDLE_NAME = \"test.Accessor\";//$NON-NLS-1$\n");
-		buf.append("    static {\n");
-		buf.append("        NLS.initializeMessages(BUNDLE_NAME, RandomName.class);\n");
-		buf.append("    }\n");
-		buf.append("    private RandomName() {\n");
-		buf.append("    }\n");
-		buf.append("    public static String Test_1;\n");
-		buf.append("}\n");
-		checkContentOfCu("nls file", cu, buf.toString());
+		String str2= """
+			package test;
+			import org.eclipse.osgi.util.NLS;
+			public class RandomName extends NLS {
+			    private static final String BUNDLE_NAME = "test.Accessor";//$NON-NLS-1$
+			    static {
+			        NLS.initializeMessages(BUNDLE_NAME, RandomName.class);
+			    }
+			    private RandomName() {
+			    }
+			    public static String Test_1;
+			}
+			""";
+		checkContentOfCu("nls file", cu, str2);
 	}
 
+	@Test
 	public void testRemoveProperty1() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test", false, null);
 
 		// Accessor class
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test;\n");
-		buf.append("import org.eclipse.osgi.util.NLS;\n");
-		buf.append("public class Accessor extends NLS {\n");
-		buf.append("    private static final String BUNDLE_NAME = \"test.Accessor\";//$NON-NLS-1$\n");
-		buf.append("    static {\n");
-		buf.append("        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);\n");
-		buf.append("    }\n");
-		buf.append("    private Accessor() {\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		pack1.createCompilationUnit("Accessor.java", buf.toString(), false, null);
+		String str= """
+			package test;
+			import org.eclipse.osgi.util.NLS;
+			public class Accessor extends NLS {
+			    private static final String BUNDLE_NAME = "test.Accessor";//$NON-NLS-1$
+			    static {
+			        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);
+			    }
+			    private Accessor() {
+			    }
+			}
+			""";
+		pack1.createCompilationUnit("Accessor.java", str, false, null);
 
 		// property file
-		buf= new StringBuffer();
-		buf.append("Test_1=Hello1\n");
-		buf.append("Test_2=Hello2\n");
-		IFile file= createPropertyFile(pack1, "Accessor.properties", buf.toString());
+		String str1= """
+			Test_1=Hello1
+			Test_2=Hello2
+			""";
+		IFile file= createPropertyFile(pack1, "Accessor.properties", str1);
 
-		int offset= buf.toString().indexOf("est_1");
+		int offset= str1.indexOf("est_1");
 		PropertiesAssistContext context= createAssistContext(file, offset, 0);
 		List<ICompletionProposal> proposals= collectAssists(context);
 
@@ -548,36 +555,40 @@ public class PropertiesFileQuickAssistTest extends TestCase {
 		proposal.apply(context.getDocument());
 
 		// property file
-		buf= new StringBuffer();
-		buf.append("Test_2=Hello2\n");
-		checkContentOfFile("property file", file, buf.toString());
+		String str2= """
+			Test_2=Hello2
+			""";
+		checkContentOfFile("property file", file, str2);
 	}
 
+	@Test
 	public void testRemoveProperty2() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test", false, null);
 
 		// Accessor class
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test;\n");
-		buf.append("import org.eclipse.osgi.util.NLS;\n");
-		buf.append("public class Accessor extends NLS {\n");
-		buf.append("    private static final String BUNDLE_NAME = \"test.Accessor\";//$NON-NLS-1$\n");
-		buf.append("    static {\n");
-		buf.append("        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);\n");
-		buf.append("    }\n");
-		buf.append("    private Accessor() {\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		pack1.createCompilationUnit("Accessor.java", buf.toString(), false, null);
+		String str= """
+			package test;
+			import org.eclipse.osgi.util.NLS;
+			public class Accessor extends NLS {
+			    private static final String BUNDLE_NAME = "test.Accessor";//$NON-NLS-1$
+			    static {
+			        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);
+			    }
+			    private Accessor() {
+			    }
+			}
+			""";
+		pack1.createCompilationUnit("Accessor.java", str, false, null);
 
 		// property file
-		buf= new StringBuffer();
-		buf.append("Test_1=Hello1\n");
-		buf.append("Test_2=Hello2\n");
-		IFile file= createPropertyFile(pack1, "Accessor.properties", buf.toString());
+		String str1= """
+			Test_1=Hello1
+			Test_2=Hello2
+			""";
+		IFile file= createPropertyFile(pack1, "Accessor.properties", str1);
 
-		int offset1= buf.toString().indexOf("Test_1");
-		int offset2= buf.toString().indexOf("Hello2");
+		int offset1= str1.indexOf("Test_1");
+		int offset2= str1.indexOf("Hello2");
 		PropertiesAssistContext context= createAssistContext(file, offset1, offset2 - offset1);
 		List<ICompletionProposal> proposals= collectAssists(context);
 
@@ -588,36 +599,40 @@ public class PropertiesFileQuickAssistTest extends TestCase {
 		proposal.apply(context.getDocument());
 
 		// property file
-		buf= new StringBuffer();
-		checkContentOfFile("property file", file, buf.toString());
+		String str2= """
+			""";
+		checkContentOfFile("property file", file, str2);
 	}
 
+	@Test
 	public void testRemoveProperty3() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test", false, null);
 
 		// Accessor class
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test;\n");
-		buf.append("import org.eclipse.osgi.util.NLS;\n");
-		buf.append("public class Accessor extends NLS {\n");
-		buf.append("    private static final String BUNDLE_NAME = \"test.Accessor\";//$NON-NLS-1$\n");
-		buf.append("    static {\n");
-		buf.append("        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);\n");
-		buf.append("    }\n");
-		buf.append("    private Accessor() {\n");
-		buf.append("    }\n");
-		buf.append("    public static String Test_1;\n");
-		buf.append("    public static String Test_2;\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("Accessor.java", buf.toString(), false, null);
+		String str= """
+			package test;
+			import org.eclipse.osgi.util.NLS;
+			public class Accessor extends NLS {
+			    private static final String BUNDLE_NAME = "test.Accessor";//$NON-NLS-1$
+			    static {
+			        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);
+			    }
+			    private Accessor() {
+			    }
+			    public static String Test_1;
+			    public static String Test_2;
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("Accessor.java", str, false, null);
 
 		// property file
-		buf= new StringBuffer();
-		buf.append("Test_1=Hello1\n");
-		buf.append("Test_2=Hello2\n");
-		IFile file= createPropertyFile(pack1, "Accessor.properties", buf.toString());
+		String str1= """
+			Test_1=Hello1
+			Test_2=Hello2
+			""";
+		IFile file= createPropertyFile(pack1, "Accessor.properties", str1);
 
-		int offset= buf.toString().indexOf("est_1");
+		int offset= str1.indexOf("est_1");
 		PropertiesAssistContext context= createAssistContext(file, offset, 0);
 		List<ICompletionProposal> proposals= collectAssists(context);
 
@@ -628,61 +643,66 @@ public class PropertiesFileQuickAssistTest extends TestCase {
 		proposal.apply(context.getDocument());
 
 		// Accessor class
-		buf= new StringBuffer();
-		buf.append("package test;\n");
-		buf.append("import org.eclipse.osgi.util.NLS;\n");
-		buf.append("public class Accessor extends NLS {\n");
-		buf.append("    private static final String BUNDLE_NAME = \"test.Accessor\";//$NON-NLS-1$\n");
-		buf.append("    static {\n");
-		buf.append("        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);\n");
-		buf.append("    }\n");
-		buf.append("    private Accessor() {\n");
-		buf.append("    }\n");
-		buf.append("    public static String Test_2;\n");
-		buf.append("}\n");
-		checkContentOfCu("nls file", cu, buf.toString());
+		String str2= """
+			package test;
+			import org.eclipse.osgi.util.NLS;
+			public class Accessor extends NLS {
+			    private static final String BUNDLE_NAME = "test.Accessor";//$NON-NLS-1$
+			    static {
+			        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);
+			    }
+			    private Accessor() {
+			    }
+			    public static String Test_2;
+			}
+			""";
+		checkContentOfCu("nls file", cu, str2);
 
 		// property file
-		buf= new StringBuffer();
-		buf.append("Test_2=Hello2\n");
-		checkContentOfFile("property file", file, buf.toString());
+		String str3= """
+			Test_2=Hello2
+			""";
+		checkContentOfFile("property file", file, str3);
 	}
 
+	@Test
 	public void testRemoveProperty4() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test", false, null);
 
 		// Accessor class
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test;\n");
-		buf.append("import org.eclipse.osgi.util.NLS;\n");
-		buf.append("public class Accessor extends NLS {\n");
-		buf.append("    private static final String BUNDLE_NAME = \"test.Accessor\";//$NON-NLS-1$\n");
-		buf.append("    static {\n");
-		buf.append("        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);\n");
-		buf.append("    }\n");
-		buf.append("    private Accessor() {\n");
-		buf.append("    }\n");
-		buf.append("    public static String Test_1;\n");
-		buf.append("    public static String Test_2;\n");
-		buf.append("    public static String Test_3;\n");
-		buf.append("    public static String Test_4;\n");
-		buf.append("    public static String Test_5;\n");
-		buf.append("    public static String Test_6;\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("Accessor.java", buf.toString(), false, null);
+		String str= """
+			package test;
+			import org.eclipse.osgi.util.NLS;
+			public class Accessor extends NLS {
+			    private static final String BUNDLE_NAME = "test.Accessor";//$NON-NLS-1$
+			    static {
+			        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);
+			    }
+			    private Accessor() {
+			    }
+			    public static String Test_1;
+			    public static String Test_2;
+			    public static String Test_3;
+			    public static String Test_4;
+			    public static String Test_5;
+			    public static String Test_6;
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("Accessor.java", str, false, null);
 
 		// property file
-		buf= new StringBuffer();
-		buf.append("Test_1=Hello1\n");
-		buf.append("Test_2=Hello2\n");
-		buf.append("Test_3=Hello3\n");
-		buf.append("Test_4=Hello4\n");
-		buf.append("Test_5=Hello5\n");
-		buf.append("Test_6=Hello6\n");
-		IFile file= createPropertyFile(pack1, "Accessor.properties", buf.toString());
+		String str1= """
+			Test_1=Hello1
+			Test_2=Hello2
+			Test_3=Hello3
+			Test_4=Hello4
+			Test_5=Hello5
+			Test_6=Hello6
+			""";
+		IFile file= createPropertyFile(pack1, "Accessor.properties", str1);
 
-		int offset1= buf.toString().indexOf("Test_3");
-		int offset2= buf.toString().indexOf("Hello4");
+		int offset1= str1.indexOf("Test_3");
+		int offset2= str1.indexOf("Hello4");
 		PropertiesAssistContext context= createAssistContext(file, offset1, offset2 - offset1);
 		List<ICompletionProposal> proposals= collectAssists(context);
 
@@ -693,138 +713,149 @@ public class PropertiesFileQuickAssistTest extends TestCase {
 		proposal.apply(context.getDocument());
 
 		// Accessor class
-		buf= new StringBuffer();
-		buf.append("package test;\n");
-		buf.append("import org.eclipse.osgi.util.NLS;\n");
-		buf.append("public class Accessor extends NLS {\n");
-		buf.append("    private static final String BUNDLE_NAME = \"test.Accessor\";//$NON-NLS-1$\n");
-		buf.append("    static {\n");
-		buf.append("        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);\n");
-		buf.append("    }\n");
-		buf.append("    private Accessor() {\n");
-		buf.append("    }\n");
-		buf.append("    public static String Test_1;\n");
-		buf.append("    public static String Test_2;\n");
-		buf.append("    public static String Test_5;\n");
-		buf.append("    public static String Test_6;\n");
-		buf.append("}\n");
-		checkContentOfCu("nls file", cu, buf.toString());
+		String str2= """
+			package test;
+			import org.eclipse.osgi.util.NLS;
+			public class Accessor extends NLS {
+			    private static final String BUNDLE_NAME = "test.Accessor";//$NON-NLS-1$
+			    static {
+			        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);
+			    }
+			    private Accessor() {
+			    }
+			    public static String Test_1;
+			    public static String Test_2;
+			    public static String Test_5;
+			    public static String Test_6;
+			}
+			""";
+		checkContentOfCu("nls file", cu, str2);
 
 		// property file
-		buf= new StringBuffer();
-		buf.append("Test_1=Hello1\n");
-		buf.append("Test_2=Hello2\n");
-		buf.append("Test_5=Hello5\n");
-		buf.append("Test_6=Hello6\n");
-		checkContentOfFile("property file", file, buf.toString());
+		String str3= """
+			Test_1=Hello1
+			Test_2=Hello2
+			Test_5=Hello5
+			Test_6=Hello6
+			""";
+		checkContentOfFile("property file", file, str3);
 	}
 
+	@Test
 	public void testNoProposals1() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test", false, null);
 
 		// Accessor class
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test;\n");
-		buf.append("import org.eclipse.osgi.util.NLS;\n");
-		buf.append("public class Accessor extends NLS {\n");
-		buf.append("    private static final String BUNDLE_NAME = \"test.Accessor\";//$NON-NLS-1$\n");
-		buf.append("    static {\n");
-		buf.append("        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);\n");
-		buf.append("    }\n");
-		buf.append("    private Accessor() {\n");
-		buf.append("    }\n");
-		buf.append("    public static String Test_1;\n");
-		buf.append("    public static String Test_2;\n");
-		buf.append("}\n");
-		pack1.createCompilationUnit("Accessor.java", buf.toString(), false, null);
+		String str= """
+			package test;
+			import org.eclipse.osgi.util.NLS;
+			public class Accessor extends NLS {
+			    private static final String BUNDLE_NAME = "test.Accessor";//$NON-NLS-1$
+			    static {
+			        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);
+			    }
+			    private Accessor() {
+			    }
+			    public static String Test_1;
+			    public static String Test_2;
+			}
+			""";
+		pack1.createCompilationUnit("Accessor.java", str, false, null);
 
 		// property file
-		buf= new StringBuffer();
-		buf.append("Test_1=Hello1\n");
-		buf.append("Test_2=Hello2\n");
-		buf.append("    \n");
-		buf.append("    \n");
-		buf.append("Test_3=Hello3\n");
-		buf.append("Test_4=Hello4\n");
-		buf.append("Test_5=Hello5\n");
-		buf.append("    \n");
-		IFile file= createPropertyFile(pack1, "Accessor.properties", buf.toString());
+		String str1= """
+			Test_1=Hello1
+			Test_2=Hello2
+			   \s
+			   \s
+			Test_3=Hello3
+			Test_4=Hello4
+			Test_5=Hello5
+			   \s
+			""";
+		IFile file= createPropertyFile(pack1, "Accessor.properties", str1);
 
-		int offset= buf.toString().indexOf("Test_3");
+		int offset= str1.indexOf("Test_3");
 		PropertiesAssistContext context= createAssistContext(file, offset - 5, 0);
 		List<ICompletionProposal> proposals= collectAssists(context);
 		QuickFixTest.assertNumberOfProposals(proposals, 0);
 	}
 
+	@Test
 	public void testNoProposals2() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test", false, null);
 
 		// Accessor class
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test;\n");
-		buf.append("import org.eclipse.osgi.util.NLS;\n");
-		buf.append("public class Accessor extends NLS {\n");
-		buf.append("    private static final String BUNDLE_NAME = \"test.Accessor\";//$NON-NLS-1$\n");
-		buf.append("    static {\n");
-		buf.append("        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);\n");
-		buf.append("    }\n");
-		buf.append("    private Accessor() {\n");
-		buf.append("    }\n");
-		buf.append("    public static String Test_1;\n");
-		buf.append("    public static String Test_2;\n");
-		buf.append("}\n");
-		pack1.createCompilationUnit("Accessor.java", buf.toString(), false, null);
+		String str= """
+			package test;
+			import org.eclipse.osgi.util.NLS;
+			public class Accessor extends NLS {
+			    private static final String BUNDLE_NAME = "test.Accessor";//$NON-NLS-1$
+			    static {
+			        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);
+			    }
+			    private Accessor() {
+			    }
+			    public static String Test_1;
+			    public static String Test_2;
+			}
+			""";
+		pack1.createCompilationUnit("Accessor.java", str, false, null);
 
 		// property file
-		buf= new StringBuffer();
-		buf.append("Test_1=Hello1\n");
-		buf.append("Test_2=Hello2\n");
-		buf.append("    \n");
-		buf.append("    \n");
-		buf.append("Test_3=Hello3\n");
-		buf.append("Test_4=Hello4\n");
-		buf.append("Test_5=Hello5\n");
-		buf.append("    \n");
-		IFile file= createPropertyFile(pack1, "Accessor.properties", buf.toString());
+		String str1= """
+			Test_1=Hello1
+			Test_2=Hello2
+			   \s
+			   \s
+			Test_3=Hello3
+			Test_4=Hello4
+			Test_5=Hello5
+			   \s
+			""";
+		IFile file= createPropertyFile(pack1, "Accessor.properties", str1);
 
-		int offset= buf.toString().indexOf("lo2");
+		int offset= str1.indexOf("lo2");
 		PropertiesAssistContext context= createAssistContext(file, offset + 5, 5);
 		List<ICompletionProposal> proposals= collectAssists(context);
 		QuickFixTest.assertNumberOfProposals(proposals, 0);
 	}
 
+	@Test
 	public void testNoProposals3() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test", false, null);
 
 		// Accessor class
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test;\n");
-		buf.append("import org.eclipse.osgi.util.NLS;\n");
-		buf.append("public class Accessor extends NLS {\n");
-		buf.append("    private static final String BUNDLE_NAME = \"test.Accessor\";//$NON-NLS-1$\n");
-		buf.append("    static {\n");
-		buf.append("        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);\n");
-		buf.append("    }\n");
-		buf.append("    private Accessor() {\n");
-		buf.append("    }\n");
-		buf.append("    public static String Test_1;\n");
-		buf.append("    public static String Test_2;\n");
-		buf.append("}\n");
-		pack1.createCompilationUnit("Accessor.java", buf.toString(), false, null);
+		String str= """
+			package test;
+			import org.eclipse.osgi.util.NLS;
+			public class Accessor extends NLS {
+			    private static final String BUNDLE_NAME = "test.Accessor";//$NON-NLS-1$
+			    static {
+			        NLS.initializeMessages(BUNDLE_NAME, Accessor.class);
+			    }
+			    private Accessor() {
+			    }
+			    public static String Test_1;
+			    public static String Test_2;
+			}
+			""";
+		pack1.createCompilationUnit("Accessor.java", str, false, null);
 
 		// property file
-		buf= new StringBuffer();
-		buf.append("Test_1=Hello1\n");
-		buf.append("Test_2=Hello2\n");
-		buf.append("    \n");
-		buf.append("    \n");
-		buf.append("Test_3=Hello3\n");
-		buf.append("Test_4=Hello4\n");
-		buf.append("Test_5=Hello5\n");
-		buf.append("    \n");
-		IFile file= createPropertyFile(pack1, "Accessor.properties", buf.toString());
+		String str1= """
+			Test_1=Hello1
+			Test_2=Hello2
+			   \s
+			   \s
+			Test_3=Hello3
+			Test_4=Hello4
+			Test_5=Hello5
+			   \s
+			""";
+		IFile file= createPropertyFile(pack1, "Accessor.properties", str1);
 
-		int offset= buf.toString().indexOf("lo5");
+		int offset= str1.indexOf("lo5");
 		PropertiesAssistContext context= createAssistContext(file, offset + 5, 1);
 		List<ICompletionProposal> proposals= collectAssists(context);
 		QuickFixTest.assertNumberOfProposals(proposals, 0);

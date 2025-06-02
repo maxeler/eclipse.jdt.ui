@@ -1,26 +1,26 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.text.tests.performance;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.Reader;
-import java.io.StringReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 import java.util.zip.ZipException;
-import java.util.zip.ZipFile;
 
 import org.junit.Assert;
 
@@ -35,6 +35,8 @@ import org.eclipse.core.resources.IWorkspace;
 import org.eclipse.core.resources.IWorkspaceRoot;
 import org.eclipse.core.resources.IncrementalProjectBuilder;
 import org.eclipse.core.resources.ResourcesPlugin;
+
+import org.eclipse.jdt.ui.tests.performance.FileTool;
 
 
 public class ResourceTestHelper {
@@ -92,13 +94,14 @@ public class ResourceTestHelper {
 	}
 
 	private static void delete(IFile file) throws CoreException {
-		CoreException x= null;
-		for (int i= 0; i < DELETE_MAX_RETRY; i++) {
+		for (int i= 0; ; i++) {
 			try {
 				file.delete(true, null);
 				return;
 			} catch (CoreException x0) {
-				x= x0;
+				if (i == DELETE_MAX_RETRY) {
+					throw x0;
+				}
 				try {
 					Thread.sleep(DELETE_RETRY_DELAY);
 				} catch (InterruptedException x1) {
@@ -106,7 +109,6 @@ public class ResourceTestHelper {
 				}
 			}
 		}
-		throw x;
 	}
 
 	public static void delete(String prefix, String suffix, int n) throws CoreException {
@@ -130,17 +132,13 @@ public class ResourceTestHelper {
 	}
 
 	public static StringBuffer read(String src) throws IOException, CoreException {
-		return FileTool.read(new InputStreamReader(getFile(src).getContents()));
+		try (InputStream contents= getFile(src).getContents()){
+			return new StringBuffer(new String(contents.readAllBytes(), StandardCharsets.UTF_8));
+		}
 	}
 
 	public static void write(String dest, final String content) throws CoreException {
-		InputStream stream= new InputStream() {
-			private Reader fReader= new StringReader(content);
-			@Override
-			public int read() throws IOException {
-				return fReader.read();
-			}
-		};
+		ByteArrayInputStream stream= new ByteArrayInputStream(content.getBytes());
 		getFile(dest).create(stream, true, null);
 	}
 
@@ -169,8 +167,8 @@ public class ResourceTestHelper {
 
 	private static void replacePositions(StringBuffer c, int origLength, String string, List<Integer> positions) {
 		int offset= 0;
-		for (Iterator<Integer> iter= positions.iterator(); iter.hasNext();) {
-			int position= iter.next().intValue();
+		for (Integer integer : positions) {
+			int position= integer;
 			c.replace(offset + position, offset + position + origLength, string);
 			offset += string.length() - origLength;
 		}
@@ -187,7 +185,7 @@ public class ResourceTestHelper {
 				continue;
 			if (i < buffer.length() - 1 && Character.isJavaIdentifierPart(buffer.charAt(i + identifier.length())))
 				continue;
-			positions.add(new Integer(i));
+			positions.add(i);
 		}
 		return positions;
 	}
@@ -217,7 +215,7 @@ public class ResourceTestHelper {
 
 	public static IProject createProjectFromZip(Plugin installationPlugin, String projectZip, String projectName) throws IOException, ZipException, CoreException {
 		String workspacePath= ResourcesPlugin.getWorkspace().getRoot().getLocation().toString() + "/";
-		FileTool.unzip(new ZipFile(FileTool.getFileInPlugin(installationPlugin, new Path(projectZip))), new File(workspacePath));
+		FileTool.unzip(FileTool.getFileInPlugin(installationPlugin, new Path(projectZip)), new File(workspacePath));
 		return createExistingProject(projectName);
 	}
 

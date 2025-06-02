@@ -1,15 +1,19 @@
 /*******************************************************************************
  * Copyright (c) 2006, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.jarimport;
 
+import java.util.Arrays;
 import java.util.LinkedList;
 
 import org.eclipse.swt.SWT;
@@ -42,7 +46,7 @@ public class RefactoringLocationControl extends Composite {
 	protected final IWizard fWizard;
 
 	/** The maximum size of the history private static final int */
-	protected final int MAX_HISTORY_SIZE= 5;
+	protected static final int MAX_HISTORY_SIZE= 5;
 
 	/**
 	 * Creates a new refactoring location control.
@@ -113,8 +117,9 @@ public class RefactoringLocationControl extends Composite {
 			String[] locations= settings.getArray(fKey);
 			if (locations == null || locations.length == 0)
 				return;
-			for (int index= 0; index < locations.length; index++)
-				fCombo.add(locations[index]);
+			for (String location : locations) {
+				fCombo.add(location);
+			}
 			fCombo.select(0);
 		}
 	}
@@ -127,8 +132,7 @@ public class RefactoringLocationControl extends Composite {
 		if (settings != null) {
 			final LinkedList<String> locations= new LinkedList<>();
 			final String[] items= fCombo.getItems();
-			for (int index= 0; index < items.length; index++)
-				locations.add(items[index]);
+			locations.addAll(Arrays.asList(items));
 			final String text= fCombo.getText().trim();
 			if (!"".equals(text)) { //$NON-NLS-1$
 				locations.remove(text);

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,7 +15,6 @@
 package org.eclipse.jdt.ui.leaktest;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 
 import org.eclipse.jdt.ui.leaktest.reftracker.ReferenceVisitor;
 import org.eclipse.jdt.ui.leaktest.reftracker.ReferencedObject;
@@ -39,9 +41,8 @@ public class InstancesOfTypeCollector extends ReferenceVisitor {
 
 	public String getResultString() {
 		int i= 0;
-		StringBuffer buf= new StringBuffer();
-		for (Iterator<ReferenceInfo> iterator= fResults.iterator(); iterator.hasNext();) {
-			ReferenceInfo element= iterator.next();
+		StringBuilder buf= new StringBuilder();
+		for (ReferenceInfo element : fResults) {
 			buf.append("Element ").append(i++).append('\n');
 			buf.append(element.toString()).append('\n');
 		}
@@ -71,9 +72,8 @@ public class InstancesOfTypeCollector extends ReferenceVisitor {
 			if (superclass != null && isMatchingType(superclass)) {
 				return true;
 			}
-			Class<?>[] interfaces= clazz.getInterfaces();
-			for (int i= 0; i < interfaces.length; i++) {
-				if (isMatchingType(interfaces[i])) {
+			for (Class<?> intf : clazz.getInterfaces()) {
+				if (isMatchingType(intf)) {
 					return true;
 				}
 			}

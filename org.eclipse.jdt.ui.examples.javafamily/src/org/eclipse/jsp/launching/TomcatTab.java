@@ -1,23 +1,24 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jsp.launching;
 
- 
+
 import java.io.File;
 
 import org.eclipse.jsp.JspPluginImages;
 
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.events.ModifyEvent;
-import org.eclipse.swt.events.ModifyListener;
 import org.eclipse.swt.events.SelectionAdapter;
 import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.graphics.Font;
@@ -58,30 +59,28 @@ import org.eclipse.jdt.launching.IJavaLaunchConfigurationConstants;
  * Specifies the install location of Tomcat.
  */
 public class TomcatTab extends AbstractLaunchConfigurationTab {
-		
-		
+
+
 	// Tomcat location
 	private Button fBrowseButton;
 	private Text fTomcatDir;
-	
+
 	// WebApp location
 	private Button fProjectButton;
 	private Text fProjectText;
-	
+
 	/**
 	 * Constructs a new Tomcat tab
 	 */
 	public TomcatTab() {
 		super();
 	}
-		
-	/**
-	 * @see org.eclipse.debug.ui.ILaunchConfigurationTab#createControl(Composite)
-	 */
+
+	@Override
 	public void createControl(Composite parent) {
-		
+
 		Font font = parent.getFont();
-				
+
 		Composite composite = new Composite(parent, SWT.NONE);
 		GridLayout workingDirLayout = new GridLayout();
 		workingDirLayout.numColumns = 3;
@@ -92,62 +91,56 @@ public class TomcatTab extends AbstractLaunchConfigurationTab {
 		composite.setLayoutData(gd);
 		composite.setFont(font);
 		setControl(composite);
-		
+
 		createVerticalSpacer(composite, 3);
-				
+
 		Label label = new Label(composite, SWT.NONE);
 		label.setText(LaunchingMessages.TomcatTab_3);
 		gd = new GridData(GridData.HORIZONTAL_ALIGN_BEGINNING);
 		gd.horizontalSpan = 3;
 		label.setLayoutData(gd);
 		label.setFont(font);
-				
+
 		fTomcatDir = new Text(composite, SWT.SINGLE | SWT.BORDER);
 		gd = new GridData(GridData.FILL_HORIZONTAL);
 		gd.horizontalSpan = 2;
 		fTomcatDir.setLayoutData(gd);
 		fTomcatDir.setFont(font);
-		fTomcatDir.addModifyListener(new ModifyListener() {
-			public void modifyText(ModifyEvent evt) {
-				updateLaunchConfigurationDialog();
-			}
-		});
-		
+		fTomcatDir.addModifyListener(evt -> updateLaunchConfigurationDialog());
+
 		fBrowseButton = createPushButton(composite, LaunchingMessages.TomcatTab_21, null);
 		fBrowseButton.addSelectionListener(new SelectionAdapter() {
+			@Override
 			public void widgetSelected(SelectionEvent evt) {
 				handleTomcatBrowseButtonSelected();
 			}
 		});
-		
+
 		createVerticalSpacer(composite, 3);
-		
+
 		label = new Label(composite, SWT.NONE);
 		label.setText(LaunchingMessages.TomcatTab_22);
 		gd = new GridData(GridData.HORIZONTAL_ALIGN_BEGINNING);
 		gd.horizontalSpan = 3;
 		label.setLayoutData(gd);
 		label.setFont(font);
-				
+
 		fProjectText = new Text(composite, SWT.SINGLE | SWT.BORDER);
 		gd = new GridData(GridData.FILL_HORIZONTAL);
 		gd.horizontalSpan = 2;
 		fProjectText.setLayoutData(gd);
 		fProjectText.setFont(font);
-		fProjectText.addModifyListener(new ModifyListener() {
-			public void modifyText(ModifyEvent evt) {
-				updateLaunchConfigurationDialog();
-			}
-		});
-		
+		fProjectText.addModifyListener(evt -> updateLaunchConfigurationDialog());
+
 		fProjectButton = createPushButton(composite, LaunchingMessages.TomcatTab_23, null);
 		fProjectButton.addSelectionListener(new SelectionAdapter() {
+			@Override
 			public void widgetSelected(SelectionEvent evt) {
 				handleProjectBrowseButtonSelected();
 			}
 		});
 	}
-		
+
 	/**
 	 * Show a dialog that lets the user select a project
 	 * from the workspace
@@ -165,43 +158,39 @@ public class TomcatTab extends AbstractLaunchConfigurationTab {
 				fProjectText.setText(((IResource)elements[0]).getName());
 			}
 		}
-		
+
 	}
 
 	/**
 	 * Show a dialog that lets the user select a tomcat install directory
 	 */
 	protected void handleTomcatBrowseButtonSelected() {
-		DirectoryDialog dialog = new DirectoryDialog(getShell());
+		DirectoryDialog dialog = new DirectoryDialog(getShell(), SWT.SHEET);
 		dialog.setMessage(LaunchingMessages.TomcatTab_4);
 		String currentWorkingDir = fTomcatDir.getText();
-		if (!currentWorkingDir.trim().equals("")) { //$NON-NLS-1$
+		if (!currentWorkingDir.trim().isEmpty()) {
 			File path = new File(currentWorkingDir);
 			if (path.exists()) {
 				dialog.setFilterPath(currentWorkingDir);
 			}
 		}
-		
+
 		String selectedDirectory = dialog.open();
 		if (selectedDirectory != null) {
 			fTomcatDir.setText(selectedDirectory);
 		}
 	}
-					
-	/**
-	 * @see org.eclipse.debug.ui.ILaunchConfigurationTab#dispose()
-	 */
+
+	@Override
 	public void dispose() {
 		// empty implementation
 	}
-		
-	/**
-	 * @see org.eclipse.debug.ui.ILaunchConfigurationTab#isValid(ILaunchConfiguration)
-	 */
+
+	@Override
 	public boolean isValid(ILaunchConfiguration config) {
 		setErrorMessage(null);
 		setMessage(null);
-		
+
 		String workingDirPath = fTomcatDir.getText().trim();
 		// resolve variables (if any)
 		String expansion;
@@ -222,7 +211,7 @@ public class TomcatTab extends AbstractLaunchConfigurationTab {
 				return false;
 			}
 		}
-		
+
 		String projectName = fProjectText.getText().trim();
 		if (projectName.length() > 0) {
 			IProject project = ResourcesPlugin.getWorkspace().getRoot().getProject(projectName);
@@ -231,22 +220,18 @@ public class TomcatTab extends AbstractLaunchConfigurationTab {
 				return false;
 			}
 		}
-					
+
 		return true;
 	}
 
-	/**
-	 * @see org.eclipse.debug.ui.ILaunchConfigurationTab#setDefaults(ILaunchConfigurationWorkingCopy)
-	 */
+	@Override
 	public void setDefaults(ILaunchConfigurationWorkingCopy config) {
 		config.setAttribute(TomcatLaunchDelegate.ATTR_CATALINA_HOME, "${catalina_home}"); //$NON-NLS-1$
 		config.setAttribute(IJavaLaunchConfigurationConstants.ATTR_CLASSPATH_PROVIDER, TomcatLaunchDelegate.ID_TOMCAT_CLASSPATH_PROVIDER);
 		config.setAttribute(IJavaLaunchConfigurationConstants.ATTR_MAIN_TYPE_NAME, "org.apache.catalina.startup.Bootstrap"); //$NON-NLS-1$
 	}
 
-	/**
-	 * @see org.eclipse.debug.ui.ILaunchConfigurationTab#initializeFrom(ILaunchConfiguration)
-	 */
+	@Override
 	public void initializeFrom(ILaunchConfiguration configuration) {
 		try {
 			fTomcatDir.setText(configuration.getAttribute(TomcatLaunchDelegate.ATTR_CATALINA_HOME, "")); //$NON-NLS-1$
@@ -257,7 +242,7 @@ public class TomcatTab extends AbstractLaunchConfigurationTab {
 				String home = TomcatLaunchDelegate.getCatalinaHome();
 				IPath endorsed = new Path(home).append("common").append("endorsed");  //$NON-NLS-1$//$NON-NLS-2$
 				IPath temp = new Path(home).append("temp"); //$NON-NLS-1$
-				StringBuffer args = new StringBuffer();
+				StringBuilder args = new StringBuilder();
 				args.append("-Djava.endorsed.dirs=\""); //$NON-NLS-1$
 				args.append(endorsed.toOSString());
 				args.append("\" "); //$NON-NLS-1$
@@ -279,9 +264,7 @@ public class TomcatTab extends AbstractLaunchConfigurationTab {
 		}
 	}
 
-	/**
-	 * @see org.eclipse.debug.ui.ILaunchConfigurationTab#performApply(ILaunchConfigurationWorkingCopy)
-	 */
+	@Override
 	public void performApply(ILaunchConfigurationWorkingCopy configuration) {
 		configuration.setAttribute(TomcatLaunchDelegate.ATTR_CATALINA_HOME, getAttributeValueFrom(fTomcatDir));
 		String projectName = getAttributeValueFrom(fProjectText);
@@ -290,7 +273,7 @@ public class TomcatTab extends AbstractLaunchConfigurationTab {
 
 	/**
 	 * Returns the string in the text widget, or <code>null</code> if empty.
-	 * 
+	 *
 	 * @param text the text field
 	 * @return text or <code>null</code>
 	 */
@@ -301,17 +284,13 @@ public class TomcatTab extends AbstractLaunchConfigurationTab {
 		}
 		return null;
 	}
-	
-	/**
-	 * @see org.eclipse.debug.ui.ILaunchConfigurationTab#getName()
-	 */
+
+	@Override
 	public String getName() {
 		return LaunchingMessages.TomcatTab_7;
 	}
-		
-	/**
-	 * @see org.eclipse.debug.ui.ILaunchConfigurationTab#getImage()
-	 */
+
+	@Override
 	public Image getImage() {
 		return JspPluginImages.getImage(JspPluginImages.IMG_OBJ_TOMCAT);
 	}

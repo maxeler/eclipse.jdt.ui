@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -16,7 +19,6 @@ import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.NullProgressMonitor;
 import org.eclipse.core.runtime.OperationCanceledException;
-import org.eclipse.core.runtime.SubProgressMonitor;
 
 import org.eclipse.jface.text.BadLocationException;
 import org.eclipse.jface.text.IDocument;
@@ -37,6 +39,7 @@ import org.eclipse.compare.structuremergeviewer.StructureRootNode;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.propertiesfileeditor.IPropertiesFilePartitions;
 import org.eclipse.jdt.internal.ui.propertiesfileeditor.PropertiesFilePartitionScanner;
+import org.eclipse.jdt.internal.ui.util.Progress;
 
 
 public class PropertiesStructureCreator extends StructureCreator {
@@ -272,7 +275,7 @@ public class PropertiesStructureCreator extends StructureCreator {
 	 */
 	private String convert(String s) {
 		int l= s.length();
-		StringBuffer buf= new StringBuffer(l);
+		StringBuilder buf= new StringBuilder(l);
 		int i= 0;
 
 		while (i < l) {
@@ -343,7 +346,7 @@ public class PropertiesStructureCreator extends StructureCreator {
 	private IProgressMonitor beginWork(IProgressMonitor monitor) {
 		if (monitor == null)
 			return new NullProgressMonitor();
-		return new SubProgressMonitor(monitor, IProgressMonitor.UNKNOWN);
+		return Progress.subMonitor(monitor, IProgressMonitor.UNKNOWN);
 	}
 
 }

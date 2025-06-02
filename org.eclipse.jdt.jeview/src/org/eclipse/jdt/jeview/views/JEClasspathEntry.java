@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2005, 2010 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,6 +15,7 @@
 package org.eclipse.jdt.jeview.views;
 
 import java.util.ArrayList;
+import java.util.Objects;
 import java.util.concurrent.Callable;
 
 import org.eclipse.core.runtime.Assert;
@@ -27,11 +31,11 @@ import org.eclipse.jdt.core.JavaCore;
 
 
 public class JEClasspathEntry extends JEAttribute {
-	
+
 	private final JEAttribute fParent; // can be null
 	private final String fName; // can be null
 	final IClasspathEntry fEntry;
-	
+
 	JEClasspathEntry(JEAttribute parent, String name, IClasspathEntry entry) {
 		Assert.isNotNull(entry);
 		fParent= parent;
@@ -43,7 +47,7 @@ public class JEClasspathEntry extends JEAttribute {
 	public JEAttribute getParent() {
 		return fParent;
 	}
-	
+
 	@Override
 	public boolean equals(Object obj) {
 		if (this == obj)
@@ -51,41 +55,35 @@ public class JEClasspathEntry extends JEAttribute {
 		if (obj == null || !obj.getClass().equals(getClass())) {
 			return false;
 		}
-		
+
 		JEClasspathEntry other= (JEClasspathEntry) obj;
-		if (fParent == null) {
-			if (other.fParent != null)
-				return false;
-		} else if (! fParent.equals(other.fParent)) {
+		if (!Objects.equals(fParent, other.fParent)) {
 			return false;
 		}
-		
-		if (fName == null) {
-			if (other.fName != null)
-				return false;
-		} else if (! fName.equals(other.fName)) {
+
+		if (!Objects.equals(fName, other.fName)) {
 			return false;
 		}
-		
+
 		return true;
 	}
-	
+
 	@Override
 	public int hashCode() {
 		return (fParent != null ? fParent.hashCode() : 0)
 				+ (fName != null ? fName.hashCode() : 0)
 				+ fEntry.hashCode();
 	}
-	
+
 	@Override
 	public Object getWrappedObject() {
 		return fEntry;
 	}
-	
+
 	@Override
 	public JEAttribute[] getChildren() {
 		ArrayList<JEAttribute> result= new ArrayList<>();
-		
+
 		result.add(new JavaElementChildrenProperty(this, "ACCESS RULES") {
 			@Override protected JEAttribute[] computeChildren() throws CoreException {
 				IAccessRule[] accessRules= fEntry.getAccessRules();
@@ -167,7 +165,7 @@ public class JEClasspathEntry extends JEAttribute {
 				return children;
 			}
 		});
-		
+
 		return result.toArray(new JEAttribute[result.size()]);
 	}
 
@@ -178,7 +176,7 @@ public class JEClasspathEntry extends JEAttribute {
 			label= fName +  ": " + label;
 		return label;
 	}
-	
+
 	public static JEAttribute compute(JEAttribute parent, String name, Callable<IClasspathEntry> computer) {
 		try {
 			IClasspathEntry entry= computer.call();
@@ -195,5 +193,5 @@ public class JEClasspathEntry extends JEAttribute {
 			return new JEClasspathEntry(parent, name, entry);
 		}
 	}
-	
+
 }

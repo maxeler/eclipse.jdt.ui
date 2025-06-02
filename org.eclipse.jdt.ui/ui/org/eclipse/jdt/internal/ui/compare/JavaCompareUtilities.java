@@ -1,22 +1,22 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.compare;
 
-import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.UnsupportedEncodingException;
-import java.util.ArrayList;
-import java.util.List;
+import java.nio.charset.Charset;
 import java.util.MissingResourceException;
 import java.util.ResourceBundle;
 
@@ -88,9 +88,7 @@ public class JavaCompareUtilities {
 				String s= bundle.getString(key);
 				if (s != null)
 					return Integer.parseInt(s);
-			} catch (NumberFormatException x) {
-				// NeedWork
-			} catch (MissingResourceException x) {
+			} catch (NumberFormatException | MissingResourceException x) {
 				// NeedWork
 			}
 		}
@@ -101,9 +99,9 @@ public class JavaCompareUtilities {
 		switch (type) {
 		case IJavaElement.INITIALIZER:
 		case IJavaElement.METHOD:
-			return getImageDescriptor("obj16/compare_method.png"); //$NON-NLS-1$
+			return getImageDescriptor("obj16/compare_method.svg"); //$NON-NLS-1$
 		case IJavaElement.FIELD:
-			return getImageDescriptor("obj16/compare_field.png"); //$NON-NLS-1$
+			return getImageDescriptor("obj16/compare_field.svg"); //$NON-NLS-1$
 		case IJavaElement.PACKAGE_DECLARATION:
 			return JavaPluginImages.DESC_OBJS_PACKDECL;
 		case IJavaElement.IMPORT_DECLARATION:
@@ -153,7 +151,7 @@ public class JavaCompareUtilities {
 		if (je instanceof IMember && ((IMember)je).isBinary())
 			return null;
 
-		StringBuffer sb= new StringBuffer();
+		StringBuilder sb= new StringBuilder();
 
 		switch (je.getElementType()) {
 		case IJavaElement.COMPILATION_UNIT:
@@ -198,7 +196,7 @@ public class JavaCompareUtilities {
 	 * The type is encoded as a single character at the beginning of the string.
 	 */
 	static String buildID(int type, String name) {
-		StringBuffer sb= new StringBuffer();
+		StringBuilder sb= new StringBuilder();
 		switch (type) {
 		case JavaNode.CU:
 			sb.append(COMPILATIONUNIT);
@@ -249,7 +247,7 @@ public class JavaCompareUtilities {
 		if (cc != null) {
 			Object value= cc.getProperty(key);
 			if (value instanceof Boolean)
-				return ((Boolean) value).booleanValue();
+				return (Boolean) value;
 		}
 		return dflt;
 	}
@@ -283,56 +281,24 @@ public class JavaCompareUtilities {
 		PropertiesFileDocumentSetupParticipant.setupDocument(document);
 	}
 
-	/**
-	 * Reads the contents of the given input stream into a string.
-	 * The function assumes that the input stream uses the platform's default encoding
-	 * (<code>ResourcesPlugin.getEncoding()</code>).
-	 * Returns null if an error occurred.
-	 */
-	private static String readString(InputStream is, String encoding) {
-		if (is == null)
-			return null;
-		BufferedReader reader= null;
-		try {
-			StringBuffer buffer= new StringBuffer();
-			char[] part= new char[2048];
-			int read= 0;
-			reader= new BufferedReader(new InputStreamReader(is, encoding));
-
-			while ((read= reader.read(part)) != -1)
-				buffer.append(part, 0, read);
-
-			return buffer.toString();
-
-		} catch (IOException ex) {
-			// NeedWork
-		} finally {
-			if (reader != null) {
-				try {
-					reader.close();
-				} catch (IOException ex) {
-					// silently ignored
-				}
-			}
-		}
-		return null;
-	}
-
 	public static String readString(IStreamContentAccessor sa) throws CoreException {
-		InputStream is= sa.getContents();
-		if (is != null) {
-			String encoding= null;
-			if (sa instanceof IEncodedStreamContentAccessor) {
-				try {
-					encoding= ((IEncodedStreamContentAccessor) sa).getCharset();
-				} catch (Exception e) {
+		try (InputStream is= sa.getContents()) {
+			if (is != null) {
+				String encoding= null;
+				if (sa instanceof IEncodedStreamContentAccessor) {
+					try {
+						encoding= ((IEncodedStreamContentAccessor) sa).getCharset();
+					} catch (Exception e) {
+					}
 				}
+				if (encoding == null)
+					encoding= ResourcesPlugin.getEncoding();
+				return new String(is.readAllBytes(), Charset.forName(encoding));
 			}
-			if (encoding == null)
-				encoding= ResourcesPlugin.getEncoding();
-			return readString(is, encoding);
+			return null;
+		} catch (IOException e) {
+			throw new RuntimeException(e);
 		}
-		return null;
 	}
 
 	/**
@@ -344,56 +310,6 @@ public class JavaCompareUtilities {
 			return s.getBytes(encoding);
 		} catch (UnsupportedEncodingException e) {
 			return s.getBytes();
-		}
-	}
-
-	/**
-	 * Breaks the contents of the given input stream into an array of strings.
-	 * The function assumes that the input stream uses the platform's default encoding
-	 * (<code>ResourcesPlugin.getEncoding()</code>).
-	 * Returns null if an error occurred.
-	 */
-	static String[] readLines(InputStream is2, String encoding) {
-
-		BufferedReader reader= null;
-		try {
-			reader= new BufferedReader(new InputStreamReader(is2, encoding));
-			StringBuffer sb= new StringBuffer();
-			List<String> list= new ArrayList<>();
-			while (true) {
-				int c= reader.read();
-				if (c == -1)
-					break;
-				sb.append((char)c);
-				if (c == '\r') {	// single CR or a CR followed by LF
-					c= reader.read();
-					if (c == -1)
-						break;
-					sb.append((char)c);
-					if (c == '\n') {
-						list.add(sb.toString());
-						sb= new StringBuffer();
-					}
-				} else if (c == '\n') {	// a single LF
-					list.add(sb.toString());
-					sb= new StringBuffer();
-				}
-			}
-			if (sb.length() > 0)
-				list.add(sb.toString());
-			return list.toArray(new String[list.size()]);
-
-		} catch (IOException ex) {
-			return null;
-
-		} finally {
-			if (reader != null) {
-				try {
-					reader.close();
-				} catch (IOException ex) {
-					// silently ignored
-				}
-			}
 		}
 	}
 
@@ -424,7 +340,7 @@ public class JavaCompareUtilities {
 			String dPath;
 			String ePath;
 
-			if (relPath.indexOf("/") >= 0) { //$NON-NLS-1$
+			if (relPath.indexOf('/') >= 0) {
 				String path= relPath.substring(1);
 				dPath= 'd' + path;
 				ePath= 'e' + path;
@@ -439,7 +355,6 @@ public class JavaCompareUtilities {
 			id= JavaCompareUtilities.getImageDescriptor(ePath);
 			if (id != null) {
 				a.setImageDescriptor(id);
-				a.setHoverImageDescriptor(id);
 			}
 		}
 	}
@@ -473,5 +388,8 @@ public class JavaCompareUtilities {
 	 */
 	public static boolean isCompareEditorInput(IEditorInput input) {
 		return input instanceof CompareEditorInput;
+	}
+
+	private JavaCompareUtilities() {
 	}
 }

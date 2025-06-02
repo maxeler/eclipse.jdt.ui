@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2025 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *   Jesper Kamstrup Linnet (eclipse@kamstrup-linnet.dk) - initial API and implementation
@@ -11,15 +14,27 @@
  *******************************************************************************/
 package org.eclipse.jdt.ui.tests.callhierarchy;
 
-import junit.framework.Test;
-import junit.framework.TestCase;
-import junit.framework.TestSuite;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import org.eclipse.core.runtime.CoreException;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import org.eclipse.jdt.testplugin.util.DisplayHelper;
+
+import org.eclipse.swt.widgets.Display;
+
+import org.eclipse.ui.IWorkbench;
+import org.eclipse.ui.IWorkbenchWindow;
+import org.eclipse.ui.PlatformUI;
+import org.eclipse.ui.intro.IIntroManager;
+import org.eclipse.ui.intro.IIntroPart;
 
 import org.eclipse.jdt.core.IMember;
 import org.eclipse.jdt.core.IMethod;
-import org.eclipse.jdt.core.JavaModelException;
 
 import org.eclipse.jdt.internal.corext.callhierarchy.CallHierarchy;
 import org.eclipse.jdt.internal.corext.callhierarchy.MethodWrapper;
@@ -28,114 +43,106 @@ import org.eclipse.jdt.internal.ui.callhierarchy.CallHierarchyContentProvider;
 import org.eclipse.jdt.internal.ui.callhierarchy.CallHierarchyUI;
 import org.eclipse.jdt.internal.ui.callhierarchy.TreeRoot;
 
-public class CallHierarchyContentProviderTest extends TestCase {
-    private static final int DEFAULT_MAX_DEPTH= 10;
+public class CallHierarchyContentProviderTest {
 
-    private static final Class<CallHierarchyContentProviderTest> THIS= CallHierarchyContentProviderTest.class;
+    private static final int DEFAULT_MAX_DEPTH = 10;
 
     private CallHierarchyTestHelper helper;
 
     private CallHierarchyContentProvider fProvider;
-    public CallHierarchyContentProviderTest(String name) {
-        super(name);
+
+	private int fOriginalMaxCallDepth;
+
+    @BeforeEach
+	public void setUp() throws Exception {
+		if (!welcomeClosed) {
+			closeIntro(PlatformUI.getWorkbench());
+		}
+		helper= new CallHierarchyTestHelper();
+		helper.setUp();
+		fProvider= new CallHierarchyContentProvider(null);
+
+		CallHierarchyUI callHierarchyUI= CallHierarchyUI.getDefault();
+		fOriginalMaxCallDepth= callHierarchyUI.getMaxCallDepth();
+		callHierarchyUI.setMaxCallDepth(DEFAULT_MAX_DEPTH);
+		DisplayHelper.driveEventQueue(Display.getDefault());
     }
 
-    public static Test suite() {
-		return new TestSuite(THIS);
-    }
-
-    @Override
-	protected void setUp() throws Exception {
-        helper= new CallHierarchyTestHelper();
-        helper.setUp();
-
-        fProvider= new CallHierarchyContentProvider(null);
-
-        CallHierarchyUI.getDefault().setMaxCallDepth(DEFAULT_MAX_DEPTH);
-    }
-
-    @Override
-	protected void tearDown() throws Exception {
+    @AfterEach
+	public void tearDown() throws Exception {
         helper.tearDown();
         helper= null;
-
-        CallHierarchyUI.getDefault().setMaxCallDepth(DEFAULT_MAX_DEPTH);
+        CallHierarchyUI.getDefault().setMaxCallDepth(fOriginalMaxCallDepth);
     }
 
-    /**
+    /*
      * Tests getChildren and hasChildren on an "ordinary" callee tree.
-     *
-     * @throws JavaModelException
-     * @throws CoreException
      */
-    public void testGetChildrenOfCalleeRoot() throws JavaModelException, CoreException {
+    @Test
+    public void testGetChildrenOfCalleeRoot() throws Exception {
         helper.createSimpleClasses();
 
         TreeRoot root= wrapCalleeRoot(helper.getMethod4());
         Object[] children= fProvider.getChildren(root);
-        assertEquals("Wrong number of children", 1, children.length);
+        assertEquals(1, children.length, "Wrong number of children");
         helper.assertCalls(new IMember[] { helper.getMethod4()}, children);
-        assertEquals("Wrong method", helper.getMethod4(), ((MethodWrapper) children[0]).getMember());
-        assertEquals("root's hasChildren", true, fProvider.hasChildren(root));
+        assertEquals(helper.getMethod4(), ((MethodWrapper) children[0]).getMember(), "Wrong method");
+        assertTrue(fProvider.hasChildren(root), "root's hasChildren");
 
         Object[] secondLevelChildren= fProvider.getChildren(children[0]);
         helper.assertCalls(new IMember[] { helper.getMethod3()}, secondLevelChildren);
         assertCalleeMethodWrapperChildren(secondLevelChildren);
-        assertEquals("second level hasChildren", true, fProvider.hasChildren(children[0]));
+        assertTrue(fProvider.hasChildren(children[0]), "second level hasChildren");
 
         Object[] thirdLevelChildren= fProvider.getChildren(secondLevelChildren[0]);
         helper.assertCalls(new IMember[] { helper.getMethod1(), helper.getMethod2()}, thirdLevelChildren);
         assertCalleeMethodWrapperChildren(thirdLevelChildren);
-        assertEquals("third level hasChildren", true, fProvider.hasChildren(secondLevelChildren[0]));
+        assertTrue(fProvider.hasChildren(secondLevelChildren[0]), "third level hasChildren");
 
         MethodWrapper fourthLevelMethodWrapper= helper.findMethodWrapper(helper.getMethod1(), thirdLevelChildren);
-        assertNotNull("method1 not found", fourthLevelMethodWrapper);
+        assertNotNull(fourthLevelMethodWrapper, "method1 not found");
         assertEquals(
-            "Wrong number of fourth level children",
             0,
-            fProvider.getChildren(fourthLevelMethodWrapper).length);
+            fProvider.getChildren(fourthLevelMethodWrapper).length,
+            "Wrong number of fourth level children");
         // hasChildren should be true even if the node doesn't have children (for performance reasons)
-        assertEquals("fourth level hasChildren", true, fProvider.hasChildren(fourthLevelMethodWrapper));
+        assertTrue(fProvider.hasChildren(fourthLevelMethodWrapper), "fourth level hasChildren");
     }
 
-    /**
+    /*
      * Tests getChildren and hasChildren on an "ordinary" callers tree.
-     *
-     * @throws JavaModelException
-     * @throws CoreException
      */
-    public void testGetChildrenOfCallerRoot() throws JavaModelException, CoreException {
+    @Test
+    public void testGetChildrenOfCallerRoot() throws Exception {
         helper.createSimpleClasses();
 
         TreeRoot root= wrapCallerRoot(helper.getMethod1());
         Object[] children= fProvider.getChildren(root);
         helper.assertCalls(new IMember[] { helper.getMethod1()}, children);
-        assertEquals("root's hasChildren", true, fProvider.hasChildren(root));
+        assertTrue(fProvider.hasChildren(root), "root's hasChildren");
 
         Object[] secondLevelChildren= fProvider.getChildren(children[0]);
         helper.assertCalls(new IMember[] { helper.getMethod2(), helper.getMethod3()}, secondLevelChildren);
         assertCallerMethodWrapperChildren(secondLevelChildren);
-        assertEquals("second level hasChildren", true, fProvider.hasChildren(children[0]));
+        assertTrue(fProvider.hasChildren(children[0]), "second level hasChildren");
 
         MethodWrapper thirdLevelMethodWrapper= helper.findMethodWrapper(helper.getMethod3(), secondLevelChildren);
-        assertNotNull("method3() not found", thirdLevelMethodWrapper);
+        assertNotNull(thirdLevelMethodWrapper, "method3() not found");
         Object[] thirdLevelChildren= fProvider.getChildren(thirdLevelMethodWrapper);
         helper.assertCalls(new IMember[] { helper.getMethod4()}, thirdLevelChildren);
         assertCallerMethodWrapperChildren(thirdLevelChildren);
-        assertEquals("third level hasChildren", true, fProvider.hasChildren(thirdLevelMethodWrapper));
+        assertTrue(fProvider.hasChildren(thirdLevelMethodWrapper), "third level hasChildren");
 
-        assertEquals("Wrong number of fourth level children", 0, fProvider.getChildren(thirdLevelChildren[0]).length);
+        assertEquals(0, fProvider.getChildren(thirdLevelChildren[0]).length, "Wrong number of fourth level children");
         // hasChildren should be true even if the node doesn't have children (for performance reasons)
-        assertEquals("fourth level hasChildren", true, fProvider.hasChildren(thirdLevelChildren[0]));
+        assertTrue(fProvider.hasChildren(thirdLevelChildren[0]), "fourth level hasChildren");
     }
 
-    /**
+    /*
      * Tests getChildren and hasChildren on an callers tree which exceeds the max call depth.
-     *
-     * @throws JavaModelException
-     * @throws CoreException
      */
-    public void testGetChildrenOfCallerMaxDepth() throws JavaModelException, CoreException {
+    @Test
+    public void testGetChildrenOfCallerMaxDepth() throws Exception {
         helper.createSimpleClasses();
 
         CallHierarchyUI.getDefault().setMaxCallDepth(2);
@@ -143,81 +150,77 @@ public class CallHierarchyContentProviderTest extends TestCase {
         TreeRoot root= wrapCallerRoot(helper.getMethod1());
         Object[] children= fProvider.getChildren(root);
         helper.assertCalls(new IMember[] { helper.getMethod1()}, children);
-        assertEquals("root's hasChildren", true, fProvider.hasChildren(root));
+        assertTrue(fProvider.hasChildren(root), "root's hasChildren");
 
         Object[] secondLevelChildren= fProvider.getChildren(children[0]);
         helper.assertCalls(new IMember[] { helper.getMethod2(), helper.getMethod3()}, secondLevelChildren);
         assertCallerMethodWrapperChildren(secondLevelChildren);
-        assertEquals("second level hasChildren", true, fProvider.hasChildren(children[0]));
+        assertTrue(fProvider.hasChildren(children[0]), "second level hasChildren");
 
         MethodWrapper thirdLevelMethodWrapper= helper.findMethodWrapper(helper.getMethod3(), secondLevelChildren);
-        assertNotNull("method3() not found", thirdLevelMethodWrapper);
+        assertNotNull(thirdLevelMethodWrapper, "method3() not found");
         Object[] thirdLevelChildren= fProvider.getChildren(thirdLevelMethodWrapper);
         helper.assertCalls(new IMember[] { helper.getMethod4()}, thirdLevelChildren);
         assertCallerMethodWrapperChildren(thirdLevelChildren);
-        assertEquals("third level hasChildren", true, fProvider.hasChildren(thirdLevelMethodWrapper));
+        assertTrue(fProvider.hasChildren(thirdLevelMethodWrapper), "third level hasChildren");
 
-        assertEquals("Wrong number of fourth level children", 0, fProvider.getChildren(thirdLevelChildren[0]).length);
+        assertEquals(0, fProvider.getChildren(thirdLevelChildren[0]).length, "Wrong number of fourth level children");
         // hasChildren should be false since the maximum depth has been reached
-        assertEquals("fourth level hasChildren", false, fProvider.hasChildren(thirdLevelChildren[0]));
+        assertFalse(fProvider.hasChildren(thirdLevelChildren[0]), "fourth level hasChildren");
     }
 
-    /**
+    /*
      * Tests getChildren and hasChildren on an callee tree which exceeds the max call depth.
-     *
-     * @throws JavaModelException
-     * @throws CoreException
      */
-    public void testGetChildrenOfCalleeMaxDepth() throws JavaModelException, CoreException {
+    @Test
+    public void testGetChildrenOfCalleeMaxDepth() throws Exception {
         helper.createSimpleClasses();
 
         CallHierarchyUI.getDefault().setMaxCallDepth(2);
 
         TreeRoot root= wrapCalleeRoot(helper.getMethod4());
         Object[] children= fProvider.getChildren(root);
-        assertEquals("Wrong number of children", 1, children.length);
+        assertEquals(1, children.length, "Wrong number of children");
         helper.assertCalls(new IMember[] { helper.getMethod4()}, children);
-        assertEquals("Wrong method", helper.getMethod4(), ((MethodWrapper) children[0]).getMember());
-        assertEquals("root's hasChildren", true, fProvider.hasChildren(root));
+        assertEquals(helper.getMethod4(), ((MethodWrapper) children[0]).getMember(), "Wrong method");
+        assertTrue(fProvider.hasChildren(root), "root's hasChildren");
 
         Object[] secondLevelChildren= fProvider.getChildren(children[0]);
         helper.assertCalls(new IMember[] { helper.getMethod3()}, secondLevelChildren);
         assertCalleeMethodWrapperChildren(secondLevelChildren);
-        assertEquals("second level hasChildren", true, fProvider.hasChildren(children[0]));
+        assertTrue(fProvider.hasChildren(children[0]), "second level hasChildren");
 
         Object[] thirdLevelChildren= fProvider.getChildren(secondLevelChildren[0]);
         helper.assertCalls(new IMember[] { helper.getMethod1(), helper.getMethod2()}, thirdLevelChildren);
         assertCalleeMethodWrapperChildren(thirdLevelChildren);
-        assertEquals("third level hasChildren", true, fProvider.hasChildren(secondLevelChildren[0]));
+        assertTrue(fProvider.hasChildren(secondLevelChildren[0]), "third level hasChildren");
 
         MethodWrapper fourthLevelMethodWrapper= helper.findMethodWrapper(helper.getMethod1(), thirdLevelChildren);
-        assertNotNull("method1 not found", fourthLevelMethodWrapper);
+        assertNotNull(fourthLevelMethodWrapper, "method1 not found");
         assertEquals(
-            "Wrong number of fourth level children",
             0,
-            fProvider.getChildren(fourthLevelMethodWrapper).length);
+            fProvider.getChildren(fourthLevelMethodWrapper).length,
+            "Wrong number of fourth level children");
         // hasChildren should be false since the maximum depth has been reached
-        assertEquals("fourth level hasChildren", false, fProvider.hasChildren(thirdLevelChildren[0]));
+        assertFalse(fProvider.hasChildren(thirdLevelChildren[0]), "fourth level hasChildren");
     }
 
-    /**
+    /*
     * Tests getChildren and hasChildren on an callers tree with recursion.
-    *
-    * @throws JavaModelException
-    * @throws CoreException
     */
-    public void testGetChildrenOfCalleeRecursive() throws JavaModelException, CoreException {
+    @Test
+    public void testGetChildrenOfCalleeRecursive() throws Exception {
         helper.createSimpleClasses();
 
         TreeRoot root= wrapCalleeRoot(helper.getRecursiveMethod1());
         Object[] children= fProvider.getChildren(root);
         helper.assertCalls(new IMember[] { helper.getRecursiveMethod1()}, children);
-        assertEquals("root's hasChildren", true, fProvider.hasChildren(root));
+        assertTrue(fProvider.hasChildren(root), "root's hasChildren");
 
         Object[] secondLevelChildren= fProvider.getChildren(children[0]);
         helper.assertCalls(new IMember[] { helper.getRecursiveMethod2()}, secondLevelChildren);
         assertCalleeMethodWrapperChildren(secondLevelChildren);
-        assertEquals("second level hasChildren", true, fProvider.hasChildren(children[0]));
+        assertTrue(fProvider.hasChildren(children[0]), "second level hasChildren");
 
         MethodWrapper thirdLevelMethodWrapper= (MethodWrapper) secondLevelChildren[0];
         Object[] thirdLevelChildren= fProvider.getChildren(thirdLevelMethodWrapper);
@@ -225,27 +228,25 @@ public class CallHierarchyContentProviderTest extends TestCase {
         assertCalleeMethodWrapperChildren(thirdLevelChildren);
 
         // A recursion should have occurred, resulting in hasChildren = false
-        assertEquals("third level hasChildren", false, fProvider.hasChildren(thirdLevelChildren[0]));
+        assertFalse(fProvider.hasChildren(thirdLevelChildren[0]), "third level hasChildren");
     }
 
-    /**
+    /*
      * Tests getChildren and hasChildren on an callees tree with recursion.
-     *
-     * @throws JavaModelException
-     * @throws CoreException
      */
-    public void testGetChildrenOfCallerRecursive() throws JavaModelException, CoreException {
+    @Test
+    public void testGetChildrenOfCallerRecursive() throws Exception {
         helper.createSimpleClasses();
 
         TreeRoot root= wrapCallerRoot(helper.getRecursiveMethod1());
         Object[] children= fProvider.getChildren(root);
         helper.assertCalls(new IMember[] { helper.getRecursiveMethod1()}, children);
-        assertEquals("root's hasChildren", true, fProvider.hasChildren(root));
+        assertTrue(fProvider.hasChildren(root), "root's hasChildren");
 
         Object[] secondLevelChildren= fProvider.getChildren(children[0]);
         helper.assertCalls(new IMember[] { helper.getRecursiveMethod2()}, secondLevelChildren);
         assertCallerMethodWrapperChildren(secondLevelChildren);
-        assertEquals("second level hasChildren", true, fProvider.hasChildren(children[0]));
+        assertTrue(fProvider.hasChildren(children[0]), "second level hasChildren");
 
         MethodWrapper thirdLevelMethodWrapper= (MethodWrapper) secondLevelChildren[0];
         Object[] thirdLevelChildren= fProvider.getChildren(thirdLevelMethodWrapper);
@@ -253,19 +254,54 @@ public class CallHierarchyContentProviderTest extends TestCase {
         assertCallerMethodWrapperChildren(thirdLevelChildren);
 
         // A recursion should have occurred, resulting in hasChildren = false
-        assertEquals("third level hasChildren", false, fProvider.hasChildren(thirdLevelChildren[0]));
+        assertFalse(fProvider.hasChildren(thirdLevelChildren[0]), "third level hasChildren");
+    }
+
+	@Test
+	public void testLambdaCallers() throws Exception {
+		helper.createClassWithLambdaCalls();
+		TreeRoot root= wrapCallerRoot(helper.getMethod1());
+		Object[] children= fProvider.getChildren(root);
+		helper.assertCalls(new IMember[] { helper.getMethod1() }, children);
+		assertTrue(fProvider.hasChildren(root), "root's hasChildren");
+
+		Object[] secondLevelChildren= fProvider.getChildren(children[0]);
+		helper.assertCalls(new IMember[] { helper.getMethod2() }, secondLevelChildren);
+
+		Object[] thirdLevelChildren= fProvider.getChildren(secondLevelChildren[0]);
+
+		assertEquals(
+				6, thirdLevelChildren.length, "Wrong number of third level children");
+	}
+
+	/*
+     * Tests getChildren and hasChildren on a callee tree with lambda method reference.
+     */
+    @Test
+    public void testLambdaCalleesWithMethodReference() throws Exception {
+		helper.createClassWithLambdaCalls();
+
+        TreeRoot root= wrapCalleeRoot(helper.getMethod3());
+        Object[] children= fProvider.getChildren(root);
+        assertEquals(1, children.length, "Wrong number of children");
+        helper.assertCalls(new IMember[] { helper.getMethod3()}, children);
+        assertEquals(helper.getMethod3(), ((MethodWrapper) children[0]).getMember(), "Wrong method");
+        assertTrue(fProvider.hasChildren(root), "root's hasChildren");
+
+        Object[] secondLevelChildren= fProvider.getChildren(children[0]);
+        assertNotNull(helper.findMethodWrapper(helper.getMethod2(), secondLevelChildren), "Did not find transform call");
     }
 
     private void assertCalleeMethodWrapperChildren(Object[] children) {
-        for (int i= 0; i < children.length; i++) {
-            assertTrue("Wrong class returned", children[i].getClass().getName().endsWith(".CalleeMethodWrapper"));
-        }
+    	for (Object child : children) {
+    		assertTrue(child.getClass().getName().endsWith(".CalleeMethodWrapper"), "Wrong class returned");
+    	}
     }
 
     private void assertCallerMethodWrapperChildren(Object[] children) {
-        for (int i= 0; i < children.length; i++) {
-            assertTrue("Wrong class returned", children[i].getClass().getName().endsWith(".CallerMethodWrapper"));
-        }
+    	for (Object child : children) {
+    		assertTrue(child.getClass().getName().endsWith(".CallerMethodWrapper"), "Wrong class returned");
+    	}
     }
 
     private TreeRoot wrapCalleeRoot(IMethod method) {
@@ -275,5 +311,17 @@ public class CallHierarchyContentProviderTest extends TestCase {
     private TreeRoot wrapCallerRoot(IMethod method) {
         return new TreeRoot(CallHierarchy.getDefault().getCallerRoots(new IMember[] { method }));
     }
+
+	private static boolean welcomeClosed;
+	private static void closeIntro(final IWorkbench wb) {
+		IWorkbenchWindow window= wb.getActiveWorkbenchWindow();
+		if (window != null) {
+			IIntroManager im= wb.getIntroManager();
+			IIntroPart intro= im.getIntro();
+			if (intro != null) {
+				welcomeClosed= im.closeIntro(intro);
+			}
+		}
+	}
 
 }

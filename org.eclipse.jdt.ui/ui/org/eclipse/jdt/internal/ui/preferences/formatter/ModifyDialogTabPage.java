@@ -1,19 +1,25 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2022 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.preferences.formatter;
 
+import static org.eclipse.swt.events.SelectionListener.widgetSelectedAdapter;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Observable;
 import java.util.Observer;
 
@@ -25,8 +31,6 @@ import org.eclipse.swt.events.ControlListener;
 import org.eclipse.swt.events.FocusAdapter;
 import org.eclipse.swt.events.FocusEvent;
 import org.eclipse.swt.events.FocusListener;
-import org.eclipse.swt.events.ModifyEvent;
-import org.eclipse.swt.events.ModifyListener;
 import org.eclipse.swt.events.SelectionAdapter;
 import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.graphics.Point;
@@ -57,21 +61,17 @@ import org.eclipse.jdt.ui.JavaUI;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.util.SWTUtil;
 
-
+@SuppressWarnings("deprecation") // java.util.Observable since 9;
 public abstract class ModifyDialogTabPage implements IModifyDialogTabPage {
-
 
 	/**
 	 * This is the default listener for any of the Preference
 	 * classes. It is added by the respective factory methods and
 	 * updates the page's preview on each change.
 	 */
-	protected final Observer fUpdater= new Observer() {
-		@Override
-		public void update(Observable o, Object arg) {
-			doUpdatePreview();
-			notifyValuesModified();
-		}
+	protected final Observer fUpdater= (o, arg) -> {
+		doUpdatePreview();
+		notifyValuesModified();
 	};
 
 
@@ -80,7 +80,7 @@ public abstract class ModifyDialogTabPage implements IModifyDialogTabPage {
 	 * around one or more SWT widgets and handles the input of values for some key.
 	 * On each change, the new value is written to the map and the listeners are notified.
 	 */
-	protected abstract class Preference extends Observable {
+	protected abstract static class Preference extends Observable {
 	    private final Map<String, String> fPreferences;
 	    private boolean fEnabled;
 	    private String fKey;
@@ -212,6 +212,8 @@ public abstract class ModifyDialogTabPage implements IModifyDialogTabPage {
 		}
 
 		public void setChecked(boolean checked) {
+			if (checked == getChecked())
+				return;
 			getPreferences().put(getKey(), checked ? fValues[1] : fValues[0]);
 			updateWidget();
 			checkboxChecked(checked);
@@ -268,8 +270,11 @@ public abstract class ModifyDialogTabPage implements IModifyDialogTabPage {
 			fCombo.setItems(items);
 
 			int max= 0;
-			for (int i= 0; i < items.length; i++)
-			    if (items[i].length() > max) max= items[i].length();
+			for (String item : items) {
+				if (item.length() > max) {
+					max= item.length();
+				}
+			}
 
 			fCombo.setLayoutData(createGridData(1, GridData.HORIZONTAL_ALIGN_FILL, fCombo.computeSize(SWT.DEFAULT, SWT.DEFAULT).x));
 
@@ -371,12 +376,7 @@ public abstract class ModifyDialogTabPage implements IModifyDialogTabPage {
 				}
 			});
 
-			fNumberText.addModifyListener(new ModifyListener() {
-				@Override
-				public void modifyText(ModifyEvent e) {
-					fieldModified();
-				}
-			});
+			fNumberText.addModifyListener(e -> fieldModified());
 		}
 
 		private IStatus createErrorStatus() {
@@ -471,7 +471,7 @@ public abstract class ModifyDialogTabPage implements IModifyDialogTabPage {
 
 	/**
 	 * Wrapper around a text field which requests a string input.
-	 * 
+	 *
 	 * @since 3.6
 	 */
 	protected final class StringPreference extends Preference {
@@ -481,7 +481,7 @@ public abstract class ModifyDialogTabPage implements IModifyDialogTabPage {
 		 * <p>
 		 * The default implementation declares all non-<code>null</code> values as valid.
 		 * </p>
-		 * 
+		 *
 		 * @since 3.6
 		 */
 		protected class Validator {
@@ -502,7 +502,7 @@ public abstract class ModifyDialogTabPage implements IModifyDialogTabPage {
 
 		/**
 		 * Creates a new <code>StringPreference</code>.
-		 * 
+		 *
 		 * @param composite the composite on which the SWT widgets are added.
 		 * @param numColumns the number of columns in the composite's {@link GridLayout}
 		 * @param preferences the map to store the values.
@@ -541,12 +541,7 @@ public abstract class ModifyDialogTabPage implements IModifyDialogTabPage {
 				}
 			});
 
-			fText.addModifyListener(new ModifyListener() {
-				@Override
-				public void modifyText(ModifyEvent e) {
-					fieldModified();
-				}
-			});
+			fText.addModifyListener(e -> fieldModified());
 		}
 
 		private IStatus createErrorStatus(String errorText) {
@@ -566,7 +561,7 @@ public abstract class ModifyDialogTabPage implements IModifyDialogTabPage {
 				fSelected= fOldSelected;
 			else
 				fSelected= input;
-			if (fSelected != fOldSelected) {
+			if (!Objects.equals(fSelected, fOldSelected)) {
 				saveSelected();
 				fText.setText(fSelected);
 			}
@@ -578,7 +573,7 @@ public abstract class ModifyDialogTabPage implements IModifyDialogTabPage {
 			final String errorText= fInputValidator != null ? fInputValidator.isValid(text) : null;
 			if (errorText == null) {
 				updateStatus(null);
-				if (fSelected != text) {
+				if (!Objects.equals(fSelected, text)) {
 					fSelected= text;
 					saveSelected();
 				}
@@ -644,13 +639,13 @@ public abstract class ModifyDialogTabPage implements IModifyDialogTabPage {
 
 		@Override
 		public void focusGained(FocusEvent e) {
-			fDialogSettings.put(PREF_LAST_FOCUS_INDEX, fItemMap.get(e.widget).intValue());
+			fDialogSettings.put(PREF_LAST_FOCUS_INDEX, fItemMap.get(e.widget));
 		}
 
 		public void add(Control control) {
 			control.addFocusListener(this);
 			fItemList.add(fIndex, control);
-			fItemMap.put(control, new Integer(fIndex++));
+			fItemMap.put(control, fIndex++);
 		}
 
 		public void add(Preference preference) {
@@ -706,10 +701,10 @@ public abstract class ModifyDialogTabPage implements IModifyDialogTabPage {
 			int x = fMinimalWidth;
 			int y = fMinimalHight;
 			Control[] children = composite.getChildren();
-			for (int i = 0; i < children.length; i++) {
-				Point size = children[i].computeSize(SWT.DEFAULT, SWT.DEFAULT, force);
-				x = Math.max(x, size.x);
-				y = Math.max(y, size.y);
+			for (Control c : children) {
+				Point size= c.computeSize(SWT.DEFAULT, SWT.DEFAULT, force);
+				x= Math.max(x, size.x);
+				y= Math.max(y, size.y);
 			}
 
 			Rectangle area= fContainer.getClientArea();
@@ -738,9 +733,8 @@ public abstract class ModifyDialogTabPage implements IModifyDialogTabPage {
 		@Override
 		public void layout(Composite composite, boolean force) {
 			Rectangle rect = composite.getClientArea();
-			Control[] children = composite.getChildren();
-			for (int i = 0; i < children.length; i++) {
-				children[i].setSize(rect.width, rect.height);
+			for (Control c : composite.getChildren()) {
+				c.setSize(rect.width, rect.height);
 			}
 		}
 	}
@@ -803,7 +797,7 @@ public abstract class ModifyDialogTabPage implements IModifyDialogTabPage {
 	 * Subclasses should implement <code>doCreatePreferences</code> and <code>doCreatePreview</code>
 	 * may also be overridden as necessary.
 	 * </p>
-	 * 
+	 *
 	 * @param parent The parent composite
 	 * @return Created content control
 	 */
@@ -834,6 +828,7 @@ public abstract class ModifyDialogTabPage implements IModifyDialogTabPage {
 		scroll.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 		scroll.setExpandHorizontal(true);
 		scroll.setExpandVertical(true);
+		scroll.setShowFocusedControl(true);
 
 		final Composite settingsContainer= new Composite(scroll, SWT.NONE);
 		settingsContainer.setFont(sashForm.getFont());
@@ -870,7 +865,46 @@ public abstract class ModifyDialogTabPage implements IModifyDialogTabPage {
 
 		Label sashHandle = new Label(scrollContainer, SWT.SEPARATOR | SWT.VERTICAL);
 		gridData= new GridData(SWT.RIGHT, SWT.FILL, false, true);
+		gridData.verticalSpan= 2;
 		sashHandle.setLayoutData(gridData);
+
+		Composite buttonComposite= new Composite(scrollContainer, SWT.NONE);
+		gridData= new GridData(SWT.FILL, SWT.END, true, false);
+		buttonComposite.setLayoutData(gridData);
+		layout= new GridLayout(1, false);
+		layout.verticalSpacing= (int)(1.5 * fPixelConverter.convertVerticalDLUsToPixels(IDialogConstants.VERTICAL_SPACING));
+		layout.horizontalSpacing= fPixelConverter.convertHorizontalDLUsToPixels(IDialogConstants.HORIZONTAL_SPACING);
+		layout.marginHeight= fPixelConverter.convertVerticalDLUsToPixels(IDialogConstants.VERTICAL_MARGIN);
+		layout.marginWidth= fPixelConverter.convertHorizontalDLUsToPixels(IDialogConstants.HORIZONTAL_MARGIN);
+		buttonComposite.setLayout(layout);
+
+		Group buttonHolder= new Group(buttonComposite, SWT.NONE);
+		gridData= new GridData(SWT.FILL, SWT.END, true, false);
+		buttonHolder.setLayoutData(gridData);
+		layout= new GridLayout(4, false);
+		layout.verticalSpacing= (int)(1.5 * fPixelConverter.convertVerticalDLUsToPixels(IDialogConstants.VERTICAL_SPACING));
+		layout.horizontalSpacing= fPixelConverter.convertHorizontalDLUsToPixels(IDialogConstants.HORIZONTAL_SPACING);
+		layout.marginHeight= fPixelConverter.convertVerticalDLUsToPixels(IDialogConstants.VERTICAL_MARGIN);
+		layout.marginWidth= fPixelConverter.convertHorizontalDLUsToPixels(IDialogConstants.HORIZONTAL_MARGIN);
+		buttonHolder.setLayout(layout);
+
+		Button b= new Button(buttonHolder, SWT.PUSH);
+		b.setText(FormatterMessages.ModifyDialogTabPage_selectAll_text);
+		gridData= new GridData(SWT.LEFT, SWT.TOP, false, true);
+		b.setLayoutData(gridData);
+		b.setEnabled(true);
+		b.setVisible(true);
+		SWTUtil.setButtonDimensionHint(b);
+		b.addSelectionListener(widgetSelectedAdapter((e) -> { doSetAll(true); }));
+
+		b= new Button(buttonHolder, SWT.PUSH);
+		b.setText(FormatterMessages.ModifyDialogTabPage_deselectAll_text);
+		gridData= new GridData(SWT.LEFT, SWT.TOP, false, true);
+		b.setLayoutData(gridData);
+		b.setEnabled(true);
+		b.setVisible(true);
+		SWTUtil.setButtonDimensionHint(b);
+		b.addSelectionListener(widgetSelectedAdapter((e) -> { doSetAll(false); }));
 
 		final Composite previewPane= new Composite(sashForm, SWT.NONE);
 		previewPane.setLayout(createGridLayout(numColumns, true));
@@ -886,10 +920,24 @@ public abstract class ModifyDialogTabPage implements IModifyDialogTabPage {
 	/**
 	 * This method is called after all controls have been allocated, including the preview.
 	 * It can be used to set the preview text and to create listeners.
-	 *
 	 */
 	protected abstract void initializePage();
 
+	/**
+	 * This method is called when the deselect/select all buttons are pressed.
+	 * @param value true if set all, false if deselect all
+	 */
+	public void doSetAll(boolean value) {}
+
+	/**
+	 * This method is called when the reset button is pressed.
+	 */
+	public void resetValues() {}
+
+	/**
+	 * This method is called when the defaults buttons is pressed.
+	 */
+	public void setDefaults() {}
 
 	/**
 	 * Create the left side of the modify dialog. This is meant to be implemented by subclasses.

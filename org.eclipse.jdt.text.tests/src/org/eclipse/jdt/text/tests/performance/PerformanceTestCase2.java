@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2006, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -15,7 +18,6 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
@@ -23,17 +25,15 @@ import org.eclipse.test.performance.Dimension;
 import org.eclipse.test.performance.Performance;
 import org.eclipse.test.performance.PerformanceMeter;
 
+import junit.framework.AssertionFailedError;
 import junit.framework.TestCase;
-
 
 /**
  * @since 3.3
  */
 public class PerformanceTestCase2 extends TestCase {
-
 	private String fBaseScenarioId;
 	private List<PerformanceMeter> fPerformanceMeters;
-
 
 	public PerformanceTestCase2() {
 		super();
@@ -60,13 +60,11 @@ public class PerformanceTestCase2 extends TestCase {
 			// methods. getDeclaredMethods returns all
 			// methods of this class but excludes the
 			// inherited ones.
-			runMethod= getClass().getMethod(getName(), new Class[] {PerformanceMeter.class});
+			runMethod= getClass().getMethod(getName(), PerformanceMeter.class);
 		} catch (NoSuchMethodException e) {
-			fail("Method \""+getName()+"\" not found");  //$NON-NLS-1$//$NON-NLS-2$
+			throw new AssertionFailedError("Method \""+getName()+"\" not found");  //$NON-NLS-1$//$NON-NLS-2$
 		}
-		if (!Modifier.isPublic(runMethod.getModifiers())) {
-			fail("Method \""+getName()+"\" should be public");  //$NON-NLS-1$//$NON-NLS-2$
-		}
+		assertTrue("Method \"" + getName() + "\" should be public", Modifier.isPublic(runMethod.getModifiers())); //$NON-NLS-1$ //$NON-NLS-2$
 
 		try {
 			int warmUpRuns= getWarmUpRuns();
@@ -136,8 +134,8 @@ public class PerformanceTestCase2 extends TestCase {
 	 */
 	protected final void commitAllMeasurements() {
 		if (fPerformanceMeters != null)
-			for (Iterator<PerformanceMeter> iter= fPerformanceMeters.iterator(); iter.hasNext();)
-				iter.next().commit();
+			for (PerformanceMeter performanceMeter : fPerformanceMeters)
+				performanceMeter.commit();
 	}
 
 	/**
@@ -160,8 +158,8 @@ public class PerformanceTestCase2 extends TestCase {
 	 */
 	protected final void assertAllPerformance() {
 		if (fPerformanceMeters != null)
-			for (Iterator<PerformanceMeter> iter= fPerformanceMeters.iterator(); iter.hasNext();)
-				assertPerformance(iter.next());
+			for (PerformanceMeter performanceMeter : fPerformanceMeters)
+				assertPerformance(performanceMeter);
 	}
 
 	/**

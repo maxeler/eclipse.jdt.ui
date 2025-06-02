@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -18,7 +21,8 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.FilenameFilter;
 import java.io.IOException;
-import java.io.PrintWriter;
+import java.nio.charset.Charset;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Locale;
@@ -42,7 +46,6 @@ import org.eclipse.jdt.internal.compiler.problem.DefaultProblemFactory;
 /**
  * This is a reduced and marginally adjusted copy from org.eclipse.jdt.core.tests.util.Util
  */
-@SuppressWarnings("javadoc")
 public class JarUtil {
 
 	// Trace for delete operation
@@ -122,11 +125,10 @@ public class JarUtil {
                 flushDirectoryContent(dir);
             } else {
                 // remove only old sub-dirs
-                File[] testDirs = dir.listFiles();
-                for (int i=0,l=testDirs.length; i<l; i++) {
-                    if (testDirs[i].isDirectory()) {
-                        if ((now - testDirs[i].lastModified()) > delay) {
-                            delete(testDirs[i]);
+                for (File testDir : dir.listFiles()) {
+                    if (testDir.isDirectory()) {
+                        if ((now - testDir.lastModified()) > delay) {
+                            delete(testDir);
                         }
                     }
                 }
@@ -166,18 +168,13 @@ private static class Requestor implements ICompilerRequestor {
 	public String outputPath;
 	public String problemLog = "";
 	private ClassFileFilter classFileFilter= null;
-	
+
 	public Requestor(ClassFileFilter classFileFilter) {
 		if (classFileFilter != null) {
 			this.classFileFilter = classFileFilter;
 		} else {
 			// default: all without errors
-			this.classFileFilter = new ClassFileFilter() {
-				@Override
-				public boolean include(CompilationResult unitResult) {
-					return (unitResult != null) && !unitResult.hasErrors();
-				}
-			};
+			this.classFileFilter = unitResult -> (unitResult != null) && !unitResult.hasErrors();
 		}
 	}
 
@@ -189,11 +186,8 @@ private static class Requestor implements ICompilerRequestor {
 	}
 	protected void outputClassFiles(CompilationResult unitResult) {
 		if (this.classFileFilter.include(unitResult)) {
-			ClassFile[] classFiles = unitResult.getClassFiles();
 			if (this.outputPath != null) {
-				for (int i = 0, fileCount = classFiles.length; i < fileCount; i++) {
-					// retrieve the key and the corresponding classfile
-					ClassFile classFile = classFiles[i];
+				for (ClassFile classFile : unitResult.getClassFiles()) {
 					String relativeName =
 						new String(classFile.fileName()).replace('/', File.separatorChar) + ".class";
 					try {
@@ -220,7 +214,7 @@ public static void compile(String[] pathsAndContents, Map<String, String> option
         } else {
         	classpath = classLibs;
         }
-        
+
         INameEnvironment nameEnvironment = new FileSystem(classpath, new String[] {}, null);
         IErrorHandlingPolicy errorHandlingPolicy =
             new IErrorHandlingPolicy() {
@@ -255,11 +249,8 @@ public static void compile(String[] pathsAndContents, Map<String, String> option
 	        System.err.print(requestor.problemLog); // problem log empty if no problems
 }
 public static void createFile(String path, String contents) throws IOException {
-    FileOutputStream output = new FileOutputStream(path);
-    try {
+    try (FileOutputStream output = new FileOutputStream(path)) {
         output.write(contents.getBytes());
-    } finally {
-        output.close();
     }
 }
 public static void createJar(String[] pathsAndContents, String[] extraPathsAndContents, Map<String, String> options, ClassFileFilter classFileFilter, String[] classpath, String jarPath) throws IOException {
@@ -273,7 +264,7 @@ public static void createJar(String[] pathsAndContents, String[] extraPathsAndCo
 		for (int i = 0, l = extraPathsAndContents.length; i < l; /* inc in loop */) {
 			File  outputFile = new File(classesPath, extraPathsAndContents[i++]);
 			outputFile.getParentFile().mkdirs();
-			JarUtil.writeToFile(extraPathsAndContents[i++], outputFile.getAbsolutePath());
+			Files.writeString(outputFile.getAbsoluteFile().toPath(), extraPathsAndContents[i++], Charset.defaultCharset());
 		}
 	}
     zip(classesDir, jarPath);
@@ -326,8 +317,8 @@ public static boolean delete(File file) {
 public static void flushDirectoryContent(File dir) {
     File[] files = dir.listFiles();
     if (files == null) return;
-    for (int i = 0, max = files.length; i < max; i++) {
-        delete(files[i]);
+    for (File file : files) {
+        delete(file);
     }
 }
 private static Map<String, String> getCompileOptions(String compliance) {
@@ -389,12 +380,7 @@ public static String[] getJavaClassLibs() {
 		String[] jarsNames = null;
 		ArrayList<String> paths = new ArrayList<>();
 		if ("DRLVM".equals(vmName)) {
-			FilenameFilter jarFilter = new FilenameFilter() {
-				@Override
-				public boolean accept(File dir, String name) {
-					return name.endsWith(".jar") & !name.endsWith("-src.jar");
-				}
-			};
+			FilenameFilter jarFilter = (dir, name) -> name.endsWith(".jar") & !name.endsWith("-src.jar");
 			jarsNames = new File(jreDir + "/lib/boot/").list(jarFilter);
 			addJarEntries(jreDir + "/lib/boot/", jarsNames, paths);
 		} else {
@@ -414,8 +400,8 @@ public static String[] getJavaClassLibs() {
 	return jars;
 }
 private static void addJarEntries(String jreDir, String[] jarNames, ArrayList<String> paths) {
-	for (int i = 0, max = jarNames.length; i < max; i++) {
-		final String currentName = jreDir + jarNames[i];
+	for (String jarName : jarNames) {
+		final String currentName = jreDir + jarName;
 		File f = new File(currentName);
 		if (f.exists()) {
 			paths.add(toNativePath(currentName));
@@ -453,11 +439,9 @@ private static File getParentChildFile(File file) {
     int length = files==null ? 0 : files.length;
     if (length > 0) {
         for (int i=0; i<length; i++) {
-            if (files[i] == file) {
-                return files[i];
-            } else if (files[i].equals(file)) {
-                return files[i];
-            } else if (files[i].getPath().equals(file.getPath())) {
+            if (files[i] == file
+                    || files[i].equals(file)
+                    || files[i].getPath().equals(file.getPath())) {
                 return files[i];
             }
         }
@@ -691,50 +675,25 @@ private static boolean waitUntilFileDeleted(File file) {
     System.out.println();
     return false;
 }
-public static void writeToFile(String contents, String destinationFilePath) {
-    File destFile = new File(destinationFilePath);
-    FileOutputStream output = null;
-    PrintWriter writer = null;
-    try {
-        output = new FileOutputStream(destFile);
-        writer = new PrintWriter(output);
-        writer.print(contents);
-        writer.flush();
-    } catch (IOException e) {
-        e.printStackTrace();
-        return;
-    } finally {
-        if (writer != null) {
-        	writer.close();
-        }
-    }
-}
 public static void zip(File rootDir, String zipPath) throws IOException {
-    ZipOutputStream zip = null;
-    try {
-        File zipFile = new File(zipPath);
-        if (zipFile.exists()) {
-        	if (!delete(zipFile))
-	        	throw new IOException("Could not delete " + zipPath);
-        	 // ensure the new zip file has a different timestamp than the previous one
-        	int timeToWait = 1000; // some platform (like Linux) have a 1s granularity)
-            waitAtLeast(timeToWait);
-        } else {
-        	zipFile.getParentFile().mkdirs();
-        }
-        zip = new ZipOutputStream(new FileOutputStream(zipFile));
-        zip(rootDir, zip, rootDir.getPath().length()+1); // 1 for last slash
-    } finally {
-        if (zip != null) {
-            zip.close();
-        }
-    }
+	File zipFile= new File(zipPath);
+	if (zipFile.exists()) {
+		if (!delete(zipFile))
+			throw new IOException("Could not delete " + zipPath);
+		// ensure the new zip file has a different timestamp than the previous one
+		int timeToWait= 1000; // some platform (like Linux) have a 1s granularity)
+		waitAtLeast(timeToWait);
+	} else {
+		zipFile.getParentFile().mkdirs();
+	}
+	try (ZipOutputStream zip= new ZipOutputStream(new FileOutputStream(zipFile))) {
+		zip(rootDir, zip, rootDir.getPath().length() + 1); // 1 for last slash
+	}
 }
 private static void zip(File dir, ZipOutputStream zip, int rootPathLength) throws IOException {
     File[] files = dir.listFiles();
     if (files != null) {
-        for (int i = 0, length = files.length; i < length; i++) {
-            File file = files[i];
+        for (File file : files) {
             if (file.isFile()) {
                 String path = file.getPath();
                 path = path.substring(rootPathLength);
@@ -748,4 +707,7 @@ private static void zip(File dir, ZipOutputStream zip, int rootPathLength) throw
         }
     }
 }
+
+	private JarUtil() {
+	}
 }

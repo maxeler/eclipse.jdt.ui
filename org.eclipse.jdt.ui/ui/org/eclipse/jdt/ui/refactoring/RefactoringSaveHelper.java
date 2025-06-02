@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2023 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -24,8 +27,6 @@ import org.eclipse.swt.widgets.Shell;
 
 import org.eclipse.core.runtime.Assert;
 import org.eclipse.core.runtime.CoreException;
-import org.eclipse.core.runtime.IProgressMonitor;
-import org.eclipse.core.runtime.SubProgressMonitor;
 
 import org.eclipse.core.resources.IncrementalProjectBuilder;
 import org.eclipse.core.resources.ResourcesPlugin;
@@ -49,14 +50,15 @@ import org.eclipse.jdt.internal.ui.refactoring.RefactoringMessages;
 import org.eclipse.jdt.internal.ui.refactoring.RefactoringSavePreferences;
 import org.eclipse.jdt.internal.ui.util.CoreUtility;
 import org.eclipse.jdt.internal.ui.util.ExceptionHandler;
+import org.eclipse.jdt.internal.ui.util.Progress;
 
 
 /**
  * Helper to save dirty editors prior to starting a refactoring.
- * 
+ *
  * @see PreferenceConstants#REFACTOR_SAVE_ALL_EDITORS
  * @since 3.5
- * 
+ *
  * @noextend This class is not intended to be subclassed by clients.
  */
 public class RefactoringSaveHelper {
@@ -67,27 +69,27 @@ public class RefactoringSaveHelper {
 	/**
 	 * Save mode to save all dirty editors (always ask).
 	 */
-	public static final int SAVE_ALL_ALWAYS_ASK= 1;
+	public static final int SAVE_ALL_ALWAYS_ASK= IRefactoringSaveModes.SAVE_ALL_ALWAYS_ASK;
 
 	/**
 	 * Save mode to save all dirty editors.
 	 */
-	public static final int SAVE_ALL= 2;
+	public static final int SAVE_ALL= IRefactoringSaveModes.SAVE_ALL;
 
 	/**
 	 * Save mode to not save any editors.
 	 */
-	public static final int SAVE_NOTHING= 3;
-	
+	public static final int SAVE_NOTHING= IRefactoringSaveModes.SAVE_NOTHING;
+
 	/**
 	 * Save mode to save all editors that are known to cause trouble for Java refactorings, e.g.
 	 * editors on compilation units that are not in working copy mode.
 	 */
-	public static final int SAVE_REFACTORING= 4;
-	
+	public static final int SAVE_REFACTORING= IRefactoringSaveModes.SAVE_REFACTORING;
+
 	/**
 	 * Creates a refactoring save helper with the given save mode.
-	 * 
+	 *
 	 * @param saveMode one of the SAVE_* constants
 	 */
 	public RefactoringSaveHelper(int saveMode) {
@@ -101,7 +103,7 @@ public class RefactoringSaveHelper {
 	/**
 	 * Saves all editors. Depending on the {@link PreferenceConstants#REFACTOR_SAVE_ALL_EDITORS}
 	 * preference, the user is asked to save affected dirty editors.
-	 * 
+	 *
 	 * @param shell the parent shell for the confirmation dialog
 	 * @return <code>true</code> if save was successful and refactoring can proceed;
 	 * 		false if the refactoring must be cancelled
@@ -137,19 +139,16 @@ public class RefactoringSaveHelper {
 					if (!JavaPlugin.getActiveWorkbenchWindow().getWorkbench().saveAllEditors(false))
 						return false;
 				} else {
-					IRunnableWithProgress runnable= new IRunnableWithProgress() {
-						@Override
-						public void run(IProgressMonitor pm) throws InterruptedException {
-							int count= dirtyEditors.length;
-							pm.beginTask("", count); //$NON-NLS-1$
-							for (int i= 0; i < count; i++) {
-								IEditorPart editor= dirtyEditors[i];
-								editor.doSave(new SubProgressMonitor(pm, 1));
-								if (pm.isCanceled())
-									throw new InterruptedException();
-							}
-							pm.done();
+					IRunnableWithProgress runnable= pm -> {
+						int count= dirtyEditors.length;
+						pm.beginTask("", count); //$NON-NLS-1$
+						for (int i= 0; i < count; i++) {
+							IEditorPart editor= dirtyEditors[i];
+							editor.doSave(Progress.subMonitor(pm, 1));
+							if (pm.isCanceled())
+								throw new InterruptedException();
 						}
+						pm.done();
 					};
 					try {
 						PlatformUI.getWorkbench().getProgressService().runInUI(JavaPlugin.getActiveWorkbenchWindow(), runnable, null);
@@ -184,13 +183,13 @@ public class RefactoringSaveHelper {
 
 	/**
 	 * Returns whether this save helper did actually save any files.
-	 * 
+	 *
 	 * @return <code>true</code> iff files have been saved
 	 */
 	public boolean didSaveFiles() {
 		return fFilesSaved;
 	}
-	
+
 	private boolean askSaveAllDirtyEditors(Shell shell, IEditorPart[] dirtyEditors) {
 		final boolean canSaveAutomatically= fSaveMode != SAVE_ALL_ALWAYS_ASK;
 		if (canSaveAutomatically && RefactoringSavePreferences.getSaveAllEditors()) //must save everything
@@ -220,7 +219,7 @@ public class RefactoringSaveHelper {
 		dialog.setTitle(RefactoringMessages.RefactoringStarter_save_all_resources);
 		dialog.setLabelProvider(createDialogLabelProvider());
 		dialog.setMessage(RefactoringMessages.RefactoringStarter_must_save);
-		dialog.setContentProvider(new ArrayContentProvider());
+		dialog.setContentProvider(ArrayContentProvider.getInstance());
 		dialog.setInput(Arrays.asList(dirtyEditors));
 		return dialog.open() == Window.OK;
 	}

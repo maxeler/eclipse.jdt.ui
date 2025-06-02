@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -13,9 +16,6 @@ package org.eclipse.jdt.text.tests.performance;
 import java.io.ByteArrayInputStream;
 import java.util.Arrays;
 import java.util.Hashtable;
-
-import junit.framework.Test;
-import junit.framework.TestSuite;
 
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 import org.eclipse.jdt.testplugin.TestOptions;
@@ -49,6 +49,9 @@ import org.eclipse.jdt.ui.text.java.JavaContentAssistInvocationContext;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.javaeditor.CompilationUnitEditor;
 import org.eclipse.jdt.internal.ui.text.java.FillArgumentNamesCompletionProposalCollector;
+
+import junit.framework.Test;
+import junit.framework.TestSuite;
 
 public class CodeCompletionPerformanceTest extends TextPerformanceTestCase {
 
@@ -111,17 +114,19 @@ public class CodeCompletionPerformanceTest extends TextPerformanceTestCase {
 
 		fSourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, SOURCE_FOLDER);
 		IPackageFragment fragment= fSourceFolder.createPackageFragment(PACKAGE, false, null);
-		fContents= "package test1;\n" +
-				 "\n" +
-				 "public class Completion {\n" +
-				 "    \n" +
-				 "    void foomethod() {\n" +
-				 "        int intVal=5;\n" +
-				 "        long longVal=3;\n" +
-				 "        Runnable run= null;\n" +
-				 "        run.//here\n" +
-				 "    }\n" +
-				 "}\n";
+		fContents= """
+			package test1;
+			
+			public class Completion {
+			   \s
+			    void foomethod() {
+			        int intVal=5;
+			        long longVal=3;
+			        Runnable run= null;
+			        run.//here
+			    }
+			}
+			""";
 		fCU= fragment.createCompilationUnit(CU_NAME, fContents, false, null);
 
 		String str= "//here";
@@ -333,12 +338,10 @@ public class CodeCompletionPerformanceTest extends TextPerformanceTestCase {
 		IPackageFragment fragment= fSourceFolder.createPackageFragment("test2", false, null);
 
 		String parent= "HashMap";
-		String content= null;
-
 		for (int i= 0; i < 20; i++) {
 			String cu= "Completion" + i;
 			String field= "fField" + i;
-			content= "package test2;\n" +
+			String content= "package test2;\n" +
 					"\n" +
 					"public class " + cu + " extends " + parent + " {\n" +
 					"    int " + field + ";\n" +
@@ -353,11 +356,9 @@ public class CodeCompletionPerformanceTest extends TextPerformanceTestCase {
 					"}\n";
 			fCU= fragment.createCompilationUnit(cu + ".java", content, false, null);
 			parent= cu;
+			fContents= content;
+			fCodeAssistOffset= content.indexOf( "//here");
 		}
-
-		String str= "//here";
-		fContents= content;
-		fCodeAssistOffset= content.indexOf(str);
 
 		EditorTestHelper.joinJobs(1000, 10000, 100);
 	}

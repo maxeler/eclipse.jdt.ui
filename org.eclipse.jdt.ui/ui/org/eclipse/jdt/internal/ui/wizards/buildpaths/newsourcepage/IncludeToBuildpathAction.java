@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,13 +14,11 @@
 package org.eclipse.jdt.internal.ui.wizards.buildpaths.newsourcepage;
 
 import java.lang.reflect.InvocationTargetException;
-import java.util.Iterator;
 import java.util.List;
 
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.NullProgressMonitor;
-import org.eclipse.core.runtime.SubProgressMonitor;
 
 import org.eclipse.core.resources.IContainer;
 import org.eclipse.core.resources.IFile;
@@ -37,13 +38,14 @@ import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.buildpath.BuildpathDelta;
 import org.eclipse.jdt.internal.corext.buildpath.ClasspathModifier;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.JavaPluginImages;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
+import org.eclipse.jdt.internal.ui.util.Progress;
 import org.eclipse.jdt.internal.ui.wizards.NewWizardMessages;
 import org.eclipse.jdt.internal.ui.wizards.buildpaths.CPListElement;
 
@@ -68,7 +70,6 @@ public class IncludeToBuildpathAction extends BuildpathModifierAction {
 		setText(NewWizardMessages.NewSourceContainerWorkbookPage_ToolBar_Unexclude_label);
 		setImageDescriptor(JavaPluginImages.DESC_ELCL_INCLUDE_ON_BUILDPATH);
 		setToolTipText(NewWizardMessages.NewSourceContainerWorkbookPage_ToolBar_Unexclude_tooltip);
-		setDisabledImageDescriptor(JavaPluginImages.DESC_DLCL_INCLUDE_ON_BUILDPATH);
 	}
 
 	@Override
@@ -97,15 +98,12 @@ public class IncludeToBuildpathAction extends BuildpathModifierAction {
 		final IJavaProject project= JavaCore.create(resource.getProject());
 
 		try {
-			final IRunnableWithProgress runnable= new IRunnableWithProgress() {
-				@Override
-				public void run(IProgressMonitor monitor) throws InvocationTargetException, InterruptedException {
-					try {
-						List<?> result= unExclude(getSelectedElements(), project, monitor);
-						selectAndReveal(new StructuredSelection(result));
-					} catch (CoreException e) {
-						throw new InvocationTargetException(e);
-					}
+			final IRunnableWithProgress runnable= monitor -> {
+				try {
+					List<?> result= unExclude(getSelectedElements(), project, monitor);
+					selectAndReveal(new StructuredSelection(result));
+				} catch (CoreException e) {
+					throw new InvocationTargetException(e);
 				}
 			};
 			fContext.run(false, false, runnable);
@@ -126,16 +124,16 @@ public class IncludeToBuildpathAction extends BuildpathModifierAction {
 			monitor.beginTask(NewWizardMessages.ClasspathModifier_Monitor_Including, 2 * elements.size());
 
 			List<CPListElement> entries= ClasspathModifier.getExistingEntries(project);
-			for (int i= 0; i < elements.size(); i++) {
-				IResource resource= (IResource) elements.get(i);
-				IPackageFragmentRoot root= ClasspathModifier.getFragmentRoot(resource, project, new SubProgressMonitor(monitor, 1));
+			for (Object element : elements) {
+				IResource resource= (IResource) element;
+				IPackageFragmentRoot root= ClasspathModifier.getFragmentRoot(resource, project, Progress.subMonitor(monitor, 1));
 				if (root != null) {
 					CPListElement entry= ClasspathModifier.getClasspathEntry(entries, root);
-					ClasspathModifier.unExclude(resource, entry, project, new SubProgressMonitor(monitor, 1));
+					ClasspathModifier.unExclude(resource, entry, project, Progress.subMonitor(monitor, 1));
 				}
 			}
 
-			ClasspathModifier.commitClassPath(entries, project, new SubProgressMonitor(monitor, 4));
+			ClasspathModifier.commitClassPath(entries, project, Progress.subMonitor(monitor, 4));
 
         	BuildpathDelta delta= new BuildpathDelta(getToolTipText());
         	delta.setNewEntries(entries.toArray(new CPListElement[entries.size()]));
@@ -154,8 +152,7 @@ public class IncludeToBuildpathAction extends BuildpathModifierAction {
 			return false;
 
 		try {
-			for (Iterator<?> iter= elements.iterator(); iter.hasNext();) {
-				Object element= iter.next();
+			for (Object element : elements) {
 				if (element instanceof IResource) {
 					IResource resource= (IResource)element;
 					IJavaProject project= JavaCore.create(resource.getProject());

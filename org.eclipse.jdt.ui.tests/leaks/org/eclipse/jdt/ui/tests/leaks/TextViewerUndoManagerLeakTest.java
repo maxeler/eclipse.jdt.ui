@@ -1,14 +1,26 @@
 /*******************************************************************************
- * Copyright (c) 2006, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2006, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.ui.tests.leaks;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
 
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Shell;
@@ -25,10 +37,7 @@ import org.eclipse.jface.text.TextViewer;
 import org.eclipse.jface.text.TextViewerUndoManager;
 
 import org.eclipse.jdt.ui.leaktest.LeakTestCase;
-import org.eclipse.jdt.ui.leaktest.LeakTestSetup;
-
-import junit.framework.Test;
-import junit.framework.TestSuite;
+import org.eclipse.jdt.ui.tests.core.rules.LeakTestSetup;
 
 /**
  * Tests for leaks in TextViewerUndoManager.
@@ -36,6 +45,9 @@ import junit.framework.TestSuite;
  * @since 3.2
  */
 public class TextViewerUndoManagerLeakTest extends LeakTestCase {
+
+	@Rule
+	public LeakTestSetup projectSetup = new LeakTestSetup();
 
 	/** The maximum undo level. */
 	private static final int MAX_UNDO_LEVEL= 256;
@@ -47,22 +59,12 @@ public class TextViewerUndoManagerLeakTest extends LeakTestCase {
 	/** The undo manager. */
 	private IUndoManager fUndoManager;
 
-	public static Test suite() {
-		return new LeakTestSetup(new TestSuite(TextViewerUndoManagerLeakTest.class));
-	}
-
-	/*
-	 * @see TestCase#TestCase(String)
-	 */
-	public TextViewerUndoManagerLeakTest(final String name) {
-		super(name);
-	}
-
 	/*
 	 *  @see TestCase#setUp()
 	 */
 	@Override
-	protected void setUp() {
+	@Before
+	public void setUp() {
 		fShell= new Shell();
 		fUndoManager= new TextViewerUndoManager(MAX_UNDO_LEVEL);
 		fTextViewer= new TextViewer(fShell, SWT.NONE);
@@ -70,6 +72,7 @@ public class TextViewerUndoManagerLeakTest extends LeakTestCase {
 		fUndoManager.connect(fTextViewer);
 	}
 
+	@Test
 	public void testTextViewerUndoManager() throws Exception{
 		// There is always a document instance around, hence a DocumentUndoManager.
 		// So count instances first.
@@ -135,7 +138,7 @@ public class TextViewerUndoManagerLeakTest extends LeakTestCase {
 			document.replace(1, 2, "\n");
 			document.replace(3, 2, "\n");
 		} catch (BadLocationException e) {
-			assertTrue(false);
+			fail();
 		}
 
 		assertTrue(fUndoManager.undoable());
@@ -181,7 +184,7 @@ public class TextViewerUndoManagerLeakTest extends LeakTestCase {
 				document.replace(position.getOffset(), position.getLength(), string);
 			}
 		} catch (BadLocationException e) {
-			assertTrue(false);
+			fail();
 		}
 	}
 
@@ -203,7 +206,7 @@ public class TextViewerUndoManagerLeakTest extends LeakTestCase {
 		assertTrue(fUndoManager.undoable());
 		while (fUndoManager.undoable())
 			fUndoManager.undo();
-		assertTrue(!fUndoManager.undoable());
+		assertFalse(fUndoManager.undoable());
 
 		final String reverted= document.get();
 
@@ -211,7 +214,7 @@ public class TextViewerUndoManagerLeakTest extends LeakTestCase {
 	}
 
 	private static String createRandomString(int length) {
-		final StringBuffer buffer= new StringBuffer();
+		final StringBuilder buffer= new StringBuilder();
 
 		for (int i= 0; i < length; i++)
 			buffer.append(getRandomCharacter());

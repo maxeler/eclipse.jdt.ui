@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,13 +15,11 @@ package org.eclipse.jdt.internal.ui.wizards.buildpaths.newsourcepage;
 
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.NullProgressMonitor;
-import org.eclipse.core.runtime.SubProgressMonitor;
 
 import org.eclipse.core.resources.IResource;
 
@@ -46,6 +47,7 @@ import org.eclipse.jdt.ui.JavaElementLabels;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.JavaPluginImages;
+import org.eclipse.jdt.internal.ui.util.Progress;
 import org.eclipse.jdt.internal.ui.wizards.NewWizardMessages;
 import org.eclipse.jdt.internal.ui.wizards.buildpaths.CPListElement;
 
@@ -70,7 +72,6 @@ public class ExcludeFromBuildpathAction extends BuildpathModifierAction {
 		setText(NewWizardMessages.NewSourceContainerWorkbookPage_ToolBar_Exclude_label);
 		setImageDescriptor(JavaPluginImages.DESC_ELCL_EXCLUDE_FROM_BUILDPATH);
 		setToolTipText(NewWizardMessages.NewSourceContainerWorkbookPage_ToolBar_Exclude_tooltip);
-		setDisabledImageDescriptor(JavaPluginImages.DESC_DLCL_EXCLUDE_FROM_BUILDPATH);
 	}
 
 	@Override
@@ -103,15 +104,12 @@ public class ExcludeFromBuildpathAction extends BuildpathModifierAction {
         }
 
         try {
-			final IRunnableWithProgress runnable= new IRunnableWithProgress() {
-				@Override
-				public void run(IProgressMonitor monitor) throws InvocationTargetException, InterruptedException {
-					try {
-				        List<IResource> result= exclude(getSelectedElements(), project, monitor);
-				        selectAndReveal(new StructuredSelection(result));
-					} catch (CoreException e) {
-						throw new InvocationTargetException(e);
-					}
+			final IRunnableWithProgress runnable= monitor -> {
+				try {
+			        List<IResource> result= exclude(getSelectedElements(), project, monitor);
+			        selectAndReveal(new StructuredSelection(result));
+				} catch (CoreException e) {
+					throw new InvocationTargetException(e);
 				}
 			};
 			fContext.run(false, false, runnable);
@@ -138,13 +136,13 @@ public class ExcludeFromBuildpathAction extends BuildpathModifierAction {
 				IPackageFragmentRoot root= (IPackageFragmentRoot) javaElement.getAncestor(IJavaElement.PACKAGE_FRAGMENT_ROOT);
 				CPListElement entry= ClasspathModifier.getClasspathEntry(existingEntries, root);
 
-				IResource resource= ClasspathModifier.exclude(javaElement, entry, project, new SubProgressMonitor(monitor, 1));
+				IResource resource= ClasspathModifier.exclude(javaElement, entry, project, Progress.subMonitor(monitor, 1));
 				if (resource != null) {
 					resources.add(resource);
 				}
 			}
 
-			ClasspathModifier.commitClassPath(existingEntries, project, new SubProgressMonitor(monitor, 4));
+			ClasspathModifier.commitClassPath(existingEntries, project, Progress.subMonitor(monitor, 4));
 
         	BuildpathDelta delta= new BuildpathDelta(getToolTipText());
         	delta.setNewEntries(existingEntries.toArray(new CPListElement[existingEntries.size()]));
@@ -161,8 +159,7 @@ public class ExcludeFromBuildpathAction extends BuildpathModifierAction {
         if (elements.size() == 0)
             return false;
 
-        for (Iterator<?> iter= elements.iterator(); iter.hasNext();) {
-			Object element= iter.next();
+        for (Object element : elements) {
 			if (element instanceof IPackageFragment) {
 				IPackageFragment fragment= (IPackageFragment)element;
 				if (ClasspathModifier.isDefaultFragment(fragment))

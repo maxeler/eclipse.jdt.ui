@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -171,21 +174,18 @@ public class ReorgQueries implements IReorgQueries {
 		}
 
 		private Runnable createQueryRunnable(final String question, final Object[] elements, final int[] result) {
-			return new Runnable() {
-				@Override
-				public void run() {
-					ListDialog dialog= new YesNoListDialog(fShell, true);
-					dialog.setAddCancelButton(false);
-					dialog.setBlockOnOpen(true);
-					dialog.setContentProvider(new ArrayContentProvider());
-					dialog.setLabelProvider(new JavaElementLabelProvider());
-					dialog.setTitle(fDialogTitle);
-					dialog.setMessage(question);
-					dialog.setInput(elements);
+			return () -> {
+				ListDialog dialog= new YesNoListDialog(fShell, true);
+				dialog.setAddCancelButton(false);
+				dialog.setBlockOnOpen(true);
+				dialog.setContentProvider(ArrayContentProvider.getInstance());
+				dialog.setLabelProvider(new JavaElementLabelProvider());
+				dialog.setTitle(fDialogTitle);
+				dialog.setMessage(question);
+				dialog.setInput(elements);
 
-					dialog.open();
-					result[0]= dialog.getReturnCode();
-				}
+				dialog.open();
+				result[0]= dialog.getReturnCode();
 			};
 		}
 
@@ -283,21 +283,18 @@ public class ReorgQueries implements IReorgQueries {
 		}
 
 		private Runnable createQueryRunnable(final String question, final Object[] elements, final int[] result) {
-			return new Runnable() {
-				@Override
-				public void run() {
-					ListDialog dialog= new YesNoListDialog(fShell, false);
-					dialog.setAddCancelButton(false);
-					dialog.setBlockOnOpen(true);
-					dialog.setContentProvider(new ArrayContentProvider());
-					dialog.setLabelProvider(new JavaElementLabelProvider());
-					dialog.setTitle(fDialogTitle);
-					dialog.setMessage(question);
-					dialog.setInput(elements);
+			return () -> {
+				ListDialog dialog= new YesNoListDialog(fShell, false);
+				dialog.setAddCancelButton(false);
+				dialog.setBlockOnOpen(true);
+				dialog.setContentProvider(ArrayContentProvider.getInstance());
+				dialog.setLabelProvider(new JavaElementLabelProvider());
+				dialog.setTitle(fDialogTitle);
+				dialog.setMessage(question);
+				dialog.setInput(elements);
 
-					dialog.open();
-					result[0]= dialog.getReturnCode();
-				}
+				dialog.open();
+				result[0]= dialog.getReturnCode();
 			};
 		}
 
@@ -373,19 +370,18 @@ public class ReorgQueries implements IReorgQueries {
 		}
 
 		private boolean getResult(int[] result) throws OperationCanceledException {
-			switch(result[0]){
-				// skip button
-				case 0:
-					return false;
-				// skip all button
+			switch(result[0]) {
 				case 1:
 					fSkipAll= true;
 					return false;
-				// Cancel button
+					// Cancel button
 				case 2:
 					throw new OperationCanceledException();
+					// skip button
+				case 0:
 				default:
 					return false;
+					// skip all button
 			}
 		}
 	}

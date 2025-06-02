@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -25,21 +28,21 @@ public interface ISpellCheckIterator extends Iterator<String> {
 	 *
 	 * @return The begin index of the current word
 	 */
-	public int getBegin();
+	int getBegin();
 
 	/**
 	 * Returns the end index (exclusive) of the current word.
 	 *
 	 * @return The end index of the current word
 	 */
-	public int getEnd();
+	int getEnd();
 
 	/**
 	 * Does the current word start a new sentence?
 	 *
-	 * @return <code>true<code> iff the current word starts a new sentence, <code>false</code> otherwise
+	 * @return <code>true</code> iff the current word starts a new sentence, <code>false</code> otherwise
 	 */
-	public boolean startsSentence();
+	boolean startsSentence();
 
 	/**
 	 * Tells whether to ignore single letters
@@ -48,5 +51,5 @@ public interface ISpellCheckIterator extends Iterator<String> {
 	 * @since 3.3
 	 * @param state <code>true</code> if single letters should be ignored
 	 */
-	public void setIgnoreSingleLetters(boolean state);
+	void setIgnoreSingleLetters(boolean state);
 }

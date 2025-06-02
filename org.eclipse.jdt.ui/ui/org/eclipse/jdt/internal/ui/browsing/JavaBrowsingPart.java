@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -257,16 +260,15 @@ abstract class JavaBrowsingPart extends ViewPart implements IMenuListener, IView
 		Object elements[]= ((IStructuredSelection) fViewer.getSelection()).toArray();
 		if (elements.length > 0) {
 			IMemento selectionMem= memento.createChild(TAG_SELECTED_ELEMENTS);
-			for (int i= 0; i < elements.length; i++) {
+			for (Object element : elements) {
 				IMemento elementMem= selectionMem.createChild(TAG_SELECTED_ELEMENT);
-				Object o= elements[i];
-				if (o instanceof IJavaElement)
-					elementMem.putString(TAG_SELECTED_ELEMENT_PATH, ((IJavaElement) elements[i]).getHandleIdentifier());
-				else if (o instanceof LogicalPackage) {
-					IPackageFragment[] packages=((LogicalPackage)o).getFragments();
-					for (int j= 0; j < packages.length; j++) {
+				Object o= element;
+				if (o instanceof IJavaElement) {
+					elementMem.putString(TAG_SELECTED_ELEMENT_PATH, ((IJavaElement) element).getHandleIdentifier());
+				} else if (o instanceof LogicalPackage) {
+					for (IPackageFragment p : ((LogicalPackage)o).getFragments()) {
 						IMemento packageMem= elementMem.createChild(TAG_LOGICAL_PACKAGE);
-						packageMem.putString(TAG_SELECTED_ELEMENT_PATH, packages[j].getHandleIdentifier());
+						packageMem.putString(TAG_SELECTED_ELEMENT_PATH, p.getHandleIdentifier());
 					}
 				}
 			}
@@ -294,15 +296,13 @@ abstract class JavaBrowsingPart extends ViewPart implements IMenuListener, IView
 		childMem= memento.getChild(TAG_SELECTED_ELEMENTS);
 		if (childMem != null) {
 			ArrayList<Object> list= new ArrayList<>();
-			IMemento[] elementMem= childMem.getChildren(TAG_SELECTED_ELEMENT);
-			for (int i= 0; i < elementMem.length; i++) {
-				String javaElementHandle= elementMem[i].getString(TAG_SELECTED_ELEMENT_PATH);
+			for (IMemento m : childMem.getChildren(TAG_SELECTED_ELEMENT)) {
+				String javaElementHandle= m.getString(TAG_SELECTED_ELEMENT_PATH);
 				if (javaElementHandle == null) {
 					// logical package
-					IMemento[] packagesMem= elementMem[i].getChildren(TAG_LOGICAL_PACKAGE);
 					LogicalPackage lp= null;
-					for (int j= 0; j < packagesMem.length; j++) {
-						javaElementHandle= packagesMem[j].getString(TAG_SELECTED_ELEMENT_PATH);
+					for (IMemento p : m.getChildren(TAG_LOGICAL_PACKAGE)) {
+						javaElementHandle= p.getString(TAG_SELECTED_ELEMENT_PATH);
 						Object pack= JavaCore.create(javaElementHandle);
 						if (pack instanceof IPackageFragment && ((IPackageFragment)pack).exists()) {
 							if (lp == null)
@@ -410,14 +410,9 @@ abstract class JavaBrowsingPart extends ViewPart implements IMenuListener, IView
 	 * @return returns the <code>IShowInSource</code>
 	 */
 	protected IShowInSource getShowInSource() {
-		return new IShowInSource() {
-			@Override
-			public ShowInContext getShowInContext() {
-				return new ShowInContext(
-					null,
-				getSite().getSelectionProvider().getSelection());
-			}
-		};
+		return () -> new ShowInContext(
+			null,
+		getSite().getSelectionProvider().getSelection());
 	}
 
 	protected DecoratingJavaLabelProvider createDecoratingLabelProvider(JavaUILabelProvider provider) {
@@ -579,12 +574,7 @@ abstract class JavaBrowsingPart extends ViewPart implements IMenuListener, IView
 		if (fHasWorkingSetFilter) {
 			String viewId= getConfigurationElement().getAttribute("id"); //$NON-NLS-1$
 			Assert.isNotNull(viewId);
-			IPropertyChangeListener workingSetListener= new IPropertyChangeListener() {
-				@Override
-				public void propertyChange(PropertyChangeEvent event) {
-					doWorkingSetChanged(event);
-				}
-			};
+			IPropertyChangeListener workingSetListener= this::doWorkingSetChanged;
 			fWorkingSetFilterActionGroup= new WorkingSetFilterActionGroup(getSite(), workingSetListener);
 			fViewer.addFilter(fWorkingSetFilterActionGroup.getWorkingSetFilter());
 		}
@@ -906,7 +896,7 @@ abstract class JavaBrowsingPart extends ViewPart implements IMenuListener, IView
 		if (!(input instanceof IJavaElement)) {
 			// Use the input of the page
 			input= getSite().getPage().getInput();
-			if (!(input instanceof IJavaElement) && input instanceof IAdaptable)
+			if (input != null && !(input instanceof IJavaElement))
 				input= ((IAdaptable)input).getAdapter(IJavaElement.class);
 		}
 		setInput(findInputForJavaElement((IJavaElement)input));
@@ -914,12 +904,12 @@ abstract class JavaBrowsingPart extends ViewPart implements IMenuListener, IView
 
 	protected void setInitialSelection() {
 		// Use the selection, if any
-		Object input;
 		IWorkbenchPage page= getSite().getPage();
 		ISelection selection= null;
-		if (page != null)
+		if (page != null) {
 			selection= page.getSelection();
-		if (selection instanceof ITextSelection) {
+		}
+		if (page != null && selection instanceof ITextSelection) {
 			Object part= page.getActivePart();
 			if (part instanceof IEditorPart) {
 				setSelectionFromEditor((IEditorPart)part);
@@ -934,13 +924,16 @@ abstract class JavaBrowsingPart extends ViewPart implements IMenuListener, IView
 
 		if (selection == null || selection.isEmpty()) {
 			// Use the input of the page
-			input= getSite().getPage().getInput();
-			if (!(input instanceof IJavaElement)) {
-				if (input instanceof IAdaptable)
-					input= ((IAdaptable)input).getAdapter(IJavaElement.class);
-				else
-					return;
+			IAdaptable input= getSite().getPage().getInput();
+
+			if (input == null) {
+				return;
 			}
+
+			if (!(input instanceof IJavaElement)) {
+				input= input.getAdapter(IJavaElement.class);
+			}
+
 			selection= new StructuredSelection(input);
 		}
 		selectionChanged(null, selection);
@@ -1060,9 +1053,9 @@ abstract class JavaBrowsingPart extends ViewPart implements IMenuListener, IView
 		return (newInput == null || !newInput.equals(oldInput))
 			&& (elementToSelect == null
 				|| oldInput == null
-				|| (!((elementToSelect instanceof IPackageDeclaration)
-					&& (elementToSelect.getParent().equals(oldInput.getParent()))
-					&& (!isAncestorOf(getViewPartInput(), elementToSelect)))));
+				|| !(elementToSelect instanceof IPackageDeclaration)
+				|| !(elementToSelect.getParent().equals(oldInput.getParent()))
+				|| isAncestorOf(getViewPartInput(), elementToSelect));
 	}
 
 	/**

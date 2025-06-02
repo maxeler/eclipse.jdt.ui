@@ -1,18 +1,27 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https:// Www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.ui.tests.packageview;
 
-import junit.framework.Test;
-import junit.framework.TestCase;
-import junit.framework.TestSuite;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 import org.eclipse.jdt.testplugin.JavaTestPlugin;
@@ -21,6 +30,7 @@ import org.eclipse.core.runtime.IPath;
 import org.eclipse.core.runtime.Path;
 
 import org.eclipse.core.resources.IFile;
+import org.eclipse.core.resources.IFolder;
 import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.IWorkspace;
 import org.eclipse.core.resources.IWorkspaceDescription;
@@ -46,24 +56,12 @@ import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.internal.ui.util.CoreUtility;
 import org.eclipse.jdt.internal.ui.wizards.buildpaths.CPListElement;
 
-
 /**
  * Tests for the PackageExplorerContentProvider.
  *
  * @since 2.1
  */
-public class ContentProviderTests1 extends TestCase {
-
-
-
-	public static Test suite() {
-		TestSuite suite= new TestSuite(ContentProviderTests1.class.getName());
-		//$JUnit-BEGIN$
-	   suite.addTestSuite(ContentProviderTests1.class);
-		//$JUnit-END$
-		return suite;
-	}
-
+public class ContentProviderTests1 {
 	private IJavaProject fJProject1;
 	private IJavaProject fJProject2;
 
@@ -85,6 +83,7 @@ public class ContentProviderTests1 extends TestCase {
 	private IPackageFragment fPack5;
 	private IPackageFragment fPack6;
 	private IFile fDotClasspathFile;
+	private IFolder dotSettings;
 	private IFile fDotProjectFile;
 	private ICompilationUnit fCUIMoney;
 	private ICompilationUnit fCUMoney;
@@ -101,171 +100,180 @@ public class ContentProviderTests1 extends TestCase {
 	private boolean fEnableAutoBuildAfterTesting;
 	private ICompilationUnit fCU3;
 
-	public ContentProviderTests1(String name) {
-		super(name);
-	}
-
 	//---------Test for getChildren-------------------
-
-	public void testGetChildrenProjectWithSourceFolders() throws Exception{
-		Object[] expectedChildren= new Object[]{fRoot1, fDotClasspathFile, fDotProjectFile};
-		Object[] children= fProvider.getChildren(fJProject2);
-		assertTrue("Wrong children found for project", compareArrays(children, expectedChildren));//$NON-NLS-1$
+	@Test
+	public void testGetChildrenProjectWithSourceFolders() throws Exception {
+		Object[] expectedChildren= new Object[]{fRoot1, fDotClasspathFile, dotSettings, fDotProjectFile};
+		Object[] actualChildren= fProvider.getChildren(fJProject2);
+		assertTrue(compareArrays(actualChildren, expectedChildren), "Wrong children found for project");//$NON-NLS-1$
 	}
 
-
-	public void testGetChildrentMidLevelFragment() throws Exception{
+	@Test
+	public void testGetChildrentMidLevelFragment() throws Exception {
 		Object[] expectedChildren= new Object[]{fPack4, fPack5};
-		Object[] children= fProvider.getChildren(fPack3);
-		assertTrue("Wrong children found for PackageFragment",compareArrays(children, expectedChildren));//$NON-NLS-1$
+		Object[] actualChildren= fProvider.getChildren(fPack3);
+		assertTrue(compareArrays(actualChildren, expectedChildren), "Wrong children found for PackageFragment");//$NON-NLS-1$
 	}
 
-	public void testGetChildrenBottomLevelFragment() throws Exception{
+	@Test
+	public void testGetChildrenBottomLevelFragment() throws Exception {
 		Object[] expectedChildren= new Object[]{fCU1};
-		Object[] children= fProvider.getChildren(fPack2);
-		assertTrue("Wrong children found for PackageFragment",compareArrays(children, expectedChildren));//$NON-NLS-1$
+		Object[] actualChildren= fProvider.getChildren(fPack2);
+		assertTrue(compareArrays(actualChildren, expectedChildren), "Wrong children found for PackageFragment");//$NON-NLS-1$
 	}
 
-	public void testGetChildrenMidLevelFragmentInArchive() throws Exception{
+	@Test
+	public void testGetChildrenMidLevelFragmentInArchive() throws Exception {
 		Object[] expectedChildren= new Object[]{fPackJunitSamplesMoney, fCUAllTests, fCUSimpleTest, fCUVectorTest };
-		Object[] children= fProvider.getChildren(fPackJunitSamples);
-		assertTrue("wrong chidren found for mid level PackageFragment in Archive", compareArrays(children, expectedChildren));//$NON-NLS-1$
+		Object[] actualChildren= fProvider.getChildren(fPackJunitSamples);
+		assertTrue(compareArrays(actualChildren, expectedChildren), "wrong chidren found for mid level PackageFragment in Archive");//$NON-NLS-1$
 	}
 
-	public void testGetChildrenBottomLevelFragmentInArchive() throws Exception{
+	@Test
+	public void testGetChildrenBottomLevelFragmentInArchive() throws Exception {
 		Object[] expectedChildren= new Object[]{fCUIMoney, fCUMoney, fCUMoneyBag, fCUMoneyTest};
-		Object[] children= fProvider.getChildren(fPackJunitSamplesMoney);
-		assertTrue("wrong children found for a bottom PackageFragment in PackageFragmentRoot Archive", compareArrays(children, expectedChildren));	//$NON-NLS-1$
+		Object[] actualChildren= fProvider.getChildren(fPackJunitSamplesMoney);
+		assertTrue(compareArrays(actualChildren, expectedChildren), "wrong children found for a bottom PackageFragment in PackageFragmentRoot Archive");	//$NON-NLS-1$
 	}
 
+	@Test
 	public void testGetChildrenSourceFolder() throws Exception {
 		Object[] expectedChildren = new Object[] { fPack1, fPack2, fPack3, fRoot1.getPackageFragment("")};//$NON-NLS-1$
-		Object[] children = fProvider.getChildren(fRoot1);
-		assertTrue("Wrong children found for PackageFragmentRoot", compareArrays(children, expectedChildren));//$NON-NLS-1$
+		Object[] actualChildren = fProvider.getChildren(fRoot1);
+		assertTrue(compareArrays(actualChildren, expectedChildren), "Wrong children found for PackageFragmentRoot");//$NON-NLS-1$
 	}
 
+	@Test
 	public void testGetChildrenArchive(){	Object[] expectedChildren= new Object[]{fPackJunit, fArchiveFragmentRoot.getPackageFragment("")};//$NON-NLS-1$
-		Object[] children= fProvider.getChildren(fArchiveFragmentRoot);
-		assertTrue("Wrong child found for PackageFragmentRoot Archive", compareArrays(children,expectedChildren));//$NON-NLS-1$
+		Object[] actualChildren= fProvider.getChildren(fArchiveFragmentRoot);
+		assertTrue(compareArrays(actualChildren, expectedChildren), "Wrong child found for PackageFragmentRoot Archive");//$NON-NLS-1$
 	}
 
 	//---------------Get Parent Tests-----------------------------
 
-	public void testGetParentArchive() throws Exception{
+	@Test
+	public void testGetParentArchive() throws Exception {
 		Object parent= fProvider.getParent(fArchiveFragmentRoot);
-		assertTrue("Wrong parent found for PackageFragmentRoot Archive", parent==fJProject1);//$NON-NLS-1$
+		assertSame(parent, fJProject1, "Wrong parent found for PackageFragmentRoot Archive");//$NON-NLS-1$
 	}
 
-	public void testGetParentMidLevelFragmentInArchive() throws Exception{
+	@Test
+	public void testGetParentMidLevelFragmentInArchive() throws Exception {
 		Object expectedParent= fPackJunitSamples;
-		Object parent= fProvider.getParent(fPackJunitSamplesMoney);
-		assertTrue("Wrong parent found for a NON top level PackageFragment in an Archive", expectedParent.equals(parent));//$NON-NLS-1$
+		Object actualParent= fProvider.getParent(fPackJunitSamplesMoney);
+		assertEquals(expectedParent, actualParent, "Wrong parent found for a NON top level PackageFragment in an Archive");//$NON-NLS-1$
 	}
 
-	public void testGetParentTopLevelFragmentInArchive() throws Exception{
+	@Test
+	public void testGetParentTopLevelFragmentInArchive() throws Exception {
 		Object expectedParent= fPackJunit;
-		Object parent= fProvider.getParent(fPackJunitSamples);
-		assertTrue("Wrong parent found for a top level PackageFragment in an Archive", expectedParent.equals(parent));	//$NON-NLS-1$
+		Object actualParent= fProvider.getParent(fPackJunitSamples);
+		assertEquals(expectedParent, actualParent, "Wrong parent found for a top level PackageFragment in an Archive");	//$NON-NLS-1$
 	}
 
-	public void testGetParentTopLevelFragment() throws Exception{
+	@Test
+	public void testGetParentTopLevelFragment() throws Exception {
 		Object expectedParent= fRoot1;
-		Object parent= fProvider.getParent(fPack3);
-		assertTrue("Wrong parent found for a top level PackageFragment", expectedParent.equals(parent));//$NON-NLS-1$
+		Object actualParent= fProvider.getParent(fPack3);
+		assertEquals(expectedParent, actualParent, "Wrong parent found for a top level PackageFragment");//$NON-NLS-1$
 	}
 
-	public void testGetParentMidLevelFragment() throws Exception{
+	@Test
+	public void testGetParentMidLevelFragment() throws Exception {
 		Object expectedParent= fPack3;
-		Object parent= fProvider.getParent(fPack4);
-		assertTrue("Wrong parent found for a NON top level PackageFragment", expectedParent.equals(parent));//$NON-NLS-1$
+		Object actualParent= fProvider.getParent(fPack4);
+		assertEquals(expectedParent, actualParent, "Wrong parent found for a NON top level PackageFragment");//$NON-NLS-1$
 	}
 
-
-	public void testDeleteBottomLevelFragment() throws Exception{
-
-		//send a delta indicating fragment deleted
+	@Test
+	public void testDeleteBottomLevelFragment() throws Exception {
+		// Send a delta indicating fragment deleted
 		IElementChangedListener listener= (IElementChangedListener)fProvider;
 		IJavaElementDelta delta= TestDelta.createDelta(fPack2, IJavaElementDelta.REMOVED);
 		listener.elementChanged(new ElementChangedEvent(delta, ElementChangedEvent.POST_CHANGE));
 
-		//force events from dispaly
+		// Force events from dispaly
 		while(fMyPart.getTreeViewer().getControl().getDisplay().readAndDispatch()) {}
 
-		assertTrue("Remove happened", fMyPart.hasRemoveHappened());//$NON-NLS-1$
-		assertTrue("Correct Remove", fMyPart.getRemovedObjects().contains(fPack2));//$NON-NLS-1$
-		assertEquals("No refreshes", 0, fMyPart.getRefreshedObject().size());//$NON-NLS-1$
+		assertTrue(fMyPart.hasRemoveHappened(), "Remove happened");//$NON-NLS-1$
+		assertTrue(fMyPart.getRemovedObjects().contains(fPack2), "Correct Remove");//$NON-NLS-1$
+		assertEquals(0, fMyPart.getRefreshedObject().size(), "No refreshes");//$NON-NLS-1$
 	}
 
+	@Test
 	public void testAddBottomLevelFragment() throws Exception {
 		IPackageFragment test= fRoot1.createPackageFragment("test", true, null);//$NON-NLS-1$
 
-		//send a delta indicating fragment deleted
+		// Send a delta indicating fragment deleted
 		IElementChangedListener listener= (IElementChangedListener) fProvider;
 		IJavaElementDelta delta= TestDelta.createDelta(test, IJavaElementDelta.ADDED);
 		listener.elementChanged(new ElementChangedEvent(delta, ElementChangedEvent.POST_CHANGE));
 
-		//force events from dispaly
+		// Force events from dispaly
 		while(fMyPart.getTreeViewer().getControl().getDisplay().readAndDispatch()) {}
 
-		assertTrue("Add happened", fMyPart.hasAddHappened()); //$NON-NLS-1$
-		assertTrue("Correct Add", test.equals(fMyPart.getAddedObject())); //$NON-NLS-1$
-		assertEquals("No refreshes", 0, fMyPart.getRefreshedObject().size()); //$NON-NLS-1$
+		assertTrue(fMyPart.hasAddHappened(), "Add happened"); //$NON-NLS-1$
+		assertEquals(test, fMyPart.getAddedObject(), "Correct Add"); //$NON-NLS-1$
+		assertEquals(0, fMyPart.getRefreshedObject().size(), "No refreshes"); //$NON-NLS-1$
 	}
 
+	@Test
 	public void testChangedTopLevelPackageFragment() throws Exception {
-		//send a delta indicating fragment deleted
+		// Send a delta indicating fragment deleted
 		IElementChangedListener listener= (IElementChangedListener) fProvider;
 		IJavaElementDelta delta= TestDelta.createDelta(fPack3, IJavaElementDelta.CHANGED);
 		listener.elementChanged(new ElementChangedEvent(delta, ElementChangedEvent.POST_CHANGE));
 
-		//force events from display
+		// Force events from display
 		while(fMyPart.getTreeViewer().getControl().getDisplay().readAndDispatch()) {}
 
-		assertEquals("No refresh happened", 0, fMyPart.getRefreshedObject().size()); //$NON-NLS-1$
+		assertEquals(0, fMyPart.getRefreshedObject().size(), "No refresh happened"); //$NON-NLS-1$
 	}
 
-	public void testChangeBottomLevelPackageFragment() throws Exception{
-		//send a delta indicating fragment deleted
+	@Test
+	public void testChangeBottomLevelPackageFragment() throws Exception {
+		// Send a delta indicating fragment deleted
 		fMyPart.clear();
 		IElementChangedListener listener= (IElementChangedListener) fProvider;
 		IJavaElementDelta delta= TestDelta.createDelta(fPack6, IJavaElementDelta.CHANGED);
 		listener.elementChanged(new ElementChangedEvent(delta, ElementChangedEvent.POST_CHANGE));
 
-		//force events from display
+		// Force events from display
 		while(fMyPart.getTreeViewer().getControl().getDisplay().readAndDispatch()) {}
 
-		assertEquals("No refresh happened", 0, fMyPart.getRefreshedObject().size());//$NON-NLS-1$
+		assertEquals(0, fMyPart.getRefreshedObject().size(), "No refresh happened");//$NON-NLS-1$
 	}
 
-	public void testRemoveCUsFromPackageFragment() throws Exception{
-
-		//send a delta indicating fragment deleted
+	@Test
+	public void testRemoveCUsFromPackageFragment() throws Exception {
+		// Send a delta indicating fragment deleted
 		IElementChangedListener listener= (IElementChangedListener) fProvider;
 		IJavaElementDelta delta= TestDelta.createCUDelta(new ICompilationUnit[] { fCU2, fCU3 }, fPack6, IJavaElementDelta.REMOVED);
 		listener.elementChanged(new ElementChangedEvent(delta, ElementChangedEvent.POST_CHANGE));
 
-		//force events from display
+		// Force events from display
 		while(fMyPart.getTreeViewer().getControl().getDisplay().readAndDispatch()) {}
 
 		// removing more than one CU now results in a refresh.
-		assertEquals("One refresh", 1, fMyPart.getRefreshedObject().size()); //$NON-NLS-1$
+		assertEquals(1, fMyPart.getRefreshedObject().size(), "One refresh"); //$NON-NLS-1$
 	}
 
+	@Test
 	public void testRemoveCUFromPackageFragment() throws Exception {
-
-		//send a delta indicating fragment deleted
+		// Send a delta indicating fragment deleted
 		IElementChangedListener listener= (IElementChangedListener) fProvider;
 		IJavaElementDelta delta= TestDelta.createCUDelta(new ICompilationUnit[]{fCU2}, fPack6, IJavaElementDelta.REMOVED);
 		listener.elementChanged(new ElementChangedEvent(delta, ElementChangedEvent.POST_CHANGE));
 
-		//force events from display
+		// Force events from display
 		while(fMyPart.getTreeViewer().getControl().getDisplay().readAndDispatch()) {}
 
-		assertTrue("Remove happened", fMyPart.hasRemoveHappened()); //$NON-NLS-1$
-		assertTrue("Correct refresh", fMyPart.getRemovedObjects().contains(fCU2)); //$NON-NLS-1$
-		assertEquals("No refreshes", 0, fMyPart.getRefreshedObject().size()); //$NON-NLS-1$
+		assertTrue(fMyPart.hasRemoveHappened(), "Remove happened"); //$NON-NLS-1$
+		assertTrue(fMyPart.getRemovedObjects().contains(fCU2), "Correct refresh"); //$NON-NLS-1$
+		assertEquals(0, fMyPart.getRefreshedObject().size(), "No refreshes"); //$NON-NLS-1$
 	}
 
+	@Test
 	public void testBug65240() throws Exception {
 		IClasspathEntry[] rawClasspath= fJProject2.getRawClasspath();
 		IClasspathEntry src1= rawClasspath[0];
@@ -274,15 +282,15 @@ public class ContentProviderTests1 extends TestCase {
 		fJProject2.setRawClasspath(new IClasspathEntry[] {element.getClasspathEntry()}, null);
 		Object[] expectedChildren= new Object[]{fPack4.getResource(), fPack5};
 		Object[] children= fProvider.getChildren(fPack3.getResource());
-		assertTrue("Wrong children found for folder", compareArrays(children, expectedChildren));//$NON-NLS-1$
+		assertTrue(compareArrays(children, expectedChildren), "Wrong children found for folder");//$NON-NLS-1$
 
 		expectedChildren= new Object[]{fPack1.getResource(), fPack2.getResource(), fPack3.getResource()};
 		children= fProvider.getChildren(fRoot1);
-		assertTrue("Wrong children found for source folder", compareArrays(children, expectedChildren));//$NON-NLS-1$
+		assertTrue(compareArrays(children, expectedChildren), "Wrong children found for source folder");//$NON-NLS-1$
 	}
 
 //	public void testAddWorkingCopyCU() throws Exception {
-//		//test for bug 106452: Paste of source into container doesn't refresh package explorer
+//		// Test for bug 106452: Paste of source into container doesn't refresh package explorer
 //		ICompilationUnit cu= fPack6.createCompilationUnit("New.java","class New {}", true, null);//$NON-NLS-1$//$NON-NLS-2$
 //		cu.becomeWorkingCopy(null, null);
 //
@@ -291,7 +299,7 @@ public class ContentProviderTests1 extends TestCase {
 //			fMyPart.getTreeViewer().reveal(fCU2);
 //			((PackageExplorerContentProvider) fMyPart.getTreeViewer().getContentProvider()).setProvideMembers(false);
 //
-//			//force events from display
+//			// Force events from display
 //			while (fMyPart.getTreeViewer().getControl().getDisplay().readAndDispatch()) {
 //			}
 //
@@ -299,7 +307,7 @@ public class ContentProviderTests1 extends TestCase {
 //			IJavaElementDelta delta= TestDelta.createCUDelta(new ICompilationUnit[] { cu }, fPack6, IJavaElementDelta.ADDED);
 //			listener.elementChanged(new ElementChangedEvent(delta, ElementChangedEvent.POST_CHANGE));
 //
-//			//force events from display
+//			// Force events from display
 //			while (fMyPart.getTreeViewer().getControl().getDisplay().readAndDispatch()) {
 //			}
 //
@@ -315,13 +323,8 @@ public class ContentProviderTests1 extends TestCase {
 //	}
 
 
-	/**
-	 * @see TestCase#setUp()
-	 */
-	@Override
-	protected void setUp() throws Exception {
-		super.setUp();
-
+	@BeforeEach
+	public void setUp() throws Exception {
 		fWorkspace= ResourcesPlugin.getWorkspace();
 		assertNotNull(fWorkspace);
 		IWorkspaceDescription workspaceDesc= fWorkspace.getDescription();
@@ -334,42 +337,47 @@ public class ContentProviderTests1 extends TestCase {
 		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "bin");//$NON-NLS-1$//$NON-NLS-2$
 		fJProject2= JavaProjectHelper.createJavaProject("TestProject2", "bin");//$NON-NLS-1$//$NON-NLS-2$
 
-		assertNotNull("project1 null", fJProject1);//$NON-NLS-1$
-		assertNotNull("project2 null", fJProject2);//$NON-NLS-1$
+		assertNotNull(fJProject1, "project1 null");//$NON-NLS-1$
+		assertNotNull(fJProject2, "project2 null");//$NON-NLS-1$
 
 		fJProject1.setRawClasspath(new IClasspathEntry[0], null);
 
-		Object[] resource= fJProject2.getNonJavaResources();
-		for (int i = 0; i < resource.length; i++) {
-			Object object = resource[i];
+		for (Object object : fJProject2.getNonJavaResources()) {
 			if(object instanceof IFile){
 				IFile file = (IFile) object;
 				if(".classpath".equals(file.getName()))//$NON-NLS-1$
 					fDotClasspathFile= file;
 				else if (".project".equals(file.getName()))//$NON-NLS-1$
 					fDotProjectFile= file;
+			} else if (object instanceof IFolder) {
+				IFolder folder= (IFolder) object;
+				if(".settings".equals(folder.getName())) {
+					dotSettings= folder;
+				}
 			}
 		}
 		assertNotNull(fDotClasspathFile);
 		assertNotNull(fDotProjectFile);
+		assertNotNull(dotSettings);
 
-		//set up project #1 : External Jar and zip file
+		// Set up project #1 : External Jar and zip file
 		IPackageFragmentRoot jdk= JavaProjectHelper.addVariableRTJar(fJProject1, "JRE_LIB_TEST", null, null);//$NON-NLS-1$
-		assertTrue("jdk not found", jdk != null);//$NON-NLS-1$
+		assertNotNull(jdk, "jdk not found");//$NON-NLS-1$
 
 		java.io.File junitSrcArchive= JavaTestPlugin.getDefault().getFileInPlugin(JavaProjectHelper.JUNIT_SRC_381);
-		assertTrue("junit src not found", junitSrcArchive != null && junitSrcArchive.exists());//$NON-NLS-1$
+		assertNotNull(junitSrcArchive, "junit src not found");//$NON-NLS-1$
+		assertTrue(junitSrcArchive.exists(), "junit src not found");//$NON-NLS-1$
 
 		fArchiveFragmentRoot= JavaProjectHelper.addSourceContainerWithImport(fJProject1, "src", junitSrcArchive, JavaProjectHelper.JUNIT_SRC_ENCODING);//$NON-NLS-1$
-		assertTrue("Unable to create zipfile archive",fArchiveFragmentRoot.exists());//$NON-NLS-1$
+		assertTrue(fArchiveFragmentRoot.exists(),"Unable to create zipfile archive");//$NON-NLS-1$
 
 		fPackJunit= fArchiveFragmentRoot.getPackageFragment("junit");//$NON-NLS-1$
 		fPackJunitSamples= fArchiveFragmentRoot.getPackageFragment("junit.samples");//$NON-NLS-1$
 		fPackJunitSamplesMoney= fArchiveFragmentRoot.getPackageFragment("junit.samples.money");//$NON-NLS-1$
 
-		assertNotNull("creating fPackJunit", fPackJunit);//$NON-NLS-1$
-		assertNotNull("creating fPackJunitSamples", fPackJunitSamples);//$NON-NLS-1$
-		assertNotNull("creating fPackJunitSamplesMoney",fPackJunitSamplesMoney);//$NON-NLS-1$
+		assertNotNull(fPackJunit, "creating fPackJunit");//$NON-NLS-1$
+		assertNotNull(fPackJunitSamples, "creating fPackJunitSamples");//$NON-NLS-1$
+		assertNotNull(fPackJunitSamplesMoney,"creating fPackJunitSamplesMoney");//$NON-NLS-1$
 
 		fCUIMoney= fPackJunitSamplesMoney.getCompilationUnit("IMoney.java");//$NON-NLS-1$
 		fCUMoney= fPackJunitSamplesMoney.getCompilationUnit("Money.java");//$NON-NLS-1$
@@ -379,7 +387,7 @@ public class ContentProviderTests1 extends TestCase {
 		fCUAllTests= fPackJunitSamples.getCompilationUnit("AllTests.java");//$NON-NLS-1$
 		fCUVectorTest= fPackJunitSamples.getCompilationUnit("VectorTest.java");//$NON-NLS-1$
 		fCUSimpleTest= fPackJunitSamples.getCompilationUnit("SimpleTest.java");//$NON-NLS-1$
-		//set up project #2: file system structure with in a source folder
+		// Set up project #2: file system structure with in a source folder
 
 	//	JavaProjectHelper.addVariableEntry(fJProject2, new Path("JRE_LIB_TEST"), null, null);
 
@@ -395,19 +403,18 @@ public class ContentProviderTests1 extends TestCase {
 		fCU2= fPack6.createCompilationUnit("Object.java","", true, null);//$NON-NLS-1$//$NON-NLS-2$
 		fCU3= fPack6.createCompilationUnit("Jen.java","", true,null);//$NON-NLS-1$//$NON-NLS-2$
 
-		//set up the mock view
+		// Set up the mock view
 		setUpMockView();
 	}
 
-	public void setUpMockView() throws Exception{
-
+	public void setUpMockView() throws Exception {
 		fWorkbench= PlatformUI.getWorkbench();
 		assertNotNull(fWorkbench);
 
 		page= fWorkbench.getActiveWorkbenchWindow().getActivePage();
 		assertNotNull(page);
 
-		//just testing to make sure my part can be created
+		// Just testing to make sure my part can be created
 		IViewPart myPart= new MockPluginView();
 		assertNotNull(myPart);
 
@@ -416,19 +423,16 @@ public class ContentProviderTests1 extends TestCase {
 			fMyPart= (MockPluginView) myPart;
 			fMyPart.setFolding(false);
 			fMyPart.setFlatLayout(false);
-			// above call might cause a property change event being sent
+			// Above call might cause a property change event being sent
 			fMyPart.clear();
 			fProvider= (ITreeContentProvider)fMyPart.getTreeViewer().getContentProvider();
-		}else assertTrue("Unable to get view",false);//$NON-NLS-1$
+		}else fail("Unable to get view");//$NON-NLS-1$
 
 		assertNotNull(fProvider);
 	}
 
-	/**
-	 * @see TestCase#tearDown()
-	 */
-	@Override
-	protected void tearDown() throws Exception {
+	@AfterEach
+	public void tearDown() throws Exception {
 		fArchiveFragmentRoot.close();
 
 		JavaProjectHelper.delete(fJProject1);
@@ -437,21 +441,16 @@ public class ContentProviderTests1 extends TestCase {
 
 		if (fEnableAutoBuildAfterTesting)
 			CoreUtility.setAutoBuilding(true);
-
-		super.tearDown();
 	}
 
 	/**
 	 * Method compareArrays. Both arrays must be of IPackageFragments or compare will fail.
-	 * @param children
-	 * @param expectedChildren
 	 * @return boolean
 	 */
 	private boolean compareArrays(Object[] children, Object[] expectedChildren) {
 		if(children.length!=expectedChildren.length)
 			return false;
-		for (int i= 0; i < children.length; i++) {
-			Object child= children[i];
+		for (Object child : children) {
 			if (child instanceof IJavaElement) {
 				IJavaElement el= (IJavaElement) child;
 				if(!contains(el, expectedChildren))
@@ -463,42 +462,39 @@ public class ContentProviderTests1 extends TestCase {
 				}
 			}
 		}
+
 		return true;
 	}
+
 	/**
 	 * Method contains.
-	 * @param res
-	 * @param expectedChildren
 	 * @return boolean
 	 */
 	private boolean contains(IResource res, Object[] expectedChildren) {
-		for (int i= 0; i < expectedChildren.length; i++) {
-			Object object= expectedChildren[i];
+		for (Object object : expectedChildren) {
 			if (object instanceof IResource) {
 				IResource expres= (IResource) object;
 				if(expres.equals(res))
 					return true;
 			}
 		}
+
 		return false;
 	}
 
 	/**
 	 * Method contains.
-	 * @param fragment
-	 * @param expectedChildren
 	 * @return boolean
 	 */
 	private boolean contains(IJavaElement fragment, Object[] expectedChildren) {
-		for (int i= 0; i < expectedChildren.length; i++) {
-			Object object= expectedChildren[i];
+		for (Object object : expectedChildren) {
 			if (object instanceof IJavaElement) {
 				IJavaElement expfrag= (IJavaElement) object;
 				if(expfrag.equals(fragment))
 					return true;
 			}
 		}
+
 		return false;
 	}
-
 }

@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -24,37 +27,39 @@ import org.eclipse.jface.text.BadLocationException;
 import org.eclipse.jface.text.IDocument;
 import org.eclipse.jface.text.IRegion;
 import org.eclipse.jface.text.TextUtilities;
-import org.eclipse.jface.text.contentassist.ICompletionProposalExtension4;
 
+import org.eclipse.jdt.core.IField;
 import org.eclipse.jdt.core.IMethod;
 import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.core.Signature;
 import org.eclipse.jdt.core.dom.rewrite.ImportRewrite;
 import org.eclipse.jdt.core.formatter.CodeFormatter;
+import org.eclipse.jdt.core.manipulation.CodeGeneration;
 
+import org.eclipse.jdt.internal.core.manipulation.util.Strings;
 import org.eclipse.jdt.internal.corext.codemanipulation.CodeGenerationSettings;
 import org.eclipse.jdt.internal.corext.util.CodeFormatterUtil;
 import org.eclipse.jdt.internal.corext.util.JavaConventionsUtil;
-import org.eclipse.jdt.internal.corext.util.Strings;
 
-import org.eclipse.jdt.ui.CodeGeneration;
 import org.eclipse.jdt.ui.JavaElementImageDescriptor;
 import org.eclipse.jdt.ui.text.java.IJavaCompletionProposal;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.JavaPluginImages;
 import org.eclipse.jdt.internal.ui.preferences.JavaPreferencesSettings;
+import org.eclipse.jdt.internal.ui.preferences.formatter.FormatterProfileManager;
 import org.eclipse.jdt.internal.ui.viewsupport.JavaElementImageProvider;
 
 
 /**
  * Method declaration proposal.
  */
-public class MethodDeclarationCompletionProposal extends JavaTypeCompletionProposal implements ICompletionProposalExtension4 {
+public class MethodDeclarationCompletionProposal extends JavaTypeCompletionProposal {
 
 
 	public static void evaluateProposals(IType type, String prefix, int offset, int length, int relevance, Set<String> suggestedMethods, Collection<IJavaCompletionProposal> result) throws CoreException {
 		IMethod[] methods= type.getMethods();
+		IField[] components= type.getRecordComponents();
 		if (!type.isInterface()) {
 			String constructorName= type.getElementName();
 			if (constructorName.length() > 0 && constructorName.startsWith(prefix) && !hasMethod(methods, constructorName) && suggestedMethods.add(constructorName)) {
@@ -62,16 +67,25 @@ public class MethodDeclarationCompletionProposal extends JavaTypeCompletionPropo
 			}
 		}
 
-		if (prefix.length() > 0 && !"main".equals(prefix) && !hasMethod(methods, prefix) && suggestedMethods.add(prefix)) { //$NON-NLS-1$
-			if (!JavaConventionsUtil.validateMethodName(prefix, type).matches(IStatus.ERROR))
+		if (prefix.length() > 0 && !"main".equals(prefix) && !hasMethod(methods, prefix) && !hasRecordComponent(components, prefix) && suggestedMethods.add(prefix)) { //$NON-NLS-1$
+			if (!JavaConventionsUtil.validateMethodName(prefix, type).matches(IStatus.ERROR)) {
 				result.add(new MethodDeclarationCompletionProposal(type, prefix, Signature.SIG_VOID, offset, length, relevance));
+			}
 		}
 	}
 
 	private static boolean hasMethod(IMethod[] methods, String name) {
-		for (int i= 0; i < methods.length; i++) {
-			IMethod curr= methods[i];
+		for (IMethod curr : methods) {
 			if (curr.getElementName().equals(name) && curr.getParameterTypes().length == 0) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean hasRecordComponent(IField[] components, String name) {
+		for (IField curr : components) {
+			if (curr.getElementName().equals(name)) {
 				return true;
 			}
 		}
@@ -129,7 +143,7 @@ public class MethodDeclarationCompletionProposal extends JavaTypeCompletionPropo
 		String declTypeName= fType.getTypeQualifiedName('.');
 		boolean isInterface= fType.isInterface();
 
-		StringBuffer buf= new StringBuffer();
+		StringBuilder buf= new StringBuilder();
 		if (addComments) {
 			String comment= CodeGeneration.getMethodComment(fType.getCompilationUnit(), declTypeName, fMethodName, empty, empty, fReturnTypeSig, empty, null, lineDelim);
 			if (comment != null) {
@@ -138,7 +152,9 @@ public class MethodDeclarationCompletionProposal extends JavaTypeCompletionPropo
 			}
 		}
 		if (fReturnTypeSig != null) {
-			if (!isInterface) {
+			if (fType.isRecord()) {
+				buf.append("public "); //$NON-NLS-1$
+			} else if (!isInterface) {
 				buf.append("private "); //$NON-NLS-1$
 			}
 		} else {
@@ -175,7 +191,7 @@ public class MethodDeclarationCompletionProposal extends JavaTypeCompletionPropo
 		int lineStart= region.getOffset();
 		int indent= Strings.computeIndentUnits(document.get(lineStart, getReplacementOffset() - lineStart), settings.tabWidth, settings.indentWidth);
 
-		String replacement= CodeFormatterUtil.format(CodeFormatter.K_CLASS_BODY_DECLARATIONS, stub, indent, lineDelim, fType.getJavaProject());
+		String replacement= CodeFormatterUtil.format(CodeFormatter.K_CLASS_BODY_DECLARATIONS, stub, indent, lineDelim, FormatterProfileManager.getProjectSettings(fType.getJavaProject()));
 
 		if (replacement.endsWith(lineDelim)) {
 			replacement= replacement.substring(0, replacement.length() - lineDelim.length());
@@ -187,7 +203,7 @@ public class MethodDeclarationCompletionProposal extends JavaTypeCompletionPropo
 
 	@Override
 	public CharSequence getPrefixCompletionText(IDocument document, int completionOffset) {
-		return new String(); // don't let method stub proposals complete incrementally
+		return ""; // don't let method stub proposals complete incrementally //$NON-NLS-1$
 	}
 
 	/*

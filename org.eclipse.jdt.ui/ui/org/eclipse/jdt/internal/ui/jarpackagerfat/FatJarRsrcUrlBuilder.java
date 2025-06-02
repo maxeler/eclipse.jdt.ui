@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2008, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2008, 2023 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -13,12 +16,9 @@
 
 package org.eclipse.jdt.internal.ui.jarpackagerfat;
 
-import java.io.ByteArrayInputStream;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileNotFoundException;
 import java.io.IOException;
-import java.io.InputStream;
+import java.nio.file.Files;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.jar.JarEntry;
@@ -44,14 +44,14 @@ import org.eclipse.jdt.internal.ui.jarpackager.JarPackagerUtil;
 /**
  * A jar builder which copies the referenced libraries into the generated jar and adds a special
  * class loader which allows to load the classes from the referenced libraries.
- * 
+ *
  * @since 3.5
  */
 public class FatJarRsrcUrlBuilder extends FatJarBuilder {
 
 	public static final String BUILDER_ID= "org.eclipse.jdt.ui.fat_jar_rsrc_url_builder"; //$NON-NLS-1$
 	public static final String JAR_RSRC_LOADER_ZIP= "jar-in-jar-loader.zip"; //$NON-NLS-1$
-	
+
 	private Set<String> jarNames;
 	private JarPackageData fJarPackage;
 
@@ -77,7 +77,7 @@ public class FatJarRsrcUrlBuilder extends FatJarBuilder {
 	public boolean isRemoveSigners() {
 		return false;
 	}
-	
+
 	@Override
 	public String getManifestClasspath() {
 		return "."; //$NON-NLS-1$
@@ -110,29 +110,28 @@ public class FatJarRsrcUrlBuilder extends FatJarBuilder {
 		jarNames.add(jarName);
 		JarEntry newEntry = new JarEntry(jarName);
 		newEntry.setMethod(ZipEntry.STORED);
-		byte[] readBuffer= new byte[4096];             
 		try {
-			if (!fJarPackage.isCompressed())
-				JarPackagerUtil.calculateCrcAndSize(newEntry, new FileInputStream(jarPathFile), readBuffer);
-			getJarWriter().addZipEntryStream(newEntry, new FileInputStream(jarPathFile), jarName);
-		} catch (FileNotFoundException e) {
-			throw new RuntimeException(e);
+			byte[] allBytes= Files.readAllBytes(jarPathFile.toPath());
+			if (!fJarPackage.isCompressed()) {
+				JarPackagerUtil.setCrcAndSize(newEntry, allBytes);
+			}
+			getJarWriter().addZipEntryStream(newEntry, allBytes, jarName);
 		} catch (IOException e) {
 			throw new RuntimeException(e);
 		}
 	}
 
 	public void writeRsrcUrlClasses() throws IOException {
-		InputStream is= JavaPlugin.getDefault().getBundle().getEntry(JAR_RSRC_LOADER_ZIP).openStream();
-		ZipInputStream zis= new ZipInputStream(is);
-		ZipEntry zipEntry= zis.getNextEntry();
-		while (zipEntry != null) {
-			if (!zipEntry.isDirectory()) {
-				String entryName= zipEntry.getName();
-				byte[] content= FatJarPackagerUtil.readInputStream(zis);
-				getJarWriter().addZipEntryStream(zipEntry, new ByteArrayInputStream(content), entryName);
+		try (ZipInputStream zis= new ZipInputStream(JavaPlugin.getDefault().getBundle().getEntry(JAR_RSRC_LOADER_ZIP).openStream())){
+			ZipEntry zipEntry= zis.getNextEntry();
+			while (zipEntry != null) {
+				if (!zipEntry.isDirectory()) {
+					String entryName= zipEntry.getName();
+					byte[] content= zis.readAllBytes();
+					getJarWriter().addZipEntryStream(zipEntry, content, entryName);
+				}
+				zipEntry= zis.getNextEntry();
 			}
-			zipEntry= zis.getNextEntry();
 		}
 	}
 }

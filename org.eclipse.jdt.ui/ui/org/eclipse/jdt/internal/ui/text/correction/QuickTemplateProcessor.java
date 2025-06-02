@@ -1,23 +1,24 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2019 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.text.correction;
 
+import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-
-import com.ibm.icu.text.Collator;
 
 import org.eclipse.swt.graphics.Image;
 
@@ -118,7 +119,7 @@ public class QuickTemplateProcessor implements IQuickAssistProcessor {
 			String contentType= TextUtilities.getContentType(document, IJavaPartitions.JAVA_PARTITIONING, offset, true);
 
 			String contextId;
-			if (contentType.equals(IJavaPartitions.JAVA_DOC)) {
+			if (IJavaPartitions.JAVA_DOC.equals(contentType)) {
 				contextId= JavaDocContextType.ID;
 			} else {
 				// TODO: Should compute location: member/statement
@@ -129,7 +130,7 @@ public class QuickTemplateProcessor implements IQuickAssistProcessor {
 			int startLine= document.getLineOfOffset(offset);
 			int endLine= document.getLineOfOffset(offset + length);
 
-			if (contextId.equals(JavaContextType.ID_ALL)) {
+			if (JavaContextType.ID_ALL.equals(contextId)) {
 				IRegion endLineRegion= document.getLineInformation(endLine);
 				//if end position is at start of line, set it back to the previous line's end
 				if (endLine > startLine && endLineRegion.getOffset() == offset + length) {
@@ -160,12 +161,7 @@ public class QuickTemplateProcessor implements IQuickAssistProcessor {
 	}
 
 	private void sort(ArrayList<IJavaCompletionProposal> proposals) {
-		Collections.sort(proposals, new Comparator<IJavaCompletionProposal>() {
-			@Override
-			public int compare(IJavaCompletionProposal p1, IJavaCompletionProposal p2) {
-				return Collator.getInstance().compare(p1.getDisplayString(), p2.getDisplayString());
-			}
-		});
+		Collections.sort(proposals, (p1, p2) -> Collator.getInstance().compare(p1.getDisplayString(), p2.getDisplayString()));
 	}
 
 	private IDocument getDocument(ICompilationUnit cu) throws JavaModelException {
@@ -179,7 +175,7 @@ public class QuickTemplateProcessor implements IQuickAssistProcessor {
 
 	private void collectSurroundTemplates(IDocument document, ICompilationUnit cu, int offset, int length, Collection<IJavaCompletionProposal> result, String contextId) throws BadLocationException, CoreException {
 		CompilationUnitContextType contextType= (CompilationUnitContextType) JavaPlugin.getDefault().getTemplateContextRegistry().getContextType(contextId);
-		CompilationUnitContext context= contextType.createContext(document, offset, length, cu);
+		CompilationUnitContext context= (CompilationUnitContext) contextType.createContext(document, offset, length, cu);
 		context.setVariable("selection", document.get(offset, length)); //$NON-NLS-1$
 		context.setForceEvaluation(true);
 
@@ -191,8 +187,7 @@ public class QuickTemplateProcessor implements IQuickAssistProcessor {
 		ASTNode[] selectedNodes= SurroundWith.getValidSelectedNodes(invocationContext);
 
 		Template[] templates= JavaPlugin.getDefault().getTemplateStore().getTemplates();
-		for (int i= 0; i != templates.length; i++) {
-			Template currentTemplate= templates[i];
+		for (Template currentTemplate : templates) {
 			if (canEvaluate(context, currentTemplate)) {
 
 				if (selectedNodes != null) {
@@ -226,7 +221,8 @@ public class QuickTemplateProcessor implements IQuickAssistProcessor {
 			if (!template.matches("", contextId) || !lineSelectionMatcher.find() && !wordSelectionMatcher.find()) //$NON-NLS-1$
 				return false;
 		} else {
-			if (template.matches("", JavaDocContextType.ID) || !lineSelectionMatcher.find()) //$NON-NLS-1$
+			if (template.matches("", JavaDocContextType.ID) || !lineSelectionMatcher.find() //$NON-NLS-1$
+					|| template.matches("", JavaContextType.ID_EMPTY)) //$NON-NLS-1$
 				return false;
 		}
 		TemplateContextType contextType= JavaPlugin.getDefault().getTemplateContextRegistry().getContextType(template.getContextTypeId());

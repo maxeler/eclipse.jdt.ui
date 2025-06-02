@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -48,7 +51,7 @@ import org.eclipse.jdt.internal.ui.util.ExceptionHandler;
  * This action opens the selected element's Javadoc in a browser as defined by the preferences.
  * <p>
  * The action is applicable to selections containing elements of type <code>IJavaElement</code>.
- * 
+ *
  * @since 3.6
  * @noextend This class is not intended to be subclassed by clients.
  */
@@ -63,7 +66,7 @@ public class OpenAttachedJavadocAction extends SelectionDispatchAction {
 	 * provided by the site's selection provider is of type <code>
 	 * org.eclipse.jface.viewers.IStructuredSelection</code>
 	 * .
-	 * 
+	 *
 	 * @param site the site providing additional context information for this action
 	 */
 	public OpenAttachedJavadocAction(IWorkbenchSite site) {
@@ -77,7 +80,7 @@ public class OpenAttachedJavadocAction extends SelectionDispatchAction {
 
 	/**
 	 * Note: This constructor is for internal use only. Clients should not call this constructor.
-	 * 
+	 *
 	 * @param editor the Java editor
 	 * @noreference This constructor is not intended to be referenced by clients.
 	 */
@@ -98,7 +101,7 @@ public class OpenAttachedJavadocAction extends SelectionDispatchAction {
 
 	/**
 	 * Tells whether this action can be enabled for the given selection.
-	 * 
+	 *
 	 * @param selection the structured selection.
 	 * @return <code>true</code> if the action can be enabled, <code>false</code> otherwise
 	 */
@@ -144,7 +147,7 @@ public class OpenAttachedJavadocAction extends SelectionDispatchAction {
 
 	/**
 	 * Executes this actions with the given Java element.
-	 * 
+	 *
 	 * @param element the Java element
 	 */
 	protected void run(IJavaElement element) {
@@ -178,7 +181,7 @@ public class OpenAttachedJavadocAction extends SelectionDispatchAction {
 
 	/**
 	 * Opens the given URL in the browser.
-	 * 
+	 *
 	 * @param url the URL
 	 */
 	protected void open(URL url) {
@@ -190,7 +193,7 @@ public class OpenAttachedJavadocAction extends SelectionDispatchAction {
 
 	/**
 	 * Tells whether to use an external browser or the one chosen by the preferences.
-	 * 
+	 *
 	 * @return <code>true</code> if it should always use the external browser, <code>false</code> to
 	 *         use the browser chosen in the preferences
 	 * @since 3.6
@@ -200,14 +203,11 @@ public class OpenAttachedJavadocAction extends SelectionDispatchAction {
 	}
 
 	private static void showMessage(final Shell shell, final String message, final boolean isError) {
-		Display.getDefault().asyncExec(new Runnable() {
-			@Override
-			public void run() {
-				if (isError) {
-					MessageDialog.openError(shell, getTitle(), message);
-				} else {
-					MessageDialog.openInformation(shell, getTitle(), message);
-				}
+		Display.getDefault().asyncExec(() -> {
+			if (isError) {
+				MessageDialog.openError(shell, getTitle(), message);
+			} else {
+				MessageDialog.openInformation(shell, getTitle(), message);
 			}
 		});
 	}
@@ -229,7 +229,7 @@ public class OpenAttachedJavadocAction extends SelectionDispatchAction {
 
 	/**
 	 * Returns the shell provided by the site owning this action.
-	 * 
+	 *
 	 * @return the site's shell
 	 */
 	@Override

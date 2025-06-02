@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -50,14 +53,15 @@ public class JavaDocTagDictionary extends AbstractSpellDictionary implements IJa
 
 		unload();
 
-		for (int index= 0; index < JAVADOC_LINK_TAGS.length; index++)
-			hashWord(JAVADOC_LINK_TAGS[index]);
-
-		for (int index= 0; index < JAVADOC_ROOT_TAGS.length; index++)
-			hashWord(JAVADOC_ROOT_TAGS[index]);
-
-		for (int index= 0; index < JAVADOC_PARAM_TAGS.length; index++)
-			hashWord(JAVADOC_PARAM_TAGS[index]);
+		for (String t : JAVADOC_LINK_TAGS) {
+			hashWord(t);
+		}
+		for (String t : JAVADOC_ROOT_TAGS) {
+			hashWord(t);
+		}
+		for (String t : JAVADOC_PARAM_TAGS) {
+			hashWord(t);
+		}
 
 		return true;
 	}

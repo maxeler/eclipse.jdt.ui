@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2010, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -40,7 +43,7 @@ import org.eclipse.ui.progress.WorkbenchJob;
 /**
  * Auto edit strategy that escapes a character if it cannot be encoded in the .properties file's
  * encoding.
- * 
+ *
  * <p>
  * A quick assist to escape backslashes is offered iff the pasted text is not perfectly correct for
  * the .properties file, i.e. if the text contains
@@ -49,8 +52,7 @@ import org.eclipse.ui.progress.WorkbenchJob;
  * {@link PropertiesFileEscapes#containsInvalidEscapeSequence(String)}</li>
  * <li>a character which requires Unicode escapes</li>
  * </ul>
- * </p>
- * 
+ *
  * @since 3.7
  */
 public class PropertiesFileAutoEditStrategy implements IAutoEditStrategy {

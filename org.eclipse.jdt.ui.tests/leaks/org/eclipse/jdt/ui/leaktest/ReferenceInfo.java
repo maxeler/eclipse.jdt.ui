@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -19,13 +22,12 @@ import org.eclipse.jdt.ui.leaktest.reftracker.ReferencedObject;
 
 /**
  * Result element with information to the link to the root element
- *
  */
 
 public class ReferenceInfo {
 
-	private Object fReference;
-	private BacklinkNode[] fBacklinkNodes;
+	private final Object fReference;
+	private final BacklinkNode[] fBacklinkNodes;
 	private boolean fIsPosibleLeak;
 
 	public ReferenceInfo(ReferencedObject ref) {
@@ -73,12 +75,11 @@ public class ReferenceInfo {
 
 	@Override
 	public String toString() {
-		StringBuffer buf= new StringBuffer();
+		StringBuilder buf= new StringBuilder();
 		buf.append(getReference().getClass().getName()).append('\n');
-		BacklinkNode[] backlinkNodes= getBacklinkNodes();
-		for (int i= 0; i < backlinkNodes.length; i++) {
-			buf.append("  ").append(backlinkNodes[i].getBackLinkString());
-			String value= backlinkNodes[i].getValue().toString();
+		for (BacklinkNode backlinkNode : getBacklinkNodes()) {
+			buf.append("  ").append(backlinkNode.getBackLinkString());
+			String value= backlinkNode.getValue().toString();
 			if (value.length() > 100)
 				value= value.substring(0, 99);
 			buf.append(" -> ").append(value).append('\n');
@@ -88,7 +89,7 @@ public class ReferenceInfo {
 
 	private static class BacklinkNode {
 
-		private Object fValue;
+		private final Object fValue;
 		private final String fBackStrings;
 
 		public BacklinkNode(String str, Object value) {

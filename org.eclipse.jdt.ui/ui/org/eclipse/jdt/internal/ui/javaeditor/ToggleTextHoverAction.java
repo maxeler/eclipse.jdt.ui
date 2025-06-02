@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -43,7 +46,7 @@ public class ToggleTextHoverAction extends TextEditorAction implements IProperty
 	 */
 	public ToggleTextHoverAction() {
 		super(JavaEditorMessages.getBundleForConstructedKeys(), "ToggleTextHover.", null); //$NON-NLS-1$
-		JavaPluginImages.setToolImageDescriptors(this, "jdoc_hover_edit.png"); //$NON-NLS-1$
+		JavaPluginImages.setToolImageDescriptors(this, "jdoc_hover_edit.svg"); //$NON-NLS-1$
 		setActionDefinitionId(IJavaEditorActionDefinitionIds.TOGGLE_TEXT_HOVER);
 		PlatformUI.getWorkbench().getHelpSystem().setHelp(this, IJavaHelpContextIds.TOGGLE_TEXTHOVER_ACTION);
 		update();
@@ -99,7 +102,7 @@ public class ToggleTextHoverAction extends TextEditorAction implements IProperty
 	 */
 	@Override
 	public void propertyChange(PropertyChangeEvent event) {
-		if (event.getProperty().equals(PreferenceConstants.EDITOR_SHOW_HOVER))
+		if (PreferenceConstants.EDITOR_SHOW_HOVER.equals(event.getProperty()))
 			update();
 	}
 }

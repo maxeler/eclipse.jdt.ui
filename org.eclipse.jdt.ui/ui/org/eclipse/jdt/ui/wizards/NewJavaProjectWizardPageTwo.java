@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2022 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,18 +14,17 @@
 package org.eclipse.jdt.ui.wizards;
 
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 
 import org.eclipse.core.filesystem.EFS;
@@ -38,7 +40,6 @@ import org.eclipse.core.runtime.NullProgressMonitor;
 import org.eclipse.core.runtime.OperationCanceledException;
 import org.eclipse.core.runtime.Path;
 import org.eclipse.core.runtime.Status;
-import org.eclipse.core.runtime.SubProgressMonitor;
 
 import org.eclipse.core.resources.IFolder;
 import org.eclipse.core.resources.IProject;
@@ -54,8 +55,13 @@ import org.eclipse.ui.actions.WorkspaceModifyDelegatingOperation;
 
 import org.eclipse.jdt.core.IClasspathEntry;
 import org.eclipse.jdt.core.IJavaProject;
+import org.eclipse.jdt.core.IPackageFragment;
+import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.JavaCore;
+import org.eclipse.jdt.core.JavaModelException;
 
+import org.eclipse.jdt.internal.corext.util.InfoFilesUtil;
+import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
 import org.eclipse.jdt.ui.JavaUI;
@@ -64,6 +70,7 @@ import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.dialogs.StatusInfo;
 import org.eclipse.jdt.internal.ui.util.CoreUtility;
 import org.eclipse.jdt.internal.ui.util.ExceptionHandler;
+import org.eclipse.jdt.internal.ui.util.Progress;
 import org.eclipse.jdt.internal.ui.wizards.ClassPathDetector;
 import org.eclipse.jdt.internal.ui.wizards.NewWizardMessages;
 
@@ -151,7 +158,7 @@ public class NewJavaProjectWizardPageTwo extends JavaCapabilityConfigurationPage
 			public void run(IProgressMonitor monitor) throws InvocationTargetException, InterruptedException {
 				try {
 					if (fIsAutobuild == null) {
-						fIsAutobuild= Boolean.valueOf(CoreUtility.setAutoBuilding(false));
+						fIsAutobuild= CoreUtility.setAutoBuilding(false);
 					}
 					infoStatus= updateProject(monitor);
 				} catch (CoreException e) {
@@ -225,7 +232,7 @@ public class NewJavaProjectWizardPageTwo extends JavaCapabilityConfigurationPage
 			}
 
 			try {
-				createProject(fCurrProject, fCurrProjectLocation, new SubProgressMonitor(monitor, 2));
+				createProject(fCurrProject, fCurrProjectLocation, Progress.subMonitor(monitor, 2));
 			} catch (CoreException e) {
 				if (e.getStatus().getCode() == IResourceStatus.FAILED_READ_METADATA) {
 					result= new StatusInfo(IStatus.INFO, Messages.format(NewWizardMessages.NewJavaProjectWizardPageTwo_DeleteCorruptProjectFile_message, e.getLocalizedMessage()));
@@ -244,8 +251,8 @@ public class NewJavaProjectWizardPageTwo extends JavaCapabilityConfigurationPage
 				throw new OperationCanceledException();
 			}
 
-			initializeBuildPath(JavaCore.create(fCurrProject), new SubProgressMonitor(monitor, 2));
-			configureJavaProject(new SubProgressMonitor(monitor, 3)); // create the Java project to allow the use of the new source folder page
+			initializeBuildPath(JavaCore.create(fCurrProject), Progress.subMonitor(monitor, 2));
+			configureJavaProject(Progress.subMonitor(monitor, 3)); // create the Java project to allow the use of the new source folder page
 		} finally {
 			monitor.done();
 		}
@@ -274,7 +281,7 @@ public class NewJavaProjectWizardPageTwo extends JavaCapabilityConfigurationPage
 
 			if (fKeepContent) {
 				if (!project.getFile(FILENAME_CLASSPATH).exists()) {
-					final ClassPathDetector detector= new ClassPathDetector(fCurrProject, new SubProgressMonitor(monitor, 2));
+					final ClassPathDetector detector= new ClassPathDetector(fCurrProject, Progress.subMonitor(monitor, 2));
 					entries= detector.getClasspath();
 					outputLocation= detector.getOutputLocation();
 					if (entries.length == 0)
@@ -286,24 +293,23 @@ public class NewJavaProjectWizardPageTwo extends JavaCapabilityConfigurationPage
 				List<IClasspathEntry> cpEntries= new ArrayList<>();
 				IWorkspaceRoot root= project.getWorkspace().getRoot();
 
-				IClasspathEntry[] sourceClasspathEntries= fFirstPage.getSourceClasspathEntries();
-				for (int i= 0; i < sourceClasspathEntries.length; i++) {
-					IPath path= sourceClasspathEntries[i].getPath();
+				for (IClasspathEntry sourceClasspathEntry : fFirstPage.getSourceClasspathEntries()) {
+					IPath path= sourceClasspathEntry.getPath();
 					if (path.segmentCount() > 1) {
 						IFolder folder= root.getFolder(path);
-						CoreUtility.createFolder(folder, true, true, new SubProgressMonitor(monitor, 1));
+						CoreUtility.createFolder(folder, true, true, Progress.subMonitor(monitor, 1));
 					}
-					cpEntries.add(sourceClasspathEntries[i]);
+					cpEntries.add(sourceClasspathEntry);
 				}
 
-				cpEntries.addAll(Arrays.asList(fFirstPage.getDefaultClasspathEntries()));
+				cpEntries.addAll(0, Arrays.asList(fFirstPage.getDefaultClasspathEntries()));
 
 				entries= cpEntries.toArray(new IClasspathEntry[cpEntries.size()]);
 
 				outputLocation= fFirstPage.getOutputLocation();
 				if (outputLocation.segmentCount() > 1) {
 					IFolder folder= root.getFolder(outputLocation);
-					CoreUtility.createDerivedFolder(folder, true, true, new SubProgressMonitor(monitor, 1));
+					CoreUtility.createDerivedFolder(folder, true, true, Progress.subMonitor(monitor, 1));
 				}
 			}
 			if (monitor.isCanceled()) {
@@ -330,11 +336,9 @@ public class NewJavaProjectWizardPageTwo extends JavaCapabilityConfigurationPage
 		fOrginalFolders= new HashSet<>();
 
 		try {
-			IFileStore[] children= EFS.getStore(projectLocation).childStores(EFS.NONE, null);
-			for (int i= 0; i < children.length; i++) {
-				IFileStore child= children[i];
+			for (IFileStore child : EFS.getStore(projectLocation).childStores(EFS.NONE, null)) {
 				IFileInfo info= child.fetchInfo();
-				if (info.isDirectory() && info.exists() && !fOrginalFolders.contains(child.getName())) {
+				if (info.isDirectory() && info.exists()) {
 					fOrginalFolders.add(child);
 				}
 			}
@@ -356,15 +360,12 @@ public class NewJavaProjectWizardPageTwo extends JavaCapabilityConfigurationPage
 						foldersToKeep.add(canonicalFileStore);
 					}
 				}
-			} catch (IOException e) {
-			} catch (CoreException e) {
+			} catch (IOException | CoreException e) {
 			}
 		}
 
 		try {
-			IFileStore[] children= EFS.getStore(projectLocation).childStores(EFS.NONE, null);
-			for (int i= 0; i < children.length; i++) {
-				IFileStore child= children[i];
+			for (IFileStore child : EFS.getStore(projectLocation).childStores(EFS.NONE, null)) {
 				IFileInfo info= child.fetchInfo();
 				if (info.isDirectory() && info.exists() && !foldersToKeep.contains(child)) {
 					child.delete(EFS.NONE, null);
@@ -372,8 +373,7 @@ public class NewJavaProjectWizardPageTwo extends JavaCapabilityConfigurationPage
 				}
 			}
 
-			for (Iterator<IFileStore> iterator= fOrginalFolders.iterator(); iterator.hasNext();) {
-				IFileStore deleted= iterator.next();
+			for (IFileStore deleted : fOrginalFolders) {
 				deleted.mkdir(EFS.NONE, null);
 			}
 		} catch (CoreException e) {
@@ -403,9 +403,9 @@ public class NewJavaProjectWizardPageTwo extends JavaCapabilityConfigurationPage
 		monitor.beginTask("", ticks); //$NON-NLS-1$
 		try {
 			IFileStore projectFile= EFS.getStore(projectLocation).getChild(FILENAME_PROJECT);
-			projectFile.delete(EFS.NONE, new SubProgressMonitor(monitor, 1));
+			projectFile.delete(EFS.NONE, Progress.subMonitor(monitor, 1));
 			if (fDotProjectBackup != null) {
-				copyFile(fDotProjectBackup, projectFile, new SubProgressMonitor(monitor, 1));
+				copyFile(fDotProjectBackup, projectFile, Progress.subMonitor(monitor, 1));
 			}
 		} catch (IOException e) {
 			IStatus status= new Status(IStatus.ERROR, JavaUI.ID_PLUGIN, IStatus.ERROR, NewWizardMessages.NewJavaProjectWizardPageTwo_problem_restore_project, e);
@@ -413,9 +413,9 @@ public class NewJavaProjectWizardPageTwo extends JavaCapabilityConfigurationPage
 		}
 		try {
 			IFileStore classpathFile= EFS.getStore(projectLocation).getChild(FILENAME_CLASSPATH);
-			classpathFile.delete(EFS.NONE, new SubProgressMonitor(monitor, 1));
+			classpathFile.delete(EFS.NONE, Progress.subMonitor(monitor, 1));
 			if (fDotClasspathBackup != null) {
-				copyFile(fDotClasspathBackup, classpathFile, new SubProgressMonitor(monitor, 1));
+				copyFile(fDotClasspathBackup, classpathFile, Progress.subMonitor(monitor, 1));
 			}
 		} catch (IOException e) {
 			IStatus status= new Status(IStatus.ERROR, JavaUI.ID_PLUGIN, IStatus.ERROR, NewWizardMessages.NewJavaProjectWizardPageTwo_problem_restore_classpath, e);
@@ -435,33 +435,14 @@ public class NewJavaProjectWizardPageTwo extends JavaCapabilityConfigurationPage
 	}
 
 	private void copyFile(IFileStore source, File target) throws IOException, CoreException {
-		InputStream is= source.openInputStream(EFS.NONE, null);
-		FileOutputStream os= new FileOutputStream(target);
-		copyFile(is, os);
+		try(InputStream is= source.openInputStream(EFS.NONE, null)) {
+			Files.copy(is, target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+		}
 	}
 
 	private void copyFile(File source, IFileStore target, IProgressMonitor monitor) throws IOException, CoreException {
-		FileInputStream is= new FileInputStream(source);
-		OutputStream os= target.openOutputStream(EFS.NONE, monitor);
-		copyFile(is, os);
-	}
-
-	private void copyFile(InputStream is, OutputStream os) throws IOException {
-		try {
-			byte[] buffer = new byte[8192];
-			while (true) {
-				int bytesRead= is.read(buffer);
-				if (bytesRead == -1)
-					break;
-
-				os.write(buffer, 0, bytesRead);
-			}
-		} finally {
-			try {
-				is.close();
-			} finally {
-				os.close();
-			}
+		try(OutputStream os= target.openOutputStream(EFS.NONE, monitor)){
+			Files.copy(source.toPath(), os);
 		}
 	}
 
@@ -476,16 +457,16 @@ public class NewJavaProjectWizardPageTwo extends JavaCapabilityConfigurationPage
 		try {
 			monitor.beginTask(NewWizardMessages.NewJavaProjectWizardPageTwo_operation_create, 3);
 			if (fCurrProject == null) {
-				updateProject(new SubProgressMonitor(monitor, 1));
+				updateProject(Progress.subMonitor(monitor, 1));
 			}
 			String newProjectCompliance= fKeepContent ? null : fFirstPage.getCompilerCompliance();
-			configureJavaProject(newProjectCompliance, new SubProgressMonitor(monitor, 2));
-			
+			configureJavaProject(newProjectCompliance, Progress.subMonitor(monitor, 2));
+			createJavaProjectModuleInfoFile();
 		} finally {
 			monitor.done();
 			fCurrProject= null;
 			if (fIsAutobuild != null) {
-				CoreUtility.setAutoBuilding(fIsAutobuild.booleanValue());
+				CoreUtility.setAutoBuilding(fIsAutobuild);
 				fIsAutobuild= null;
 			}
 		}
@@ -515,12 +496,7 @@ public class NewJavaProjectWizardPageTwo extends JavaCapabilityConfigurationPage
 			return;
 		}
 
-		IRunnableWithProgress op= new IRunnableWithProgress() {
-			@Override
-			public void run(IProgressMonitor monitor) throws InvocationTargetException, InterruptedException {
-				doRemoveProject(monitor);
-			}
-		};
+		IRunnableWithProgress op= this::doRemoveProject;
 
 		try {
 			getContainer().run(true, true, new WorkspaceModifyDelegatingOperation(op));
@@ -547,11 +523,11 @@ public class NewJavaProjectWizardPageTwo extends JavaCapabilityConfigurationPage
 				if (!removeContent) {
 					restoreExistingFolders(projLoc);
 				}
-				fCurrProject.delete(removeContent, false, new SubProgressMonitor(monitor, 2));
+				fCurrProject.delete(removeContent, false, Progress.subMonitor(monitor, 2));
 
-				restoreExistingFiles(projLoc, new SubProgressMonitor(monitor, 1));
+				restoreExistingFiles(projLoc, Progress.subMonitor(monitor, 1));
 			} finally {
-				CoreUtility.setAutoBuilding(fIsAutobuild.booleanValue()); // fIsAutobuild must be set
+				CoreUtility.setAutoBuilding(fIsAutobuild); // fIsAutobuild must be set
 				fIsAutobuild= null;
 			}
 		} catch (CoreException e) {
@@ -570,5 +546,46 @@ public class NewJavaProjectWizardPageTwo extends JavaCapabilityConfigurationPage
 		if (fCurrProject != null) {
 			removeProvisonalProject();
 		}
+	}
+
+	@Override
+	public void dispose() {
+		super.dispose();
+	}
+
+	private void createJavaProjectModuleInfoFile() throws CoreException{
+		boolean createModuleInfoFile= fFirstPage.getCreateModuleInfoFile();
+		IPackageFragmentRoot packageFragmentRoot= getPackageFragmentRoot();
+		IPackageFragment pkgFragment= (packageFragmentRoot == null) ? null : packageFragmentRoot.getPackageFragment(""); //$NON-NLS-1$
+		if (createModuleInfoFile && pkgFragment != null) {
+			String moduleName= fFirstPage.getModuleName();
+			String moduleContent= "module " + moduleName + " {" +  System.lineSeparator() + "}"; //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+			InfoFilesUtil.createInfoJavaFile(JavaModelUtil.MODULE_INFO_JAVA, moduleContent, pkgFragment, fFirstPage.getGenerateCommentsInModuleInfoFile(), new NullProgressMonitor());
+		}
+	}
+
+	private IPackageFragmentRoot getPackageFragmentRoot() {
+		IJavaProject javaProject= getJavaProject();
+		try {
+			IPackageFragmentRoot[] packageFragmentRoots= javaProject.getPackageFragmentRoots();
+			List<IPackageFragmentRoot> packageFragmentRootsAsList= new ArrayList<>(Arrays.asList(packageFragmentRoots));
+			for (IPackageFragmentRoot packageFragmentRoot : packageFragmentRoots) {
+				IResource res= packageFragmentRoot.getCorrespondingResource();
+				if (res == null || res.getType() != IResource.FOLDER || packageFragmentRoot.getKind() != IPackageFragmentRoot.K_SOURCE) {
+					packageFragmentRootsAsList.remove(packageFragmentRoot);
+				}
+			}
+			packageFragmentRoots= packageFragmentRootsAsList.toArray(new IPackageFragmentRoot[packageFragmentRootsAsList.size()]);
+
+			IPackageFragmentRoot targetPkgFragmentRoot= null;
+
+			if (packageFragmentRoots.length > 0) {
+				targetPkgFragmentRoot= packageFragmentRoots[0];
+			}
+			return targetPkgFragmentRoot;
+		} catch (JavaModelException e) {
+			return null;
+		}
+
 	}
 }

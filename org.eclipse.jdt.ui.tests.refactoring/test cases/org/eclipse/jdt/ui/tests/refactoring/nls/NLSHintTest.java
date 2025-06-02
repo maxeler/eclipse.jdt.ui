@@ -1,21 +1,27 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.ui.tests.refactoring.nls;
 
+import static org.junit.Assert.assertEquals;
+
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 
-import junit.framework.Test;
-import junit.framework.TestCase;
-import junit.framework.TestSuite;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
 
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 
@@ -34,63 +40,57 @@ import org.eclipse.jdt.core.dom.CompilationUnit;
 import org.eclipse.jdt.internal.corext.refactoring.nls.NLSHint;
 import org.eclipse.jdt.internal.corext.refactoring.typeconstraints.ASTCreator;
 
-import org.eclipse.jdt.ui.tests.core.ProjectTestSetup;
+import org.eclipse.jdt.ui.tests.core.rules.ProjectTestSetup;
 
-public class NLSHintTest extends TestCase {
-
-	private static final Class<NLSHintTest> THIS= NLSHintTest.class;
+public class NLSHintTest {
+	@Rule
+	public ProjectTestSetup pts= new ProjectTestSetup();
 
     private IJavaProject javaProject;
 
     private IPackageFragmentRoot fSourceFolder;
 
     private final static String TEST_KLAZZ =
-        "public class Test {" +
-        "	private String str=TestMessages.getString(\"whateverKey\");//$NON-NLS-1$\n" +
-        "}\n";
+        """
+		public class Test {\
+			private String str=TestMessages.getString("whateverKey");//$NON-NLS-1$
+		}
+		""";
 
     private final static String ACCESSOR_KLAZZ =
-		"public class TestMessages {\n" +
-		"	private static final String BUNDLE_NAME = \"test.test\";//$NON-NLS-1$\n" +
-		"	public static String getString(String s) {" +
-		"		return \"\";\n" +
-		"	}\n" +
-		"}\n";
+		"""
+		public class TestMessages {
+			private static final String BUNDLE_NAME = "test.test";//$NON-NLS-1$
+			public static String getString(String s) {\
+				return "";
+			}
+		}
+		""";
 
-
-    public NLSHintTest(String arg) {
-        super(arg);
-    }
-
-	public static Test suite() {
-		return setUpTest(new TestSuite(THIS));
-	}
-
-	public static Test setUpTest(Test test) {
-		return new ProjectTestSetup(test);
-	}
-
-    @Override
-	protected void setUp() throws Exception {
-        javaProject = ProjectTestSetup.getProject();
+    @Before
+	public void setUp() throws Exception {
+        javaProject = pts.getProject();
         fSourceFolder = JavaProjectHelper.addSourceContainer(javaProject, "src");
     }
 
-    @Override
-	protected void tearDown() throws Exception {
-        JavaProjectHelper.clear(javaProject, ProjectTestSetup.getDefaultClasspath());
+    @After
+	public void tearDown() throws Exception {
+        JavaProjectHelper.clear(javaProject, pts.getDefaultClasspath());
     }
 
     /*
      * documents bug 57622.
      */
-    public void testNlsedButNotTranslated() throws Exception {
+	@Test
+	public void nlsedButNotTranslated() throws Exception {
     	IPackageFragment pack = fSourceFolder.createPackageFragment("test", false, null);
     	String klazz =
-    		"package test;\n" +
-    		"public class Test {" +
-			"	private String str=\"whateverKey\";//$NON-NLS-1$\n" +
-			"}\n";
+    		"""
+			package test;
+			public class Test {\
+				private String str="whateverKey";//$NON-NLS-1$
+			}
+			""";
     	ICompilationUnit cu= pack.createCompilationUnit("Test.java", klazz, false, null);
         NLSHint hint = createNLSHint(cu);
         assertEquals("Messages", hint.getAccessorClassName());
@@ -99,13 +99,16 @@ public class NLSHintTest extends TestCase {
     /*
      * documents bug 59074
      */
-    public void testLooksLikeAccessor() throws Exception {
+	@Test
+	public void looksLikeAccessor() throws Exception {
         IPackageFragment pack = fSourceFolder.createPackageFragment("test", false, null);
         String klazz =
-            "package test;\n" +
-            "public class Test {\n" +
-            "	String[] foo = {\"ab\", String.valueOf(Boolean.valueOf(\"cd\")), \"de\"}; //$NON-NLS-1$ //$NON-NLS-2$\n" +
-			"}\n";
+            """
+			package test;
+			public class Test {
+				String[] foo = {"ab", String.valueOf(Boolean.valueOf("cd")), "de"}; //$NON-NLS-1$ //$NON-NLS-2$
+			}
+			""";
         ICompilationUnit cu= pack.createCompilationUnit("Test.java", klazz, false, null);
         NLSHint hint = createNLSHint(cu);
         assertEquals("Messages", hint.getAccessorClassName());
@@ -117,13 +120,16 @@ public class NLSHintTest extends TestCase {
     /*
      * nlsed-String must be an argument of method.
      */
-    public void testNoAccessorClassHint1() throws Exception {
+	@Test
+	public void noAccessorClassHint1() throws Exception {
     	IPackageFragment pack = fSourceFolder.createPackageFragment("test", false, null);
     	String klazz =
-    		"package test;\n" +
-    		"public class Test {" +
-			"	private String str=\"whateverKey\".toString();//$NON-NLS-1$\n" +
-			"}\n";
+    		"""
+			package test;
+			public class Test {\
+				private String str="whateverKey".toString();//$NON-NLS-1$
+			}
+			""";
     	ICompilationUnit cu= pack.createCompilationUnit("Test.java", klazz, false, null);
         NLSHint hint = createNLSHint(cu);
         assertEquals("Messages", hint.getAccessorClassName());
@@ -132,19 +138,24 @@ public class NLSHintTest extends TestCase {
     /*
      * method has no necessary static modifier.
      */
-    public void testNoAccessorClassHint2() throws Exception {
+	@Test
+	public void noAccessorClassHint2() throws Exception {
     	IPackageFragment pack = fSourceFolder.createPackageFragment("test", false, null);
     	String klazz =
-    		"package test;\n" +
-    		"public class Test {" +
-			"	private String str=new Wrong().meth(\"whatever\");//$NON-NLS-1$\n" +
-			"}\n";
+    		"""
+			package test;
+			public class Test {\
+				private String str=new Wrong().meth("whatever");//$NON-NLS-1$
+			}
+			""";
 
     	String klazz2 =
-    		"package test;\n" +
-			"public class Wrong {\n" +
-			"	public void meth(String str) {};\n" +
-			"}\n";
+    		"""
+			package test;
+			public class Wrong {
+				public void meth(String str) {};
+			}
+			""";
     	ICompilationUnit cu= pack.createCompilationUnit("Wrong.java", klazz2, false, null);
     	cu= pack.createCompilationUnit("Test.java", klazz, false, null);
 
@@ -155,7 +166,8 @@ public class NLSHintTest extends TestCase {
     /*
      * accessor class does not exist.
      */
-    public void testNoAccessorClassHint3() throws Exception {
+	@Test
+	public void noAccessorClassHint3() throws Exception {
         IPackageFragment pack = fSourceFolder.createPackageFragment("test", false, null);
         String klazz = "package test;\n" + TEST_KLAZZ;
         ICompilationUnit cu= pack.createCompilationUnit("Test.java", klazz, false, null);
@@ -163,7 +175,8 @@ public class NLSHintTest extends TestCase {
         assertEquals("Messages", hint.getAccessorClassName());
     }
 
-    public void testAccessorClassAndPackageHint() throws Exception {
+	@Test
+	public void accessorClassAndPackageHint() throws Exception {
         IPackageFragment pack = fSourceFolder.createPackageFragment("test", false, null);
         String klazz = "package test;\n" + TEST_KLAZZ;
         ICompilationUnit cu= pack.createCompilationUnit("Test.java", klazz, false, null);
@@ -176,7 +189,8 @@ public class NLSHintTest extends TestCase {
         assertEquals(pack, hint.getAccessorClassPackage());
     }
 
-	public void testPackageHintWithNoPackage() throws Exception {
+	@Test
+	public void packageHintWithNoPackage() throws Exception {
         IPackageFragment pack = fSourceFolder.createPackageFragment("", false, null);
         ICompilationUnit cu= pack.createCompilationUnit("Test.java", TEST_KLAZZ, false, null);
 
@@ -186,7 +200,8 @@ public class NLSHintTest extends TestCase {
         assertEquals(pack, hint.getAccessorClassPackage());
     }
 
-    public void testPackageHintWithDifferentPackages() throws Exception {
+	@Test
+	public void packageHintWithDifferentPackages() throws Exception {
         IPackageFragment pack = fSourceFolder.createPackageFragment("test", false, null);
         String klazz =
             "package test;\n" +
@@ -202,7 +217,8 @@ public class NLSHintTest extends TestCase {
         assertEquals(fooPackage, hint.getAccessorClassPackage());
     }
 
-    public void testResourceBundleHint() throws Exception {
+	@Test
+	public void resourceBundleHint() throws Exception {
         IPackageFragment pack = fSourceFolder.createPackageFragment("test", false, null);
         String klazz = "package test;\n" + TEST_KLAZZ;
         ICompilationUnit cu= pack.createCompilationUnit("Test.java", klazz, false, null);
@@ -213,7 +229,8 @@ public class NLSHintTest extends TestCase {
         assertEquals("test.properties", hint.getResourceBundleName());
     }
 
-    public void testResourceBundleHintWithDifferentPackagesAndClassGetName() throws Exception {
+	@Test
+	public void resourceBundleHintWithDifferentPackagesAndClassGetName() throws Exception {
         IPackageFragment pack = fSourceFolder.createPackageFragment("test", false, null);
         String klazz =
             "package test;\n" +
@@ -223,20 +240,24 @@ public class NLSHintTest extends TestCase {
 
         IPackageFragment fooPackage = fSourceFolder.createPackageFragment("test.foo", false, null);
         klazz =
-            "package test.foo;\n" +
-            "public class TestMessages {\n" +
-            "	private static final String BUNDLE_NAME = TestMessages.class.getName();\n" +
-            "	public static String getString(String s) {\n" +
-            "		return \"\"\n;" +
-            "	}\n" +
-            "}\n";
+            """
+				package test.foo;
+				public class TestMessages {
+					private static final String BUNDLE_NAME = TestMessages.class.getName();
+					public static String getString(String s) {
+						return ""
+				;\
+					}
+				}
+				""";
         fooPackage.createCompilationUnit("TestMessages.java", klazz, false, null);
 
         NLSHint hint = createNLSHint(cu);
         assertEquals("TestMessages.properties", hint.getResourceBundleName());
     }
 
-    public void testResourceBundlePackageHint() throws Exception {
+	@Test
+	public void resourceBundlePackageHint() throws Exception {
         IPackageFragment pack = fSourceFolder.createPackageFragment("test", false, null);
         String klazz =
             "package test;\n" +
@@ -252,7 +273,8 @@ public class NLSHintTest extends TestCase {
         assertEquals(pack, hint.getResourceBundlePackage());
     }
 
-    public void testResourceBundlePackageHintWithClassGetName() throws Exception {
+	@Test
+	public void resourceBundlePackageHintWithClassGetName() throws Exception {
         IPackageFragment pack = fSourceFolder.createPackageFragment("test", false, null);
         String klazz =
             "package test;\n" +
@@ -262,13 +284,16 @@ public class NLSHintTest extends TestCase {
 
         IPackageFragment fooPackage = fSourceFolder.createPackageFragment("test.foo", false, null);
         klazz =
-            "package test.foo;\n" +
-            "public class TestMessages {\n" +
-            "	private static final String BUNDLE_NAME = TestMessages.class.getName();\n" +
-            "	public static String getString(String s) {\n" +
-            "		return \"\"\n;" +
-            "	}\n" +
-            "}\n";
+            """
+				package test.foo;
+				public class TestMessages {
+					private static final String BUNDLE_NAME = TestMessages.class.getName();
+					public static String getString(String s) {
+						return ""
+				;\
+					}
+				}
+				""";
         fooPackage.createCompilationUnit("TestMessages.java", klazz, false, null);
 
         createResource(fooPackage, "TestMessages.properties", "a=0");
@@ -279,7 +304,8 @@ public class NLSHintTest extends TestCase {
 
 
 
-    public void testPackageHintWithoutPreviousNLSing() throws Exception {
+	@Test
+	public void packageHintWithoutPreviousNLSing() throws Exception {
         IPackageFragment pack = fSourceFolder.createPackageFragment("test", false, null);
         String klazz = "package test;\n" + TEST_KLAZZ;
         ICompilationUnit cu= pack.createCompilationUnit("Test.java", klazz, false, null);
@@ -292,9 +318,9 @@ public class NLSHintTest extends TestCase {
     private IFile createResource(IPackageFragment pack, String resourceName, String content) throws Exception {
 	    IPath path = pack.getPath().append(resourceName);
 	    IFile file = ResourcesPlugin.getWorkspace().getRoot().getFile(path);
-	    InputStream is = new ByteArrayInputStream(content.getBytes());
-	    file.create(is, true, new NullProgressMonitor());
-	    is.close();
+		try (InputStream is = new ByteArrayInputStream(content.getBytes())) {
+			file.create(is, true, new NullProgressMonitor());
+		}
         return file;
 	}
 

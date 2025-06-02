@@ -1,18 +1,26 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.ui.tests.wizardapi;
 
-import junit.framework.Test;
-import junit.framework.TestCase;
-import junit.framework.TestSuite;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+
+import org.eclipse.core.tests.harness.FussyProgressMonitor;
 
 import org.eclipse.core.runtime.IPath;
 
@@ -33,14 +41,9 @@ import org.eclipse.jdt.launching.JavaRuntime;
 import org.eclipse.jdt.ui.PreferenceConstants;
 import org.eclipse.jdt.ui.wizards.NewJavaProjectWizardPage;
 
-public class NewJavaProjectWizardTest extends TestCase {
+public class NewJavaProjectWizardTest {
 
-
-	public static Test suite() {
-		return new TestSuite(NewJavaProjectWizardTest.class);
-	}
-
-	private class TestNewJavaProjectWizardPage extends NewJavaProjectWizardPage {
+	private static class TestNewJavaProjectWizardPage extends NewJavaProjectWizardPage {
 
 		private IProject fNewProject;
 
@@ -74,24 +77,13 @@ public class NewJavaProjectWizardTest extends TestCase {
 
 	}
 
-
 	private static final String PROJECT_NAME = "DummyProject";
 	private static final String OTHER_PROJECT_NAME = "OtherProject";
 
-
 	private TestNewJavaProjectWizardPage fWizardPage;
 
-	public NewJavaProjectWizardTest(String name) {
-		super(name);
-	}
-
-	/**
-	 * @see TestCase#setUp()
-	 */
-	@Override
-	protected void setUp() throws Exception {
-		super.setUp();
-
+	@Before
+	public void setUp() throws Exception {
 		IWorkspaceRoot root= ResourcesPlugin.getWorkspace().getRoot();
 
 		IProject project= root.getProject(PROJECT_NAME);
@@ -100,11 +92,8 @@ public class NewJavaProjectWizardTest extends TestCase {
 		fWizardPage.setProjectHandle(project);
 	}
 
-	/**
-	 * @see TestCase#tearDown()
-	 */
-	@Override
-	protected void tearDown() throws Exception {
+	@After
+	public void tearDown() throws Exception {
 		IWorkspaceRoot root= ResourcesPlugin.getWorkspace().getRoot();
 		IProject project= root.getProject(PROJECT_NAME);
 		if (project.exists()) {
@@ -116,7 +105,6 @@ public class NewJavaProjectWizardTest extends TestCase {
 			project.delete(true, null);
 		}
 
-		super.tearDown();
 	}
 
 	private IPath getJREEntryPath() {
@@ -127,7 +115,7 @@ public class NewJavaProjectWizardTest extends TestCase {
 	private void assertBasicBuildPath(IProject project, IPath outputLocation, IClasspathEntry[] classpath) {
 		assertNotNull("a", outputLocation);
 		assertNotNull("b", classpath);
-		assertTrue("c", classpath.length == 2);
+		assertEquals("c", 2, classpath.length);
 
 		if (PreferenceConstants.getPreferenceStore().getBoolean(PreferenceConstants.SRCBIN_FOLDERS_IN_NEWPROJ)) {
 			assertEquals("d", outputLocation, project.getFolder("bin").getFullPath());
@@ -139,6 +127,7 @@ public class NewJavaProjectWizardTest extends TestCase {
 		assertEquals("h", classpath[1].getPath(), getJREEntryPath());
 	}
 
+	@Test
 	public void testBasicSet() throws Exception {
 		fWizardPage.initBuildPath();
 		IProject project= fWizardPage.getProjectHandle();
@@ -148,12 +137,15 @@ public class NewJavaProjectWizardTest extends TestCase {
 		assertBasicBuildPath(project, outputLocation, classpath);
 	}
 
-
+	@Test
 	public void testBasicCreate() throws Exception {
 		IProject project= fWizardPage.getProjectHandle();
 
 		IRunnableWithProgress op= new WorkspaceModifyDelegatingOperation(fWizardPage.getRunnable());
-		op.run(null);
+		FussyProgressMonitor testMonitor= new FussyProgressMonitor();
+		op.run(testMonitor);
+		testMonitor.assertUsedUp();
+
 
 		IJavaProject jproj= fWizardPage.getNewJavaProject();
 
@@ -164,6 +156,7 @@ public class NewJavaProjectWizardTest extends TestCase {
 		assertBasicBuildPath(jproj.getProject(), outputLocation, classpath);
 	}
 
+	@Test
 	public void testProjectChange() throws Exception {
 		fWizardPage.initBuildPath();
 		IProject project= fWizardPage.getProjectHandle();
@@ -179,7 +172,10 @@ public class NewJavaProjectWizardTest extends TestCase {
 		fWizardPage.setProjectHandle(otherProject);
 
 		IRunnableWithProgress op= new WorkspaceModifyDelegatingOperation(fWizardPage.getRunnable());
-		op.run(null);
+		FussyProgressMonitor testMonitor= new FussyProgressMonitor();
+		op.run(testMonitor);
+		testMonitor.assertUsedUp();
+
 
 		IJavaProject jproj= fWizardPage.getNewJavaProject();
 
@@ -193,7 +189,7 @@ public class NewJavaProjectWizardTest extends TestCase {
 	private void assertUserBuildPath(IProject project, IPath outputLocation, IClasspathEntry[] classpath) {
 		assertNotNull("a", outputLocation);
 		assertNotNull("b", classpath);
-		assertTrue("c", classpath.length == 3);
+		assertEquals("c", 3, classpath.length);
 
 		assertEquals("d", outputLocation, project.getFolder("dbin").getFullPath());
 		assertEquals("e", classpath[0].getPath(), project.getFolder("dsrc1").getFullPath());
@@ -201,6 +197,7 @@ public class NewJavaProjectWizardTest extends TestCase {
 		assertEquals("g", classpath[2].getPath(), getJREEntryPath());
 	}
 
+	@Test
 	public void testUserSet() throws Exception {
 		IProject project= fWizardPage.getProjectHandle();
 
@@ -228,6 +225,7 @@ public class NewJavaProjectWizardTest extends TestCase {
 		assertBasicBuildPath(project, outputLocation1, classpath1);
 	}
 
+	@Test
 	public void testUserCreate() throws Exception {
 		IProject project= fWizardPage.getProjectHandle();
 
@@ -242,7 +240,10 @@ public class NewJavaProjectWizardTest extends TestCase {
 		fWizardPage.setDefaultClassPath(entries, true);
 
 		IRunnableWithProgress op= new WorkspaceModifyDelegatingOperation(fWizardPage.getRunnable());
-		op.run(null);
+		FussyProgressMonitor testMonitor= new FussyProgressMonitor();
+		op.run(testMonitor);
+		testMonitor.assertUsedUp();
+
 
 		IJavaProject jproj= fWizardPage.getNewJavaProject();
 
@@ -253,6 +254,7 @@ public class NewJavaProjectWizardTest extends TestCase {
 		assertUserBuildPath(jproj.getProject(), outputLocation, classpath);
 	}
 
+	@Test
 	public void testReadExisting() throws Exception {
 		IProject project= fWizardPage.getProjectHandle();
 
@@ -266,7 +268,10 @@ public class NewJavaProjectWizardTest extends TestCase {
 		fWizardPage.setDefaultClassPath(entries, true);
 
 		IRunnableWithProgress op= new WorkspaceModifyDelegatingOperation(fWizardPage.getRunnable());
-		op.run(null);
+		FussyProgressMonitor testMonitor= new FussyProgressMonitor();
+		op.run(testMonitor);
+		testMonitor.assertUsedUp();
+
 
 		IProject proj= fWizardPage.getNewJavaProject().getProject();
 
@@ -282,11 +287,15 @@ public class NewJavaProjectWizardTest extends TestCase {
 		assertUserBuildPath(project, outputLocation1, classpath1);
 	}
 
+	@Test
 	public void testExistingOverwrite() throws Exception {
 		IProject project= fWizardPage.getProjectHandle();
 
 		IRunnableWithProgress op= new WorkspaceModifyDelegatingOperation(fWizardPage.getRunnable());
-		op.run(null);
+		FussyProgressMonitor testMonitor= new FussyProgressMonitor();
+		op.run(testMonitor);
+		testMonitor.assertUsedUp();
+
 
 		IPath folderPath= project.getFolder("dbin").getFullPath();
 		IClasspathEntry[] entries= new IClasspathEntry[] {
@@ -308,6 +317,3 @@ public class NewJavaProjectWizardTest extends TestCase {
 		assertUserBuildPath(project, outputLocation1, classpath1);
 	}
 }
-
-
-

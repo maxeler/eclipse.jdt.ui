@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2006 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -19,7 +22,7 @@ import org.eclipse.jface.text.source.translation.ITagHandler;
 import org.eclipse.jface.text.source.translation.ITranslatorResultCollector;
 
 /**
- * 
+ *
  * @since 3.0
  */
 public class Jsp2JavaTagHandler implements ITagHandler {
@@ -32,31 +35,26 @@ public class Jsp2JavaTagHandler implements ITagHandler {
 	private String fSource;
 	private boolean fInDeclaration;
 	private boolean fInJavaSection;
-	
 
-	/*
-	 * @see org.eclipse.jface.text.source.ITagHandler#canHandleTag(java.lang.String)
-	 */
+
+	@Override
 	public boolean canHandleTag(String tag) {
 		return true;
 	}
 
-	/*
-	 * @see org.eclipse.jface.text.source.ITagHandler#canHandleText(java.lang.String)
-	 */
+	@Override
 	public boolean canHandleText(String text) {
 		return true;
 	}
 
+	@Override
 	public void reset(String startTag)  {
 		fInUseBean= "jsp:useBean".equals(startTag); //$NON-NLS-1$
 		fInTagLib= "c:out".equals(startTag); //$NON-NLS-1$
 		fInJavaSection= "<%".equals(startTag); //$NON-NLS-1$
 		fInDeclaration= "<%!".equals(startTag); //$NON-NLS-1$
 	}
-	/*
-	 * @see org.eclipse.jface.text.source.ITagHandler#addAttribute(java.lang.String, java.lang.String)
-	 */
+	@Override
 	public void addAttribute(String name, String value, int sourceLineNumber) {
 		if (fInUseBean) {
 			if ("id".equals(name)) //$NON-NLS-1$
@@ -71,16 +69,14 @@ public class Jsp2JavaTagHandler implements ITagHandler {
 			fSource= value;
 	}
 
-	/*
-	 * @see org.eclipse.jface.text.source.ITagHandler#backTranslateOffsetInLine(java.lang.String, int)
-	 */
+	@Override
 	public int backTranslateOffsetInLine(String originalLine, String translatedLine, int offsetInTranslatedLine) {
 		int javaPartitionStart= 0;
-		if (originalLine.indexOf("<%") != -1) //$NON-NLS-1$
+		if (originalLine.contains("<%")) //$NON-NLS-1$
 			javaPartitionStart= handleJavaSection(originalLine, offsetInTranslatedLine);
-		else if (originalLine.indexOf("<jsp:useBean id=\"") != -1)  { //$NON-NLS-1$
+		else if (originalLine.contains("<jsp:useBean id=\""))  { //$NON-NLS-1$
 			javaPartitionStart= handleUseBeanTag(originalLine, offsetInTranslatedLine);
-		} else if (originalLine.indexOf("<c:out value=\"${") != -1)  { //$NON-NLS-1$
+		} else if (originalLine.contains("<c:out value=\"${"))  { //$NON-NLS-1$
 			javaPartitionStart= handleTagLib(originalLine, offsetInTranslatedLine);
 		}
 		return javaPartitionStart;
@@ -94,7 +90,7 @@ public class Jsp2JavaTagHandler implements ITagHandler {
 		int javaFileOffset= "System.out.println(".length(); //$NON-NLS-1$
 		return jspLineStr.indexOf("<c:out value=\"${") + 16 - javaFileOffset; //$NON-NLS-1$
 	}
-	
+
 	/*
 	 * This is a good example where the relative line offset in the Java
 	 * document cannot be directly mapped back to Jsp document.
@@ -108,26 +104,24 @@ public class Jsp2JavaTagHandler implements ITagHandler {
 
 		int typeStart= jspLineStr.indexOf("class=\"") + 7; //$NON-NLS-1$
 		int typeLength= Math.max(0, jspLineStr.indexOf('"', typeStart) - typeStart);
-					
-		if (relativeLineOffsetInJava < typeLength)  {
-			javaPartitionStart= typeStart;
-		} else if (relativeLineOffsetInJava < typeLength + variableNameLength)
+
+		if ((typeLength <= relativeLineOffsetInJava)
+				&& (relativeLineOffsetInJava < typeLength + variableNameLength)) {
 			javaPartitionStart= variableNameStart;
-		else
+		} else {
 			javaPartitionStart= typeStart;
+		}
 
 		// start relative to Jsp line start
 		return javaPartitionStart - relativeLineOffsetInJava;
 	}
 
-	/*
-	 * @see org.eclipse.jface.text.source.ITagHandler#processEndTag(ITranslatorResultCollector, int)
-	 */
+	@Override
 	public void processEndTag(ITranslatorResultCollector resultCollector, int sourceLineNumber) throws IOException {
 		Assert.isTrue(resultCollector instanceof JspTranslatorResultCollector);
 
 		JspTranslatorResultCollector jspResultCollector= (JspTranslatorResultCollector)resultCollector;
-		
+
 		if (fInUseBean) {
 			if (fId != null && fClass != null) {
 				jspResultCollector.appendLocalDeclaration(fClass + " " + fId + "= new " + fClass + "();\n", sourceLineNumber); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
@@ -142,14 +136,14 @@ public class Jsp2JavaTagHandler implements ITagHandler {
 		}
 		if (fInJavaSection)  {
 			int i= 0;
-			StringBuffer out= new StringBuffer();
+			StringBuilder out= new StringBuilder();
 			while (i < fSource.length()) {
 				char c= fSource.charAt(i++);
 				if (c == '\n') {
 					jspResultCollector.appendContent(out.toString() + "\n", sourceLineNumber++); //$NON-NLS-1$
 					out.setLength(0);
 				} else {
-					out.append(c);	
+					out.append(c);
 				}
 			}
 			if (out.length() > 0)  {
@@ -158,14 +152,14 @@ public class Jsp2JavaTagHandler implements ITagHandler {
 		}
 		if (fInDeclaration)  {
 			int i= 0;
-			StringBuffer out= new StringBuffer();
+			StringBuilder out= new StringBuilder();
 			while (i < fSource.length()) {
 				char c= fSource.charAt(i++);
 				if (c == '\n') {
 					jspResultCollector.appendDeclaration(out.toString() + "\n", sourceLineNumber++); //$NON-NLS-1$
 					out.setLength(0);
 				} else {
-					out.append(c);	
+					out.append(c);
 				}
 			}
 			if (out.length() > 0)  {

@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2021 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -37,7 +40,7 @@ public final class ReferenceTracker {
 	private FIFOQueue fQueue;
 	private MultiStatus fStatus;
 
-	private boolean fSkipWeakOrSoft;
+	private final boolean fSkipWeakOrSoft;
 
 	public ReferenceTracker(ReferenceVisitor visitor) {
 		fReferenceVisitor= visitor;
@@ -61,23 +64,29 @@ public final class ReferenceTracker {
 
 	private void followFieldReference(ReferencedObject ref, Object curr, Field fld) {
 		try {
+			String packageName= fld.getDeclaringClass().getPackageName();
+			if (packageName.startsWith("jdk.")  || packageName.startsWith("sun.") ) {
+				// cannot access
+				return;
+			}
 			if (fSkipWeakOrSoft && isWeakOrSoftReference(curr, fld)) {
 				return;
 			}
-			boolean isAccessible= setAccessible(fld, true);
-			try {
-				Object fieldVal= fld.get(curr);
-				if (fieldVal != null) {
-					fQueue.add(new ReferencedFieldElement(ref, fld, fieldVal));
-				}
-			} finally {
-				setAccessible(fld, isAccessible);
+			boolean isAccessible= fld.trySetAccessible();
+			if (!isAccessible) {
+				throw new RuntimeException("Cannot access '" + fld + "' in package '" + packageName
+						+ "'. JVM settings for --add-modules, --add-opens, and --illegal-access are probably missing. see 'javavmargs' in test.xml");
 			}
-		} catch (IllegalArgumentException e) {
-			handleError(e, fld);
-		} catch (IllegalAccessException e) {
-			handleError(e, fld);
-		} catch (ExceptionInInitializerError e) {
+			Object fieldVal= fld.get(curr);
+			if (fieldVal != null) {
+				fQueue.add(new ReferencedFieldElement(ref, fld, fieldVal));
+			}
+		} catch (IllegalArgumentException  e) {
+			// XXX workaround for error in JDK: https://bugs.openjdk.org/browse/JDK-8337622
+			if (!"Can not get final java.lang.Class field java.lang.Class.componentType on java.lang.Class".equals(e.getMessage())) {
+				throw e;
+			}
+		} catch (IllegalAccessException  e) {
 			handleError(e, fld);
 		}
 	}
@@ -96,21 +105,11 @@ public final class ReferenceTracker {
 	}
 
 	private void followStaticReferences(Class<?> classInstance) {
-		Field[] declaredFields= classInstance.getDeclaredFields();
-		for (int i= 0; i < declaredFields.length; i++) {
-			Field fld= declaredFields[i];
+		for (Field fld : classInstance.getDeclaredFields()) {
 			if (isStatic(fld.getModifiers()) && !fld.getType().isPrimitive()) {
 				followFieldReference(new RootReference(classInstance), null, fld);
 			}
 		}
-	}
-
-	private static boolean setAccessible(Field fld, boolean enable) {
-		boolean isAccessible= fld.isAccessible();
-		if (isAccessible != enable) {
-			fld.setAccessible(enable);
-		}
-		return isAccessible;
 	}
 
 	private void visit(ReferencedObject ref) {
@@ -145,9 +144,7 @@ public final class ReferenceTracker {
 				followStaticReferences((Class<?>) curr);
 			}
 			do {
-				Field[] declaredFields= currClass.getDeclaredFields();
-				for (int i= 0; i < declaredFields.length; i++) {
-					Field fld= declaredFields[i];
+				for (Field fld : currClass.getDeclaredFields()) {
 					if (!isStatic(fld.getModifiers()) && !fld.getType().isPrimitive()) {
 						followFieldReference(ref, curr, fld);
 					}

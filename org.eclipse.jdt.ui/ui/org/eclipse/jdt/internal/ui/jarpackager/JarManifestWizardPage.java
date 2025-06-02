@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2017 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -14,7 +17,6 @@ import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 import java.util.jar.Attributes;
@@ -55,7 +57,6 @@ import org.eclipse.jface.wizard.WizardPage;
 
 import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.dialogs.ElementTreeSelectionDialog;
-import org.eclipse.ui.dialogs.ISelectionStatusValidator;
 import org.eclipse.ui.dialogs.SaveAsDialog;
 import org.eclipse.ui.dialogs.SelectionDialog;
 
@@ -154,7 +155,7 @@ class JarManifestWizardPage extends WizardPage implements IJarPackageWizardPage 
 
 	/**
 	 * Creates an instance of this class.
-	 * 
+	 *
 	 * @param jarPackage the JAR package data
 	 */
 	public JarManifestWizardPage(JarPackageData jarPackage) {
@@ -447,7 +448,7 @@ class JarManifestWizardPage extends WizardPage implements IJarPackageWizardPage 
 	protected void handleManifestFileBrowseButtonPressed() {
 		ElementTreeSelectionDialog dialog= createWorkspaceFileSelectionDialog(JarPackagerMessages.JarManifestWizardPage_manifestSelectionDialog_title, JarPackagerMessages.JarManifestWizardPage_manifestSelectionDialog_message);
 		if (fJarPackage.isManifestAccessible())
-			dialog.setInitialSelections(new IResource[] {fJarPackage.getManifestFile()});
+			dialog.setInitialSelections(fJarPackage.getManifestFile());
 		if (dialog.open() ==  Window.OK) {
 			Object[] resources= dialog.getResult();
 			if (resources.length != 1)
@@ -471,15 +472,14 @@ class JarManifestWizardPage extends WizardPage implements IJarPackageWizardPage 
 			MainMethodSearchEngine engine= new MainMethodSearchEngine();
 			try {
 				fMainTypes= engine.searchMainMethods(getContainer(), searchScope, 0);
-			} catch (InvocationTargetException ex) {
-				// null
-			} catch (InterruptedException e) {
+			} catch (InvocationTargetException | InterruptedException ex) {
 				// null
 			}
 		}
-		for (int i= 0; i < fMainTypes.length; i++) {
-			if (fMainTypes[i].getFullyQualifiedName().equals(name))
-			 return fMainTypes[i];
+		for (IType mainType : fMainTypes) {
+			if (mainType.getFullyQualifiedName().equals(name)) {
+				return mainType;
+			}
 		}
 		return null;
 	}
@@ -495,7 +495,7 @@ class JarManifestWizardPage extends WizardPage implements IJarPackageWizardPage 
 		dialog.setTitle(JarPackagerMessages.JarManifestWizardPage_mainTypeSelectionDialog_title);
 		dialog.setMessage(JarPackagerMessages.JarManifestWizardPage_mainTypeSelectionDialog_message);
 		if (fJarPackage.getManifestMainClass() != null)
-			dialog.setInitialSelections(new Object[] {fJarPackage.getManifestMainClass()});
+			dialog.setInitialSelections(fJarPackage.getManifestMainClass());
 
 		if (dialog.open() == Window.OK) {
 			fJarPackage.setManifestMainClass((IType)dialog.getResult()[0]);
@@ -511,7 +511,7 @@ class JarManifestWizardPage extends WizardPage implements IJarPackageWizardPage 
 		SelectionDialog dialog= createPackageDialog(getPackagesForSelectedResources());
 		dialog.setTitle(JarPackagerMessages.JarManifestWizardPage_sealedPackagesSelectionDialog_title);
 		dialog.setMessage(JarPackagerMessages.JarManifestWizardPage_sealedPackagesSelectionDialog_message);
-		dialog.setInitialSelections(fJarPackage.getPackagesToSeal());
+		dialog.setInitialSelections((Object[]) fJarPackage.getPackagesToSeal());
 		if (dialog.open() == Window.OK)
 			fJarPackage.setPackagesToSeal(getPackagesFromDialog(dialog));
 		updateSealingInfo();
@@ -521,7 +521,7 @@ class JarManifestWizardPage extends WizardPage implements IJarPackageWizardPage 
 		SelectionDialog dialog= createPackageDialog(getPackagesForSelectedResources());
 		dialog.setTitle(JarPackagerMessages.JarManifestWizardPage_unsealedPackagesSelectionDialog_title);
 		dialog.setMessage(JarPackagerMessages.JarManifestWizardPage_unsealedPackagesSelectionDialog_message);
-		dialog.setInitialSelections(fJarPackage.getPackagesToUnseal());
+		dialog.setInitialSelections((Object[]) fJarPackage.getPackagesToUnseal());
 		if (dialog.open() == Window.OK)
 			fJarPackage.setPackagesToUnseal(getPackagesFromDialog(dialog));
 		updateSealingInfo();
@@ -564,23 +564,33 @@ class JarManifestWizardPage extends WizardPage implements IJarPackageWizardPage 
 		if (fJarPackage.isJarSealed()) {
 			fSealPackagesLabel.setText(""); //$NON-NLS-1$
 			int i= fJarPackage.getPackagesToUnseal().length;
-			if (i == 0)
+			switch (i) {
+			case 0:
 				fSealJarLabel.setText(JarPackagerMessages.JarManifestWizardPage_jarSealed);
-			else if (i == 1)
+				break;
+			case 1:
 				fSealJarLabel.setText(JarPackagerMessages.JarManifestWizardPage_jarSealedExceptOne);
-			else
-				fSealJarLabel.setText(Messages.format(JarPackagerMessages.JarManifestWizardPage_jarSealedExceptSome, new Integer(i)));
+				break;
+			default:
+				fSealJarLabel.setText(Messages.format(JarPackagerMessages.JarManifestWizardPage_jarSealedExceptSome, Integer.valueOf(i)));
+				break;
+			}
 
 		}
 		else {
 			fSealJarLabel.setText(""); //$NON-NLS-1$
 			int i= fJarPackage.getPackagesToSeal().length;
-			if (i == 0)
+			switch (i) {
+			case 0:
 				fSealPackagesLabel.setText(JarPackagerMessages.JarManifestWizardPage_nothingSealed);
-			else if (i == 1)
+				break;
+			case 1:
 				fSealPackagesLabel.setText(JarPackagerMessages.JarManifestWizardPage_onePackageSealed);
-			else
-				fSealPackagesLabel.setText(Messages.format(JarPackagerMessages.JarManifestWizardPage_somePackagesSealed, new Integer(i)));
+				break;
+			default:
+				fSealPackagesLabel.setText(Messages.format(JarPackagerMessages.JarManifestWizardPage_somePackagesSealed, Integer.valueOf(i)));
+				break;
+			}
 		}
 	}
 	/*
@@ -897,8 +907,8 @@ class JarManifestWizardPage extends WizardPage implements IJarPackageWizardPage 
 	 */
 	protected SelectionDialog createPackageDialog(Set<IJavaElement> packageFragments) {
 		List<IPackageFragment> packages= new ArrayList<>(packageFragments.size());
-		for (Iterator<IJavaElement> iter= packageFragments.iterator(); iter.hasNext();) {
-			IPackageFragment fragment= (IPackageFragment)iter.next();
+		for (IJavaElement iJavaElement : packageFragments) {
+			IPackageFragment fragment= (IPackageFragment)iJavaElement;
 			boolean containsJavaElements= false;
 			int kind;
 			try {
@@ -926,19 +936,16 @@ class JarManifestWizardPage extends WizardPage implements IJarPackageWizardPage 
 		dialog.addFilter(new EmptyInnerPackageFilter());
 		dialog.addFilter(new LibraryFilter());
 		dialog.addFilter(new SealPackagesFilter(packages));
-		dialog.setValidator(new ISelectionStatusValidator() {
-			@Override
-			public IStatus validate(Object[] selection) {
-				StatusInfo res= new StatusInfo();
-				for (int i= 0; i < selection.length; i++) {
-					if (!(selection[i] instanceof IPackageFragment)) {
-						res.setError(JarPackagerMessages.JarManifestWizardPage_error_mustContainPackages);
-						return res;
-					}
+		dialog.setValidator(selection -> {
+			StatusInfo res= new StatusInfo();
+			for (Object s : selection) {
+				if (!(s instanceof IPackageFragment)) {
+					res.setError(JarPackagerMessages.JarManifestWizardPage_error_mustContainPackages);
+					return res;
 				}
-				res.setOK();
-				return res;
 			}
+			res.setOK();
+			return res;
 		});
 		return dialog;
 	}
@@ -969,17 +976,14 @@ class JarManifestWizardPage extends WizardPage implements IJarPackageWizardPage 
 		ElementTreeSelectionDialog dialog= new ElementTreeSelectionDialog(getShell(), provider, new StandardJavaElementContentProvider());
 		dialog.setComparator(new JavaElementComparator());
 		dialog.setAllowMultiple(false);
-		dialog.setValidator(new ISelectionStatusValidator() {
-			@Override
-			public IStatus validate(Object[] selection) {
-				StatusInfo res= new StatusInfo();
-				// only single selection
-				if (selection.length == 1 && (selection[0] instanceof IFile))
-					res.setOK();
-				else
-					res.setError(""); //$NON-NLS-1$
-				return res;
-			}
+		dialog.setValidator(selection -> {
+			StatusInfo res= new StatusInfo();
+			// only single selection
+			if (selection.length == 1 && (selection[0] instanceof IFile))
+				res.setOK();
+			else
+				res.setError(""); //$NON-NLS-1$
+			return res;
 		});
 		dialog.addFilter(new EmptyInnerPackageFilter());
 		dialog.addFilter(new LibraryFilter());
@@ -996,9 +1000,7 @@ class JarManifestWizardPage extends WizardPage implements IJarPackageWizardPage 
 	 */
 	private Set<IJavaElement> getPackagesForSelectedResources() {
 		Set<IJavaElement> packages= new HashSet<>();
-		int n= fJarPackage.getElements().length;
-		for (int i= 0; i < n; i++) {
-			Object element= fJarPackage.getElements()[i];
+		for (Object element : fJarPackage.getElements()) {
 			if (element instanceof ICompilationUnit) {
 				packages.add(((ICompilationUnit) element).getParent());
 			}

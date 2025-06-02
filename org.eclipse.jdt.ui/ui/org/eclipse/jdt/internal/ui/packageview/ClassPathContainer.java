@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2017 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,7 +14,9 @@
 package org.eclipse.jdt.internal.ui.packageview;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 
 import org.eclipse.core.runtime.IAdaptable;
 import org.eclipse.core.runtime.IPath;
@@ -23,7 +28,7 @@ import org.eclipse.core.resources.ResourcesPlugin;
 
 import org.eclipse.jface.resource.ImageDescriptor;
 
-import org.eclipse.ui.PlatformUI;
+import org.eclipse.ui.ISharedImages;
 import org.eclipse.ui.ide.IDE;
 import org.eclipse.ui.model.IWorkbenchAdapter;
 
@@ -35,11 +40,13 @@ import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.util.Messages;
+
+import org.eclipse.jdt.ui.PreferenceConstants;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.JavaPluginImages;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 
 /**
  * Representation of class path containers in Java UI.
@@ -48,15 +55,18 @@ public class ClassPathContainer extends PackageFragmentRootContainer {
 
 	private IClasspathEntry fClassPathEntry;
 	private IClasspathContainer fContainer;
+	private boolean fDecorateTestCodeContainerIcons;
 
 	public static class RequiredProjectWrapper implements IAdaptable, IWorkbenchAdapter {
 
 		private final ClassPathContainer fParent;
 		private final IJavaProject fProject;
+		private final IClasspathEntry fClasspathEntry;
 
-		public RequiredProjectWrapper(ClassPathContainer parent, IJavaProject project) {
+		public RequiredProjectWrapper(ClassPathContainer parent, IJavaProject project, IClasspathEntry classpathEntry) {
 			fParent= parent;
 			fProject= project;
+			fClasspathEntry= classpathEntry;
 		}
 
 		public IJavaProject getProject() {
@@ -65,6 +75,10 @@ public class ClassPathContainer extends PackageFragmentRootContainer {
 
 		public ClassPathContainer getParentClassPathContainer() {
 			return fParent;
+		}
+
+		public IClasspathEntry getClasspathEntry() {
+			return fClasspathEntry;
 		}
 
 		@Override
@@ -82,7 +96,10 @@ public class ClassPathContainer extends PackageFragmentRootContainer {
 
 		@Override
 		public ImageDescriptor getImageDescriptor(Object object) {
-			return PlatformUI.getWorkbench().getSharedImages().getImageDescriptor(IDE.SharedImages.IMG_OBJ_PROJECT);
+			if (fClasspathEntry.isTest())
+				return JavaPluginImages.DESC_OBJS_PROJECT_TEST;
+			else
+				return ISharedImages.get().getImageDescriptor(IDE.SharedImages.IMG_OBJ_PROJECT);
 		}
 
 		@Override
@@ -94,6 +111,33 @@ public class ClassPathContainer extends PackageFragmentRootContainer {
 		public Object getParent(Object o) {
 			return fParent;
 		}
+
+		@Override
+		public int hashCode() {
+			return Objects.hash(fClasspathEntry, fParent, fProject);
+		}
+
+		@Override
+		public boolean equals(Object obj) {
+			if (this == obj)
+				return true;
+			if (obj == null)
+				return false;
+			if (getClass() != obj.getClass())
+				return false;
+			RequiredProjectWrapper other= (RequiredProjectWrapper) obj;
+			if (!Objects.equals(fClasspathEntry, other.fClasspathEntry)) {
+				return false;
+			}
+			if (!Objects.equals(fParent, other.fParent)) {
+				return false;
+			}
+			if (!Objects.equals(fProject, other.fProject)) {
+				return false;
+			}
+			return true;
+		}
+
 	}
 
 	public ClassPathContainer(IJavaProject parent, IClasspathEntry entry) {
@@ -104,6 +148,7 @@ public class ClassPathContainer extends PackageFragmentRootContainer {
 		} catch (JavaModelException e) {
 			fContainer= null;
 		}
+		fDecorateTestCodeContainerIcons= PreferenceConstants.getPreferenceStore().getBoolean(PreferenceConstants.DECORATE_TEST_CODE_CONTAINER_ICONS);
 	}
 
 	@Override
@@ -133,9 +178,7 @@ public class ClassPathContainer extends PackageFragmentRootContainer {
 	public IAdaptable[] getChildren() {
 		List<IAdaptable> list= new ArrayList<>();
 		IPackageFragmentRoot[] roots= getPackageFragmentRoots();
-		for (int i= 0; i < roots.length; i++) {
-			list.add(roots[i]);
-		}
+		list.addAll(Arrays.asList(roots));
 		if (fContainer != null) {
 			IClasspathEntry[] classpathEntries= fContainer.getClasspathEntries();
 			if (classpathEntries == null) {
@@ -143,12 +186,11 @@ public class ClassPathContainer extends PackageFragmentRootContainer {
 				JavaPlugin.log(new IllegalArgumentException("Invalid classpath container implementation: getClasspathEntries() returns null. " + fContainer.getPath())); //$NON-NLS-1$
 			} else {
 				IWorkspaceRoot root= ResourcesPlugin.getWorkspace().getRoot();
-				for (int i= 0; i < classpathEntries.length; i++) {
-					IClasspathEntry entry= classpathEntries[i];
+				for (IClasspathEntry entry : classpathEntries) {
 					if (entry.getEntryKind() == IClasspathEntry.CPE_PROJECT) {
 						IResource resource= root.findMember(entry.getPath());
 						if (resource instanceof IProject)
-							list.add(new RequiredProjectWrapper(this, JavaCore.create((IProject) resource)));
+							list.add(new RequiredProjectWrapper(this, JavaCore.create((IProject) resource), entry));
 					}
 				}
 			}
@@ -158,7 +200,7 @@ public class ClassPathContainer extends PackageFragmentRootContainer {
 
 	@Override
 	public ImageDescriptor getImageDescriptor() {
-		return JavaPluginImages.DESC_OBJS_LIBRARY;
+		return fDecorateTestCodeContainerIcons && fClassPathEntry.isTest() ? JavaPluginImages.DESC_OBJS_LIBRARY_TEST : JavaPluginImages.DESC_OBJS_LIBRARY;
 	}
 
 	@Override
@@ -181,10 +223,10 @@ public class ClassPathContainer extends PackageFragmentRootContainer {
 	}
 
 	static boolean contains(IJavaProject project, IClasspathEntry entry, IPackageFragmentRoot root) {
-		IPackageFragmentRoot[] roots= project.findPackageFragmentRoots(entry);
-		for (int i= 0; i < roots.length; i++) {
-			if (roots[i].equals(root))
+		for (IPackageFragmentRoot r : project.findPackageFragmentRoots(entry)) {
+			if (r.equals(root)) {
 				return true;
+			}
 		}
 		return false;
 	}

@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2018 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -27,7 +30,7 @@ import org.eclipse.jdt.core.dom.InstanceofExpression;
 import org.eclipse.jdt.core.dom.ParenthesizedExpression;
 import org.eclipse.jdt.core.dom.rewrite.ASTRewrite;
 
-import org.eclipse.jdt.internal.corext.dom.NecessaryParenthesesChecker;
+import org.eclipse.jdt.internal.core.manipulation.dom.NecessaryParenthesesChecker;
 import org.eclipse.jdt.internal.corext.refactoring.structure.CompilationUnitRewrite;
 import org.eclipse.jdt.internal.corext.refactoring.util.NoCommentSourceRangeComputer;
 
@@ -92,7 +95,7 @@ public class ExpressionsFix extends CompilationUnitRewriteOperationsFix {
 		}
 	}
 
-	private static class AddParenthesisOperation extends CompilationUnitRewriteOperation {
+	private static class AddParenthesisOperation extends CompilationUnitRewriteOperationWithSourceRange {
 
 		private final Expression[] fExpressions;
 
@@ -101,16 +104,14 @@ public class ExpressionsFix extends CompilationUnitRewriteOperationsFix {
 		}
 
 		@Override
-		public void rewriteAST(CompilationUnitRewrite cuRewrite, LinkedProposalModel model) throws CoreException {
+		public void rewriteASTInternal(CompilationUnitRewrite cuRewrite, LinkedProposalModelCore model) throws CoreException {
 			TextEditGroup group= createTextEditGroup(FixMessages.ExpressionsFix_addParanoiacParentheses_description, cuRewrite);
 
 			ASTRewrite rewrite= cuRewrite.getASTRewrite();
 			AST ast= cuRewrite.getRoot().getAST();
 
-			for (int i= 0; i < fExpressions.length; i++) {
+			for (Expression expression : fExpressions) {
 				// add parenthesis around expression
-				Expression expression= fExpressions[i];
-
 				ParenthesizedExpression parenthesizedExpression= ast.newParenthesizedExpression();
 				parenthesizedExpression.setExpression((Expression) rewrite.createCopyTarget(expression));
 				rewrite.replace(expression, parenthesizedExpression, group);
@@ -118,7 +119,7 @@ public class ExpressionsFix extends CompilationUnitRewriteOperationsFix {
 		}
 	}
 
-	private static class RemoveParenthesisOperation extends CompilationUnitRewriteOperation {
+	private static class RemoveParenthesisOperation extends CompilationUnitRewriteOperationWithSourceRange {
 
 		private final HashSet<ParenthesizedExpression> fExpressions;
 
@@ -127,7 +128,7 @@ public class ExpressionsFix extends CompilationUnitRewriteOperationsFix {
 		}
 
 		@Override
-		public void rewriteAST(CompilationUnitRewrite cuRewrite, LinkedProposalModel model) throws CoreException {
+		public void rewriteASTInternal(CompilationUnitRewrite cuRewrite, LinkedProposalModelCore model) throws CoreException {
 			TextEditGroup group= createTextEditGroup(FixMessages.ExpressionsFix_removeUnnecessaryParentheses_description, cuRewrite);
 
 			ASTRewrite rewrite= cuRewrite.getASTRewrite();
@@ -163,8 +164,7 @@ public class ExpressionsFix extends CompilationUnitRewriteOperationsFix {
 			return null;
 		// check sub-expressions in fully covered nodes
 		final ArrayList<ASTNode> changedNodes = new ArrayList<>();
-		for (int i= 0; i < coveredNodes.length; i++) {
-			ASTNode covered = coveredNodes[i];
+		for (ASTNode covered : coveredNodes) {
 			if (covered instanceof InfixExpression)
 				covered.accept(new MissingParenthesisVisitor(changedNodes));
 		}
@@ -172,15 +172,14 @@ public class ExpressionsFix extends CompilationUnitRewriteOperationsFix {
 			return null;
 
 
-		CompilationUnitRewriteOperation op= new AddParenthesisOperation(changedNodes.toArray(new Expression[changedNodes.size()]));
-		return new ExpressionsFix(FixMessages.ExpressionsFix_addParanoiacParentheses_description, compilationUnit, new CompilationUnitRewriteOperation[] {op});
+		CompilationUnitRewriteOperationWithSourceRange op= new AddParenthesisOperation(changedNodes.toArray(new Expression[changedNodes.size()]));
+		return new ExpressionsFix(FixMessages.ExpressionsFix_addParanoiacParentheses_description, compilationUnit, new CompilationUnitRewriteOperationWithSourceRange[] {op});
 	}
 
 	public static ExpressionsFix createRemoveUnnecessaryParenthesisFix(CompilationUnit compilationUnit, ASTNode[] nodes) {
 		// check sub-expressions in fully covered nodes
 		final ArrayList<ParenthesizedExpression> changedNodes= new ArrayList<>();
-		for (int i= 0; i < nodes.length; i++) {
-			ASTNode covered= nodes[i];
+		for (ASTNode covered : nodes) {
 			if (covered instanceof ParenthesizedExpression || covered instanceof InfixExpression)
 				covered.accept(new UnnecessaryParenthesisVisitor(changedNodes));
 		}
@@ -189,7 +188,7 @@ public class ExpressionsFix extends CompilationUnitRewriteOperationsFix {
 
 		HashSet<ParenthesizedExpression> expressions= new HashSet<>(changedNodes);
 		RemoveParenthesisOperation op= new RemoveParenthesisOperation(expressions);
-		return new ExpressionsFix(FixMessages.ExpressionsFix_removeUnnecessaryParentheses_description, compilationUnit, new CompilationUnitRewriteOperation[] {op});
+		return new ExpressionsFix(FixMessages.ExpressionsFix_removeUnnecessaryParentheses_description, compilationUnit, new CompilationUnitRewriteOperationWithSourceRange[] {op});
 	}
 
 	public static ICleanUpFix createCleanUp(CompilationUnit compilationUnit,
@@ -203,8 +202,8 @@ public class ExpressionsFix extends CompilationUnitRewriteOperationsFix {
 			if (changedNodes.isEmpty())
 				return null;
 
-			CompilationUnitRewriteOperation op= new AddParenthesisOperation(changedNodes.toArray(new Expression[changedNodes.size()]));
-			return new ExpressionsFix(FixMessages.ExpressionsFix_add_parentheses_change_name, compilationUnit, new CompilationUnitRewriteOperation[] {op});
+			CompilationUnitRewriteOperationWithSourceRange op= new AddParenthesisOperation(changedNodes.toArray(new Expression[changedNodes.size()]));
+			return new ExpressionsFix(FixMessages.ExpressionsFix_add_parentheses_change_name, compilationUnit, new CompilationUnitRewriteOperationWithSourceRange[] {op});
 		} else if (removeUnnecessaryParenthesis) {
 			final ArrayList<ParenthesizedExpression> changedNodes = new ArrayList<>();
 			compilationUnit.accept(new UnnecessaryParenthesisVisitor(changedNodes));
@@ -213,13 +212,13 @@ public class ExpressionsFix extends CompilationUnitRewriteOperationsFix {
 				return null;
 
 			HashSet<ParenthesizedExpression> expressions= new HashSet<>(changedNodes);
-			CompilationUnitRewriteOperation op= new RemoveParenthesisOperation(expressions);
-			return new ExpressionsFix(FixMessages.ExpressionsFix_remove_parentheses_change_name, compilationUnit, new CompilationUnitRewriteOperation[] {op});
+			CompilationUnitRewriteOperationWithSourceRange op= new RemoveParenthesisOperation(expressions);
+			return new ExpressionsFix(FixMessages.ExpressionsFix_remove_parentheses_change_name, compilationUnit, new CompilationUnitRewriteOperationWithSourceRange[] {op});
 		}
 		return null;
 	}
 
-	protected ExpressionsFix(String name, CompilationUnit compilationUnit, CompilationUnitRewriteOperation[] fixRewriteOperations) {
+	protected ExpressionsFix(String name, CompilationUnit compilationUnit, CompilationUnitRewriteOperationWithSourceRange[] fixRewriteOperations) {
 		super(name, compilationUnit, fixRewriteOperations);
 	}
 }

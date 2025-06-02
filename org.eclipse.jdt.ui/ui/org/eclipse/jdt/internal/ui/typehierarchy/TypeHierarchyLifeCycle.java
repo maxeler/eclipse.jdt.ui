@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2017 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -29,12 +32,12 @@ import org.eclipse.jface.operation.IRunnableWithProgress;
 import org.eclipse.ui.progress.IWorkbenchSiteProgressService;
 
 import org.eclipse.jdt.core.ElementChangedEvent;
-import org.eclipse.jdt.core.IClassFile;
 import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IElementChangedListener;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IJavaElementDelta;
 import org.eclipse.jdt.core.IJavaProject;
+import org.eclipse.jdt.core.IOrdinaryClassFile;
 import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.IRegion;
 import org.eclipse.jdt.core.IType;
@@ -76,7 +79,7 @@ public class TypeHierarchyLifeCycle implements ITypeHierarchyChangedListener, IE
 
 	/**
 	 * Indicates whether the refresh job was canceled explicitly.
-	 * 
+	 *
 	 * @since 3.6
 	 */
 	private boolean fRefreshJobCanceledExplicitly= true;
@@ -106,7 +109,7 @@ public class TypeHierarchyLifeCycle implements ITypeHierarchyChangedListener, IE
 
 	/**
 	 * Returns the array of input elements.
-	 * 
+	 *
 	 * @return the input elements, or <code>null</code>
 	 */
 	public IJavaElement[] getInputElements() {
@@ -160,7 +163,7 @@ public class TypeHierarchyLifeCycle implements ITypeHierarchyChangedListener, IE
 
 	/**
 	 * Refreshes the type hierarchy for the java elements if they exist.
-	 * 
+	 *
 	 * @param elements the java elements for which the type hierarchy is computed
 	 * @param context the runnable context
 	 * @throws InterruptedException thrown from the <code>OperationCanceledException</code> when the monitor is canceled
@@ -186,8 +189,8 @@ public class TypeHierarchyLifeCycle implements ITypeHierarchyChangedListener, IE
 			freeHierarchy();
 			return;
 		}
-		for (int i= 0; i < elements.length; i++) {
-			if (elements[i] == null || !elements[i].exists()) {
+		for (IJavaElement element : elements) {
+			if (element == null || !element.exists()) {
 				freeHierarchy();
 				return;
 			}
@@ -196,16 +199,13 @@ public class TypeHierarchyLifeCycle implements ITypeHierarchyChangedListener, IE
 
 		if (hierachyCreationNeeded || fHierarchyRefreshNeeded) {
 			if (fTypeHierarchyViewPart == null) {
-				IRunnableWithProgress op= new IRunnableWithProgress() {
-					@Override
-					public void run(IProgressMonitor pm) throws InvocationTargetException, InterruptedException {
-						try {
-							doHierarchyRefresh(elements, pm);
-						} catch (JavaModelException e) {
-							throw new InvocationTargetException(e);
-						} catch (OperationCanceledException e) {
-							throw new InterruptedException();
-						}
+				IRunnableWithProgress op= pm -> {
+					try {
+						doHierarchyRefresh(elements, pm);
+					} catch (JavaModelException e1) {
+						throw new InvocationTargetException(e1);
+					} catch (OperationCanceledException e2) {
+						throw new InterruptedException();
 					}
 				};
 				fHierarchyRefreshNeeded= true;
@@ -248,9 +248,9 @@ public class TypeHierarchyLifeCycle implements ITypeHierarchyChangedListener, IE
 
 	/**
 	 * Returns <code>true</code> if the refresh job is running, <code>false</code> otherwise.
-	 * 
+	 *
 	 * @return <code>true</code> if the refresh job is running, <code>false</code> otherwise
-	 * 
+	 *
 	 * @since 3.6
 	 */
 	public boolean isRefreshJobRunning() {
@@ -260,34 +260,28 @@ public class TypeHierarchyLifeCycle implements ITypeHierarchyChangedListener, IE
 	/**
 	 * Refreshes the hierarchy in the background and updates the hierarchy viewer asynchronously in
 	 * the UI thread.
-	 * 
+	 *
 	 * @param elements the java elements on which the hierarchy is computed
 	 * @param pm the progress monitor
 	 * @throws JavaModelException if the java element does not exist or if an exception occurs while
 	 *             accessing its corresponding resource.
-	 * 
+	 *
 	 * @since 3.6
 	 */
 	protected void doHierarchyRefreshBackground(final IJavaElement[] elements, final IProgressMonitor pm) throws JavaModelException {
 		doHierarchyRefresh(elements, pm);
 		if (!pm.isCanceled()) {
-			Display.getDefault().asyncExec(new Runnable() {
-				/*
-				 * @see java.lang.Runnable#run()
-				 */
-				@Override
-				public void run() {
-					synchronized (TypeHierarchyLifeCycle.this) {
-						if (fRefreshHierarchyJob == null) {
-							return;
-						}
-						fRefreshHierarchyJob= null;
-					}
-					if (pm.isCanceled())
+			Display.getDefault().asyncExec(() -> {
+				synchronized (TypeHierarchyLifeCycle.this) {
+					if (fRefreshHierarchyJob == null) {
 						return;
-					fTypeHierarchyViewPart.setViewersInput();
-					fTypeHierarchyViewPart.updateViewers();
+					}
+					fRefreshHierarchyJob= null;
 				}
+				if (pm.isCanceled())
+					return;
+				fTypeHierarchyViewPart.setViewersInput();
+				fTypeHierarchyViewPart.updateViewers();
 			});
 		}
 	}
@@ -302,17 +296,16 @@ public class TypeHierarchyLifeCycle implements ITypeHierarchyChangedListener, IE
 			}
 		} else {
 			IRegion region= JavaCore.newRegion();
-			for (int i= 0; i < elements.length; i++) {
-				if (elements[i].getElementType() == IJavaElement.JAVA_PROJECT) {
+			for (IJavaElement element : elements) {
+				if (element.getElementType() == IJavaElement.JAVA_PROJECT) {
 					// for projects only add the contained source folders
-					IPackageFragmentRoot[] roots= ((IJavaProject)elements[i]).getPackageFragmentRoots();
-					for (int j= 0; j < roots.length; j++) {
-						if (!roots[j].isExternal()) {
-							region.add(roots[j]);
+					for (IPackageFragmentRoot root : ((IJavaProject) element).getPackageFragmentRoots()) {
+						if (!root.isExternal()) {
+							region.add(root);
 						}
 					}
 				} else {
-					region.add(elements[i]);
+					region.add(element);
 				}
 			}
 			return JavaCore.newTypeHierarchy(region, null, pm);
@@ -398,9 +391,8 @@ public class TypeHierarchyLifeCycle implements ITypeHierarchyChangedListener, IE
 				if (delta.getKind() == IJavaElementDelta.CHANGED && isPossibleStructuralChange(delta.getFlags())) {
 					try {
 						if (cu.exists()) {
-							IType[] types= cu.getAllTypes();
-							for (int i= 0; i < types.length; i++) {
-								processTypeDelta(types[i], changedTypes);
+							for (IType type : cu.getAllTypes()) {
+								processTypeDelta(type, changedTypes);
 							}
 						}
 					} catch (JavaModelException e) {
@@ -411,8 +403,9 @@ public class TypeHierarchyLifeCycle implements ITypeHierarchyChangedListener, IE
 				}
 				break;
 			case IJavaElement.CLASS_FILE:
-				if (delta.getKind() == IJavaElementDelta.CHANGED) {
-					IType type= ((IClassFile) element).getType();
+				if (delta.getKind() == IJavaElementDelta.CHANGED
+						&& element instanceof IOrdinaryClassFile) {
+					IType type= ((IOrdinaryClassFile) element).getType();
 					processTypeDelta(type, changedTypes);
 				} else {
 					processChildrenDelta(delta, changedTypes);
@@ -432,9 +425,8 @@ public class TypeHierarchyLifeCycle implements ITypeHierarchyChangedListener, IE
 	}
 
 	private void processChildrenDelta(IJavaElementDelta delta, ArrayList<IType> changedTypes) {
-		IJavaElementDelta[] children= delta.getAffectedChildren();
-		for (int i= 0; i < children.length; i++) {
-			processDelta(children[i], changedTypes); // recursive
+		for (IJavaElementDelta child : delta.getAffectedChildren()) {
+			processDelta(child, changedTypes); // recursive
 		}
 	}
 

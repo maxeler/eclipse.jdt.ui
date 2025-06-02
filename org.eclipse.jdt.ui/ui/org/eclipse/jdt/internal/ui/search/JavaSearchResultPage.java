@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2019 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -32,6 +35,7 @@ import org.eclipse.jface.action.IMenuManager;
 import org.eclipse.jface.action.IToolBarManager;
 import org.eclipse.jface.action.MenuManager;
 import org.eclipse.jface.action.Separator;
+import org.eclipse.jface.util.LocalSelectionTransfer;
 import org.eclipse.jface.viewers.ILabelProvider;
 import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.jface.viewers.ITreeContentProvider;
@@ -52,7 +56,6 @@ import org.eclipse.ui.ide.IDE;
 import org.eclipse.ui.part.IPageSite;
 import org.eclipse.ui.part.IShowInTargetList;
 import org.eclipse.ui.part.ResourceTransfer;
-import org.eclipse.ui.views.navigator.LocalSelectionTransfer;
 
 import org.eclipse.ui.texteditor.ITextEditor;
 
@@ -153,13 +156,8 @@ public class JavaSearchResultPage extends AbstractTextSearchViewPage implements 
 
 	private int fCurrentGrouping;
 
-	private static final String[] SHOW_IN_TARGETS= new String[] { JavaUI.ID_PACKAGES , JavaPlugin.ID_RES_NAV };
-	public static final IShowInTargetList SHOW_IN_TARGET_LIST= new IShowInTargetList() {
-		@Override
-		public String[] getShowInTargetIds() {
-			return SHOW_IN_TARGETS;
-		}
-	};
+	private static final String[] SHOW_IN_TARGETS= new String[] { JavaUI.ID_PACKAGES  };
+	public static final IShowInTargetList SHOW_IN_TARGET_LIST= () -> SHOW_IN_TARGETS;
 
 	private JavaSearchEditorOpener fEditorOpener= new JavaSearchEditorOpener();
 
@@ -168,7 +166,7 @@ public class JavaSearchResultPage extends AbstractTextSearchViewPage implements 
 
 		initSortActions();
 		initGroupingActions();
-		setElementLimit(new Integer(DEFAULT_ELEMENT_LIMIT));
+		setElementLimit(DEFAULT_ELEMENT_LIMIT);
 	}
 
 	private void initSortActions() {
@@ -179,13 +177,13 @@ public class JavaSearchResultPage extends AbstractTextSearchViewPage implements 
 
 	private void initGroupingActions() {
 		fGroupProjectAction= new GroupAction(SearchMessages.JavaSearchResultPage_groupby_project, SearchMessages.JavaSearchResultPage_groupby_project_tooltip, this, LevelTreeContentProvider.LEVEL_PROJECT);
-		JavaPluginImages.setLocalImageDescriptors(fGroupProjectAction, "prj_mode.png"); //$NON-NLS-1$
+		JavaPluginImages.setLocalImageDescriptors(fGroupProjectAction, "prj_mode.svg"); //$NON-NLS-1$
 		fGroupPackageAction= new GroupAction(SearchMessages.JavaSearchResultPage_groupby_package, SearchMessages.JavaSearchResultPage_groupby_package_tooltip, this, LevelTreeContentProvider.LEVEL_PACKAGE);
-		JavaPluginImages.setLocalImageDescriptors(fGroupPackageAction, "package_mode.png"); //$NON-NLS-1$
+		JavaPluginImages.setLocalImageDescriptors(fGroupPackageAction, "package_mode.svg"); //$NON-NLS-1$
 		fGroupFileAction= new GroupAction(SearchMessages.JavaSearchResultPage_groupby_file, SearchMessages.JavaSearchResultPage_groupby_file_tooltip, this, LevelTreeContentProvider.LEVEL_FILE);
-		JavaPluginImages.setLocalImageDescriptors(fGroupFileAction, "file_mode.png"); //$NON-NLS-1$
+		JavaPluginImages.setLocalImageDescriptors(fGroupFileAction, "file_mode.svg"); //$NON-NLS-1$
 		fGroupTypeAction= new GroupAction(SearchMessages.JavaSearchResultPage_groupby_type, SearchMessages.JavaSearchResultPage_groupby_type_tooltip, this, LevelTreeContentProvider.LEVEL_TYPE);
-		JavaPluginImages.setLocalImageDescriptors(fGroupTypeAction, "type_mode.png"); //$NON-NLS-1$
+		JavaPluginImages.setLocalImageDescriptors(fGroupTypeAction, "type_mode.svg"); //$NON-NLS-1$
 	}
 
 	@Override
@@ -221,8 +219,8 @@ public class JavaSearchResultPage extends AbstractTextSearchViewPage implements 
 		try {
 			IMarker marker= file.createMarker(NewSearchUI.SEARCH_MARKER);
 			HashMap<String, Integer> attributes= new HashMap<>(4);
-			attributes.put(IMarker.CHAR_START, new Integer(offset));
-			attributes.put(IMarker.CHAR_END, new Integer(offset + length));
+			attributes.put(IMarker.CHAR_START, offset);
+			attributes.put(IMarker.CHAR_END, offset + length);
 			marker.setAttributes(attributes);
 			IDE.gotoMarker(editor, marker);
 			marker.delete();
@@ -316,7 +314,7 @@ public class JavaSearchResultPage extends AbstractTextSearchViewPage implements 
 	}
 
 	private void addDragAdapters(StructuredViewer viewer) {
-		Transfer[] transfers= new Transfer[] { LocalSelectionTransfer.getInstance(), ResourceTransfer.getInstance() };
+		Transfer[] transfers= new Transfer[] { LocalSelectionTransfer.getTransfer(), ResourceTransfer.getInstance() };
 		int ops= DND.DROP_COPY | DND.DROP_LINK;
 
 		JdtViewerDragAdapter dragAdapter= new JdtViewerDragAdapter(viewer);
@@ -417,7 +415,7 @@ public class JavaSearchResultPage extends AbstractTextSearchViewPage implements 
 		super.restoreState(memento);
 
 		int sortOrder= SortingLabelProvider.SHOW_ELEMENT_CONTAINER;
-		int grouping= LevelTreeContentProvider.LEVEL_PACKAGE;
+		int grouping= LevelTreeContentProvider.LEVEL_PROJECT;
 		int elementLimit= DEFAULT_ELEMENT_LIMIT;
 
 		try {
@@ -439,19 +437,19 @@ public class JavaSearchResultPage extends AbstractTextSearchViewPage implements 
 		if (memento != null) {
 			Integer value= memento.getInteger(KEY_GROUPING);
 			if (value != null)
-				grouping= value.intValue();
+				grouping= value;
 			value= memento.getInteger(KEY_SORTING);
 			if (value != null)
-				sortOrder= value.intValue();
+				sortOrder= value;
 			boolean limitElements= !FALSE.equals(memento.getString(KEY_LIMIT_ENABLED));
 			value= memento.getInteger(KEY_LIMIT);
 			if (value != null)
-				elementLimit= limitElements ? value.intValue() : -1;
+				elementLimit= limitElements ? value : -1;
 		}
 
 		fCurrentGrouping= grouping;
 		fCurrentSortOrder= sortOrder;
-		setElementLimit(new Integer(elementLimit));
+		setElementLimit(elementLimit);
 	}
 
 	@Override
@@ -459,7 +457,7 @@ public class JavaSearchResultPage extends AbstractTextSearchViewPage implements 
 		super.saveState(memento);
 		memento.putInteger(KEY_GROUPING, fCurrentGrouping);
 		memento.putInteger(KEY_SORTING, fCurrentSortOrder);
-		int limit= getElementLimit().intValue();
+		int limit= getElementLimit();
 		if (limit != -1)
 			memento.putString(KEY_LIMIT_ENABLED, TRUE);
 		else
@@ -526,19 +524,18 @@ public class JavaSearchResultPage extends AbstractTextSearchViewPage implements 
 
 	private int getMatchCount(ITreeContentProvider cp, Object[] elements) {
 		int count= 0;
-		for (int j = 0; j < elements.length; j++) {
-			count+= getDisplayedMatchCount(elements[j]);
-			Object[] children = cp.getChildren(elements[j]);
+		for (Object element : elements) {
+			count+= getDisplayedMatchCount(element);
+			Object[] children = cp.getChildren(element);
 			count+= getMatchCount(cp, children);
 		}
 		return count;
 	}
 
 	private int getMatchCount(TableViewer viewer) {
-		Object[] elements= getRootElements(viewer);
 		int count= 0;
-		for (int i = 0; i < elements.length; i++) {
-			count+= getDisplayedMatchCount(elements[i]);
+		for (Object element : getRootElements(viewer)) {
+			count+= getDisplayedMatchCount(element);
 		}
 		return count;
 	}
@@ -573,7 +570,7 @@ public class JavaSearchResultPage extends AbstractTextSearchViewPage implements 
 	@Override
 	public void setElementLimit(Integer elementLimit) {
 		super.setElementLimit(elementLimit);
-		int limit= elementLimit.intValue();
+		int limit= elementLimit;
 		getSettings().put(KEY_LIMIT, limit);
 		getSettings().put(KEY_LIMIT_ENABLED, limit != -1 ? TRUE : FALSE);
 	}

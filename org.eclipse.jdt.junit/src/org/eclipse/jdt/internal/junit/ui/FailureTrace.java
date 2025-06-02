@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2018 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -15,7 +18,6 @@ package org.eclipse.jdt.internal.junit.ui;
 
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.dnd.Clipboard;
-import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Menu;
 import org.eclipse.swt.widgets.Shell;
@@ -31,7 +33,6 @@ import org.eclipse.jface.action.IMenuManager;
 import org.eclipse.jface.action.MenuManager;
 import org.eclipse.jface.action.ToolBarManager;
 import org.eclipse.jface.resource.JFaceResources;
-import org.eclipse.jface.util.IOpenEventListener;
 import org.eclipse.jface.util.IPropertyChangeListener;
 import org.eclipse.jface.util.OpenStrategy;
 import org.eclipse.jface.util.PropertyChangeEvent;
@@ -43,7 +44,7 @@ import org.eclipse.jdt.internal.junit.model.TestElement;
  * A pane that shows a stack trace of a failed test.
  */
 public class FailureTrace implements IMenuListener {
-	
+
 	/**
 	 * Internal property change listener for handling workbench font changes.
 	 */
@@ -75,12 +76,16 @@ public class FailureTrace implements IMenuListener {
     private CompareResultsAction fCompareAction;
 	private final FailureTableDisplay fFailureTableDisplay;
 	private IPropertyChangeListener fFontPropertyChangeListener;
+	private ShowStackTraceInConsoleViewAction fShowTraceInConsoleAction;
 
 	public FailureTrace(Composite parent, Clipboard clipboard, TestRunnerViewPart testRunner, ToolBar toolBar) {
 		Assert.isNotNull(clipboard);
 
 		// fill the failure trace viewer toolbar
 		ToolBarManager failureToolBarmanager= new ToolBarManager(toolBar);
+		fShowTraceInConsoleAction= new ShowStackTraceInConsoleViewAction(this);
+		fShowTraceInConsoleAction.setEnabled(false);
+		failureToolBarmanager.add(fShowTraceInConsoleAction);
 		failureToolBarmanager.add(new EnableStackFilterAction(this));
 		fCompareAction = new CompareResultsAction(this);
 		fCompareAction.setEnabled(false);
@@ -93,20 +98,17 @@ public class FailureTrace implements IMenuListener {
 		fClipboard= clipboard;
 
 		OpenStrategy handler = new OpenStrategy(fTable);
-		handler.addOpenListener(new IOpenEventListener() {
-			@Override
-			public void handleOpen(SelectionEvent e) {
-				if (fTable.getSelectionIndex() == 0 && fFailure.isComparisonFailure()) {
-					fCompareAction.run();
-				}
-				if (fTable.getSelection().length != 0) {
-					Action a = createOpenEditorAction(getSelectedText());
-					if (a != null)
-						a.run();
-				}
+		handler.addOpenListener(e -> {
+			if (fTable.getSelectionIndex() == 0 && fFailure.isComparisonFailure()) {
+				fCompareAction.run();
+			}
+			if (fTable.getSelection().length != 0) {
+				Action a = createOpenEditorAction(getSelectedText());
+				if (a != null)
+					a.run();
 			}
 		});
-		
+
 		fFontPropertyChangeListener = new FontPropertyChangeListener();
 		JFaceResources.getFontRegistry().addListener(fFontPropertyChangeListener);
 
@@ -147,8 +149,16 @@ public class FailureTrace implements IMenuListener {
 	private Action createOpenEditorAction(String traceLine) {
 		try {
 			String testName= traceLine;
-			testName= testName.substring(testName.indexOf(FRAME_PREFIX));
+			int indexOfFramePrefix= testName.indexOf(FRAME_PREFIX);
+			if (indexOfFramePrefix == -1) {
+				return null;
+			}
+			testName= testName.substring(indexOfFramePrefix);
 			testName= testName.substring(FRAME_PREFIX.length(), testName.lastIndexOf('(')).trim();
+			int indexOfModuleSeparator= testName.lastIndexOf('/');
+			if (indexOfModuleSeparator != -1) {
+				testName= testName.substring(indexOfModuleSeparator + 1);
+			}
 			testName= testName.substring(0, testName.lastIndexOf('.'));
 			int innerSeparatorIndex= testName.indexOf('$');
 			if (innerSeparatorIndex != -1)
@@ -156,11 +166,9 @@ public class FailureTrace implements IMenuListener {
 
 			String lineNumber= traceLine;
 			lineNumber= lineNumber.substring(lineNumber.indexOf(':') + 1, lineNumber.lastIndexOf(')'));
-			int line= Integer.valueOf(lineNumber).intValue();
+			int line= Integer.parseInt(lineNumber);
 			return new OpenEditorAtLineAction(fTestRunner, testName, line);
-		} catch(NumberFormatException e) {
-		}
-		catch(IndexOutOfBoundsException e) {
+		} catch(NumberFormatException | IndexOutOfBoundsException e) {
 		}
 		return null;
 	}
@@ -202,10 +210,13 @@ public class FailureTrace implements IMenuListener {
 		if (enableCompare) {
 			fCompareAction.updateOpenDialog(test);
 		}
+
+		boolean enableShowTraceInConsole= test != null && test.getFailureTrace() != null;
+		fShowTraceInConsoleAction.setEnabled(enableShowTraceInConsole);
 	}
 
 	private void updateTable(String trace) {
-		if(trace == null || trace.trim().equals("")) { //$NON-NLS-1$
+		if(trace == null || trace.trim().isEmpty()) {
 			clear();
 			return;
 		}

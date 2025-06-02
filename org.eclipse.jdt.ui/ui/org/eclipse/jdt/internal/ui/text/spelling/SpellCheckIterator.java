@@ -1,19 +1,24 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.text.spelling;
 
+import java.text.BreakIterator;
 import java.util.LinkedList;
 import java.util.Locale;
 
-import com.ibm.icu.text.BreakIterator;
+import org.eclipse.core.runtime.IProgressMonitor;
+import org.eclipse.core.runtime.NullProgressMonitor;
 
 import org.eclipse.jface.text.IDocument;
 import org.eclipse.jface.text.IRegion;
@@ -35,7 +40,7 @@ public class SpellCheckIterator implements ISpellCheckIterator {
 
 	/**
 	 * The token that denotes whitespace.
-	 * 
+	 *
 	 * @since 3.6
 	 */
 	private static final int WHITE_SPACE_TOKEN= -1;
@@ -73,7 +78,12 @@ public class SpellCheckIterator implements ISpellCheckIterator {
 	/** The word iterator */
 	private final BreakIterator fWordIterator;
 
+	/** Whether last Javadoc tag is inlined or not */
+	private boolean fInlinedTag;
+
 	private boolean fIsIgnoringSingleLetters;
+
+	private final IProgressMonitor fMonitor;
 
 	/**
 	 * Creates a new spell check iterator.
@@ -81,9 +91,10 @@ public class SpellCheckIterator implements ISpellCheckIterator {
 	 * @param document the document containing the specified partition
 	 * @param region the region to spell check
 	 * @param locale the locale to use for spell checking
+	 * @param monitor for cancellation checks
 	 */
-	public SpellCheckIterator(IDocument document, IRegion region, Locale locale) {
-		this(document, region, locale, BreakIterator.getWordInstance(locale));
+	public SpellCheckIterator(IDocument document, IRegion region, Locale locale, IProgressMonitor monitor) {
+		this(document, region, locale, BreakIterator.getWordInstance(locale), monitor);
 	}
 
 	/**
@@ -93,11 +104,13 @@ public class SpellCheckIterator implements ISpellCheckIterator {
 	 * @param region the region to spell check
 	 * @param locale the locale to use for spell checking
 	 * @param breakIterator the break-iterator
+	 * @param monitor for cancellation checks
 	 */
-	public SpellCheckIterator(IDocument document, IRegion region, Locale locale, BreakIterator breakIterator) {
+	public SpellCheckIterator(IDocument document, IRegion region, Locale locale, BreakIterator breakIterator, IProgressMonitor monitor) {
 		fOffset= region.getOffset();
 		fWordIterator= breakIterator;
 		fDelimiter= TextUtilities.getDefaultLineDelimiter(document);
+		fMonitor = monitor == null ? new NullProgressMonitor() : monitor;
 
 		String content;
 		try {
@@ -121,7 +134,7 @@ public class SpellCheckIterator implements ISpellCheckIterator {
 		int offset= iterator.current();
 		while (offset != BreakIterator.DONE) {
 
-			fSentenceBreaks.add(new Integer(offset));
+			fSentenceBreaks.add(offset);
 			offset= iterator.next();
 		}
 	}
@@ -156,7 +169,7 @@ public class SpellCheckIterator implements ISpellCheckIterator {
 	 */
 	@Override
 	public final boolean hasNext() {
-		return fSuccessor != BreakIterator.DONE;
+		return fSuccessor != BreakIterator.DONE && !fMonitor.isCanceled();
 	}
 
 	/**
@@ -207,10 +220,10 @@ public class SpellCheckIterator implements ISpellCheckIterator {
 
 		if (token != null) {
 
-			for (int index= 0; index < tags.length; index++) {
-
-				if (token.equals(tags[index]))
+			for (String tag : tags) {
+				if (token.equals(tag)) {
 					return true;
+				}
 			}
 		}
 		return false;
@@ -246,10 +259,10 @@ public class SpellCheckIterator implements ISpellCheckIterator {
 	 */
 	protected final boolean isUrlToken(final int begin) {
 
-		for (int index= 0; index < DefaultSpellChecker.URL_PREFIXES.length; index++) {
-
-			if (fContent.startsWith(DefaultSpellChecker.URL_PREFIXES[index], begin))
+		for (String prefix : DefaultSpellChecker.URL_PREFIXES) {
+			if (fContent.startsWith(prefix, begin)) {
 				return true;
+			}
 		}
 		return false;
 	}
@@ -304,7 +317,7 @@ public class SpellCheckIterator implements ISpellCheckIterator {
 	 * @return the next sentence break
 	 */
 	protected final int nextSentence() {
-		return fSentenceBreaks.getFirst().intValue();
+		return fSentenceBreaks.getFirst();
 	}
 
 	/**
@@ -331,6 +344,7 @@ public class SpellCheckIterator implements ISpellCheckIterator {
 				if (Character.isLetter(fContent.charAt(fPrevious + 1))) {
 					update= true;
 					token= fContent.substring(fPrevious, fNext);
+					fInlinedTag= fPrevious > 0 ? fContent.charAt(fPrevious - 1) == '{' : false;
 				} else
 					fPredecessor= fNext;
 
@@ -366,9 +380,13 @@ public class SpellCheckIterator implements ISpellCheckIterator {
 
 				if (isUrlToken(fPrevious))
 					skipTokens(fPrevious, WHITE_SPACE_TOKEN);
-				else if (isToken(IJavaDocTagConstants.JAVADOC_PARAM_TAGS))
+				else if (isToken(IJavaDocTagConstants.JAVADOC_PARAM_TAGS)) {
 					fLastToken= null;
-				else if (isToken(IJavaDocTagConstants.JAVADOC_REFERENCE_TAGS)) {
+				} else if (isToken(IJavaDocTagConstants.JAVADOC_INLINE_EXAMPLE_TAGS) && fInlinedTag) {
+					fLastToken= null;
+					fInlinedTag= false;
+					skipPaired(fPrevious, '{' , '}');
+				} else if (isToken(IJavaDocTagConstants.JAVADOC_REFERENCE_TAGS)) {
 					fLastToken= null;
 					skipTokens(fPrevious, fDelimiter.charAt(0));
 				} else if (fNext - fPrevious > 1 || isSingleLetter(fPrevious) && !fIsIgnoringSingleLetters)
@@ -412,6 +430,35 @@ public class SpellCheckIterator implements ISpellCheckIterator {
 			char ch= fContent.charAt(end);
 			if (ch == stop || isStoppingOnWhiteSpace && Character.isWhitespace(ch))
 				break;
+			end++;
+		}
+
+		if (end < fContent.length()) {
+
+			fNext= end;
+			fPredecessor= fNext;
+
+			fSuccessor= fWordIterator.following(fNext);
+		} else
+			fSuccessor= BreakIterator.DONE;
+	}
+
+	/**
+	 * Skip the tokens until the close character is reached to match all opening character.
+	 *
+	 * @param begin the begin index
+	 * @param open the opening character
+	 * @param close the closing character
+	 */
+	protected final void skipPaired(final int begin, final int open, final int close) {
+		int end= begin;
+		int openCount= 0;
+		while (end < fContent.length()) {
+			char ch= fContent.charAt(end);
+			if (ch == close && openCount == 0)
+				break;
+			else if (ch == open)
+				++openCount;
 			end++;
 		}
 

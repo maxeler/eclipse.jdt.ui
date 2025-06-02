@@ -1,12 +1,16 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2023 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
+ *     Microsoft Corporation - read formatting options from the compilation unit
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.refactoring.reorg;
 
@@ -18,7 +22,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -38,7 +41,6 @@ import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.OperationCanceledException;
 import org.eclipse.core.runtime.Status;
-import org.eclipse.core.runtime.SubProgressMonitor;
 
 import org.eclipse.core.resources.IContainer;
 import org.eclipse.core.resources.IEncodedStorage;
@@ -47,7 +49,6 @@ import org.eclipse.core.resources.IFolder;
 import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.IStorage;
-import org.eclipse.core.resources.IWorkspaceRunnable;
 
 import org.eclipse.core.filebuffers.ITextFileBuffer;
 
@@ -121,10 +122,14 @@ import org.eclipse.jdt.core.dom.TypeDeclaration;
 import org.eclipse.jdt.core.dom.rewrite.ASTRewrite;
 import org.eclipse.jdt.core.dom.rewrite.ITrackedNodePosition;
 import org.eclipse.jdt.core.dom.rewrite.ListRewrite;
+import org.eclipse.jdt.core.manipulation.CodeGeneration;
 import org.eclipse.jdt.core.refactoring.CompilationUnitChange;
 
-import org.eclipse.jdt.internal.corext.codemanipulation.StubUtility;
-import org.eclipse.jdt.internal.corext.dom.ASTNodes;
+import org.eclipse.jdt.internal.core.manipulation.StubUtility;
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
+import org.eclipse.jdt.internal.core.manipulation.util.Strings;
+import org.eclipse.jdt.internal.corext.dom.BodyDeclarationRewrite;
+import org.eclipse.jdt.internal.corext.dom.IASTSharedValues;
 import org.eclipse.jdt.internal.corext.refactoring.Checks;
 import org.eclipse.jdt.internal.corext.refactoring.TypedSource;
 import org.eclipse.jdt.internal.corext.refactoring.changes.TextChangeCompatibility;
@@ -134,13 +139,13 @@ import org.eclipse.jdt.internal.corext.refactoring.reorg.JavaElementTransfer;
 import org.eclipse.jdt.internal.corext.refactoring.reorg.ParentChecker;
 import org.eclipse.jdt.internal.corext.refactoring.reorg.ReorgDestinationFactory;
 import org.eclipse.jdt.internal.corext.refactoring.reorg.ReorgUtils;
+import org.eclipse.jdt.internal.corext.refactoring.reorg.ReorgUtilsCore;
 import org.eclipse.jdt.internal.corext.refactoring.structure.ASTNodeSearchUtil;
 import org.eclipse.jdt.internal.corext.refactoring.util.RefactoringFileBuffers;
 import org.eclipse.jdt.internal.corext.refactoring.util.ResourceUtil;
 import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 import org.eclipse.jdt.internal.corext.util.JdtFlags;
 import org.eclipse.jdt.internal.corext.util.Messages;
-import org.eclipse.jdt.internal.corext.util.Strings;
 
 import org.eclipse.jdt.launching.IVMInstall;
 import org.eclipse.jdt.launching.IVMInstall2;
@@ -149,24 +154,22 @@ import org.eclipse.jdt.launching.JavaRuntime;
 import org.eclipse.jdt.launching.environments.IExecutionEnvironment;
 import org.eclipse.jdt.launching.environments.IExecutionEnvironmentsManager;
 
-import org.eclipse.jdt.ui.CodeGeneration;
 import org.eclipse.jdt.ui.JavaUI;
 import org.eclipse.jdt.ui.PreferenceConstants;
 import org.eclipse.jdt.ui.actions.SelectionDispatchAction;
-import org.eclipse.jdt.ui.refactoring.RefactoringSaveHelper;
+import org.eclipse.jdt.ui.refactoring.IRefactoringSaveModes;
 
 import org.eclipse.jdt.internal.ui.IJavaHelpContextIds;
 import org.eclipse.jdt.internal.ui.IJavaStatusConstants;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.JavaUIMessages;
-import org.eclipse.jdt.internal.ui.javaeditor.ASTProvider;
 import org.eclipse.jdt.internal.ui.javaeditor.EditorUtility;
 import org.eclipse.jdt.internal.ui.refactoring.RefactoringExecutionHelper;
 import org.eclipse.jdt.internal.ui.refactoring.RefactoringMessages;
 import org.eclipse.jdt.internal.ui.util.BusyIndicatorRunnableContext;
 import org.eclipse.jdt.internal.ui.util.ExceptionHandler;
+import org.eclipse.jdt.internal.ui.util.Progress;
 import org.eclipse.jdt.internal.ui.util.SelectionUtil;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 import org.eclipse.jdt.internal.ui.wizards.buildpaths.BuildPathsBlock;
 import org.eclipse.jdt.internal.ui.workingsets.IWorkingSetIDs;
 
@@ -189,10 +192,9 @@ public class PasteAction extends SelectionDispatchAction{
 		setText(ReorgMessages.PasteAction_4);
 		setDescription(ReorgMessages.PasteAction_5);
 
-		ISharedImages workbenchImages= JavaPlugin.getDefault().getWorkbench().getSharedImages();
+		ISharedImages workbenchImages= ISharedImages.get();
 		setDisabledImageDescriptor(workbenchImages.getImageDescriptor(ISharedImages.IMG_TOOL_PASTE_DISABLED));
 		setImageDescriptor(workbenchImages.getImageDescriptor(ISharedImages.IMG_TOOL_PASTE));
-		setHoverImageDescriptor(workbenchImages.getImageDescriptor(ISharedImages.IMG_TOOL_PASTE));
 
 		PlatformUI.getWorkbench().getHelpSystem().setHelp(this, IJavaHelpContextIds.PASTE_ACTION);
 	}
@@ -235,18 +237,15 @@ public class PasteAction extends SelectionDispatchAction{
 	private static Object getContents(final Clipboard clipboard, final Transfer transfer, Shell shell) {
 		//see bug 33028 for explanation why we need this
 		final Object[] result= new Object[1];
-		shell.getDisplay().syncExec(new Runnable() {
-			@Override
-			public void run() {
-				result[0]= clipboard.getContents(transfer);
-			}
-		});
+		shell.getDisplay().syncExec(() -> result[0]= clipboard.getContents(transfer));
 		return result[0];
 	}
 
 	private static boolean isAvailable(Transfer transfer, TransferData[] availableDataTypes) {
-		for (int i= 0; i < availableDataTypes.length; i++) {
-			if (transfer.isSupportedType(availableDataTypes[i])) return true;
+		for (TransferData availableDataType : availableDataTypes) {
+			if (transfer.isSupportedType(availableDataType)) {
+				return true;
+			}
 		}
 		return false;
 	}
@@ -261,14 +260,13 @@ public class PasteAction extends SelectionDispatchAction{
 		try {
 			TransferData[] availableTypes= clipboard.getAvailableTypes();
 			List<?> elements= selection.toList();
-			IResource[] resources= ReorgUtils.getResources(elements);
-			IJavaElement[] javaElements= ReorgUtils.getJavaElements(elements);
+			IResource[] resources= ReorgUtilsCore.getResources(elements);
+			IJavaElement[] javaElements= ReorgUtilsCore.getJavaElements(elements);
 			IWorkingSet[] workingSets= ReorgUtils.getWorkingSets(elements);
-			Paster[] pasters= createEnabledPasters(availableTypes, clipboard);
-			for (int i= 0; i < pasters.length; i++) {
+			for (Paster paster : createEnabledPasters(availableTypes, clipboard)) {
 				try {
-					if (pasters[i].canPasteOn(javaElements, resources, workingSets, elements)) {
-						pasters[i].paste(javaElements, resources, workingSets, availableTypes);
+					if (paster.canPasteOn(javaElements, resources, workingSets, elements)) {
+						paster.paste(javaElements, resources, workingSets, availableTypes);
 						return;// one is enough
 					}
 				} catch (JavaModelException e) {
@@ -356,16 +354,17 @@ public class PasteAction extends SelectionDispatchAction{
 		public abstract void paste(IJavaElement[] selectedJavaElements, IResource[] selectedResources, IWorkingSet[] selectedWorkingSets, TransferData[] availableTypes) throws JavaModelException, InterruptedException, InvocationTargetException;
 	}
 
-    private static class TextPaster extends Paster {
+	private static class TextPaster extends Paster {
 
 		private static class ParsedCu {
 			private final String fText;
 			private final int fKind;
 			private final String fTypeName;
 			private final String fPackageName;
+			private final boolean fIsModuleInfo;
 
 			public static List<ParsedCu> parseCus(IJavaProject javaProject, String compilerCompliance, String text) {
-				ASTParser parser= ASTParser.newParser(ASTProvider.SHARED_AST_LEVEL);
+				ASTParser parser= ASTParser.newParser(IASTSharedValues.SHARED_AST_LEVEL);
 				if (javaProject != null) {
 					parser.setProject(javaProject);
 				} else if (compilerCompliance != null) {
@@ -379,6 +378,21 @@ public class PasteAction extends SelectionDispatchAction{
 
 				if (unit.types().size() > 0)
 					return parseAsTypes(text, unit);
+
+				if (javaProject != null) {
+					parser.setProject(javaProject);
+				} else if (compilerCompliance != null) {
+					Map<String, String> options= JavaCore.getOptions();
+					JavaModelUtil.setComplianceOptions(options, compilerCompliance);
+					parser.setCompilerOptions(options);
+				}
+				parser.setSource(text.toCharArray());
+				parser.setStatementsRecovery(true);
+				parser.setUnitName(JavaModelUtil.MODULE_INFO_JAVA);
+				unit= (CompilationUnit) parser.createAST(null);
+				if (unit.getModule() != null) {
+					return Collections.singletonList(new ParsedCu(text, ASTParser.K_COMPILATION_UNIT, null, null, true));
+				}
 
 				parser.setProject(javaProject);
 				parser.setSource(text.toCharArray());
@@ -420,12 +434,11 @@ public class PasteAction extends SelectionDispatchAction{
 				int maxVisibility= JdtFlags.VISIBILITY_CODE_INVALID;
 
 				// Public types must be in separate CUs:
-				for (Iterator<AbstractTypeDeclaration> iter= types.iterator(); iter.hasNext(); ) {
-					AbstractTypeDeclaration type= iter.next();
+				for (AbstractTypeDeclaration type : types) {
 					if (typeName == null) {
 						// first in group:
 						maxVisibility= JdtFlags.getVisibilityCode(type);
-						typeName= type.getName().getIdentifier();
+						typeName= getTypeName(type);
 					} else {
 						int visibility= JdtFlags.getVisibilityCode(type);
 						if (visibility == Modifier.PUBLIC && maxVisibility == Modifier.PUBLIC) {
@@ -435,12 +448,12 @@ public class PasteAction extends SelectionDispatchAction{
 							cus.add(new ParsedCu(source, ASTParser.K_COMPILATION_UNIT, typeName, packageName));
 							// ... and restart:
 							startOffset= prevEnd;
-							typeName= type.getName().getIdentifier();
+							typeName= getTypeName(type);
 							maxVisibility= visibility;
 						} else {
 							if (JdtFlags.isHigherVisibility(visibility, maxVisibility)) {
 								maxVisibility= visibility;
-								typeName= type.getName().getIdentifier();
+								typeName= getTypeName(type);
 							}
 						}
 					}
@@ -453,11 +466,20 @@ public class PasteAction extends SelectionDispatchAction{
 				return cus;
 			}
 
+			private static String getTypeName(AbstractTypeDeclaration type) {
+				return type.getName().getIdentifier();
+			}
+
 			private ParsedCu(String text, int kind, String typeName, String packageName) {
+				this(text, kind, typeName, packageName, false);
+			}
+
+			private ParsedCu(String text, int kind, String typeName, String packageName, boolean isModuleInfo) {
 				fText= text;
 				fTypeName= typeName;
 				fPackageName= packageName;
 				fKind= kind;
+				fIsModuleInfo= isModuleInfo;
 			}
 
 			public String getTypeName() {
@@ -476,7 +498,7 @@ public class PasteAction extends SelectionDispatchAction{
 				return fKind;
 			}
 		}
-		
+
 		private IStorage fPatchStorage;
 
 		private IPackageFragmentRoot fDestination;
@@ -505,7 +527,7 @@ public class PasteAction extends SelectionDispatchAction{
 		@Override
 		public boolean canPasteOn(IJavaElement[] javaElements, IResource[] resources, IWorkingSet[] selectedWorkingSets, List<?> selectedElements) throws JavaModelException {
 			final String text= getClipboardText(fAvailableTypes);
-			
+
 			IStorage storage= new IEncodedStorage() {
 				@Override
 				public <T> T getAdapter(Class<T> adapter) {
@@ -529,7 +551,7 @@ public class PasteAction extends SelectionDispatchAction{
 						return new ByteArrayInputStream(text.getBytes(getCharset()));
 					} catch (UnsupportedEncodingException e) {
 						throw new CoreException(new Status(IStatus.ERROR, JavaPlugin.getPluginId(),
-			                    IJavaStatusConstants.INTERNAL_ERROR, JavaUIMessages.JavaPlugin_internal_error, e));
+								IJavaStatusConstants.INTERNAL_ERROR, JavaUIMessages.JavaPlugin_internal_error, e));
 					}
 				}
 				@Override
@@ -545,8 +567,8 @@ public class PasteAction extends SelectionDispatchAction{
 			} catch (CoreException e) {
 				// continue
 			}
-			
-			
+
+
 			if (selectedWorkingSets.length > 1)
 				return false;
 			if (resources.length != 0)
@@ -561,10 +583,10 @@ public class PasteAction extends SelectionDispatchAction{
 				javaProject= destination.getJavaProject();
 			} else if (selectedWorkingSets.length == 1) {
 				// OK
-			} else if (selectedElements.size() != 0) {
+			} else if (!selectedElements.isEmpty()) {
 				return false; // e.g. ClassPathContainer
 			}
-			
+
 			computeLatestVM();
 			parseCUs(javaProject, text);
 
@@ -584,9 +606,8 @@ public class PasteAction extends SelectionDispatchAction{
 			IJavaElement cu;
 			switch (destination.getElementType()) {
 				case IJavaElement.JAVA_PROJECT :
-					IPackageFragmentRoot[] packageFragmentRoots= ((IJavaProject) destination).getPackageFragmentRoots();
-					for (int i= 0; i < packageFragmentRoots.length; i++) {
-						packageFragmentRoot= packageFragmentRoots[i];
+					for (IPackageFragmentRoot fragmentroot : ((IJavaProject) destination).getPackageFragmentRoots()) {
+						packageFragmentRoot= fragmentroot;
 						if (isWritable(packageFragmentRoot)) {
 							fDestination= packageFragmentRoot;
 							return true;
@@ -675,7 +696,7 @@ public class PasteAction extends SelectionDispatchAction{
 				new org.eclipse.team.internal.ui.synchronize.patch.ApplyPatchOperation(null, fPatchStorage, resource, new CompareConfiguration()).openWizard();
 				return;
 			}
-			
+
 			final IEditorPart[] editorPart= new IEditorPart[1];
 
 			IRunnableWithProgress op= new IRunnableWithProgress() {
@@ -684,33 +705,29 @@ public class PasteAction extends SelectionDispatchAction{
 
 					final ArrayList<ICompilationUnit> cus= new ArrayList<>();
 					try {
-						JavaCore.run(new IWorkspaceRunnable() {
-							@Override
-							public void run(IProgressMonitor pm) throws CoreException {
-								pm.beginTask("", 1 + fParsedCus.length); //$NON-NLS-1$
+						JavaCore.run(pm -> {
+							pm.beginTask("", 1 + fParsedCus.length); //$NON-NLS-1$
 
-								if (fDestination == null) {
-									fDestination= createNewProject(new SubProgressMonitor(pm, 1));
-								} else {
-									pm.worked(1);
-								}
-								IConfirmQuery confirmQuery= new ReorgQueries(getShell()).createYesYesToAllNoNoToAllQuery(ReorgMessages.PasteAction_TextPaster_confirmOverwriting, true, IReorgQueries.CONFIRM_OVERWRITING);
-								for (int i= 0; i < fParsedCus.length; i++) {
-									if (pm.isCanceled())
-										break;
-									ICompilationUnit cu= pasteCU(fParsedCus[i], new SubProgressMonitor(pm, 1), confirmQuery);
-									if (cu != null)
-										cus.add(cu);
-								}
+							if (fDestination == null) {
+								fDestination= createNewProject(Progress.subMonitor(pm, 1));
+							} else {
+								pm.worked(1);
+							}
+							IConfirmQuery confirmQuery= new ReorgQueries(getShell()).createYesYesToAllNoNoToAllQuery(ReorgMessages.PasteAction_TextPaster_confirmOverwriting, true, IReorgQueries.CONFIRM_OVERWRITING);
+							for (ParsedCu parsedCu : fParsedCus) {
+								if (pm.isCanceled())
+									break;
+								ICompilationUnit cu= pasteCU(parsedCu, Progress.subMonitor(pm, 1), confirmQuery);
+								if (cu != null)
+									cus.add(cu);
+							}
 
-								if (selectedWorkingSets.length == 1) {
-									IWorkingSet ws= selectedWorkingSets[0];
-									if (!IWorkingSetIDs.OTHERS.equals(ws.getId())) {
-										ArrayList<IAdaptable> newElements= new ArrayList<>();
-										newElements.addAll(Arrays.asList(ws.getElements()));
-										newElements.addAll(Arrays.asList(ws.adaptElements(new IAdaptable[] { fDestination.getJavaProject() })));
-										ws.setElements(newElements.toArray(new IAdaptable[newElements.size()]));
-									}
+							if (selectedWorkingSets.length == 1) {
+								IWorkingSet ws= selectedWorkingSets[0];
+								if (!IWorkingSetIDs.OTHERS.equals(ws.getId())) {
+									ArrayList<IAdaptable> newElements= new ArrayList<>(Arrays.asList(ws.getElements()));
+									newElements.addAll(Arrays.asList(ws.adaptElements(new IAdaptable[] { fDestination.getJavaProject() })));
+									ws.setElements(newElements.toArray(new IAdaptable[newElements.size()]));
 								}
 							}
 						}, monitor);
@@ -729,25 +746,41 @@ public class PasteAction extends SelectionDispatchAction{
 					pm.beginTask("", 4); //$NON-NLS-1$
 					try {
 						IPackageFragment destinationPack;
-						if (fDestinationPack != null) {
-							destinationPack= fDestinationPack;
+						if (parsedCu.fIsModuleInfo) {
+							destinationPack= fDestination.getPackageFragment(""); //$NON-NLS-1$ // the default package
 							pm.worked(1);
 						} else {
-							String packageName= parsedCu.getPackageName();
-							if (packageName == null)
-								packageName= ReorgMessages.PasteAction_snippet_default_package_name;
-							destinationPack= fDestination.getPackageFragment(packageName);
-							if (! destinationPack.exists()) {
-								JavaModelUtil.getPackageFragmentRoot(destinationPack).createPackageFragment(packageName, true, new SubProgressMonitor(pm, 1));
-							} else {
+							if (fDestinationPack != null) {
+								destinationPack= fDestinationPack;
 								pm.worked(1);
+							} else {
+								String packageName= parsedCu.getPackageName();
+								if (packageName == null)
+									packageName= ReorgMessages.PasteAction_snippet_default_package_name;
+								destinationPack= fDestination.getPackageFragment(packageName);
+								if (!destinationPack.exists()) {
+									JavaModelUtil.getPackageFragmentRoot(destinationPack).createPackageFragment(packageName, true, Progress.subMonitor(pm, 1));
+								} else {
+									pm.worked(1);
+								}
 							}
 						}
 
 						String parsedText= Strings.trimIndentation(parsedCu.getText(), destinationPack.getJavaProject(), true);
 						int kind= parsedCu.getKind();
+						String typeName = parsedCu.getTypeName();
+						boolean implicitType = kind == ASTParser.K_COMPILATION_UNIT && typeName != null && typeName.isEmpty();
+						if (implicitType){
+							// only main method exists even if this is parsed K_COMPILATION_UNIT, so handle as body
+							kind = ASTParser.K_CLASS_BODY_DECLARATIONS;
+						}
 						if (kind == ASTParser.K_COMPILATION_UNIT) {
-							final String cuName= parsedCu.getTypeName() + JavaModelUtil.DEFAULT_CU_SUFFIX;
+							final String cuName;
+							if (parsedCu.fIsModuleInfo) {
+								cuName= JavaModelUtil.MODULE_INFO_JAVA;
+							} else {
+								cuName= parsedCu.getTypeName() + JavaModelUtil.DEFAULT_CU_SUFFIX;
+							}
 							ICompilationUnit cu= destinationPack.getCompilationUnit(cuName);
 							boolean alreadyExists= cu.exists();
 							if (alreadyExists) {
@@ -760,7 +793,7 @@ public class PasteAction extends SelectionDispatchAction{
 							}
 
 							parsedText= parsedText.replaceAll("\r\n?|\n", StubUtility.getLineDelimiterUsed(cu)); //$NON-NLS-1$
-							destinationPack.createCompilationUnit(cuName, parsedText, true, new SubProgressMonitor(pm, 1));
+							destinationPack.createCompilationUnit(cuName, parsedText, true, Progress.subMonitor(pm, 1));
 
 							if (! alreadyExists) {
 								editorPart[0]= openCu(cu);
@@ -769,20 +802,20 @@ public class PasteAction extends SelectionDispatchAction{
 								if (fDestinationPack.getElementName().length() == 0) {
 									removePackageDeclaration(cu);
 								} else {
-									cu.createPackageDeclaration(fDestinationPack.getElementName(), new SubProgressMonitor(pm, 1));
+									cu.createPackageDeclaration(fDestinationPack.getElementName(), Progress.subMonitor(pm, 1));
 								}
 							} else {
 								String packageName= destinationPack.getElementName();
 								if (packageName.length() > 0) {
-									cu.createPackageDeclaration(packageName, new SubProgressMonitor(pm, 1));
+									cu.createPackageDeclaration(packageName, Progress.subMonitor(pm, 1));
 								}
 							}
 							if (! alreadyExists && editorPart[0] != null)
-								editorPart[0].doSave(new SubProgressMonitor(pm, 1)); //avoid showing error marker due to missing/wrong package declaration
+								editorPart[0].doSave(Progress.subMonitor(pm, 1)); //avoid showing error marker due to missing/wrong package declaration
 							return cu;
 
 						} else if (kind == ASTParser.K_CLASS_BODY_DECLARATIONS || kind == ASTParser.K_STATEMENTS) {
-							return pasteBodyDeclsOrStatements(destinationPack, parsedText, kind, new SubProgressMonitor(pm, 2));
+							return pasteBodyDeclsOrStatements(destinationPack, parsedText, kind, Progress.subMonitor(pm, 2));
 						} else {
 							throw new IllegalStateException("Unexpected kind: " + kind); //$NON-NLS-1$
 						}
@@ -810,7 +843,7 @@ public class PasteAction extends SelectionDispatchAction{
 						try {
 							IDocument document= fileBuffer.getDocument();
 
-							ASTParser parser= ASTParser.newParser(ASTProvider.SHARED_AST_LEVEL);
+							ASTParser parser= ASTParser.newParser(IASTSharedValues.SHARED_AST_LEVEL);
 							parser.setProject(cu.getJavaProject());
 							parser.setSource(document.get().toCharArray());
 							parser.setStatementsRecovery(true);
@@ -837,7 +870,7 @@ public class PasteAction extends SelectionDispatchAction{
 							cuContent= ""; //$NON-NLS-1$
 						IDocument document= new Document(cuContent);
 
-						ASTParser parser= ASTParser.newParser(ASTProvider.SHARED_AST_LEVEL);
+						ASTParser parser= ASTParser.newParser(IASTSharedValues.SHARED_AST_LEVEL);
 						parser.setProject(cu.getJavaProject());
 						parser.setSource(cuContent.toCharArray());
 						parser.setStatementsRecovery(true);
@@ -923,13 +956,11 @@ public class PasteAction extends SelectionDispatchAction{
 					DocumentRewriteSession rewriteSession= null;
 					if (document instanceof IDocumentExtension4)
 						rewriteSession= ((IDocumentExtension4) document).startRewriteSession(DocumentRewriteSessionType.UNRESTRICTED_SMALL);
-					TextEdit edit= rewrite.rewriteAST(document, cu.getJavaProject().getOptions(true));
+					TextEdit edit= rewrite.rewriteAST(document, cu.getOptions(true));
 					try {
 						edit.apply(document, TextEdit.UPDATE_REGIONS);
 						return textPosition;
-					} catch (MalformedTreeException e) {
-						JavaPlugin.log(e);
-					} catch (BadLocationException e) {
+					} catch (MalformedTreeException | BadLocationException e) {
 						JavaPlugin.log(e);
 					} finally {
 						if (rewriteSession != null)
@@ -938,18 +969,18 @@ public class PasteAction extends SelectionDispatchAction{
 					return null;
 				}
 
-				private IPackageFragmentRoot createNewProject(SubProgressMonitor pm) throws CoreException {
+				private IPackageFragmentRoot createNewProject(IProgressMonitor pm) throws CoreException {
 					pm.beginTask("", 10); //$NON-NLS-1$
 					IProject project;
 					int i= 1;
 					do {
-						String name= Messages.format(ReorgMessages.PasteAction_projectName, i == 1 ? (Object) "" : new Integer(i)); //$NON-NLS-1$
+						String name= Messages.format(ReorgMessages.PasteAction_projectName, i == 1 ? (Object) "" : Integer.valueOf(i)); //$NON-NLS-1$
 						project= JavaPlugin.getWorkspace().getRoot().getProject(name);
 						i++;
 					} while (project.exists());
 
-					BuildPathsBlock.createProject(project, null, new SubProgressMonitor(pm, 3));
-					BuildPathsBlock.addJavaNature(project, new SubProgressMonitor(pm, 1));
+					BuildPathsBlock.createProject(project, null, Progress.subMonitor(pm, 3));
+					BuildPathsBlock.addJavaNature(project, Progress.subMonitor(pm, 1));
 					IJavaProject javaProject= JavaCore.create(project);
 
 					IResource srcFolder;
@@ -958,7 +989,7 @@ public class PasteAction extends SelectionDispatchAction{
 					if (store.getBoolean(PreferenceConstants.SRCBIN_FOLDERS_IN_NEWPROJ) && sourceFolderName.length() > 0) {
 						IFolder folder= project.getFolder(sourceFolderName);
 						if (! folder.exists()) {
-							folder.create(false, true, new SubProgressMonitor(pm, 1));
+							folder.create(false, true, Progress.subMonitor(pm, 1));
 						}
 						srcFolder= folder;
 					} else {
@@ -975,7 +1006,7 @@ public class PasteAction extends SelectionDispatchAction{
 					IClasspathEntry jreEntry= JavaCore.newContainerEntry(fVMPath);
 					IPath outputLocation= BuildPathsBlock.getDefaultOutputLocation(javaProject);
 					IClasspathEntry[] cpes= new IClasspathEntry[] { srcEntry, jreEntry };
-					javaProject.setRawClasspath(cpes, outputLocation, new SubProgressMonitor(pm, 1));
+					javaProject.setRawClasspath(cpes, outputLocation, Progress.subMonitor(pm, 1));
 					return javaProject.getPackageFragmentRoot(srcFolder);
 				}
 
@@ -1011,17 +1042,21 @@ public class PasteAction extends SelectionDispatchAction{
 		private IEditorPart openCu(ICompilationUnit cu) {
 			try {
 				return JavaUI.openInEditor(cu, true, true);
-			} catch (PartInitException e) {
-				JavaPlugin.log(e);
-				return null;
-			} catch (JavaModelException e) {
+			} catch (PartInitException | JavaModelException e) {
 				JavaPlugin.log(e);
 				return null;
 			}
 		}
 
 		private void parseCUs(IJavaProject javaProject, String text) {
-			IScanner scanner= ToolFactory.createScanner(false, false, false, false);
+			IScanner scanner;
+	        if (javaProject != null) {
+	            String sourceLevel = javaProject.getOption(JavaCore.COMPILER_SOURCE, true);
+	            String complianceLevel = javaProject.getOption(JavaCore.COMPILER_COMPLIANCE, true);
+	            scanner = ToolFactory.createScanner(false, false, false, sourceLevel, complianceLevel);
+	        } else {
+	        	scanner= ToolFactory.createScanner(false, false, false, false);
+	        }
 			scanner.setSource(text.toCharArray());
 
 			ArrayList<ParsedCu> cus= new ArrayList<>();
@@ -1066,9 +1101,7 @@ public class PasteAction extends SelectionDispatchAction{
 			IExecutionEnvironmentsManager eeManager= JavaRuntime.getExecutionEnvironmentsManager();
 			IExecutionEnvironment bestEE= null;
 
-			IExecutionEnvironment[] ees= eeManager.getExecutionEnvironments();
-			outer: for (int j= 0; j < ees.length; j++) {
-				IExecutionEnvironment ee= ees[j];
+			outer: for (IExecutionEnvironment ee : eeManager.getExecutionEnvironments()) {
 				IVMInstall vm= ee.getDefaultVM();
 				String ver= getVMVersion(vm);
 				if (ver != null) {
@@ -1078,9 +1111,8 @@ public class PasteAction extends SelectionDispatchAction{
 					}
 				} else {
 					String eeVer= JavaModelUtil.getExecutionEnvironmentCompliance(ee);
-					IVMInstall[] compatibleVMs= ee.getCompatibleVMs();
-					for (int i= 0; i < compatibleVMs.length; i++) {
-						vm= compatibleVMs[i];
+					for (IVMInstall compatibleVM : ee.getCompatibleVMs()) {
+						vm= compatibleVM;
 						ver= getVMVersion(vm);
 						if (!eeVer.equals(ver))
 							continue; // don't want to set an EE where there's no strictly compatible VM
@@ -1093,11 +1125,8 @@ public class PasteAction extends SelectionDispatchAction{
 				}
 			}
 
-			IVMInstallType[] vmTypes= JavaRuntime.getVMInstallTypes();
-			for (int i= 0; i < vmTypes.length; i++) {
-				IVMInstall[] vms= vmTypes[i].getVMInstalls();
-				for (int j= 0; j < vms.length; j++) {
-					IVMInstall vm= vms[j];
+			for (IVMInstallType vmType : JavaRuntime.getVMInstallTypes()) {
+				for (IVMInstall vm : vmType.getVMInstalls()) {
 					String ver= getVMVersion(vm);
 					if (ver != null && (bestVersion == null || JavaModelUtil.isVersionLessThan(bestVersion, ver))) {
 						bestVersion= ver;
@@ -1126,7 +1155,7 @@ public class PasteAction extends SelectionDispatchAction{
 				return null;
 			}
 		}
-    }
+	}
 
 	private static class WorkingSetPaster extends Paster {
 		protected WorkingSetPaster(Shell shell, Clipboard clipboard) {
@@ -1138,24 +1167,23 @@ public class PasteAction extends SelectionDispatchAction{
 			Set<IAdaptable> elements= new HashSet<>(Arrays.asList(workingSet.getElements()));
 			IJavaElement[] javaElements= getClipboardJavaElements(availableTypes);
 			if (javaElements != null) {
-				for (int i= 0; i < javaElements.length; i++) {
-					if (!ReorgUtils.containsElementOrParent(elements, javaElements[i]))
-						elements.add(javaElements[i]);
+				for (IJavaElement javaElement : javaElements) {
+					if (!ReorgUtilsCore.containsElementOrParent(elements, javaElement)) {
+						elements.add(javaElement);
+					}
 				}
 			}
 			IResource[] resources= getClipboardResources(availableTypes);
 			if (resources != null) {
 				List<IJavaElement> realJavaElements= new ArrayList<>();
 				List<IResource> realResource= new ArrayList<>();
-				ReorgUtils.splitIntoJavaElementsAndResources(resources, realJavaElements, realResource);
-				for (Iterator<IJavaElement> iter= realJavaElements.iterator(); iter.hasNext();) {
-					IJavaElement element= iter.next();
-					if (!ReorgUtils.containsElementOrParent(elements, element))
+				ReorgUtilsCore.splitIntoJavaElementsAndResources(resources, realJavaElements, realResource);
+				for (IJavaElement element : realJavaElements) {
+					if (!ReorgUtilsCore.containsElementOrParent(elements, element))
 						elements.add(element);
 				}
-				for (Iterator<IResource> iter= realResource.iterator(); iter.hasNext();) {
-					IResource element= iter.next();
-					if (!ReorgUtils.containsElementOrParent(elements, element))
+				for (IResource element : realResource) {
+					if (!ReorgUtilsCore.containsElementOrParent(elements, element))
 						elements.add(element);
 				}
 			}
@@ -1175,9 +1203,9 @@ public class PasteAction extends SelectionDispatchAction{
 		}
 	}
 
-    private static class ProjectPaster extends Paster{
+	private static class ProjectPaster extends Paster{
 
-    	protected ProjectPaster(Shell shell, Clipboard clipboard) {
+		protected ProjectPaster(Shell shell, Clipboard clipboard) {
 			super(shell, clipboard);
 		}
 
@@ -1190,7 +1218,7 @@ public class PasteAction extends SelectionDispatchAction{
 			if (! resourceTransfer)
 				return canPasteJavaProjects(availableDataTypes);
 			return canPasteJavaProjects(availableDataTypes) && canPasteSimpleProjects(availableDataTypes);
-    	}
+		}
 
 		@Override
 		public void paste(IJavaElement[] javaElements, IResource[] resources, IWorkingSet[] selectedWorkingSets, TransferData[] availableTypes) {
@@ -1203,8 +1231,8 @@ public class PasteAction extends SelectionDispatchAction{
 
 		private void pasteProjects(IProject[] projects){
 			Shell shell= getShell();
-			for (int i = 0; i < projects.length; i++) {
-				new CopyProjectOperation(shell).copyProject(projects[i]);
+			for (IProject project : projects) {
+				new CopyProjectOperation(shell).copyProject(project);
 			}
 		}
 		private IProject[] getProjectsToPaste(TransferData[] availableTypes) {
@@ -1214,7 +1242,7 @@ public class PasteAction extends SelectionDispatchAction{
 			if (resources != null)
 				result.addAll(Arrays.asList(resources));
 			if (javaElements != null)
-				result.addAll(Arrays.asList(ReorgUtils.getNotNulls(ReorgUtils.getResources(javaElements))));
+				result.addAll(Arrays.asList(ReorgUtilsCore.getNotNulls(ReorgUtilsCore.getResources(javaElements))));
 			Assert.isTrue(result.size() > 0);
 			return result.toArray(new IProject[result.size()]);
 		}
@@ -1228,21 +1256,22 @@ public class PasteAction extends SelectionDispatchAction{
 			IJavaElement[] javaElements= getClipboardJavaElements(availableDataTypes);
 			return 	javaElements != null &&
 					javaElements.length != 0 &&
-					! ReorgUtils.hasElementsNotOfType(javaElements, IJavaElement.JAVA_PROJECT);
+					! ReorgUtilsCore.hasElementsNotOfType(javaElements, IJavaElement.JAVA_PROJECT);
 		}
 
 		private boolean canPasteSimpleProjects(TransferData[] availableDataTypes) {
 			IResource[] resources= getClipboardResources(availableDataTypes);
 			if (resources == null || resources.length == 0) return false;
-			for (int i= 0; i < resources.length; i++) {
-				if (resources[i].getType() != IResource.PROJECT || ! ((IProject)resources[i]).isOpen())
+			for (IResource resource : resources) {
+				if (resource.getType() != IResource.PROJECT || !((IProject) resource).isOpen()) {
 					return false;
+				}
 			}
 			return true;
 		}
-    }
+	}
 
-    private static class FilePaster extends Paster{
+	private static class FilePaster extends Paster{
 		protected FilePaster(Shell shell, Clipboard clipboard) {
 			super(shell, clipboard);
 		}
@@ -1287,7 +1316,7 @@ public class PasteAction extends SelectionDispatchAction{
 			boolean isPackageFragmentRoot= target instanceof IPackageFragmentRoot;
 			boolean isContainer= target instanceof IContainer;
 
-			if (!(isPackageFragment || isJavaProject || isPackageFragmentRoot || isContainer))
+			if (!isPackageFragment && !isJavaProject && !isPackageFragmentRoot && !isContainer)
 				return false;
 
 			if (isContainer) {
@@ -1296,7 +1325,7 @@ public class PasteAction extends SelectionDispatchAction{
 
 				return true;
 			} else {
-				if (isJavaProject && !((IJavaProject)target).isOpen())
+				if (isJavaProject && !((IJavaProject) target).getProject().isOpen())
 					return false;
 
 				IJavaElement element= (IJavaElement)target;
@@ -1324,8 +1353,8 @@ public class PasteAction extends SelectionDispatchAction{
 		private Object getCommonParent(IJavaElement[] javaElements, IResource[] resources) {
 			return new ParentChecker(resources, javaElements).getCommonParent();
 		}
-    }
-    private static class JavaElementAndResourcePaster extends Paster {
+	}
+	private static class JavaElementAndResourcePaster extends Paster {
 
 		protected JavaElementAndResourcePaster(Shell shell, Clipboard clipboard) {
 			super(shell, clipboard);
@@ -1381,9 +1410,9 @@ public class PasteAction extends SelectionDispatchAction{
 			fAvailableTypes= availableTypes;
 			return isAvailable(JavaElementTransfer.getInstance(), availableTypes) || isAvailable(ResourceTransfer.getInstance(), availableTypes);
 		}
-    }
+	}
 
-    private static class TypedSourcePaster extends Paster{
+	private static class TypedSourcePaster extends Paster{
 
 		protected TypedSourcePaster(Shell shell, Clipboard clipboard) {
 			super(shell, clipboard);
@@ -1401,9 +1430,9 @@ public class PasteAction extends SelectionDispatchAction{
 			if (selectedResources.length != 0 || selectedWorkingSets.length != 0)
 				return false;
 			TypedSource[] typedSources= getClipboardTypedSources(fAvailableTypes);
-			Object destination= getTarget(selectedJavaElements, selectedResources);
-			if (destination instanceof IJavaElement)
-				return ReorgTypedSourcePasteStarter.create(typedSources, (IJavaElement)destination) != null;
+			IJavaElement destination= getTarget(selectedJavaElements, selectedResources);
+			if (destination != null)
+				return ReorgTypedSourcePasteStarter.create(typedSources, destination) != null;
 			return false;
 		}
 
@@ -1430,7 +1459,7 @@ public class PasteAction extends SelectionDispatchAction{
 			IJavaElement ancestorType= element.getAncestor(IJavaElement.TYPE);
 			if (ancestorType != null)
 				return ancestorType;
-			return ReorgUtils.getCompilationUnit(element);
+			return ReorgUtilsCore.getCompilationUnit(element);
 		}
 		private static class ReorgTypedSourcePasteStarter {
 
@@ -1454,7 +1483,7 @@ public class PasteAction extends SelectionDispatchAction{
 
 			public void run(Shell parent) throws InterruptedException, InvocationTargetException {
 				IRunnableContext context= new ProgressMonitorDialog(parent);
-				new RefactoringExecutionHelper(fPasteRefactoring, RefactoringCore.getConditionCheckingFailedSeverity(), RefactoringSaveHelper.SAVE_NOTHING, parent, context).perform(false, false);
+				new RefactoringExecutionHelper(fPasteRefactoring, RefactoringCore.getConditionCheckingFailedSeverity(), IRefactoringSaveModes.SAVE_NOTHING, parent, context).perform(false, false);
 			}
 		}
 		private static class PasteTypedSourcesRefactoring extends Refactoring {
@@ -1469,7 +1498,7 @@ public class PasteAction extends SelectionDispatchAction{
 			}
 			public RefactoringStatus setDestination(IJavaElement destination) {
 				fDestination= destination;
-				if (ReorgUtils.getCompilationUnit(destination) == null)
+				if (ReorgUtilsCore.getCompilationUnit(destination) == null)
 					return RefactoringStatus.createFatalErrorStatus(ReorgMessages.PasteAction_wrong_destination);
 				if (! destination.exists())
 					return RefactoringStatus.createFatalErrorStatus(ReorgMessages.PasteAction_element_doesnot_exist);
@@ -1478,9 +1507,10 @@ public class PasteAction extends SelectionDispatchAction{
 				return new RefactoringStatus();
 			}
 			private boolean canPasteAll(IJavaElement destination) {
-				for (int i= 0; i < fSources.length; i++) {
-					if (! canPaste(fSources[i].getType(), destination))
+				for (TypedSource source : fSources) {
+					if (!canPaste(source.getType(), destination)) {
 						return false;
+					}
 				}
 				return true;
 			}
@@ -1519,13 +1549,13 @@ public class PasteAction extends SelectionDispatchAction{
 			@Override
 			public RefactoringStatus checkFinalConditions(IProgressMonitor pm) throws CoreException {
 				RefactoringStatus result= Checks.validateModifiesFiles(
-					ResourceUtil.getFiles(new ICompilationUnit[]{getDestinationCu()}), getValidationContext());
+					ResourceUtil.getFiles(new ICompilationUnit[]{getDestinationCu()}), getValidationContext(), pm);
 				return result;
 			}
 
 			@Override
 			public Change createChange(IProgressMonitor pm) throws CoreException {
-				ASTParser p= ASTParser.newParser(ASTProvider.SHARED_AST_LEVEL);
+				ASTParser p= ASTParser.newParser(IASTSharedValues.SHARED_AST_LEVEL);
 				p.setSource(getDestinationCu());
 				CompilationUnit cuNode= (CompilationUnit) p.createAST(pm);
 				ASTRewrite rewrite= ASTRewrite.create(cuNode.getAST());
@@ -1541,14 +1571,15 @@ public class PasteAction extends SelectionDispatchAction{
 					}
 				}
 				final CompilationUnitChange result= new CompilationUnitChange(ReorgMessages.PasteAction_change_name, getDestinationCu());
+				ICompilationUnit destinationCu= getDestinationCu();
 				try {
-					ITextFileBuffer buffer= RefactoringFileBuffers.acquire(getDestinationCu());
-					TextEdit rootEdit= rewrite.rewriteAST(buffer.getDocument(), fDestination.getJavaProject().getOptions(true));
-					if (getDestinationCu().isWorkingCopy())
+					ITextFileBuffer buffer= RefactoringFileBuffers.acquire(destinationCu);
+					TextEdit rootEdit= rewrite.rewriteAST(buffer.getDocument(), destinationCu.getOptions(true));
+					if (destinationCu.isWorkingCopy())
 						result.setSaveMode(TextFileChange.LEAVE_DIRTY);
 					TextChangeCompatibility.addTextEdit(result, ReorgMessages.PasteAction_edit_name, rootEdit);
 				} finally {
-					RefactoringFileBuffers.release(getDestinationCu());
+					RefactoringFileBuffers.release(destinationCu);
 				}
 				return result;
 			}
@@ -1561,7 +1592,7 @@ public class PasteAction extends SelectionDispatchAction{
 					case ASTNode.METHOD_DECLARATION:
 					case ASTNode.FIELD_DECLARATION:
 					case ASTNode.INITIALIZER:
-						rewrite.getListRewrite(typeDeclaration, typeDeclaration.getBodyDeclarationsProperty()).insertAt(node, ASTNodes.getInsertionIndex((BodyDeclaration) node, typeDeclaration.bodyDeclarations()), null);
+						rewrite.getListRewrite(typeDeclaration, typeDeclaration.getBodyDeclarationsProperty()).insertAt(node, BodyDeclarationRewrite.getInsertionIndex((BodyDeclaration) node, typeDeclaration.bodyDeclarations()), null);
 						break;
 					default:
 						Assert.isTrue(false, String.valueOf(node.getNodeType()));
@@ -1573,7 +1604,7 @@ public class PasteAction extends SelectionDispatchAction{
 					case ASTNode.TYPE_DECLARATION:
 					case ASTNode.ENUM_DECLARATION:
 					case ASTNode.ANNOTATION_TYPE_DECLARATION:
-						rewrite.getListRewrite(cuNode, CompilationUnit.TYPES_PROPERTY).insertAt(node, ASTNodes.getInsertionIndex((AbstractTypeDeclaration) node, cuNode.types()), null);
+						rewrite.getListRewrite(cuNode, CompilationUnit.TYPES_PROPERTY).insertAt(node, BodyDeclarationRewrite.getInsertionIndex((AbstractTypeDeclaration) node, cuNode.types()), null);
 						break;
 					case ASTNode.IMPORT_DECLARATION:
 						rewrite.getListRewrite(cuNode, CompilationUnit.IMPORTS_PROPERTY).insertLast(node, null);
@@ -1636,7 +1667,7 @@ public class PasteAction extends SelectionDispatchAction{
 			}
 
 			private ICompilationUnit getDestinationCu() {
-				return ReorgUtils.getCompilationUnit(fDestination);
+				return ReorgUtilsCore.getCompilationUnit(fDestination);
 			}
 
 			@Override
@@ -1644,5 +1675,5 @@ public class PasteAction extends SelectionDispatchAction{
 				return ReorgMessages.PasteAction_name;
 			}
 		}
-    }
+	}
 }

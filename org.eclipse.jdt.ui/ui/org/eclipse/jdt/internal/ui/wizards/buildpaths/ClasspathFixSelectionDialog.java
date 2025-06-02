@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2008, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2008, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -27,17 +30,14 @@ import org.eclipse.swt.widgets.Shell;
 import org.eclipse.swt.widgets.Table;
 
 import org.eclipse.core.runtime.CoreException;
-import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.MultiStatus;
 import org.eclipse.core.runtime.NullProgressMonitor;
 import org.eclipse.core.runtime.OperationCanceledException;
-import org.eclipse.core.runtime.SubProgressMonitor;
 
 import org.eclipse.jface.dialogs.Dialog;
 import org.eclipse.jface.dialogs.StatusDialog;
 import org.eclipse.jface.operation.IRunnableContext;
-import org.eclipse.jface.operation.IRunnableWithProgress;
 import org.eclipse.jface.viewers.ArrayContentProvider;
 import org.eclipse.jface.viewers.DoubleClickEvent;
 import org.eclipse.jface.viewers.IDoubleClickListener;
@@ -57,6 +57,7 @@ import org.eclipse.ltk.core.refactoring.RefactoringCore;
 
 import org.eclipse.jdt.core.IJavaProject;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
 import org.eclipse.jdt.ui.JavaUI;
@@ -66,7 +67,7 @@ import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.dialogs.StatusInfo;
 import org.eclipse.jdt.internal.ui.text.correction.ClasspathFixProcessorDescriptor;
 import org.eclipse.jdt.internal.ui.util.ExceptionHandler;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
+import org.eclipse.jdt.internal.ui.util.Progress;
 import org.eclipse.jdt.internal.ui.wizards.NewWizardMessages;
 
 /**
@@ -77,14 +78,11 @@ public class ClasspathFixSelectionDialog extends StatusDialog {
 	public static boolean openClasspathFixSelectionDialog(Shell parent, final IJavaProject project, final String missingType, IRunnableContext context) {
 		final ClasspathFixProposal[][] classPathFixProposals= { null };
 		try {
-			context.run(true, true, new IRunnableWithProgress() {
-				@Override
-				public void run(IProgressMonitor monitor) throws InvocationTargetException, InterruptedException {
-					MultiStatus status= new MultiStatus(JavaUI.ID_PLUGIN, IStatus.OK, NewWizardMessages.ClasspathFixSelectionDialog_eval_proposals_error_message, null);
-					classPathFixProposals[0]= ClasspathFixProcessorDescriptor.getProposals(project, missingType, status);
-					if (!status.isOK()) {
-						JavaPlugin.log(status);
-					}
+			context.run(true, true, monitor -> {
+				MultiStatus status= new MultiStatus(JavaUI.ID_PLUGIN, IStatus.OK, NewWizardMessages.ClasspathFixSelectionDialog_eval_proposals_error_message, null);
+				classPathFixProposals[0]= ClasspathFixProcessorDescriptor.getProposals(project, missingType, status);
+				if (!status.isOK()) {
+					JavaPlugin.log(status);
 				}
 			});
 		} catch (InvocationTargetException e) {
@@ -95,27 +93,24 @@ public class ClasspathFixSelectionDialog extends StatusDialog {
 		final ClasspathFixSelectionDialog dialog= new ClasspathFixSelectionDialog(parent, project, missingType, classPathFixProposals[0]);
 		if (dialog.open() == Window.OK) {
 			try {
-				context.run(false, true, new IRunnableWithProgress() { // don't fork, because change execution must be in UI thread
-					@Override
-					public void run(IProgressMonitor monitor) throws InvocationTargetException, InterruptedException {
-						if (monitor == null) {
-							monitor= new NullProgressMonitor();
-						}
-						monitor.beginTask(NewWizardMessages.ClasspathFixSelectionDialog_process_fix_description, 4);
-						try {
-							ClasspathFixProposal fix= dialog.getSelectedClasspathFix();
-							Change change= fix.createChange(new SubProgressMonitor(monitor, 1));
+				context.run(false, true, monitor -> {
+					if (monitor == null) {
+						monitor= new NullProgressMonitor();
+					}
+					monitor.beginTask(NewWizardMessages.ClasspathFixSelectionDialog_process_fix_description, 4);
+					try {
+						ClasspathFixProposal fix= dialog.getSelectedClasspathFix();
+						Change change= fix.createChange(Progress.subMonitor(monitor, 1));
 
-							PerformChangeOperation op= new PerformChangeOperation(change);
-							op.setUndoManager(RefactoringCore.getUndoManager(), change.getName());
-							op.run(new SubProgressMonitor(monitor, 1));
-						} catch (OperationCanceledException e) {
-							throw new InterruptedException();
-						} catch (CoreException e) {
-							throw new InvocationTargetException(e);
-						} finally {
-							monitor.done();
-						}
+						PerformChangeOperation op= new PerformChangeOperation(change);
+						op.setUndoManager(RefactoringCore.getUndoManager(), change.getName());
+						op.run(Progress.subMonitor(monitor, 1));
+					} catch (OperationCanceledException e1) {
+						throw new InterruptedException();
+					} catch (CoreException e2) {
+						throw new InvocationTargetException(e2);
+					} finally {
+						monitor.done();
 					}
 				});
 				return true;
@@ -176,7 +171,7 @@ public class ClasspathFixSelectionDialog extends StatusDialog {
 			Link link= createLink(composite, listener);
 			String[] args= {  BasicElementLabels.getJavaElementName(fMissingType), BasicElementLabels.getJavaElementName(fProject.getElementName()) };
 			link.setText(Messages.format(NewWizardMessages.ClasspathFixSelectionDialog_no_proposals_message, args));
-			updateStatus(new StatusInfo(IStatus.ERROR, new String()));
+			updateStatus(new StatusInfo(IStatus.ERROR, "")); //$NON-NLS-1$
 		} else {
 			Label label= new Label(composite, SWT.WRAP);
 			GridData layoutData= new GridData(SWT.FILL, SWT.CENTER, false, false);
@@ -187,7 +182,7 @@ public class ClasspathFixSelectionDialog extends StatusDialog {
 			label.setText(Messages.format(NewWizardMessages.ClasspathFixSelectionDialog_proposals_message, args));
 
 			fFixSelectionTable= new TableViewer(composite, SWT.SINGLE | SWT.BORDER);
-			fFixSelectionTable.setContentProvider(new ArrayContentProvider());
+			fFixSelectionTable.setContentProvider(ArrayContentProvider.getInstance());
 			fFixSelectionTable.setLabelProvider(new ClasspathFixLabelProvider());
 			fFixSelectionTable.setComparator(new ViewerComparator() {
 				@Override
@@ -202,7 +197,7 @@ public class ClasspathFixSelectionDialog extends StatusDialog {
 			fFixSelectionTable.addSelectionChangedListener(listener);
 
 			Dialog.applyDialogFont(table);
-			
+
 			GridData gridData= new GridData(SWT.FILL, SWT.FILL, true, true);
 			gridData.heightHint= table.getItemHeight() * Math.max(4, Math.min(10, count));
 			gridData.widthHint= convertWidthInCharsToPixels(50);

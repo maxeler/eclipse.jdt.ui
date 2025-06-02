@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2018 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -13,9 +16,9 @@ package org.eclipse.jdt.internal.ui.compare;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Optional;
 
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.events.DisposeEvent;
@@ -65,6 +68,7 @@ import org.eclipse.ui.editors.text.EditorsUI;
 import org.eclipse.compare.CompareConfiguration;
 import org.eclipse.compare.IResourceProvider;
 import org.eclipse.compare.ITypedElement;
+import org.eclipse.compare.contentmergeviewer.IIgnoreWhitespaceContributor;
 import org.eclipse.compare.contentmergeviewer.ITokenComparator;
 import org.eclipse.compare.contentmergeviewer.TextMergeViewer;
 import org.eclipse.compare.structuremergeviewer.ICompareInput;
@@ -98,13 +102,13 @@ public class JavaMergeViewer extends TextMergeViewer {
 	public JavaMergeViewer(Composite parent, int styles, CompareConfiguration mp) {
 		super(parent, styles | SWT.LEFT_TO_RIGHT, mp);
 	}
-	
+
 	private IPreferenceStore getPreferenceStore() {
 		if (fPreferenceStore == null)
 			setPreferenceStore(createChainedPreferenceStore(null));
 		return fPreferenceStore;
 	}
-	
+
 	@Override
 	protected void handleDispose(DisposeEvent event) {
 		setPreferenceStore(null);
@@ -164,8 +168,7 @@ public class JavaMergeViewer extends TextMergeViewer {
 
 	private void handlePropertyChange(PropertyChangeEvent event) {
 		if (fSourceViewerConfiguration != null) {
-			for (Iterator<Entry<SourceViewer, JavaSourceViewerConfiguration>> iterator= fSourceViewerConfiguration.entrySet().iterator(); iterator.hasNext();) {
-				Entry<SourceViewer, JavaSourceViewerConfiguration> entry= iterator.next();
+			for (Entry<SourceViewer, JavaSourceViewerConfiguration> entry : fSourceViewerConfiguration.entrySet()) {
 				JavaSourceViewerConfiguration configuration= entry.getValue();
 				if (configuration.affectsTextPresentation(event)) {
 					configuration.handlePropertyChangeEvent(event);
@@ -183,7 +186,22 @@ public class JavaMergeViewer extends TextMergeViewer {
 
 	@Override
 	public ITokenComparator createTokenComparator(String s) {
-		return new JavaTokenComparator(s);
+		boolean ignoreWhitespace = getBoolean(getCompareConfiguration(), CompareConfiguration.IGNORE_WHITESPACE, false);
+		return new JavaTokenComparator(s,ignoreWhitespace);
+	}
+
+	private static boolean getBoolean(CompareConfiguration cc, String key, boolean dflt) {
+		if (cc != null) {
+			Object value= cc.getProperty(key);
+			if (value instanceof Boolean)
+				return ((Boolean) value).booleanValue();
+		}
+		return dflt;
+	}
+
+	@Override
+	protected Optional<IIgnoreWhitespaceContributor> createIgnoreWhitespaceContributor(IDocument document) {
+		return Optional.of(new JavaIgnoreWhitespaceContributor(document));
 	}
 
 	@Override
@@ -225,12 +243,12 @@ public class JavaMergeViewer extends TextMergeViewer {
 	protected void setEditable(ISourceViewer sourceViewer, boolean state) {
 		super.setEditable(sourceViewer, state);
 		if (fEditor != null) {
-			Object editor= fEditor.get(sourceViewer);
-			if (editor instanceof CompilationUnitEditorAdapter)
-				((CompilationUnitEditorAdapter)editor).setEditable(state);
+			CompilationUnitEditorAdapter editor= fEditor.get(sourceViewer);
+			if (editor != null)
+				editor.setEditable(state);
 		}
 	}
-	
+
 	/*
 	 * @see org.eclipse.compare.contentmergeviewer.TextMergeViewer#isEditorBacked(org.eclipse.jface.text.ITextViewer)
 	 * @since 3.5
@@ -344,14 +362,13 @@ public class JavaMergeViewer extends TextMergeViewer {
 					children= javaContainer.getChildren();
 					if (children.length > 0) {
 						JavaNode packageDecl= null;
-						for (int i= 0; i < children.length; i++) {
-							JavaNode child= (JavaNode) children[i];
+						for (JavaNode child : (JavaNode[])children) {
 							switch (child.getTypeCode()) {
-							case JavaNode.PACKAGE:
-								packageDecl= child;
-								break;
-							case JavaNode.CLASS:
-								return child.getRange().getOffset();
+								case JavaNode.PACKAGE:
+									packageDecl= child;
+									break;
+								case JavaNode.CLASS:
+									return child.getRange().getOffset();
 							}
 						}
 						if (packageDecl != null) {
@@ -369,17 +386,15 @@ public class JavaMergeViewer extends TextMergeViewer {
 				case JavaNode.CLASS:
 					// append after last class
 					children= javaContainer.getChildren();
-					if (children.length > 0) {
-						for (int i= children.length-1; i >= 0; i--) {
-							JavaNode child= (JavaNode) children[i];
-							switch (child.getTypeCode()) {
-							case JavaNode.CLASS:
-							case JavaNode.IMPORT_CONTAINER:
-							case JavaNode.PACKAGE:
-							case JavaNode.FIELD:
-								p= child.getRange();
-								return p.getOffset() + p.getLength();
-							}
+					for (int i= children.length-1; i >= 0; i--) {
+						JavaNode child= (JavaNode) children[i];
+						switch (child.getTypeCode()) {
+						case JavaNode.CLASS:
+						case JavaNode.IMPORT_CONTAINER:
+						case JavaNode.PACKAGE:
+						case JavaNode.FIELD:
+							p= child.getRange();
+							return p.getOffset() + p.getLength();
 						}
 					}
 					return javaContainer.getAppendPosition().getOffset();
@@ -459,16 +474,11 @@ public class JavaMergeViewer extends TextMergeViewer {
 		}
 		fPreferenceStore= ps;
 		if (fPreferenceStore != null) {
-			fPreferenceChangeListener= new IPropertyChangeListener() {
-				@Override
-				public void propertyChange(PropertyChangeEvent event) {
-					handlePropertyChange(event);
-				}
-			};
+			fPreferenceChangeListener= this::handlePropertyChange;
 			fPreferenceStore.addPropertyChangeListener(fPreferenceChangeListener);
 		}
 	}
-	
+
 	/*
 	 * @see org.eclipse.compare.contentmergeviewer.TextMergeViewer#createSourceViewer(org.eclipse.swt.widgets.Composite, int)
 	 * @since 3.5
@@ -495,16 +505,15 @@ public class JavaMergeViewer extends TextMergeViewer {
 
 		return sourceViewer;
 	}
-	
+
 	@Override
 	protected void setActionsActivated(SourceViewer sourceViewer, boolean state) {
 		if (fEditor != null) {
-			Object editor= fEditor.get(sourceViewer);
-			if (editor instanceof CompilationUnitEditorAdapter) {
-				CompilationUnitEditorAdapter cuea= (CompilationUnitEditorAdapter)editor;
-				cuea.setActionsActivated(state);
+			CompilationUnitEditorAdapter editor= fEditor.get(sourceViewer);
+			if (editor != null) {
+				editor.setActionsActivated(state);
 
-				IAction saveAction= cuea.getAction(ITextEditorActionConstants.SAVE);
+				IAction saveAction= editor.getAction(ITextEditorActionConstants.SAVE);
 				if (saveAction instanceof IPageListener) {
 					PartEventAction partEventAction= (PartEventAction) saveAction;
 					IWorkbenchPart compareEditorPart= getCompareConfiguration().getContainer().getWorkbenchPart();
@@ -528,16 +537,16 @@ public class JavaMergeViewer extends TextMergeViewer {
 			}
 		}
 	}
-	
+
+	@SuppressWarnings("unchecked")
 	@Override
-	public Object getAdapter(Class adapter) {
+	public <T> T getAdapter(Class<T> adapter) {
 		if (adapter == ITextEditorExtension3.class) {
-			IEditorInput activeInput= (IEditorInput)super.getAdapter(IEditorInput.class);
+			IEditorInput activeInput= super.getAdapter(IEditorInput.class);
 			if (activeInput != null) {
-				for (Iterator<CompilationUnitEditorAdapter> iterator= fEditor.values().iterator(); iterator.hasNext();) {
-					CompilationUnitEditorAdapter editor= iterator.next();
+				for (CompilationUnitEditorAdapter editor : fEditor.values()) {
 					if (activeInput.equals(editor.getEditorInput()))
-						return editor;
+						return (T) editor;
 				}
 			}
 			return null;
@@ -549,7 +558,7 @@ public class JavaMergeViewer extends TextMergeViewer {
 		private boolean fInputSet = false;
 		private int fTextOrientation;
 		private boolean fEditable;
-		
+
 		CompilationUnitEditorAdapter(int textOrientation) {
 			super();
 			fTextOrientation = textOrientation;
@@ -591,7 +600,7 @@ public class JavaMergeViewer extends TextMergeViewer {
 				protected void handleDispose() {
 					super.handleDispose();
 
-					// dispose the compilation unit adapter 
+					// dispose the compilation unit adapter
 					dispose();
 
 					fEditor.remove(this);
@@ -639,24 +648,25 @@ public class JavaMergeViewer extends TextMergeViewer {
 		public void close(boolean save) {
 			getDocumentProvider().disconnect(getEditorInput());
 		}
+		@Override
+		protected void installCodeMiningProviders() {
+			// Don't install code minings to avoid drawing minings in the Java compare editors.
+		}
 	}
 
 	// no setter to private field AbstractTextEditor.fSourceViewer
 	private void setSourceViewer(ITextEditor editor, SourceViewer viewer) {
-		Field field= null;
+		Field field;
 		try {
 			field= AbstractTextEditor.class.getDeclaredField("fSourceViewer"); //$NON-NLS-1$
-		} catch (SecurityException ex) {
+		} catch (SecurityException | NoSuchFieldException ex) {
 			JavaPlugin.log(ex);
-		} catch (NoSuchFieldException ex) {
-			JavaPlugin.log(ex);
+			throw new RuntimeException(ex);
 		}
 		field.setAccessible(true);
 		try {
 			field.set(editor, viewer);
-		} catch (IllegalArgumentException ex) {
-			JavaPlugin.log(ex);
-		} catch (IllegalAccessException ex) {
+		} catch (IllegalArgumentException | IllegalAccessException ex) {
 			JavaPlugin.log(ex);
 		}
 	}

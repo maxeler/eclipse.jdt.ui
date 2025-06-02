@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -19,15 +22,19 @@ import org.eclipse.jface.preference.IPreferenceStore;
 import org.eclipse.jface.preference.PreferenceConverter;
 import org.eclipse.jface.util.PropertyChangeEvent;
 
+import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.dom.ASTNode;
 import org.eclipse.jdt.core.dom.AnnotationTypeMemberDeclaration;
 import org.eclipse.jdt.core.dom.ArrayAccess;
 import org.eclipse.jdt.core.dom.CastExpression;
 import org.eclipse.jdt.core.dom.ClassInstanceCreation;
+import org.eclipse.jdt.core.dom.CompilationUnit;
 import org.eclipse.jdt.core.dom.ConditionalExpression;
 import org.eclipse.jdt.core.dom.Expression;
 import org.eclipse.jdt.core.dom.FieldDeclaration;
+import org.eclipse.jdt.core.dom.IAnnotationBinding;
 import org.eclipse.jdt.core.dom.IBinding;
+import org.eclipse.jdt.core.dom.IMemberValuePairBinding;
 import org.eclipse.jdt.core.dom.IMethodBinding;
 import org.eclipse.jdt.core.dom.ITypeBinding;
 import org.eclipse.jdt.core.dom.IVariableBinding;
@@ -48,6 +55,7 @@ import org.eclipse.jdt.core.dom.VariableDeclarationFragment;
 
 import org.eclipse.jdt.internal.corext.dom.ASTNodes;
 import org.eclipse.jdt.internal.corext.dom.Bindings;
+import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 
 import org.eclipse.jdt.ui.PreferenceConstants;
 
@@ -61,69 +69,69 @@ public class SemanticHighlightings {
 	/**
 	 * A named preference part that controls the highlighting of static final fields.
 	 */
-	public static final String STATIC_FINAL_FIELD="staticFinalField"; //$NON-NLS-1$
+	public static final String STATIC_FINAL_FIELD= SemanticHighlightingsCore.STATIC_FINAL_FIELD;
 
 	/**
 	 * A named preference part that controls the highlighting of static fields.
 	 */
-	public static final String STATIC_FIELD="staticField"; //$NON-NLS-1$
+	public static final String STATIC_FIELD= SemanticHighlightingsCore.STATIC_FIELD;
 
 	/**
 	 * A named preference part that controls the highlighting of fields.
 	 */
-	public static final String FIELD="field"; //$NON-NLS-1$
+	public static final String FIELD= SemanticHighlightingsCore.FIELD;
 
 	/**
 	 * A named preference part that controls the highlighting of method declarations.
 	 */
-	public static final String METHOD_DECLARATION="methodDeclarationName"; //$NON-NLS-1$
+	public static final String METHOD_DECLARATION= SemanticHighlightingsCore.METHOD_DECLARATION;
 
 	/**
 	 * A named preference part that controls the highlighting of static method invocations.
 	 */
-	public static final String STATIC_METHOD_INVOCATION="staticMethodInvocation"; //$NON-NLS-1$
+	public static final String STATIC_METHOD_INVOCATION= SemanticHighlightingsCore.STATIC_METHOD_INVOCATION;
 
 	/**
 	 * A named preference part that controls the highlighting of inherited method invocations.
 	 */
-	public static final String INHERITED_METHOD_INVOCATION="inheritedMethodInvocation"; //$NON-NLS-1$
+	public static final String INHERITED_METHOD_INVOCATION= SemanticHighlightingsCore.INHERITED_METHOD_INVOCATION;
 
 	/**
 	 * A named preference part that controls the highlighting of annotation element references.
 	 * @since 3.1
 	 */
-	public static final String ANNOTATION_ELEMENT_REFERENCE="annotationElementReference"; //$NON-NLS-1$
+	public static final String ANNOTATION_ELEMENT_REFERENCE= SemanticHighlightingsCore.ANNOTATION_ELEMENT_REFERENCE;
 
 	/**
 	 * A named preference part that controls the highlighting of abstract method invocations.
 	 */
-	public static final String ABSTRACT_METHOD_INVOCATION="abstractMethodInvocation"; //$NON-NLS-1$
+	public static final String ABSTRACT_METHOD_INVOCATION= SemanticHighlightingsCore.ABSTRACT_METHOD_INVOCATION;
 
 	/**
 	 * A named preference part that controls the highlighting of local variables.
 	 */
-	public static final String LOCAL_VARIABLE_DECLARATION="localVariableDeclaration"; //$NON-NLS-1$
+	public static final String LOCAL_VARIABLE_DECLARATION= SemanticHighlightingsCore.LOCAL_VARIABLE_DECLARATION;
 
 	/**
 	 * A named preference part that controls the highlighting of local variables.
 	 */
-	public static final String LOCAL_VARIABLE="localVariable"; //$NON-NLS-1$
+	public static final String LOCAL_VARIABLE= SemanticHighlightingsCore.LOCAL_VARIABLE;
 
 	/**
 	 * A named preference part that controls the highlighting of parameter variables.
 	 */
-	public static final String PARAMETER_VARIABLE="parameterVariable"; //$NON-NLS-1$
+	public static final String PARAMETER_VARIABLE= SemanticHighlightingsCore.PARAMETER_VARIABLE;
 
 	/**
 	 * A named preference part that controls the highlighting of deprecated members.
 	 */
-	public static final String DEPRECATED_MEMBER="deprecatedMember"; //$NON-NLS-1$
+	public static final String DEPRECATED_MEMBER= SemanticHighlightingsCore.DEPRECATED_MEMBER;
 
 	/**
 	 * A named preference part that controls the highlighting of type parameters.
 	 * @since 3.1
 	 */
-	public static final String TYPE_VARIABLE="typeParameter"; //$NON-NLS-1$
+	public static final String TYPE_VARIABLE= SemanticHighlightingsCore.TYPE_VARIABLE;
 
 	/**
 	 * A named preference part that controls the highlighting of methods
@@ -131,7 +139,7 @@ public class SemanticHighlightings {
 	 *
 	 * @since 3.1
 	 */
-	public static final String METHOD="method"; //$NON-NLS-1$
+	public static final String METHOD= SemanticHighlightingsCore.METHOD;
 
 	/**
 	 * A named preference part that controls the highlighting of auto(un)boxed
@@ -139,63 +147,68 @@ public class SemanticHighlightings {
 	 *
 	 * @since 3.1
 	 */
-	public static final String AUTOBOXING="autoboxing"; //$NON-NLS-1$
+	public static final String AUTOBOXING= SemanticHighlightingsCore.AUTOBOXING;
 
 	/**
 	 * A named preference part that controls the highlighting of classes.
 	 *
 	 * @since 3.2
 	 */
-	public static final String CLASS="class"; //$NON-NLS-1$
+	public static final String CLASS= SemanticHighlightingsCore.CLASS;
+
+	/**
+	 * A named preference part that controls the highlighting of records.
+	 */
+	public static final String RECORD= SemanticHighlightingsCore.RECORD;
 
 	/**
 	 * A named preference part that controls the highlighting of enums.
 	 *
 	 * @since 3.2
 	 */
-	public static final String ENUM="enum"; //$NON-NLS-1$
+	public static final String ENUM= SemanticHighlightingsCore.ENUM;
 
 	/**
 	 * A named preference part that controls the highlighting of interfaces.
 	 *
 	 * @since 3.2
 	 */
-	public static final String INTERFACE="interface"; //$NON-NLS-1$
+	public static final String INTERFACE= SemanticHighlightingsCore.INTERFACE;
 
 	/**
 	 * A named preference part that controls the highlighting of annotations.
 	 *
 	 * @since 3.2
 	 */
-	public static final String ANNOTATION="annotation"; //$NON-NLS-1$
+	public static final String ANNOTATION= SemanticHighlightingsCore.ANNOTATION;
 
 	/**
 	 * A named preference part that controls the highlighting of type arguments.
 	 *
 	 * @since 3.2
 	 */
-	public static final String TYPE_ARGUMENT="typeArgument"; //$NON-NLS-1$
+	public static final String TYPE_ARGUMENT= SemanticHighlightingsCore.TYPE_ARGUMENT;
 
 	/**
 	 * A named preference part that controls the highlighting of numbers.
 	 *
 	 * @since 3.4
 	 */
-	public static final String NUMBER="number"; //$NON-NLS-1$
+	public static final String NUMBER= SemanticHighlightingsCore.NUMBER;
 
 	/**
 	 * A named preference part that controls the highlighting of abstract classes.
 	 *
 	 * @since 3.7
 	 */
-	public static final String ABSTRACT_CLASS="abstractClass"; //$NON-NLS-1$
+	public static final String ABSTRACT_CLASS= SemanticHighlightingsCore.ABSTRACT_CLASS;
 
 	/**
 	 * A named preference part that controls the highlighting of inherited fields.
 	 *
 	 * @since 3.8
 	 */
-	public static final String INHERITED_FIELD="inheritedField"; //$NON-NLS-1$
+	public static final String INHERITED_FIELD= SemanticHighlightingsCore.INHERITED_FIELD;
 
 	/**
 	 * Semantic highlightings
@@ -1190,8 +1203,33 @@ public class SemanticHighlightings {
 		public boolean consumes(SemanticToken token) {
 			IBinding binding= getBinding(token);
 			if (binding != null) {
-				if (binding.isDeprecated())
+				if (binding.isDeprecated()) {
+					IAnnotationBinding[] annotations= binding.getAnnotations();
+					for (IAnnotationBinding annotation : annotations) {
+						if (annotation.getAnnotationType().getQualifiedName().equals("java.lang.Deprecated")) { //$NON-NLS-1$
+							IMemberValuePairBinding[] pairs= annotation.getAllMemberValuePairs();
+							for (IMemberValuePairBinding pair : pairs) {
+								if (pair.getName().equals("since")) { //$NON-NLS-1$
+									String value= (String) pair.getValue();
+									try {
+										int sinceValue= Integer.parseInt(value);
+										CompilationUnit root= token.getRoot();
+										IJavaProject project= root.getJavaElement().getJavaProject();
+										String compliance= JavaModelUtil.getSourceCompliance(project);
+										int apiLevel= Integer.parseInt(compliance);
+										if (apiLevel < sinceValue) {
+											return false;
+										}
+									} catch (NumberFormatException e) {
+										// do nothing and fall through
+									}
+
+								}
+							}
+						}
+					}
 					return true;
+				}
 				if (binding instanceof IMethodBinding) {
 					IMethodBinding methodBinding= (IMethodBinding) binding;
 					ITypeBinding declaringClass= methodBinding.getDeclaringClass();
@@ -1367,6 +1405,68 @@ public class SemanticHighlightings {
 	}
 
 	/**
+	 * Semantic highlighting for records.
+	 */
+	private static final class RecordHighlighting extends SemanticHighlighting {
+
+
+		@Override
+		public String getPreferenceKey() {
+			return RECORD;
+		}
+
+		@Override
+		public RGB getDefaultDefaultTextColor() {
+			return new RGB(145, 65, 172);
+		}
+
+		@Override
+		public boolean isBoldByDefault() {
+			return false;
+		}
+
+		@Override
+		public boolean isItalicByDefault() {
+			return false;
+		}
+
+		@Override
+		public boolean isEnabledByDefault() {
+			return false;
+		}
+
+		@Override
+		public String getDisplayName() {
+			return JavaEditorMessages.SemanticHighlighting_records;
+		}
+
+		@Override
+		public boolean consumes(SemanticToken token) {
+
+			// 1: match types
+			SimpleName name= token.getNode();
+			ASTNode node= name.getParent();
+			int nodeType= node.getNodeType();
+			if (nodeType != ASTNode.SIMPLE_TYPE && nodeType != ASTNode.THIS_EXPRESSION
+					&& nodeType != ASTNode.QUALIFIED_TYPE && nodeType != ASTNode.QUALIFIED_NAME
+					&& nodeType != ASTNode.RECORD_DECLARATION
+					&& nodeType != ASTNode.TYPE_DECLARATION && nodeType != ASTNode.METHOD_INVOCATION) {
+				return false;
+			}
+			while (nodeType == ASTNode.QUALIFIED_NAME) {
+				node= node.getParent();
+				nodeType= node.getNodeType();
+				if (nodeType == ASTNode.IMPORT_DECLARATION)
+					return false;
+			}
+
+			// 2: match classes
+			IBinding binding= token.getBinding();
+			return binding instanceof ITypeBinding && ((ITypeBinding) binding).isRecord();
+		}
+	}
+
+	/**
 	 * Semantic highlighting for enums.
 	 * @since 3.2
 	 */
@@ -1431,7 +1531,7 @@ public class SemanticHighlightings {
 			ASTNode node= name.getParent();
 			int nodeType= node.getNodeType();
 			if (nodeType != ASTNode.METHOD_INVOCATION && nodeType != ASTNode.SIMPLE_TYPE && nodeType != ASTNode.QUALIFIED_TYPE && nodeType != ASTNode.QUALIFIED_NAME
-					&& nodeType != ASTNode.QUALIFIED_NAME && nodeType != ASTNode.ENUM_DECLARATION)
+					&& nodeType != ASTNode.ENUM_DECLARATION)
 				return false;
 			while (nodeType == ASTNode.QUALIFIED_NAME) {
 				node= node.getParent();
@@ -1916,6 +2016,44 @@ public class SemanticHighlightings {
 		}
 	}
 
+	static final class RestrictedIdentifiersHighlighting extends SemanticHighlighting {
+
+		@Override
+		public String getPreferenceKey() {
+			return SemanticHighlightingsCore.RESTRICTED_KEYWORDS;
+		}
+
+		@Override
+		public RGB getDefaultDefaultTextColor() {
+			return new RGB(127, 0, 85);
+		}
+
+		@Override
+		public boolean isBoldByDefault() {
+			return true;
+		}
+
+		@Override
+		public boolean isItalicByDefault() {
+			return false;
+		}
+
+		@Override
+		public boolean isEnabledByDefault() {
+			return true;
+		}
+
+		@Override
+		public String getDisplayName() {
+			return JavaEditorMessages.SemanticHighlighting_restrictedIdentifiers;
+		}
+
+		@Override
+		public boolean consumes(SemanticToken token) {
+			return false;
+		}
+	}
+
 	/**
 	 * A named preference that controls the given semantic highlighting's color.
 	 *
@@ -2003,10 +2141,12 @@ public class SemanticHighlightings {
 				new TypeArgumentHighlighting(), // before other types
 				new AbstractClassHighlighting(), // before classes
 				new ClassHighlighting(),
+				new RecordHighlighting(),
 				new EnumHighlighting(),
 				new AnnotationHighlighting(), // before interfaces
 				new InterfaceHighlighting(),
 				new NumberHighlighting(),
+				new RestrictedIdentifiersHighlighting()
 			};
 		return fgSemanticHighlightings;
 	}
@@ -2017,8 +2157,7 @@ public class SemanticHighlightings {
 	 */
 	public static void initDefaults(IPreferenceStore store) {
 		SemanticHighlighting[] semanticHighlightings= getSemanticHighlightings();
-		for (int i= 0, n= semanticHighlightings.length; i < n; i++) {
-			SemanticHighlighting semanticHighlighting= semanticHighlightings[i];
+		for (SemanticHighlighting semanticHighlighting : semanticHighlightings) {
 			setDefaultAndFireEvent(store, SemanticHighlightings.getColorPreferenceKey(semanticHighlighting), semanticHighlighting.getDefaultTextColor());
 			store.setDefault(SemanticHighlightings.getBoldPreferenceKey(semanticHighlighting), semanticHighlighting.isBoldByDefault());
 			store.setDefault(SemanticHighlightings.getItalicPreferenceKey(semanticHighlighting), semanticHighlighting.isItalicByDefault());
@@ -2044,8 +2183,8 @@ public class SemanticHighlightings {
 	public static boolean affectsEnablement(IPreferenceStore store, PropertyChangeEvent event) {
 		String relevantKey= null;
 		SemanticHighlighting[] highlightings= getSemanticHighlightings();
-		for (int i= 0; i < highlightings.length; i++) {
-			if (event.getProperty().equals(getEnabledPreferenceKey(highlightings[i]))) {
+		for (SemanticHighlighting highlighting : highlightings) {
+			if (event.getProperty().equals(getEnabledPreferenceKey(highlighting))) {
 				relevantKey= event.getProperty();
 				break;
 			}
@@ -2053,8 +2192,8 @@ public class SemanticHighlightings {
 		if (relevantKey == null)
 			return false;
 
-		for (int i= 0; i < highlightings.length; i++) {
-			String key= getEnabledPreferenceKey(highlightings[i]);
+		for (SemanticHighlighting highlighting : highlightings) {
+			String key= getEnabledPreferenceKey(highlighting);
 			if (key.equals(relevantKey))
 				continue;
 			if (store.getBoolean(key))
@@ -2076,8 +2215,8 @@ public class SemanticHighlightings {
 	public static boolean isEnabled(IPreferenceStore store) {
 		SemanticHighlighting[] highlightings= getSemanticHighlightings();
 		boolean enable= false;
-		for (int i= 0; i < highlightings.length; i++) {
-			String enabledKey= getEnabledPreferenceKey(highlightings[i]);
+		for (SemanticHighlighting highlighting : highlightings) {
+			String enabledKey= getEnabledPreferenceKey(highlighting);
 			if (store.getBoolean(enabledKey)) {
 				enable= true;
 				break;

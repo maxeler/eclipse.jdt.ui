@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2023 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -13,7 +16,7 @@
 package org.eclipse.jdt.internal.ui.text.java;
 
 import java.util.ArrayList;
-import java.util.Iterator;
+import java.util.Arrays;
 import java.util.List;
 
 import org.eclipse.core.runtime.Assert;
@@ -43,6 +46,7 @@ import org.eclipse.jdt.ui.text.IJavaColorConstants;
 import org.eclipse.jdt.internal.ui.javaeditor.SemanticHighlightings;
 import org.eclipse.jdt.internal.ui.text.AbstractJavaScanner;
 import org.eclipse.jdt.internal.ui.text.CombinedWordRule;
+import org.eclipse.jdt.internal.ui.text.CombinedWordRule.WordMatcher;
 import org.eclipse.jdt.internal.ui.text.ISourceVersionDependent;
 import org.eclipse.jdt.internal.ui.text.JavaWhitespaceDetector;
 import org.eclipse.jdt.internal.ui.text.JavaWordDetector;
@@ -81,16 +85,13 @@ public final class JavaCodeScanner extends AbstractJavaScanner {
 		 * @return <code>true</code> iff the character is an operator, <code>false</code> otherwise.
 		 */
 		public boolean isOperator(char character) {
-			for (int index= 0; index < JAVA_OPERATORS.length; index++) {
-				if (JAVA_OPERATORS[index] == character)
+			for (char element : JAVA_OPERATORS) {
+				if (element == character)
 					return true;
 			}
 			return false;
 		}
 
-		/*
-		 * @see org.eclipse.jface.text.rules.IRule#evaluate(org.eclipse.jface.text.rules.ICharacterScanner)
-		 */
 		@Override
 		public IToken evaluate(ICharacterScanner scanner) {
 
@@ -136,16 +137,13 @@ public final class JavaCodeScanner extends AbstractJavaScanner {
 		 * @return <code>true</code> iff the character is a bracket, <code>false</code> otherwise.
 		 */
 		public boolean isBracket(char character) {
-			for (int index= 0; index < JAVA_BRACKETS.length; index++) {
-				if (JAVA_BRACKETS[index] == character)
+			for (char element : JAVA_BRACKETS) {
+				if (element == character)
 					return true;
 			}
 			return false;
 		}
 
-		/*
-		 * @see org.eclipse.jface.text.rules.IRule#evaluate(org.eclipse.jface.text.rules.ICharacterScanner)
-		 */
 		@Override
 		public IToken evaluate(ICharacterScanner scanner) {
 
@@ -176,17 +174,11 @@ public final class JavaCodeScanner extends AbstractJavaScanner {
 			setSourceVersion(currentVersion);
 		}
 
-		/*
-		 * @see org.eclipse.jdt.internal.ui.text.ISourceVersionDependent#setSourceVersion(java.lang.String)
-		 */
 		@Override
 		public void setSourceVersion(String version) {
-			fIsVersionMatch= fVersion.compareTo(version) <= 0;
+			fIsVersionMatch= JavaCore.compareJavaVersions(fVersion, version) <= 0;
 		}
 
-		/*
-		 * @see org.eclipse.jdt.internal.ui.text.CombinedWordRule.WordMatcher#evaluate(org.eclipse.jface.text.rules.ICharacterScanner, org.eclipse.jdt.internal.ui.text.CombinedWordRule.CharacterBuffer)
-		 */
 		@Override
 		public IToken evaluate(ICharacterScanner scanner, CombinedWordRule.CharacterBuffer word) {
 			IToken token= super.evaluate(scanner, word);
@@ -228,25 +220,16 @@ public final class JavaCodeScanner extends AbstractJavaScanner {
 				mark();
 			}
 
-			/*
-			 * @see org.eclipse.jface.text.rules.ICharacterScanner#getColumn()
-			 */
 			@Override
 			public int getColumn() {
 				return fDelegate.getColumn();
 			}
 
-			/*
-			 * @see org.eclipse.jface.text.rules.ICharacterScanner#getLegalLineDelimiters()
-			 */
 			@Override
 			public char[][] getLegalLineDelimiters() {
 				return fDelegate.getLegalLineDelimiters();
 			}
 
-			/*
-			 * @see org.eclipse.jface.text.rules.ICharacterScanner#read()
-			 */
 			@Override
 			public int read() {
 				int ch= fDelegate.read();
@@ -255,9 +238,6 @@ public final class JavaCodeScanner extends AbstractJavaScanner {
 				return ch;
 			}
 
-			/*
-			 * @see org.eclipse.jface.text.rules.ICharacterScanner#unread()
-			 */
 			@Override
 			public void unread() {
 				if (fReadCount > 0)
@@ -310,9 +290,6 @@ public final class JavaCodeScanner extends AbstractJavaScanner {
 			setSourceVersion(currentVersion);
 		}
 
-		/*
-		 * @see org.eclipse.jface.text.rules.IRule#evaluate(org.eclipse.jface.text.rules.ICharacterScanner)
-		 */
 		@Override
 		public IToken evaluate(ICharacterScanner scanner) {
 			if (!fIsVersionMatch)
@@ -365,12 +342,9 @@ public final class JavaCodeScanner extends AbstractJavaScanner {
 			return true;
 		}
 
-		/*
-		 * @see org.eclipse.jdt.internal.ui.text.ISourceVersionDependent#setSourceVersion(java.lang.String)
-		 */
 		@Override
 		public void setSourceVersion(String version) {
-			fIsVersionMatch= fVersion.compareTo(version) <= 0;
+			fIsVersionMatch= JavaCore.compareJavaVersions(fVersion, version) <= 0;
 		}
 
 	}
@@ -378,11 +352,11 @@ public final class JavaCodeScanner extends AbstractJavaScanner {
 	private static final String SOURCE_VERSION= JavaCore.COMPILER_SOURCE;
 
 	static String[] fgKeywords= {
-		"abstract", //$NON-NLS-1$
+		"abstract", "assert", //$NON-NLS-1$ //$NON-NLS-2$
 		"break", //$NON-NLS-1$
 		"case", "catch", "class", "const", "continue", //$NON-NLS-5$ //$NON-NLS-4$ //$NON-NLS-3$ //$NON-NLS-2$ //$NON-NLS-1$
 		"default", "do", //$NON-NLS-2$ //$NON-NLS-1$
-		"else", "extends", //$NON-NLS-2$ //$NON-NLS-1$
+		"else", "enum", "extends", //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-1$
 		"final", "finally", "for", //$NON-NLS-3$ //$NON-NLS-2$ //$NON-NLS-1$
 		"goto", //$NON-NLS-1$
 		"if", "implements", "import", "instanceof", "interface", //$NON-NLS-5$ //$NON-NLS-4$ //$NON-NLS-3$ //$NON-NLS-2$ //$NON-NLS-1$
@@ -396,8 +370,9 @@ public final class JavaCodeScanner extends AbstractJavaScanner {
 
 	private static final String INTERFACE= "interface";  //$NON-NLS-1$
 	private static final String RETURN= "return"; //$NON-NLS-1$
-	private static String[] fgJava14Keywords= { "assert" }; //$NON-NLS-1$
-	private static String[] fgJava15Keywords= { "enum" }; //$NON-NLS-1$
+	private static String[] fgJava14Keywords= { "record" }; //$NON-NLS-1$
+	private static String[] fgJava16Keywords= { "sealed", "permits" }; //$NON-NLS-1$ //$NON-NLS-2$
+	private static String[] fgJava9ModuleInfoKeywords= { "module", "requires", "exports", "to", "provides", "with", "uses", "open", "opens", "transitive", "import", "static" }; //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$ //$NON-NLS-5$ //$NON-NLS-6$ //$NON-NLS-7$ //$NON-NLS-8$ //$NON-NLS-9$ //$NON-NLS-10$ //$NON-NLS-11$ //$NON-NLS-12$
 
 	private static String[] fgMaxJKeywords= { "IF" , "ELSE", "CASE", "SWITCH", "OTHERWISE"};
 	private static String[] fgTypes= { "void", "boolean", "char", "byte", "short", "strictfp", "int", "long", "float", "double" }; //$NON-NLS-1$ //$NON-NLS-5$ //$NON-NLS-7$ //$NON-NLS-6$ //$NON-NLS-8$ //$NON-NLS-9$  //$NON-NLS-10$ //$NON-NLS-3$ //$NON-NLS-4$ //$NON-NLS-2$
@@ -420,6 +395,8 @@ public final class JavaCodeScanner extends AbstractJavaScanner {
 
 	private List<ISourceVersionDependent> fVersionDependentRules= new ArrayList<>(3);
 
+	private boolean fIsModuleInfoCode;
+
 	/**
 	 * Creates a Java code scanner
 	 *
@@ -427,37 +404,47 @@ public final class JavaCodeScanner extends AbstractJavaScanner {
 	 * @param store		the preference store
 	 */
 	public JavaCodeScanner(IColorManager manager, IPreferenceStore store) {
+		this(manager, store, false);
+	}
+
+	/**
+	 * Creates a Java code scanner
+	 *
+	 * @param manager the color manager
+	 * @param store the preference store
+	 * @param isModuleInfoCode <code>true</code> if used for module-info code
+	 */
+	public JavaCodeScanner(IColorManager manager, IPreferenceStore store, boolean isModuleInfoCode) {
 		super(manager, store);
+		fIsModuleInfoCode= isModuleInfoCode;
 		initialize();
 	}
 
-	/*
-	 * @see AbstractJavaScanner#getTokenProperties()
-	 */
 	@Override
 	protected String[] getTokenProperties() {
 		return fgTokenProperties;
 	}
 
-	/*
-	 * @see AbstractJavaScanner#createRules()
-	 */
 	@Override
 	protected List<IRule> createRules() {
 
 		List<IRule> rules= new ArrayList<>();
 
+		Token defaultToken= getToken(IJavaColorConstants.JAVA_DEFAULT);
+
+		String version= getPreferenceStore().getString(SOURCE_VERSION);
+
+		// Create rules for JLS9 module-info code
+		if (fIsModuleInfoCode) {
+			return create9ModuleInfoRules(defaultToken);
+		}
+
 		// Add rule for character constants.
 		Token token= getToken(IJavaColorConstants.JAVA_STRING);
 		rules.add(new SingleLineRule("'", "'", token, '\\')); //$NON-NLS-2$ //$NON-NLS-1$
 
-
-		Token defaultToken= getToken(IJavaColorConstants.JAVA_DEFAULT);
-		
 		// Add generic whitespace rule.
 		rules.add(new WhitespaceRule(new JavaWhitespaceDetector(), defaultToken));
-
-		String version= getPreferenceStore().getString(SOURCE_VERSION);
 
 		// Add JLS3 rule for /@\s*interface/ and /@\s*\w+/
 		token= getToken(ANNOTATION_COLOR_KEY);
@@ -469,23 +456,25 @@ public final class JavaCodeScanner extends AbstractJavaScanner {
 		JavaWordDetector wordDetector= new JavaWordDetector();
 		CombinedWordRule combinedWordRule= new CombinedWordRule(wordDetector, defaultToken);
 
-		VersionedWordMatcher j14Matcher= new VersionedWordMatcher(defaultToken, JavaCore.VERSION_1_4, version);
+		VersionedWordMatcher j14Matcher= new VersionedWordMatcher(defaultToken, JavaCore.VERSION_14, version);
 
 		token= getToken(IJavaColorConstants.JAVA_KEYWORD);
-		for (int i=0; i<fgJava14Keywords.length; i++)
-			j14Matcher.addWord(fgJava14Keywords[i], token);
+		for (String fgJava14Keyword : fgJava14Keywords) {
+			j14Matcher.addWord(fgJava14Keyword, token);
+		}
 
 		combinedWordRule.addWordMatcher(j14Matcher);
 		fVersionDependentRules.add(j14Matcher);
 
-		VersionedWordMatcher j15Matcher= new VersionedWordMatcher(defaultToken, JavaCore.VERSION_1_5, version);
-		
-		token= getToken(IJavaColorConstants.JAVA_KEYWORD);
-		for (int i=0; i<fgJava15Keywords.length; i++)
-			j15Matcher.addWord(fgJava15Keywords[i], token);
+		VersionedWordMatcher j16Matcher= new VersionedWordMatcher(defaultToken, JavaCore.VERSION_16, version);
 
-		combinedWordRule.addWordMatcher(j15Matcher);
-		fVersionDependentRules.add(j15Matcher);
+		token= getToken(IJavaColorConstants.JAVA_KEYWORD);
+		for (String fgJava16Keyword : fgJava16Keywords) {
+			j16Matcher.addWord(fgJava16Keyword, token);
+		}
+
+		combinedWordRule.addWordMatcher(j16Matcher);
+		fVersionDependentRules.add(j16Matcher);
 
 		// Add rule for operators
 		token= getToken(IJavaColorConstants.JAVA_OPERATOR);
@@ -511,18 +500,15 @@ public final class JavaCodeScanner extends AbstractJavaScanner {
  		}
 
 		token= getToken(IJavaColorConstants.JAVA_KEYWORD);
-		for (int i=0; i<fgKeywords.length; i++)
-			wordRule.addWord(fgKeywords[i], token);
-
-		if(fileType != null && fileType.equals(JavaModelUtil.DEFAULT_MAXJ_SUFFIX)){
- 			for (int i=0; i<fgMaxJKeywords.length; i++)
- 				wordRule.addWord(fgMaxJKeywords[i], token);			
- 		}
-
-		for (int i=0; i<fgTypes.length; i++)
-			wordRule.addWord(fgTypes[i], token);
-		for (int i=0; i<fgConstants.length; i++)
-			wordRule.addWord(fgConstants[i], token);
+		for (String fgKeyword : fgKeywords) {
+			wordRule.addWord(fgKeyword, token);
+		}
+		for (String fgType : fgTypes) {
+			wordRule.addWord(fgType, token);
+		}
+		for (String fgConstant : fgConstants) {
+			wordRule.addWord(fgConstant, token);
+		}
 
 		combinedWordRule.addWordMatcher(wordRule);
 
@@ -532,9 +518,20 @@ public final class JavaCodeScanner extends AbstractJavaScanner {
 		return rules;
 	}
 
-	/*
-	 * @see org.eclipse.jdt.internal.ui.text.AbstractJavaScanner#getBoldKey(java.lang.String)
-	 */
+	private List<IRule> create9ModuleInfoRules(Token defaultToken) {
+		// Add word rule for new keywords
+		WordMatcher j9ModuleInfoMatcher= new WordMatcher();
+		Token token= getToken(IJavaColorConstants.JAVA_KEYWORD);
+		for (String fgJava9ModuleInfoKeyword : fgJava9ModuleInfoKeywords) {
+			j9ModuleInfoMatcher.addWord(fgJava9ModuleInfoKeyword, token);
+		}
+
+		CombinedWordRule combinedWordRule= new CombinedWordRule(new JavaWordDetector(), j9ModuleInfoMatcher, defaultToken);
+
+		setDefaultReturnToken(defaultToken);
+		return new ArrayList<>(Arrays.asList(combinedWordRule));
+	}
+
 	@Override
 	protected String getBoldKey(String colorKey) {
 		if ((ANNOTATION_COLOR_KEY).equals(colorKey))
@@ -542,9 +539,6 @@ public final class JavaCodeScanner extends AbstractJavaScanner {
 		return super.getBoldKey(colorKey);
 	}
 
-	/*
-	 * @see org.eclipse.jdt.internal.ui.text.AbstractJavaScanner#getItalicKey(java.lang.String)
-	 */
 	@Override
 	protected String getItalicKey(String colorKey) {
 		if ((ANNOTATION_COLOR_KEY).equals(colorKey))
@@ -552,9 +546,6 @@ public final class JavaCodeScanner extends AbstractJavaScanner {
 		return super.getItalicKey(colorKey);
 	}
 
-	/*
-	 * @see org.eclipse.jdt.internal.ui.text.AbstractJavaScanner#getStrikethroughKey(java.lang.String)
-	 */
 	@Override
 	protected String getStrikethroughKey(String colorKey) {
 		if ((ANNOTATION_COLOR_KEY).equals(colorKey))
@@ -562,9 +553,6 @@ public final class JavaCodeScanner extends AbstractJavaScanner {
 		return super.getStrikethroughKey(colorKey);
 	}
 
-	/*
-	 * @see org.eclipse.jdt.internal.ui.text.AbstractJavaScanner#getUnderlineKey(java.lang.String)
-	 */
 	@Override
 	protected String getUnderlineKey(String colorKey) {
 		if ((ANNOTATION_COLOR_KEY).equals(colorKey))
@@ -572,28 +560,21 @@ public final class JavaCodeScanner extends AbstractJavaScanner {
 		return super.getUnderlineKey(colorKey);
 	}
 
-	/*
-	 * @see AbstractJavaScanner#affectsBehavior(PropertyChangeEvent)
-	 */
 	@Override
 	public boolean affectsBehavior(PropertyChangeEvent event) {
-		return event.getProperty().equals(SOURCE_VERSION) || super.affectsBehavior(event);
+		return SOURCE_VERSION.equals(event.getProperty()) || super.affectsBehavior(event);
 	}
 
-	/*
-	 * @see AbstractJavaScanner#adaptToPreferenceChange(PropertyChangeEvent)
-	 */
 	@Override
 	public void adaptToPreferenceChange(PropertyChangeEvent event) {
 
-		if (event.getProperty().equals(SOURCE_VERSION)) {
+		if (SOURCE_VERSION.equals(event.getProperty())) {
 			Object value= event.getNewValue();
 
 			if (value instanceof String) {
 				String s= (String) value;
 
-				for (Iterator<ISourceVersionDependent> it= fVersionDependentRules.iterator(); it.hasNext();) {
-					ISourceVersionDependent dependent= it.next();
+				for (ISourceVersionDependent dependent : fVersionDependentRules) {
 					dependent.setSourceVersion(s);
 				}
 			}

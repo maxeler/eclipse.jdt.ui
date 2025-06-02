@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -19,8 +22,9 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 
+import org.eclipse.text.readers.SubstitutionReader;
+
 import org.eclipse.jface.internal.text.html.HTMLPrinter;
-import org.eclipse.jface.internal.text.html.SubstitutionTextReader;
 
 import org.eclipse.jdt.core.dom.TagElement;
 
@@ -28,7 +32,7 @@ import org.eclipse.jdt.core.dom.TagElement;
 /**
  * Processes JavaDoc tags.
  */
-public class JavaDoc2HTMLTextReader extends SubstitutionTextReader {
+public class JavaDoc2HTMLTextReader extends SubstitutionReader {
 
 
 	static private class Pair {
@@ -54,7 +58,7 @@ public class JavaDoc2HTMLTextReader extends SubstitutionTextReader {
 		setSkipWhitespace(false);
 	}
 
-	private int getTag(StringBuffer buffer) throws IOException {
+	private int getTag(StringBuilder buffer) throws IOException {
 		int c= nextChar();
 		while (c == '.' || c != -1 && Character.isLetter((char) c)) {
 			buffer.append((char) c);
@@ -63,7 +67,7 @@ public class JavaDoc2HTMLTextReader extends SubstitutionTextReader {
 		return c;
 	}
 
-	private int getContent(StringBuffer buffer, char stopChar) throws IOException {
+	private int getContent(StringBuilder buffer, char stopChar) throws IOException {
 		int c= nextChar();
 		while (c != -1 && c != stopChar) {
 			buffer.append((char) c);
@@ -72,7 +76,7 @@ public class JavaDoc2HTMLTextReader extends SubstitutionTextReader {
 		return c;
 	}
 
-	private int getContentUntilNextTag(StringBuffer buffer) throws IOException {
+	private int getContentUntilNextTag(StringBuilder buffer) throws IOException {
 		int c= nextChar();
         boolean blockStartRead= false;
 		while (c != -1) {
@@ -104,7 +108,7 @@ public class JavaDoc2HTMLTextReader extends SubstitutionTextReader {
 
 	private String substituteQualification(String qualification) {
 		String result;
-		if (qualification.indexOf("<a") == -1) { //$NON-NLS-1$
+		if (!qualification.contains("<a")) { //$NON-NLS-1$
 			// No tag at all, use smart way
 			result= qualification.replace('#', '.');
 		} else {
@@ -128,7 +132,7 @@ public class JavaDoc2HTMLTextReader extends SubstitutionTextReader {
 		return result;
 	}
 
-	private void printDefinitions(StringBuffer buffer, List<String> list, boolean firstword) {
+	private void printDefinitions(StringBuilder buffer, List<String> list, boolean firstword) {
 		Iterator<String> e= list.iterator();
 		while (e.hasNext()) {
 			String s= e.next();
@@ -175,7 +179,7 @@ public class JavaDoc2HTMLTextReader extends SubstitutionTextReader {
 		return i;
 	}
 
-	private void print(StringBuffer buffer, String tag, List<String> elements, boolean firstword) {
+	private void print(StringBuilder buffer, String tag, List<String> elements, boolean firstword) {
 		if ( !elements.isEmpty()) {
 			buffer.append("<dt>"); //$NON-NLS-1$
 			buffer.append(tag);
@@ -184,7 +188,7 @@ public class JavaDoc2HTMLTextReader extends SubstitutionTextReader {
 		}
 	}
 
-	private void print(StringBuffer buffer, String tag, String content) {
+	private void print(StringBuilder buffer, String tag, String content) {
 		if  (content != null) {
 			buffer.append("<dt>"); //$NON-NLS-1$
 			buffer.append(tag);
@@ -195,7 +199,7 @@ public class JavaDoc2HTMLTextReader extends SubstitutionTextReader {
 		}
 	}
 
-	private void printRest(StringBuffer buffer) {
+	private void printRest(StringBuilder buffer) {
 		if ( !fRest.isEmpty()) {
 			Iterator<Pair> e= fRest.iterator();
 			while (e.hasNext()) {
@@ -213,7 +217,7 @@ public class JavaDoc2HTMLTextReader extends SubstitutionTextReader {
 	}
 
 	private String printSimpleTag() {
-		StringBuffer buffer= new StringBuffer();
+		StringBuilder buffer= new StringBuilder();
 		buffer.append("<dl>"); //$NON-NLS-1$
 		print(buffer, JavaDocMessages.JavaDoc2HTMLTextReader_see_section, fSees, false);
 		print(buffer, JavaDocMessages.JavaDoc2HTMLTextReader_parameters_section, fParameters, true);
@@ -228,25 +232,37 @@ public class JavaDoc2HTMLTextReader extends SubstitutionTextReader {
 	}
 
 	private void handleTag(String tag, String tagContent) {
-
 		tagContent= tagContent.trim();
 
-		if (TagElement.TAG_PARAM.equals(tag))
-			fParameters.add(tagContent);
-		else if (TagElement.TAG_RETURN.equals(tag))
-			fReturn= tagContent;
-		else if (TagElement.TAG_EXCEPTION.equals(tag))
-			fExceptions.add(tagContent);
-		else if (TagElement.TAG_THROWS.equals(tag))
-			fExceptions.add(tagContent);
-		else if (TagElement.TAG_AUTHOR.equals(tag))
-			fAuthors.add(substituteQualification(tagContent));
-		else if (TagElement.TAG_SEE.equals(tag))
-			fSees.add(substituteQualification(tagContent));
-		else if (TagElement.TAG_SINCE.equals(tag))
-			fSince.add(substituteQualification(tagContent));
-		else if (tagContent != null)
+		if (tag != null) {
+			switch (tag) {
+				case TagElement.TAG_PARAM:
+					fParameters.add(tagContent);
+					return;
+				case TagElement.TAG_RETURN:
+					fReturn= tagContent;
+					return;
+				case TagElement.TAG_EXCEPTION:
+				case TagElement.TAG_THROWS:
+					fExceptions.add(tagContent);
+					return;
+				case TagElement.TAG_AUTHOR:
+					fAuthors.add(substituteQualification(tagContent));
+					return;
+				case TagElement.TAG_SEE:
+					fSees.add(substituteQualification(tagContent));
+					return;
+				case TagElement.TAG_SINCE:
+					fSince.add(substituteQualification(tagContent));
+					return;
+				default:
+					break;
+			}
+		}
+
+		if (tagContent != null) {
 			fRest.add(new Pair(tag, tagContent));
+		}
 	}
 
 	/*
@@ -261,7 +277,7 @@ public class JavaDoc2HTMLTextReader extends SubstitutionTextReader {
 		fSince= new ArrayList<>();
 		fRest= new ArrayList<>();
 
-		StringBuffer buffer= new StringBuffer();
+		StringBuilder buffer= new StringBuilder();
 		int c= '@';
 		while (c != -1) {
 
@@ -283,47 +299,49 @@ public class JavaDoc2HTMLTextReader extends SubstitutionTextReader {
 
 	private String printBlockTag(String tag, String tagContent) {
 
-		if (TagElement.TAG_LINK.equals(tag) || TagElement.TAG_LINKPLAIN.equals(tag)) {
+		if (tag != null) {
+			switch (tag) {
+				case TagElement.TAG_LINK:
+				case TagElement.TAG_LINKPLAIN:
+					char[] contentChars= tagContent.toCharArray();
+					boolean inParentheses= false;
+					int labelStart= 0;
+					for (int i= 0; i < contentChars.length; i++) {
+						char nextChar= contentChars[i];
 
-			char[] contentChars= tagContent.toCharArray();
-			boolean inParentheses= false;
-			int labelStart= 0;
+						// tagContent always has a leading space
+						if (i == 0 && Character.isWhitespace(nextChar)) {
+							labelStart= 1;
+							continue;
+						}
 
-			for (int i= 0; i < contentChars.length; i++) {
-				char nextChar= contentChars[i];
+						if (nextChar == '(') {
+							inParentheses= true;
+							continue;
+						}
 
-				// tagContent always has a leading space
-				if (i == 0 && Character.isWhitespace(nextChar)) {
-					labelStart= 1;
-					continue;
-				}
+						if (nextChar == ')') {
+							inParentheses= false;
+							continue;
+						}
 
-				if (nextChar == '(') {
-					inParentheses= true;
-					continue;
-				}
-
-				if (nextChar == ')') {
-					inParentheses= false;
-					continue;
-				}
-
-				// Stop at first whitespace that is not in parentheses
-				if (!inParentheses && Character.isWhitespace(nextChar)) {
-					labelStart= i+1;
+						// Stop at first whitespace that is not in parentheses
+						if (!inParentheses && Character.isWhitespace(nextChar)) {
+							labelStart= i+1;
+							break;
+						}
+					}
+					if (TagElement.TAG_LINK.equals(tag))
+						return "<code>" + substituteQualification(tagContent.substring(labelStart)) + "</code>";  //$NON-NLS-1$//$NON-NLS-2$
+					else
+						return substituteQualification(tagContent.substring(labelStart));
+				case TagElement.TAG_LITERAL:
+					return printLiteral(tagContent);
+				case TagElement.TAG_CODE:
+					return "<code>" + printLiteral(tagContent) + "</code>"; //$NON-NLS-1$//$NON-NLS-2$
+				default:
 					break;
-				}
 			}
-			if (TagElement.TAG_LINK.equals(tag))
-				return "<code>" + substituteQualification(tagContent.substring(labelStart)) + "</code>";  //$NON-NLS-1$//$NON-NLS-2$
-			else
-				return substituteQualification(tagContent.substring(labelStart));
-
-		} else if (TagElement.TAG_LITERAL.equals(tag)) {
-			return printLiteral(tagContent);
-
-		} else if (TagElement.TAG_CODE.equals(tag)) {
-			return "<code>" + printLiteral(tagContent) + "</code>"; //$NON-NLS-1$//$NON-NLS-2$
 		}
 
 		// If something went wrong at least replace the {} with the content
@@ -349,13 +367,13 @@ public class JavaDoc2HTMLTextReader extends SubstitutionTextReader {
 		int c= nextChar();
 
 		if (c != '@') {
-			StringBuffer buffer= new StringBuffer();
+			StringBuilder buffer= new StringBuilder();
 			buffer.append('{');
 			buffer.append((char) c);
 			return buffer.toString();
 		}
 
-		StringBuffer buffer= new StringBuffer();
+		StringBuilder buffer= new StringBuilder();
 		if (c != -1) {
 
 			buffer.setLength(0);

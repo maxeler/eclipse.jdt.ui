@@ -1,24 +1,31 @@
 /*******************************************************************************
- * Copyright (c) 2005, 2009 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2005, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.ui.tests.model;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.fail;
+
 import java.io.ByteArrayInputStream;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 
-import junit.framework.ComparisonFailure;
-import junit.framework.Test;
-import junit.framework.TestCase;
-import junit.framework.TestSuite;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.ComparisonFailure;
+import org.junit.Test;
 
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 
@@ -49,8 +56,7 @@ import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.internal.ui.browsing.LogicalPackage;
 import org.eclipse.jdt.internal.ui.util.CoreUtility;
 
-
-public class ContentProviderTests extends TestCase {
+public class ContentProviderTests {
 
 	private IWorkspace fWorkspace;
 	private IJavaProject fJProject1;
@@ -63,14 +69,8 @@ public class ContentProviderTests extends TestCase {
 	private IPackageFragment fPackageFragment2;
 	private IFile fFile1;
 
-	public static Test suite() {
-		return new TestSuite(ContentProviderTests.class);
-	}
-
-	@Override
-	protected void setUp() throws Exception {
-		super.setUp();
-
+	@Before
+	public void setUp() throws Exception {
 		fWorkspace= ResourcesPlugin.getWorkspace();
 		assertNotNull(fWorkspace);
 		IWorkspaceDescription workspaceDesc= fWorkspace.getDescription();
@@ -100,13 +100,12 @@ public class ContentProviderTests extends TestCase {
 		setUpMockView();
 	}
 
-	@Override
-	protected void tearDown() throws Exception {
+	@After
+	public void tearDown() throws Exception {
 		JavaProjectHelper.delete(fJProject1);
 		if (fEnableAutoBuildAfterTesting)
 			CoreUtility.setAutoBuilding(true);
 		tearDownMockView();
-		super.tearDown();
 	}
 
 	private void setUpMockView() throws CoreException {
@@ -125,7 +124,7 @@ public class ContentProviderTests extends TestCase {
 			fMyPart= (MockPluginView) myPart;
 			fProvider= fMyPart.getContentProvider();
 			fMyPart.setProject(fJProject1);
-		}else assertTrue("Unable to get view",false);//$NON-NLS-1$
+		}else fail("Unable to get view");//$NON-NLS-1$
 
 		assertNotNull(fProvider);
 	}
@@ -137,14 +136,15 @@ public class ContentProviderTests extends TestCase {
 	private static void assertEqualSets(String message, Object[] expected, Object[] actual) {
 		List<Object> expList= Arrays.asList(expected);
 		List<Object> actList= Arrays.asList(actual);
-		
+
 		LinkedHashSet<Object> exp= new LinkedHashSet<>(expList);
 		LinkedHashSet<Object> act= new LinkedHashSet<>(actList);
-		
+
 		if (!exp.equals(act))
 			throw new ComparisonFailure(message, expList.toString(), actList.toString());
 	}
 
+	@Test
 	public void testOutgoingDeletion148118() {
 		IProject project = (IProject)fJProject1.getResource();
 		fMyPart.addOutgoingDeletion(project, "f1/a");
@@ -167,40 +167,42 @@ public class ContentProviderTests extends TestCase {
 		assertEqualSets("Expected children of f2 does not match actual children", expectedChildren, children);
 	}
 
+	@Test
 	public void testOutgoingChangeInNonPackage261198() throws Exception {
 		IProject project = (IProject)fJProject1.getResource();
-		
+
 		IFolder f1= ((IFolder) fPackageFragment1.getResource());
 		IFolder noPackage= f1.getFolder("no-package");
 		noPackage.create(false, true, null);
-		
+
 		IFile textfile = noPackage.getFile("textfile.txt");
-		textfile.create(new ByteArrayInputStream("Hi".getBytes()), false, null);		
-		
+		textfile.create(new ByteArrayInputStream("Hi".getBytes()), false, null);
+
 		fMyPart.addOutgoingChange(project, "f1/no-package/textfile.txt");
-		
+
 		// Children of project
 		Object[] expectedChildren = new Object[] { fPackageFragment1 };
 		Object[] children = fProvider.getChildren(fJProject1);
 		assertEqualSets("Expected children of project does not match actual children", expectedChildren, children);
-		
+
 		// Children of fragment 1
 		expectedChildren = new Object[] { noPackage };
 		children = fProvider.getChildren(fPackageFragment1);
 		assertEqualSets("Expected children of f1 does not match actual children", expectedChildren, children);
-		
+
 		// Children of no-package
 		expectedChildren = new Object[] { textfile };
 		children = fProvider.getChildren(noPackage);
 		assertEqualSets("Expected children of no-package does not match actual children", expectedChildren, children);
 	}
-	
+
+	@Test
 	public void testOutgoingPackageDeletion269167() throws Exception {
 		IProject project = (IProject)fJProject1.getResource();
-		
+
 		fMyPart.addOutgoingDeletion(project, "f3/");
 		IFolder f3= project.getFolder("f3");
-		
+
 		IPackageFragment packageFragment3= (IPackageFragment)JavaCore.create(f3);
 		LogicalPackage logicalPackage3= new LogicalPackage(packageFragment3);
 		ResourceMapping resourceMapping= logicalPackage3.getAdapter(ResourceMapping.class);
@@ -209,13 +211,14 @@ public class ContentProviderTests extends TestCase {
 		assertEqualSets("", new IResource[] { f3 }, traversals[0].getResources());
 		assertEquals(IResource.DEPTH_ONE, traversals[0].getDepth());
 		assertEquals(0, traversals[0].getFlags());
-		
+
 		// Children of project
 		Object[] expectedChildren = new Object[] { f3 };
 		Object[] children = fProvider.getChildren(fJProject1);
 		assertEqualSets("Expected children of project does not match actual children", expectedChildren, children);
 	}
-	
+
+	@Test
 	public void testIncomingAddition159884() {
 		IProject project = (IProject)fJProject1.getResource();
 		fMyPart.addIncomingAddition(project, "f1/newFolder/");
@@ -242,6 +245,7 @@ public class ContentProviderTests extends TestCase {
 		assertEqualSets("Expected children of new folder does not match actual children", expectedChildren, children);
 	}
 
+	@Test
 	public void testIncomingAddition159884Part2() {
 		IProject project = (IProject)fJProject1.getResource();
 		fMyPart.addIncomingAddition(project, "f1/newFolder/a");

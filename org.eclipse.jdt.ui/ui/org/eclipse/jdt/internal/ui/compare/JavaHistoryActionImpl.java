@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -16,7 +19,6 @@ import java.util.Map;
 import org.eclipse.swt.widgets.Shell;
 
 import org.eclipse.core.runtime.CoreException;
-import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.NullProgressMonitor;
 
 import org.eclipse.core.resources.IFile;
@@ -66,11 +68,11 @@ import org.eclipse.jdt.core.dom.NodeFinder;
 import org.eclipse.jdt.core.dom.TypeDeclaration;
 import org.eclipse.jdt.core.dom.rewrite.ASTRewrite;
 
-import org.eclipse.jdt.internal.corext.util.Strings;
+import org.eclipse.jdt.internal.core.manipulation.util.Strings;
+import org.eclipse.jdt.internal.corext.dom.IASTSharedValues;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.actions.SelectionConverter;
-import org.eclipse.jdt.internal.ui.javaeditor.ASTProvider;
 import org.eclipse.jdt.internal.ui.javaeditor.JavaEditor;
 
 /**
@@ -194,9 +196,8 @@ abstract class JavaHistoryActionImpl /* extends Action implements IActionDelegat
 		return true;
 	}
 
-	void applyChanges(ASTRewrite rewriter, final IDocument document, final ITextFileBuffer textFileBuffer, Shell shell, boolean inEditor, Map<String, String> options)
-							throws CoreException, InvocationTargetException, InterruptedException {
-
+	static void applyChanges(ASTRewrite rewriter, final IDocument document, final ITextFileBuffer textFileBuffer, boolean inEditor, Map<String, String> options)
+							throws InvocationTargetException, InterruptedException {
 
 		MultiTextEdit edit= new MultiTextEdit();
 		try {
@@ -212,14 +213,11 @@ abstract class JavaHistoryActionImpl /* extends Action implements IActionDelegat
 			JavaPlugin.log(e);
 		}
 
-		IRunnableWithProgress r= new IRunnableWithProgress() {
-			@Override
-			public void run(IProgressMonitor pm) throws InvocationTargetException {
-				try {
-					textFileBuffer.commit(pm, false);
-				} catch (CoreException ex) {
-					throw new InvocationTargetException(ex);
-				}
+		IRunnableWithProgress r= pm -> {
+			try {
+				textFileBuffer.commit(pm, false);
+			} catch (CoreException ex) {
+				throw new InvocationTargetException(ex);
 			}
 		};
 
@@ -244,14 +242,10 @@ abstract class JavaHistoryActionImpl /* extends Action implements IActionDelegat
 
 	final JavaEditor getEditor(IFile file) {
 		FileEditorInput fei= new FileEditorInput(file);
-		IWorkbench workbench= JavaPlugin.getDefault().getWorkbench();
-		IWorkbenchWindow[] windows= workbench.getWorkbenchWindows();
-		for (int i= 0; i < windows.length; i++) {
-			IWorkbenchPage[] pages= windows[i].getPages();
-			for (int x= 0; x < pages.length; x++) {
-				IEditorPart[] editors= pages[x].getDirtyEditors();
-				for (int z= 0; z < editors.length; z++) {
-					IEditorPart ep= editors[z];
+		IWorkbench workbench= PlatformUI.getWorkbench();
+		for (IWorkbenchWindow window : workbench.getWorkbenchWindows()) {
+			for (IWorkbenchPage page : window.getPages()) {
+				for (IEditorPart ep : page.getDirtyEditors()) {
 					if (ep instanceof JavaEditor) {
 						JavaEditor je= (JavaEditor) ep;
 						if (fei.equals(je.getEditorInput()))
@@ -324,7 +318,7 @@ abstract class JavaHistoryActionImpl /* extends Action implements IActionDelegat
 		uiProxy.setEnabled(isEnabled(selection));
 	}
 
-	public final void run(IAction action) {
+	public final void run() {
 		run(fSelection);
 	}
 
@@ -334,7 +328,7 @@ abstract class JavaHistoryActionImpl /* extends Action implements IActionDelegat
 			throw new IllegalArgumentException();
 		}
 		try {
-			ASTParser c= ASTParser.newParser(ASTProvider.SHARED_AST_LEVEL);
+			ASTParser c= ASTParser.newParser(IASTSharedValues.SHARED_AST_LEVEL);
 			c.setSource(unit);
 			c.setFocalPosition(0);
 			c.setResolveBindings(false);

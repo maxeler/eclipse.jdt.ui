@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2014 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -60,7 +63,6 @@ public class HTMLTagCompletionProposalComputer implements IJavaCompletionProposa
 	private IDocument fDocument;
 	private int fCurrentPos;
 	private int fCurrentLength;
-	private String fErrorMessage;
 	private List<ICompletionProposal> fResult;
 
 	private boolean fRestrictToMatchingCase;
@@ -186,8 +188,7 @@ public class HTMLTagCompletionProposalComputer implements IJavaCompletionProposa
 
 	private void addAllTags(String prefix) {
 		String htmlPrefix= "<" + prefix; //$NON-NLS-1$
-		for (int i= 0; i < fgHTMLProposals.length; i++) {
-			String curr= fgHTMLProposals[i];
+		for (String curr : fgHTMLProposals) {
 			if (prefixMatches(htmlPrefix, curr)) {
 				fResult.add(createCompletion(curr, prefix, new StyledString(curr), JavaPluginImages.get(JavaPluginImages.IMG_OBJS_HTMLTAG), 0));
 			}
@@ -195,8 +196,7 @@ public class HTMLTagCompletionProposalComputer implements IJavaCompletionProposa
 	}
 
 	private void addProposals(String prefix, String[] choices, String imageName) {
-		for (int i= 0; i < choices.length; i++) {
-			String curr= choices[i];
+		for (String curr : choices) {
 			if (prefixMatches(prefix, curr)) {
 				fResult.add(createCompletion(curr, prefix, new StyledString(curr), JavaPluginImages.get(imageName), 0));
 			}
@@ -232,7 +232,7 @@ public class HTMLTagCompletionProposalComputer implements IJavaCompletionProposa
 	 */
 	@Override
 	public String getErrorMessage() {
-		return fErrorMessage;
+		return null;
 	}
 
 	/*
@@ -241,7 +241,6 @@ public class HTMLTagCompletionProposalComputer implements IJavaCompletionProposa
      */
     @Override
 	public void sessionEnded() {
-    	fErrorMessage= null;
     }
 
 	/*
@@ -250,6 +249,5 @@ public class HTMLTagCompletionProposalComputer implements IJavaCompletionProposa
      */
     @Override
 	public void sessionStarted() {
-    	fErrorMessage= null;
-    }
+   }
 }

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,7 +14,6 @@
 package org.eclipse.jdt.internal.ui.workingsets;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 
 import org.eclipse.core.runtime.Assert;
@@ -61,8 +63,8 @@ public class WorkingSetShowActionGroup extends ActionGroup implements IWorkingSe
 
 	@Override
 	public void cleanViewMenu(IMenuManager menuManager) {
-		for (Iterator<IContributionItem> iter= fContributions.iterator(); iter.hasNext();) {
-			IContributionItem removed= menuManager.remove(iter.next());
+		for (IContributionItem iContributionItem : fContributions) {
+			IContributionItem removed= menuManager.remove(iContributionItem);
 			if (removed != null) {
 				removed.dispose();
 			}

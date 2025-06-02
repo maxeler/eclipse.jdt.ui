@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2021 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -19,7 +22,6 @@ import org.eclipse.swt.widgets.Control;
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
-import org.eclipse.core.runtime.SubProgressMonitor;
 
 import org.eclipse.jface.dialogs.Dialog;
 import org.eclipse.jface.dialogs.IDialogSettings;
@@ -29,11 +31,9 @@ import org.eclipse.ui.PlatformUI;
 
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IType;
-import org.eclipse.jdt.core.Signature;
-
-import org.eclipse.jdt.ui.CodeGeneration;
 
 import org.eclipse.jdt.internal.ui.IJavaHelpContextIds;
+import org.eclipse.jdt.internal.ui.util.Progress;
 import org.eclipse.jdt.internal.ui.wizards.NewWizardMessages;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.DialogField;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.LayoutUtil;
@@ -108,7 +108,10 @@ public class NewClassWizardPage extends NewTypeWizardPage {
 	}
 
 	// ------ validation --------
-	private void doStatusUpdate() {
+	/**
+	 * @since 3.30
+	 */
+	public final void doStatusUpdate() {
 		// status of all used components
 		IStatus[] status= new IStatus[] {
 			fContainerStatus,
@@ -116,7 +119,10 @@ public class NewClassWizardPage extends NewTypeWizardPage {
 			fTypeNameStatus,
 			fModifierStatus,
 			fSuperClassStatus,
-			fSuperInterfacesStatus
+			fSuperInterfacesStatus,
+			fSealedSuperClassStatus,
+			fSealedSuperInterfacesStatus,
+			fSealedModifierStatus
 		};
 
 		// the mode severe status will be displayed and the OK button enabled/disabled.
@@ -131,6 +137,13 @@ public class NewClassWizardPage extends NewTypeWizardPage {
 	protected void handleFieldChanged(String fieldName) {
 		super.handleFieldChanged(fieldName);
 
+		// disable creation of main if enclosing type is selected but not static modifier, otherwise this creates compilation error
+		if (isEnclosingTypeSelected() && !((getModifiers() & F_STATIC) > 0)) {
+			fMethodStubsButtons.setSelection(0, false);
+			fMethodStubsButtons.enableSelectionButton(0, false);
+		} else {
+			fMethodStubsButtons.enableSelectionButton(0, true);
+		}
 		doStatusUpdate();
 	}
 
@@ -184,8 +197,12 @@ public class NewClassWizardPage extends NewTypeWizardPage {
 	@Override
 	public void setVisible(boolean visible) {
 		super.setVisible(visible);
-		if (visible)
+		if (visible) {
 			setFocus();
+			if (isSuperTypeSealed() || isSuperClassFinal()) {
+				doStatusUpdate();
+			}
+		}
 	}
 
 	private void createMethodStubSelectionControls(Composite composite, int nColumns) {
@@ -253,28 +270,10 @@ public class NewClassWizardPage extends NewTypeWizardPage {
 		boolean doMain= isCreateMain();
 		boolean doConstr= isCreateConstructors();
 		boolean doInherited= isCreateInherited();
-		createInheritedMethods(type, doConstr, doInherited, imports, new SubProgressMonitor(monitor, 1));
+		createInheritedMethods(type, doConstr, doInherited, imports, Progress.subMonitor(monitor, 1));
 
 		if (doMain) {
-			StringBuffer buf= new StringBuffer();
-			final String lineDelim= "\n"; // OK, since content is formatted afterwards //$NON-NLS-1$
-			if (isAddComments()) {
-				String comment= CodeGeneration.getMethodComment(type.getCompilationUnit(), type.getTypeQualifiedName('.'), "main", new String[] { "args" }, new String[0], Signature.createTypeSignature("void", true), null, lineDelim); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
-				if (comment != null) {
-					buf.append(comment);
-					buf.append(lineDelim);
-				}
-			}
-			buf.append("public static void main("); //$NON-NLS-1$
-			buf.append(imports.addImport("java.lang.String")); //$NON-NLS-1$
-			buf.append("[] args) {"); //$NON-NLS-1$
-			buf.append(lineDelim);
-			final String content= CodeGeneration.getMethodBodyContent(type.getCompilationUnit(), type.getTypeQualifiedName('.'), "main", false, "", lineDelim); //$NON-NLS-1$ //$NON-NLS-2$
-			if (content != null && content.length() != 0)
-				buf.append(content);
-			buf.append(lineDelim);
-			buf.append("}"); //$NON-NLS-1$
-			type.createMethod(buf.toString(), null, false, null);
+			createMainMethod(type, imports);
 		}
 
 		IDialogSettings dialogSettings= getDialogSettings();

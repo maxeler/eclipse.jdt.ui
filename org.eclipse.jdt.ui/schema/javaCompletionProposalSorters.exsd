@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='UTF-8'?>
 <!-- Schema file written by PDE -->
-<schema targetNamespace="org.eclipse.jdt.ui">
+<schema targetNamespace="org.eclipse.jdt.ui" xmlns="http://www.w3.org/2001/XMLSchema">
 <annotation>
       <appInfo>
          <meta.schema plugin="org.eclipse.jdt.ui" id="javaCompletionProposalSorters" name="Java Completion Proposal Sorters"/>
@@ -13,7 +13,7 @@
    <element name="extension">
       <annotation>
          <appInfo>
-            <meta.element labelAttribute="name"/>
+            <meta.element labelAttribute="name" />
          </appInfo>
       </annotation>
       <complexType>
@@ -87,6 +87,18 @@ and must have a public 0-argument constructor.
                </appInfo>
             </annotation>
          </attribute>
+         <attribute name="requiresUIThread" type="boolean" use="default" value="true">
+            <annotation>
+               <documentation>
+                  Whether the given extension requires to run in UI Thread. If extension doesn&apos;t require to run in UI Thread to work, this should be set to &quot;false&quot;. It&apos;s recommended for an extension to not require UI Thread and have this set to &quot;false&quot; in order to improve performances.
+
+If &quot;false&quot;, the sorter may run in a non UI Thread.
+If &quot;true&quot;, the sorter will run in UI Thread, freezing the UI while computing.
+
+@since 3.16
+               </documentation>
+            </annotation>
+         </attribute>
       </complexType>
    </element>
 
@@ -142,7 +154,10 @@ and must have a public 0-argument constructor.
       </appInfo>
       <documentation>
          Copyright (c) 2006 IBM Corporation and others.&lt;br&gt;
-All rights reserved. This program and the accompanying materials are made available under the terms of the Eclipse Public License v1.0 which accompanies this distribution, and is available at &lt;a href=&quot;http://www.eclipse.org/legal/epl-v10.html&quot;&gt;http://www.eclipse.org/legal/epl-v10.html&lt;/a&gt;
+
+This program and the accompanying materials are made available under the terms of the Eclipse Public License 2.0 which accompanies this distribution, and is available at &lt;a href=&quot;https://www.eclipse.org/legal/epl-2.0&quot;&gt;https://www.eclipse.org/legal/epl-v20.html&lt;/a&gt;/
+
+SPDX-License-Identifier: EPL-2.0
       </documentation>
    </annotation>
 

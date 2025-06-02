@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2005, 2010 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,15 +14,14 @@
 package org.eclipse.jdt.text.tests.performance;
 
 import java.io.IOException;
-import java.io.InputStreamReader;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IProgressMonitor;
 
 import org.eclipse.jface.text.Document;
 import org.eclipse.jface.text.IDocument;
-
-import org.eclipse.ui.internal.texteditor.quickdiff.DocumentLineDiffer;
 
 import org.eclipse.ui.texteditor.ITextEditor;
 import org.eclipse.ui.texteditor.quickdiff.IQuickDiffReferenceProvider;
@@ -70,14 +72,7 @@ public abstract class AbstractDocumentLineDifferTest extends TextPerformanceTest
 	protected static final String SMALL_FAUST_MANY_CHANGES_SAME_SIZE;
 
 	static {
-		String faust;
-		try {
-			faust= FileTool.read(new InputStreamReader(AbstractDocumentLineDifferTest.class.getResourceAsStream("faust1.txt"))).toString();
-		} catch (IOException x) {
-			faust= "";
-			x.printStackTrace();
-		}
-		FAUST1= faust;
+		FAUST1= AbstractDocumentLineDifferTest.getFaust();
 
 		FAUST_FEW_CHANGES= FAUST1.replaceAll("MARGARETE", "GRETCHEN");
 
@@ -115,8 +110,17 @@ public abstract class AbstractDocumentLineDifferTest extends TextPerformanceTest
 		super.tearDown();
 	}
 
-	protected final void setUpDiffer(DocumentLineDiffer differ) {
+	@SuppressWarnings("restriction")
+	protected final void setUpDiffer(org.eclipse.ui.internal.texteditor.quickdiff.DocumentLineDiffer differ) {
 		differ.setReferenceProvider(fReferenceProvider);
+	}
+
+	static String getFaust() {
+		try (InputStream resourceAsStream= AbstractDocumentLineDifferTest.class.getResourceAsStream("faust1.txt")) {
+			return new String(resourceAsStream.readAllBytes(), StandardCharsets.UTF_8);
+		} catch (IOException e) {
+			throw new RuntimeException(e);
+		}
 	}
 
 }

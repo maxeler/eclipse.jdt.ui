@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2007, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2007, 2017 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -17,7 +20,9 @@ import java.io.IOException;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.text.NumberFormat;
+import java.util.Arrays;
 import java.util.Locale;
+import java.util.stream.Collectors;
 
 import org.xml.sax.Attributes;
 import org.xml.sax.ContentHandler;
@@ -80,12 +85,20 @@ public class TestRunSessionSerializer implements XMLReader {
 		addCDATA(atts, IXMLTags.ATTR_FAILURES, fTestRunSession.getFailureCount());
 		addCDATA(atts, IXMLTags.ATTR_ERRORS, fTestRunSession.getErrorCount());
 		addCDATA(atts, IXMLTags.ATTR_IGNORED, fTestRunSession.getIgnoredCount());
+		String includeTags= fTestRunSession.getIncludeTags();
+		if (includeTags != null && !includeTags.trim().isEmpty()) {
+			addCDATA(atts, IXMLTags.ATTR_INCLUDE_TAGS, includeTags);
+		}
+		String excludeTags= fTestRunSession.getExcludeTags();
+		if (excludeTags != null && !excludeTags.trim().isEmpty()) {
+			addCDATA(atts, IXMLTags.ATTR_EXCLUDE_TAGS, excludeTags);
+		}
 		startElement(IXMLTags.NODE_TESTRUN, atts);
 
 		TestRoot testRoot= fTestRunSession.getTestRoot();
 		ITestElement[] topSuites= testRoot.getChildren();
-		for (int i= 0; i < topSuites.length; i++) {
-			handleTestElement(topSuites[i]);
+		for (ITestElement topSuite : topSuites) {
+			handleTestElement(topSuite);
 		}
 
 		endElement(IXMLTags.NODE_TESTRUN);
@@ -96,18 +109,29 @@ public class TestRunSessionSerializer implements XMLReader {
 			TestSuiteElement testSuiteElement= (TestSuiteElement) testElement;
 
 			AttributesImpl atts= new AttributesImpl();
-			addCDATA(atts, IXMLTags.ATTR_NAME, testSuiteElement.getSuiteTypeName());
+			// Need to store the full #getTestName instead of only the #getSuiteTypeName for test factory methods
+			addCDATA(atts, IXMLTags.ATTR_NAME, testSuiteElement.getTestName());
 			if (! Double.isNaN(testSuiteElement.getElapsedTimeInSeconds()))
 				addCDATA(atts, IXMLTags.ATTR_TIME, timeFormat.format(testSuiteElement.getElapsedTimeInSeconds()));
 			if (testElement.getProgressState() != ProgressState.COMPLETED || testElement.getTestResult(false) != Result.UNDEFINED)
 				addCDATA(atts, IXMLTags.ATTR_INCOMPLETE, Boolean.TRUE.toString());
-
+			if (testSuiteElement.getDisplayName() != null) {
+				addCDATA(atts, IXMLTags.ATTR_DISPLAY_NAME, testSuiteElement.getDisplayName());
+			}
+			String[] paramTypes= testSuiteElement.getParameterTypes();
+			if (paramTypes != null) {
+				String paramTypesStr= Arrays.stream(paramTypes).collect(Collectors.joining(",")); //$NON-NLS-1$
+				addCDATA(atts, IXMLTags.ATTR_PARAMETER_TYPES, paramTypesStr);
+			}
+			if (testSuiteElement.getUniqueId() != null) {
+				addCDATA(atts, IXMLTags.ATTR_UNIQUE_ID, testSuiteElement.getUniqueId());
+			}
 			startElement(IXMLTags.NODE_TESTSUITE, atts);
 			addFailure(testSuiteElement);
 
 			ITestElement[] children= testSuiteElement.getChildren();
-			for (int i= 0; i < children.length; i++) {
-				handleTestElement(children[i]);
+			for (ITestElement child : children) {
+				handleTestElement(child);
 			}
 			endElement(IXMLTags.NODE_TESTSUITE);
 
@@ -123,7 +147,20 @@ public class TestRunSessionSerializer implements XMLReader {
 				addCDATA(atts, IXMLTags.ATTR_INCOMPLETE, Boolean.TRUE.toString());
 			if (testCaseElement.isIgnored())
 				addCDATA(atts, IXMLTags.ATTR_IGNORED, Boolean.TRUE.toString());
-
+			if (testCaseElement.isDynamicTest()) {
+				addCDATA(atts, IXMLTags.ATTR_DYNAMIC_TEST, Boolean.TRUE.toString());
+			}
+			if (testCaseElement.getDisplayName() != null) {
+				addCDATA(atts, IXMLTags.ATTR_DISPLAY_NAME, testCaseElement.getDisplayName());
+			}
+			String[] paramTypes= testCaseElement.getParameterTypes();
+			if (paramTypes != null) {
+				String paramTypesStr= Arrays.stream(paramTypes).collect(Collectors.joining(",")); //$NON-NLS-1$
+				addCDATA(atts, IXMLTags.ATTR_PARAMETER_TYPES, paramTypesStr);
+			}
+			if (testCaseElement.getUniqueId() != null) {
+				addCDATA(atts, IXMLTags.ATTR_UNIQUE_ID, testCaseElement.getUniqueId());
+			}
 			startElement(IXMLTags.NODE_TESTCASE, atts);
 			addFailure(testCaseElement);
 
@@ -137,14 +174,14 @@ public class TestRunSessionSerializer implements XMLReader {
 
 	private void addFailure(TestElement testElement) throws SAXException {
 		FailureTrace failureTrace= testElement.getFailureTrace();
-		
+
 		if (testElement.isAssumptionFailure()) {
 			startElement(IXMLTags.NODE_SKIPPED, NO_ATTS);
 			if (failureTrace != null) {
 				addCharacters(failureTrace.getTrace());
 			}
 			endElement(IXMLTags.NODE_SKIPPED);
-			
+
 		} else if (failureTrace != null) {
 			AttributesImpl failureAtts= new AttributesImpl();
 //				addCDATA(failureAtts, IXMLTags.ATTR_MESSAGE, xx);
@@ -189,21 +226,21 @@ public class TestRunSessionSerializer implements XMLReader {
 		string= escapeNonUnicodeChars(string);
 		fHandler.characters(string.toCharArray(), 0, string.length());
 	}
-	
+
 	/**
 	 * Replaces all non-Unicode characters in the given string.
-	 * 
+	 *
 	 * @param string a string
 	 * @return string with Java-escapes
 	 * @since 3.6
 	 */
 	private static String escapeNonUnicodeChars(String string) {
-		StringBuffer buf= null;
+		StringBuilder buf= null;
 		for (int i= 0; i < string.length(); i++) {
 			char ch= string.charAt(i);
-			if (!(ch == 9 || ch == 10 || ch == 13 || ch >= 32)) {
+			if (ch != 9 && ch != 10 && ch != 13 && ch < 32) {
 				if (buf == null) {
-					buf= new StringBuffer(string.substring(0, i));
+					buf= new StringBuilder(string.substring(0, i));
 				}
 				buf.append("\\u"); //$NON-NLS-1$
 				String hex= Integer.toHexString(ch);

@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,7 +14,17 @@
 
 package org.eclipse.jdt.text.tests;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+
 import java.util.Iterator;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 import org.eclipse.jdt.text.tests.performance.DisplayHelper;
 import org.eclipse.jdt.text.tests.performance.EditorTestHelper;
@@ -42,7 +55,6 @@ import org.eclipse.jface.text.source.IAnnotationModel;
 import org.eclipse.ui.IEditorPart;
 import org.eclipse.ui.PartInitException;
 import org.eclipse.ui.PlatformUI;
-import org.eclipse.ui.internal.editors.text.EditorsPlugin;
 
 import org.eclipse.ui.texteditor.AnnotationPreference;
 
@@ -57,17 +69,12 @@ import org.eclipse.jdt.internal.ui.javaeditor.JavaEditor;
 import org.eclipse.jdt.internal.ui.viewsupport.ISelectionListenerWithAST;
 import org.eclipse.jdt.internal.ui.viewsupport.SelectionListenerWithASTManager;
 
-import junit.framework.Test;
-import junit.framework.TestCase;
-import junit.framework.TestSuite;
-
-
 /**
  * Tests the Java Editor's occurrence marking feature.
  *
  * @since 3.1
  */
-public class MarkOccurrenceTest extends TestCase {
+public class MarkOccurrenceTest {
 
 	private static final String OCCURRENCE_ANNOTATION= "org.eclipse.jdt.ui.occurrences";
 	private static final String OCCURRENCE_WRITE_ANNOTATION= "org.eclipse.jdt.ui.occurrences.write";
@@ -82,19 +89,11 @@ public class MarkOccurrenceTest extends TestCase {
 	private IRegion fMatch;
 	private StyledText fTextWidget;
 
+	@RegisterExtension
+	public JUnitProjectTestSetup jpts=new JUnitProjectTestSetup();
 
-
-	public static Test setUpTest(Test someTest) {
-		return new JUnitProjectTestSetup(someTest);
-	}
-
-	public static Test suite() {
-		return setUpTest(new TestSuite(MarkOccurrenceTest.class));
-	}
-
-
-	@Override
-	protected void setUp() throws Exception {
+	@BeforeEach
+	public void setUp() throws Exception {
 		assertNotNull(fgHighlightRGB);
 		JavaPlugin.getDefault().getPreferenceStore().setValue(PreferenceConstants.EDITOR_MARK_OCCURRENCES, true);
 		JavaPlugin.getDefault().getPreferenceStore().setValue(PreferenceConstants.EDITOR_MARK_IMPLEMENTORS, true);
@@ -112,10 +111,6 @@ public class MarkOccurrenceTest extends TestCase {
 		fMatch= null;
 		fSelWASTListener= new ISelectionListenerWithAST() {
 
-			/*
-			 * @see org.eclipse.jdt.internal.ui.viewsupport.ISelectionListenerWithAST#selectionChanged(org.eclipse.ui.IEditorPart, org.eclipse.jface.text.ITextSelection, org.eclipse.jdt.core.dom.CompilationUnit)
-			 * @since 3.1
-			 */
 			@Override
 			public void selectionChanged(IEditorPart part, ITextSelection selection, CompilationUnit astRoot) {
 				if (fMatch != null && selection != null && selection.getOffset() == fMatch.getOffset() && selection.getLength() == fMatch.getLength()) {
@@ -142,12 +137,8 @@ public class MarkOccurrenceTest extends TestCase {
 		SelectionListenerWithASTManager.getDefault().addListener(fEditor, fSelWASTListener);
 	}
 
-	/*
-	 * @see junit.framework.TestCase#tearDown()
-	 * @since 3.1
-	 */
-	@Override
-	protected void tearDown() throws Exception {
+	@AfterEach
+	public void tearDown() throws Exception {
 		SelectionListenerWithASTManager.getDefault().removeListener(fEditor, fSelWASTListener);
 		EditorTestHelper.closeAllEditors();
 		fEditor= null;
@@ -164,17 +155,14 @@ public class MarkOccurrenceTest extends TestCase {
 		try {
 			return (JavaEditor)EditorTestHelper.openInEditor(file, true);
 		} catch (PartInitException e) {
-			fail();
+			fail(e.getMessage());
 			return null;
 		}
 	}
 
-	public void testMarkTypeOccurrences() {
-		try {
-			fMatch= fFindReplaceDocumentAdapter.find(0, "TestResult", true, true, true, false);
-		} catch (BadLocationException e) {
-			fail();
-		}
+	@Test
+	public void markTypeOccurrences() throws BadLocationException {
+		fMatch= fFindReplaceDocumentAdapter.find(0, "TestResult", true, true, true, false);
 		assertNotNull(fMatch);
 
 		fEditor.selectAndReveal(fMatch.getOffset(), fMatch.getLength());
@@ -183,7 +171,8 @@ public class MarkOccurrenceTest extends TestCase {
 		assertOccurrencesInWidget();
 	}
 
-	public void testMarkOccurrencesAfterEditorReuse() {
+	@Test
+	public void markOccurrencesAfterEditorReuse() throws BadLocationException {
 		IPreferenceStore store= getPlatformUIStore();
 		store.setValue("REUSE_OPEN_EDITORS_BOOLEAN", true);
 
@@ -201,11 +190,8 @@ public class MarkOccurrenceTest extends TestCase {
 			fFindReplaceDocumentAdapter= new FindReplaceDocumentAdapter(fDocument);
 			fAnnotationModel= fEditor.getDocumentProvider().getAnnotationModel(fEditor.getEditorInput());
 
-			try {
-				fMatch= fFindReplaceDocumentAdapter.find(0, "Test {", true, true, false, false);
-			} catch (BadLocationException e) {
-				fail();
-			}
+			fMatch= fFindReplaceDocumentAdapter.find(0, "Test {", true, true, false, false);
+
 			assertNotNull(fMatch);
 			fMatch= new Region(fMatch.getOffset(), 4);
 			fEditor.selectAndReveal(fMatch.getOffset(), fMatch.getLength());
@@ -231,12 +217,9 @@ public class MarkOccurrenceTest extends TestCase {
 		return store;
 	}
 
-	public void testMarkMethodOccurrences() {
-		try {
-			fMatch= fFindReplaceDocumentAdapter.find(0, "getClass", true, true, true, false);
-		} catch (BadLocationException e) {
-			fail();
-		}
+	@Test
+	public void markMethodOccurrences() throws BadLocationException {
+		fMatch= fFindReplaceDocumentAdapter.find(0, "getClass", true, true, true, false);
 		assertNotNull(fMatch);
 
 		fEditor.selectAndReveal(fMatch.getOffset(), fMatch.getLength());
@@ -244,12 +227,9 @@ public class MarkOccurrenceTest extends TestCase {
 		assertOccurrences(2);
 		assertOccurrencesInWidget();
 	}
-	public void testMarkFieldOccurrences() {
-		try {
-			fMatch= fFindReplaceDocumentAdapter.find(0, "fName", true, true, true, false);
-		} catch (BadLocationException e) {
-			fail();
-		}
+	@Test
+	public void markFieldOccurrences() throws BadLocationException {
+		fMatch= fFindReplaceDocumentAdapter.find(0, "fName", true, true, true, false);
 		assertNotNull(fMatch);
 
 		fEditor.selectAndReveal(fMatch.getOffset(), fMatch.getLength());
@@ -258,12 +238,9 @@ public class MarkOccurrenceTest extends TestCase {
 		assertOccurrencesInWidget();
 	}
 
-	public void testMarkLocalOccurrences() {
-		try {
-			fMatch= fFindReplaceDocumentAdapter.find(0, "runMethod", true, true, true, false);
-		} catch (BadLocationException e) {
-			fail();
-		}
+	@Test
+	public void markLocalOccurrences() throws BadLocationException {
+		fMatch= fFindReplaceDocumentAdapter.find(0, "runMethod", true, true, true, false);
 		assertNotNull(fMatch);
 
 		fEditor.selectAndReveal(fMatch.getOffset(), fMatch.getLength());
@@ -272,12 +249,9 @@ public class MarkOccurrenceTest extends TestCase {
 		assertOccurrencesInWidget();
 	}
 
-	public void testMarkMethodExitOccurrences() {
-		try {
-			fMatch= fFindReplaceDocumentAdapter.find(0, "void runTest() throws", true, true, false, false);
-		} catch (BadLocationException e) {
-			fail();
-		}
+	@Test
+	public void markMethodExitOccurrences() throws BadLocationException {
+		fMatch= fFindReplaceDocumentAdapter.find(0, "void runTest() throws", true, true, false, false);
 		assertNotNull(fMatch);
 		fMatch= new Region(fMatch.getOffset(), 4);
 
@@ -287,12 +261,9 @@ public class MarkOccurrenceTest extends TestCase {
 		assertOccurrencesInWidget();
 	}
 
-	public void testMarkMethodExceptionOccurrences() {
-		try {
-			fMatch= fFindReplaceDocumentAdapter.find(0, "NoSuchMethodException", true, true, true, false);
-		} catch (BadLocationException e) {
-			fail();
-		}
+	@Test
+	public void markMethodExceptionOccurrences() throws BadLocationException {
+		fMatch= fFindReplaceDocumentAdapter.find(0, "NoSuchMethodException", true, true, true, false);
 		assertNotNull(fMatch);
 
 		fEditor.selectAndReveal(fMatch.getOffset(), fMatch.getLength());
@@ -301,12 +272,9 @@ public class MarkOccurrenceTest extends TestCase {
 		assertOccurrencesInWidget();
 	}
 
-	public void testMarkImplementOccurrences1() {
-		try {
-			fMatch= fFindReplaceDocumentAdapter.find(0, "Test {", true, true, false, false);
-		} catch (BadLocationException e) {
-			fail();
-		}
+	@Test
+	public void markImplementOccurrences1() throws BadLocationException {
+		fMatch= fFindReplaceDocumentAdapter.find(0, "Test {", true, true, false, false);
 		assertNotNull(fMatch);
 		fMatch= new Region(fMatch.getOffset(), 4);
 
@@ -315,14 +283,12 @@ public class MarkOccurrenceTest extends TestCase {
 		assertOccurrences(3);
 		assertOccurrencesInWidget();
 	}
-	public void testMarkImplementOccurrences2() {
+
+	@Test
+	public void markImplementOccurrences2() throws BadLocationException {
 		JavaPlugin.getDefault().getPreferenceStore().setValue(PreferenceConstants.EDITOR_MARK_IMPLEMENTORS, false);
 
-		try {
-			fMatch= fFindReplaceDocumentAdapter.find(0, "Test {", true, true, false, false);
-		} catch (BadLocationException e) {
-			fail();
-		}
+		fMatch= fFindReplaceDocumentAdapter.find(0, "Test {", true, true, false, false);
 		assertNotNull(fMatch);
 		fMatch= new Region(fMatch.getOffset(), 4);
 
@@ -332,12 +298,9 @@ public class MarkOccurrenceTest extends TestCase {
 		assertOccurrencesInWidget();
 	}
 
-	public void testMarkImplementOccurrences3() {
-		try {
-			fMatch= fFindReplaceDocumentAdapter.find(0, "Assert", true, true, false, false);
-		} catch (BadLocationException e) {
-			fail();
-		}
+	@Test
+	public void markImplementOccurrences3() throws BadLocationException {
+		fMatch= fFindReplaceDocumentAdapter.find(0, "Assert", true, true, false, false);
 		assertNotNull(fMatch);
 
 		fEditor.selectAndReveal(fMatch.getOffset(), fMatch.getLength());
@@ -346,13 +309,10 @@ public class MarkOccurrenceTest extends TestCase {
 		assertOccurrencesInWidget();
 	}
 
-	public void testNoOccurrencesIfDisabled() {
+	@Test
+	public void noOccurrencesIfDisabled() throws BadLocationException {
 		JavaPlugin.getDefault().getPreferenceStore().setValue(PreferenceConstants.EDITOR_MARK_OCCURRENCES, false);
-		try {
-			fMatch= fFindReplaceDocumentAdapter.find(0, "TestResult", true, true, true, false);
-		} catch (BadLocationException e) {
-			fail();
-		}
+		fMatch= fFindReplaceDocumentAdapter.find(0, "TestResult", true, true, true, false);
 		assertNotNull(fMatch);
 
 		fEditor.selectAndReveal(fMatch.getOffset(), fMatch.getLength());
@@ -373,31 +333,30 @@ public class MarkOccurrenceTest extends TestCase {
 	}
 
 	private void assertOccurrenceInWidget(Position position) {
-		StyleRange[] styleRanges= fTextWidget.getStyleRanges(position.offset, position.length);
-		for (int i= 0; i < styleRanges.length; i++) {
-			if (styleRanges[i].background != null) {
-				RGB rgb= styleRanges[i].background.getRGB();
+		for (StyleRange styleRange : fTextWidget.getStyleRanges(position.offset, position.length)) {
+			if (styleRange.background != null) {
+				RGB rgb= styleRange.background.getRGB();
 				if (fgHighlightRGB.equals(rgb))
 					return;
 			}
 		}
-		fail();
-
+		fail("No StyleRange with expected highlight RGB for given position(" + position.offset + "," + position.length + ")");
 	}
+
 	/**
 	 * Returns the occurrence annotation color.
 	 *
 	 * @return the occurrence annotation color
 	 */
+	@SuppressWarnings("restriction")
 	private static RGB getHighlightRGB() {
-		AnnotationPreference annotationPref= EditorsPlugin.getDefault().getAnnotationPreferenceLookup().getAnnotationPreference(OCCURRENCE_ANNOTATION);
+		AnnotationPreference annotationPref= org.eclipse.ui.internal.editors.text.EditorsPlugin.getDefault().getAnnotationPreferenceLookup().getAnnotationPreference(OCCURRENCE_ANNOTATION);
 		IPreferenceStore store= EditorsUI.getPreferenceStore();
 		if (store != null)
 			return PreferenceConverter.getColor(store, annotationPref.getColorPreferenceKey());
 
 		return null;
 	}
-
 
 	private void assertOccurrences(final int expected) {
 		DisplayHelper helper= new DisplayHelper() {
@@ -414,5 +373,4 @@ public class MarkOccurrenceTest extends TestCase {
 		};
 		assertTrue(helper.waitForCondition(EditorTestHelper.getActiveDisplay(), 80000));
 	}
-
 }

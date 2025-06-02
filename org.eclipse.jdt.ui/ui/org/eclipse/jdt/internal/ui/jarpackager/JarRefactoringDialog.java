@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2006, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -107,8 +110,8 @@ public final class JarRefactoringDialog extends TrayDialog {
 			final RefactoringDescriptorProxy[] descriptors= fHistoryControl.getCheckedDescriptors();
 			Set<IProject> set= new HashSet<>();
 			IWorkspaceRoot root= ResourcesPlugin.getWorkspace().getRoot();
-			for (int index= 0; index < descriptors.length; index++) {
-				final String project= descriptors[index].getProject();
+			for (RefactoringDescriptorProxy descriptor : descriptors) {
+				final String project= descriptor.getProject();
 				if (project != null && !"".equals(project)) //$NON-NLS-1$
 					set.add(root.getProject(project));
 			}

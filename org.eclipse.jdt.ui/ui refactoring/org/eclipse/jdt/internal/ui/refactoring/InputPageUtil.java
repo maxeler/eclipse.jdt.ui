@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -63,11 +66,11 @@ public final class InputPageUtil {
 			"pri&vate" //$NON-NLS-1$
 		};
 		Integer[] data= new Integer[] {
-					new Integer(Modifier.PUBLIC),
-					new Integer(Modifier.PROTECTED),
-					new Integer(Modifier.NONE),
-					new Integer(Modifier.PRIVATE)};
-		Integer initialVisibility= new Integer(correctVisibility);
+					Modifier.PUBLIC,
+					Modifier.PROTECTED,
+					Modifier.NONE,
+					Modifier.PRIVATE};
+		Integer initialVisibility= correctVisibility;
 		for (int i= 0; i < labels.length; i++) {
 			Button radio= new Button(group, SWT.RADIO);
 			Integer visibilityCode= data[i];
@@ -78,7 +81,7 @@ public final class InputPageUtil {
 			radio.addSelectionListener(new SelectionAdapter() {
 				@Override
 				public void widgetSelected(SelectionEvent event) {
-					visibilityChangeListener.visibilityChanged(((Integer)event.widget.getData()).intValue());
+					visibilityChangeListener.visibilityChanged(((Integer)event.widget.getData()));
 				}
 			});
 		}
@@ -88,16 +91,16 @@ public final class InputPageUtil {
 
 	private static List<Integer> convertToIntegerList(int[] array) {
 		List<Integer> result= new ArrayList<>(array.length);
-		for (int i= 0; i < array.length; i++) {
-			result.add(new Integer(array[i]));
+		for (int element : array) {
+			result.add(element);
 		}
 		return result;
 	}
 
 	/**
 	 * Creates a signature preview viewer in a parent composite with a 1-column GridLayout.
-	 * 
-	 * @param parent the parent 
+	 *
+	 * @param parent the parent
 	 * @return the preview viewer
 	 * @since 3.9
 	 */
@@ -111,12 +114,12 @@ public final class InputPageUtil {
 		signaturePreview.adaptBackgroundColor(parent);
 		signaturePreview.setDocument(new Document());
 		signaturePreview.setEditable(false);
-	
+
 		GridData gdata= new GridData(GridData.FILL_BOTH);
 		gdata.widthHint= new PixelConverter(textWidget).convertWidthInCharsToPixels(50);
 		gdata.heightHint= textWidget.getLineHeight() * 2;
 		textWidget.setLayoutData(gdata);
-		
+
 		return signaturePreview;
 	}
 }

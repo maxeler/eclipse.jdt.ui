@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,7 +14,6 @@
 package org.eclipse.jdt.ui.actions;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 
 import org.eclipse.core.runtime.Assert;
@@ -99,11 +101,12 @@ public class ConvertingSelectionProvider implements ISelectionProvider {
 			return viewerSelection;
 		IStructuredSelection selection= (IStructuredSelection)viewerSelection;
 		List<Object> result= new ArrayList<>(selection.size());
-		for (Iterator<?> iter= selection.iterator(); iter.hasNext();) {
-			Object element= iter.next();
-			if (element instanceof IResource || element instanceof IJavaElement) {
+		for (Object element : selection) {
+			if (element instanceof IResource
+					|| element instanceof IJavaElement
+					|| !(element instanceof IAdaptable)) {
 				result.add(element);
-			} else if (element instanceof IAdaptable) {
+			} else {
 				IAdaptable adaptable= (IAdaptable)element;
 				IJavaElement jElement= adaptable.getAdapter(IJavaElement.class);
 				if (jElement != null) {
@@ -116,8 +119,6 @@ public class ConvertingSelectionProvider implements ISelectionProvider {
 						result.add(element);
 					}
 				}
-			} else {
-				result.add(element);
 			}
 		}
 		return new StructuredSelection(result);

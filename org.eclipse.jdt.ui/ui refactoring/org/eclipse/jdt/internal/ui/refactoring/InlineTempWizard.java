@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -16,11 +19,11 @@ import org.eclipse.ui.PlatformUI;
 
 import org.eclipse.ltk.ui.refactoring.RefactoringWizard;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.refactoring.code.InlineTempRefactoring;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
 import org.eclipse.jdt.internal.ui.IJavaHelpContextIds;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 
 public class InlineTempWizard extends RefactoringWizard {
 
@@ -44,7 +47,7 @@ public class InlineTempWizard extends RefactoringWizard {
 		public static final String PAGE_NAME= "InlineTempInputPage"; //$NON-NLS-1$
 
 		public InlineTempInputPage() {
-			super(PAGE_NAME, true, MessageWizardPage.STYLE_QUESTION);
+			super(PAGE_NAME, MessageWizardPage.STYLE_QUESTION);
 		}
 
 		@Override
@@ -69,7 +72,7 @@ public class InlineTempWizard extends RefactoringWizard {
 
 				default:
 					return Messages.format(RefactoringMessages.InlineTempInputPage_message_multi, new Object[] {
-							new Integer(occurrences), identifier });
+							Integer.valueOf(occurrences), identifier });
 			}
 		}
 	}

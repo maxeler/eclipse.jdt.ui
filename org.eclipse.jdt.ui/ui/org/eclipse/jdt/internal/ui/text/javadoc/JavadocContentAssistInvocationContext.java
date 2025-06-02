@@ -1,15 +1,19 @@
 /*******************************************************************************
- * Copyright (c) 2005, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2005, 2019 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.text.javadoc;
 
+import org.eclipse.jface.text.ITextSelection;
 import org.eclipse.jface.text.ITextViewer;
 
 import org.eclipse.ui.IEditorPart;
@@ -26,9 +30,6 @@ public final class JavadocContentAssistInvocationContext extends JavaContentAssi
 	private final int fFlags;
 
 	/**
-	 * @param viewer
-	 * @param offset
-	 * @param editor
 	 * @param flags see {@link org.eclipse.jdt.ui.text.java.IJavadocCompletionProcessor#RESTRICT_TO_MATCHING_CASE}
 	 */
 	public JavadocContentAssistInvocationContext(ITextViewer viewer, int offset, IEditorPart editor, int flags) {
@@ -52,7 +53,11 @@ public final class JavadocContentAssistInvocationContext extends JavaContentAssi
 	 * @return the selection length of the viewer
 	 */
 	public int getSelectionLength() {
-		return getViewer().getSelectedRange().y;
+		ITextSelection selection = getTextSelection();
+		if (selection != null) {
+			return selection.getLength();
+		}
+		return 0;
 	}
 
 	/*
@@ -60,8 +65,9 @@ public final class JavadocContentAssistInvocationContext extends JavaContentAssi
 	 */
 	@Override
 	public boolean equals(Object obj) {
-		if (!super.equals(obj))
+		if (!super.equals(obj)) {
 			return false;
+		}
 
 		return fFlags == ((JavadocContentAssistInvocationContext) obj).fFlags;
 	}

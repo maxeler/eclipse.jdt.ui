@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -44,7 +47,7 @@ public class DocumentCharacterIterator implements CharacterIterator, CharSequenc
 
 	/**
 	 * Creates an iterator for the entire document.
-	 * 
+	 *
 	 * @param document the document backing this iterator
 	 * @throws BadLocationException if the indices are out of bounds
 	 */
@@ -54,7 +57,7 @@ public class DocumentCharacterIterator implements CharacterIterator, CharSequenc
 
 	/**
 	 * Creates an iterator, starting at offset <code>first</code>.
-	 * 
+	 *
 	 * @param document the document backing this iterator
 	 * @param first the first character to consider
 	 * @throws BadLocationException if the indices are out of bounds
@@ -66,7 +69,7 @@ public class DocumentCharacterIterator implements CharacterIterator, CharSequenc
 	/**
 	 * Creates an iterator for the document contents from <code>first</code> (inclusive) to
 	 * <code>last</code> (exclusive).
-	 * 
+	 *
 	 * @param document the document backing this iterator
 	 * @param first the first character to consider
 	 * @param last the last character index to consider
@@ -238,5 +241,11 @@ public class DocumentCharacterIterator implements CharacterIterator, CharSequenc
 		} catch (BadLocationException ex) {
 			throw new IndexOutOfBoundsException();
 		}
+	}
+
+	/** @see CharSequence#toString **/
+	@Override
+	public String toString() {
+		return fDocument.get().substring(getBeginIndex(), getEndIndex());
 	}
 }

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2010, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -33,7 +36,7 @@ import org.eclipse.jdt.internal.ui.search.SearchMessages;
 
 /**
  * Class to show the Search In dialog.
- * 
+ *
  * @since 3.7
  */
 class SearchInDialog extends TrayDialog {
@@ -49,7 +52,7 @@ class SearchInDialog extends TrayDialog {
 	/**
 	 * Section ID for the SearchInDialog class.
 	 */
-	private static final String DIALOG_SETTINGS_SECTION= "SearchInDialog"; //$NON-NLS-1$	
+	private static final String DIALOG_SETTINGS_SECTION= "SearchInDialog"; //$NON-NLS-1$
 
 	private static final String SEARCH_IN_SOURCES= "SearchInSources"; //$NON-NLS-1$
 
@@ -76,7 +79,7 @@ class SearchInDialog extends TrayDialog {
 
 	/**
 	 * Returns the integer value of the strings.
-	 * 
+	 *
 	 * @param str the array of strings
 	 * @return the integer value of the strings
 	 */
@@ -112,7 +115,7 @@ class SearchInDialog extends TrayDialog {
 		newShell.setText(CallHierarchyMessages.SearchInDialog_title);
 		PlatformUI.getWorkbench().getHelpSystem().setHelp(newShell, IJavaHelpContextIds.CALL_HIERARCHY_SEARCH_IN_DIALOG);
 	}
-	
+
 	@Override
 	protected boolean isResizable() {
 		return true;
@@ -130,7 +133,7 @@ class SearchInDialog extends TrayDialog {
 
 	/**
 	 * Creates the search in options.
-	 * 
+	 *
 	 * @param parent the parent composite
 	 * @return the group control
 	 */
@@ -151,8 +154,8 @@ class SearchInDialog extends TrayDialog {
 				updateOKStatus();
 			}
 		};
-		for (int i= 0; i < fIncludeMasks.length; i++) {
-			fIncludeMasks[i].addSelectionListener(listener);
+		for (Button b : fIncludeMasks) {
+			b.addSelectionListener(listener);
 		}
 
 		return result;
@@ -163,20 +166,19 @@ class SearchInDialog extends TrayDialog {
 	 */
 	protected void updateOKStatus() {
 		boolean isValidMask= getIncludeMask() != 0;
-		getButton(OK).setEnabled(isValidMask);		
+		getButton(OK).setEnabled(isValidMask);
 	}
 
 	/**
 	 * Returns the include mask.
-	 * 
+	 *
 	 * @return the include mask
 	 */
 	int getIncludeMask() {
 		if (fIncludeMasks == null || fIncludeMasks[0].isDisposed())
 			return fIncludeMask;
 		int mask= 0;
-		for (int i= 0; i < fIncludeMasks.length; i++) {
-			Button button= fIncludeMasks[i];
+		for (Button button : fIncludeMasks) {
 			if (button.getSelection()) {
 				mask|= getIntData(button);
 			}
@@ -186,17 +188,17 @@ class SearchInDialog extends TrayDialog {
 
 	/**
 	 * Returns the value of the given button.
-	 * 
+	 *
 	 * @param button the button for which to fetch value
 	 * @return the value of the button
 	 */
 	private int getIntData(Button button) {
-		return ((Integer)button.getData()).intValue();
+		return ((Integer)button.getData());
 	}
 
 	/**
 	 * Creates and returns the button.
-	 * 
+	 *
 	 * @param parent the parent composite
 	 * @param style the style of control to construct
 	 * @param text the text for the button
@@ -207,7 +209,7 @@ class SearchInDialog extends TrayDialog {
 	private Button createButton(Composite parent, int style, String text, int data, boolean isSelected) {
 		Button button= new Button(parent, style);
 		button.setText(text);
-		button.setData(new Integer(data));
+		button.setData(Integer.valueOf(data));
 		button.setLayoutData(new GridData(SWT.BEGINNING, SWT.CENTER, false, false));
 		button.setSelection(isSelected);
 		return button;
@@ -230,7 +232,7 @@ class SearchInDialog extends TrayDialog {
 
 	/**
 	 * Indicates whether the include mask has changed.
-	 * 
+	 *
 	 * @return the includeMaskChanged <code>true</code> if the include mask has changed,
 	 *         <code>false</code> otherwise
 	 */

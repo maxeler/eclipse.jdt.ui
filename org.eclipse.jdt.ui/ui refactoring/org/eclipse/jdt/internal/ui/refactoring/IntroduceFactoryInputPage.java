@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,8 +14,6 @@
 package org.eclipse.jdt.internal.ui.refactoring;
 
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.events.ModifyEvent;
-import org.eclipse.swt.events.ModifyListener;
 import org.eclipse.swt.events.SelectionAdapter;
 import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.layout.GridData;
@@ -117,24 +118,21 @@ public class IntroduceFactoryInputPage extends UserInputWizardPage {
 		gd.horizontalSpan= 2;
 		protectCtorCB.setLayoutData(gd);
 
-		fMethodName.addModifyListener(new ModifyListener() {
-			@Override
-			public void modifyText(ModifyEvent e) {
-				fMethodNameStatus = getUseFactoryRefactoring().setNewMethodName(fMethodName.getText());
-				validateInput(true);
-				/*
-				boolean				nameOk= status.isOK();
+		fMethodName.addModifyListener(e -> {
+			fMethodNameStatus = getUseFactoryRefactoring().setNewMethodName(fMethodName.getText());
+			validateInput(true);
+			/*
+			boolean				nameOk= status.isOK();
 
-				if (status.hasFatalError()) {
-					IntroduceFactoryInputPage.this.setPageComplete(false);
+			if (status.hasFatalError()) {
+				IntroduceFactoryInputPage.this.setPageComplete(false);
 
-				}
-				IntroduceFactoryInputPage.this.setPageComplete(!status.hasFatalError());
-				IntroduceFactoryInputPage.this.setErrorMessage(nameOk ?
-					"" : //$NON-NLS-1$
-					status.getMessageMatchingSeverity(RefactoringStatus.ERROR));
-					*/
 			}
+			IntroduceFactoryInputPage.this.setPageComplete(!status.hasFatalError());
+			IntroduceFactoryInputPage.this.setErrorMessage(nameOk ?
+				"" : //$NON-NLS-1$
+				status.getMessageMatchingSeverity(RefactoringStatus.ERROR));
+				*/
 		});
 		protectCtorCB.addSelectionListener(new SelectionAdapter() {
 			@Override
@@ -145,19 +143,16 @@ public class IntroduceFactoryInputPage extends UserInputWizardPage {
 			}
 		});
 
-		factoryTypeName.addModifyListener(new ModifyListener() {
-			@Override
-			public void modifyText(ModifyEvent e) {
-				fDestinationStatus= getUseFactoryRefactoring().setFactoryClass(factoryTypeName.getText());
-				validateInput(false);
-				/*
-				boolean	nameOk= status.isOK();
+		factoryTypeName.addModifyListener(e -> {
+			fDestinationStatus= getUseFactoryRefactoring().setFactoryClass(factoryTypeName.getText());
+			validateInput(false);
+			/*
+			boolean	nameOk= status.isOK();
 
-				IntroduceFactoryInputPage.this.setPageComplete(nameOk);
-				IntroduceFactoryInputPage.this.setErrorMessage(nameOk ? "" : //$NON-NLS-1$
-															   status.getMessageMatchingSeverity(RefactoringStatus.ERROR));
-															   */
-			}
+			IntroduceFactoryInputPage.this.setPageComplete(nameOk);
+			IntroduceFactoryInputPage.this.setErrorMessage(nameOk ? "" : //$NON-NLS-1$
+														   status.getMessageMatchingSeverity(RefactoringStatus.ERROR));
+														   */
 		});
 		browseTypes.addSelectionListener(new SelectionAdapter() {
 			@Override

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *   Jesper Kamstrup Linnet (eclipse@kamstrup-linnet.dk) - initial API and implementation
@@ -96,8 +99,7 @@ public class OpenCallHierarchyAction extends SelectionDispatchAction {
 			if (elements == null)
 				return;
 			List<IJavaElement> candidates= new ArrayList<>(elements.length);
-			for (int i= 0; i < elements.length; i++) {
-				IJavaElement element= elements[i];
+			for (IJavaElement element : elements) {
 				if (CallHierarchy.isPossibleInputElement(element)) {
 					candidates.add(element);
 				}
@@ -120,6 +122,9 @@ public class OpenCallHierarchyAction extends SelectionDispatchAction {
 	}
 
 	private IJavaElement getEnclosingMethod(ITypeRoot input, ITextSelection selection) {
+		if (input == null) {
+			return null;
+		}
 		try {
 			IJavaElement enclosingElement= input.getElementAt(selection.getOffset());
 			if (enclosingElement instanceof IMethod || enclosingElement instanceof IInitializer || enclosingElement instanceof IField) {

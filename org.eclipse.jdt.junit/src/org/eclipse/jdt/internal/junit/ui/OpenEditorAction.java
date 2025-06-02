@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -18,12 +21,10 @@ import org.eclipse.swt.widgets.Shell;
 
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IProgressMonitor;
-import org.eclipse.core.runtime.SubProgressMonitor;
 
 import org.eclipse.jface.action.Action;
 import org.eclipse.jface.dialogs.ErrorDialog;
 import org.eclipse.jface.dialogs.MessageDialog;
-import org.eclipse.jface.operation.IRunnableWithProgress;
 
 import org.eclipse.ui.IEditorPart;
 import org.eclipse.ui.PlatformUI;
@@ -43,6 +44,8 @@ import org.eclipse.jdt.core.search.TypeNameMatchRequestor;
 
 import org.eclipse.jdt.ui.JavaUI;
 
+import org.eclipse.jdt.internal.ui.util.Progress;
+
 /**
  * Abstract Action for opening a Java editor.
  */
@@ -60,6 +63,7 @@ public abstract class OpenEditorAction extends Action {
 		fClassName= className;
 		fTestRunner= testRunner;
 		fActivate= activate;
+		setImageDescriptor(JUnitPlugin.getImageDescriptor("elcl16/goto_input.svg")); //$NON-NLS-1$
 	}
 
 	/*
@@ -110,35 +114,32 @@ public abstract class OpenEditorAction extends Action {
 		final IType[] result= { null };
 		final String dottedName= className.replace('$', '.'); // for nested classes...
 		try {
-			PlatformUI.getWorkbench().getProgressService().busyCursorWhile(new IRunnableWithProgress() {
-				@Override
-				public void run(IProgressMonitor monitor) throws InvocationTargetException, InterruptedException {
-					try {
-						if (project != null) {
-							result[0]= internalFindType(project, dottedName, new HashSet<IJavaProject>(), monitor);
-						}
-						if (result[0] == null) {
-							int lastDot= dottedName.lastIndexOf('.');
-							TypeNameMatchRequestor nameMatchRequestor= new TypeNameMatchRequestor() {
-								@Override
-								public void acceptTypeNameMatch(TypeNameMatch match) {
-									result[0]= match.getType();
-								}
-							};
-							new SearchEngine().searchAllTypeNames(
-									lastDot >= 0 ? dottedName.substring(0, lastDot).toCharArray() : null,
-									SearchPattern.R_EXACT_MATCH | SearchPattern.R_CASE_SENSITIVE,
-									(lastDot >= 0 ? dottedName.substring(lastDot + 1) : dottedName).toCharArray(),
-									SearchPattern.R_EXACT_MATCH | SearchPattern.R_CASE_SENSITIVE,
-									IJavaSearchConstants.TYPE,
-									SearchEngine.createWorkspaceScope(),
-									nameMatchRequestor,
-									IJavaSearchConstants.WAIT_UNTIL_READY_TO_SEARCH,
-									monitor);
-						}
-					} catch (JavaModelException e) {
-						throw new InvocationTargetException(e);
+			PlatformUI.getWorkbench().getProgressService().busyCursorWhile(monitor -> {
+				try {
+					if (project != null) {
+						result[0]= internalFindType(project, dottedName, new HashSet<>(), monitor);
 					}
+					if (result[0] == null) {
+						int lastDot= dottedName.lastIndexOf('.');
+						TypeNameMatchRequestor nameMatchRequestor= new TypeNameMatchRequestor() {
+							@Override
+							public void acceptTypeNameMatch(TypeNameMatch match) {
+								result[0]= match.getType();
+							}
+						};
+						new SearchEngine().searchAllTypeNames(
+								lastDot >= 0 ? dottedName.substring(0, lastDot).toCharArray() : null,
+								SearchPattern.R_EXACT_MATCH | SearchPattern.R_CASE_SENSITIVE,
+								(lastDot >= 0 ? dottedName.substring(lastDot + 1) : dottedName).toCharArray(),
+								SearchPattern.R_EXACT_MATCH | SearchPattern.R_CASE_SENSITIVE,
+								IJavaSearchConstants.TYPE,
+								SearchEngine.createWorkspaceScope(),
+								nameMatchRequestor,
+								IJavaSearchConstants.WAIT_UNTIL_READY_TO_SEARCH,
+								monitor);
+					}
+				} catch (JavaModelException e) {
+					throw new InvocationTargetException(e);
 				}
 			});
 		} catch (InvocationTargetException e) {
@@ -154,19 +155,19 @@ public abstract class OpenEditorAction extends Action {
 			if (visitedProjects.contains(project))
 				return null;
 			monitor.beginTask("", 2); //$NON-NLS-1$
-			IType type= project.findType(className, new SubProgressMonitor(monitor, 1));
+			IType type= project.findType(className, Progress.subMonitor(monitor, 1));
 			if (type != null)
 				return type;
 			//fix for bug 87492: visit required projects explicitly to also find not exported types
 			visitedProjects.add(project);
 			IJavaModel javaModel= project.getJavaModel();
 			String[] requiredProjectNames= project.getRequiredProjectNames();
-			IProgressMonitor reqMonitor= new SubProgressMonitor(monitor, 1);
+			IProgressMonitor reqMonitor= Progress.subMonitor(monitor, 1);
 			reqMonitor.beginTask("", requiredProjectNames.length); //$NON-NLS-1$
 			for (String requiredProjectName : requiredProjectNames) {
 				IJavaProject requiredProject= javaModel.getJavaProject(requiredProjectName);
 				if (requiredProject.exists()) {
-					type= internalFindType(requiredProject, className, visitedProjects, new SubProgressMonitor(reqMonitor, 1));
+					type= internalFindType(requiredProject, className, visitedProjects, Progress.subMonitor(reqMonitor, 1));
 					if (type != null)
 						return type;
 				}

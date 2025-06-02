@@ -1,19 +1,26 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.typehierarchy;
 
+import java.util.HashSet;
+import java.util.Set;
+
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Menu;
 import org.eclipse.swt.widgets.Tree;
+import org.eclipse.swt.widgets.Widget;
 
 import org.eclipse.core.runtime.Assert;
 
@@ -38,6 +45,8 @@ import org.eclipse.jdt.internal.ui.viewsupport.ProblemTreeViewer;
 public abstract class TypeHierarchyViewer extends ProblemTreeViewer {
 
 	private HierarchyLabelProvider fLabelProvider;
+
+	private Set<Object> visited;
 
 
 	public TypeHierarchyViewer(Composite parent, IContentProvider contentProvider, TypeHierarchyLifeCycle lifeCycle) {
@@ -163,7 +172,11 @@ public abstract class TypeHierarchyViewer extends ProblemTreeViewer {
 	 * Updates the content of this viewer: refresh and expanding the tree in the way wanted.
 	 * @param doExpand if set, update should expand
 	 */
-	public abstract void updateContent(boolean doExpand);
+	final void updateContent(boolean doExpand) {
+		runUsingVisited(() -> this.hookUpdateContent(doExpand));
+	}
+
+	protected abstract void hookUpdateContent(boolean doExpand);
 
 	/*
 	 * @see StructuredViewer#setContentProvider
@@ -179,4 +192,33 @@ public abstract class TypeHierarchyViewer extends ProblemTreeViewer {
 		return (TypeHierarchyContentProvider)getContentProvider();
 	}
 
+	@Override
+	protected void inputChanged(Object input, Object oldInput) {
+		runUsingVisited(() -> super.inputChanged(input, oldInput));
+	}
+
+	@Override
+	protected void internalExpandToLevel(Widget node, int level) {
+		if (alreadyVisited(node))
+			return;
+
+		super.internalExpandToLevel(node, level);
+	}
+
+	private boolean alreadyVisited(Widget widget) {
+		if (widget == null) {
+			return false;
+		}
+		Object data= widget.getData();
+		return data != null && !visited.add(data);
+	}
+
+	private void runUsingVisited(Runnable r) {
+		visited= new HashSet<>();
+		try {
+			r.run();
+		} finally {
+			visited= null;
+		}
+	}
 }

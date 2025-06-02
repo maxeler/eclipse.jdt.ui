@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,6 +14,8 @@
 package org.eclipse.jdt.internal.ui.jarpackager;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -70,12 +75,6 @@ public class CheckboxTreeAndListGroup implements ICheckStateListener, ISelection
 	 *	the width and/or height of the combined widget (to only hardcode one of the
 	 *	sizing dimensions, specify the other dimension's value as -1)
 	 * @param parent parent composite
-	 * @param rootObject
-	 * @param treeContentProvider
-	 * @param treeLabelProvider
-	 * @param listContentProvider
-	 * @param listLabelProvider
-	 * @param style
 	 * @param width the width
 	 * @param height the height
 	 */
@@ -124,7 +123,6 @@ public class CheckboxTreeAndListGroup implements ICheckStateListener, ISelection
 	/**
 	 * Adds the receiver and all of it's ancestors to the checkedStateStore if they
 	 * are not already there.
-	 * @param treeElement
 	 */
 	private void addToHierarchyToCheckedStore(Object treeElement) {
 
@@ -145,12 +143,7 @@ public class CheckboxTreeAndListGroup implements ICheckStateListener, ISelection
 	 */
 	protected boolean areAllChildrenWhiteChecked(Object treeElement) {
 		Object[] children= getTreeChildren(treeElement);
-		for (int i= 0; i < children.length; ++i) {
-			if (!fWhiteCheckedTreeItems.contains(children[i]))
-				return false;
-		}
-
-		return true;
+		return fWhiteCheckedTreeItems.containsAll(Arrays.asList(children));
 	}
 	/**
 	 *	Returns a boolean indicating whether all list elements associated with
@@ -169,11 +162,9 @@ public class CheckboxTreeAndListGroup implements ICheckStateListener, ISelection
 	/**
 	 *	Iterates through the passed elements which are being realized for the first
 	 *	time and check each one in the tree viewer as appropriate
-	 * @param elements
 	 */
 	protected void checkNewTreeElements(Object[] elements) {
-		for (int i= 0; i < elements.length; ++i) {
-			Object currentElement= elements[i];
+		for (Object currentElement : elements) {
 			boolean checked= fCheckedStateStore.containsKey(currentElement);
 			fTreeViewer.setChecked(currentElement, checked);
 			fTreeViewer.setGrayed(
@@ -191,16 +182,13 @@ public class CheckboxTreeAndListGroup implements ICheckStateListener, ISelection
 	public void checkStateChanged(final CheckStateChangedEvent event) {
 
 		//Potentially long operation - show a busy cursor
-		BusyIndicator.showWhile(fTreeViewer.getControl().getDisplay(), new Runnable() {
-			@Override
-			public void run() {
-				if (event.getCheckable().equals(fTreeViewer))
-					treeItemChecked(event.getElement(), event.getChecked());
-				else
-					listItemChecked(event.getElement(), event.getChecked(), true);
+		BusyIndicator.showWhile(fTreeViewer.getControl().getDisplay(), () -> {
+			if (event.getCheckable().equals(fTreeViewer))
+				treeItemChecked(event.getElement(), event.getChecked());
+			else
+				listItemChecked(event.getElement(), event.getChecked(), true);
 
-				notifyCheckStateChangeListeners(event);
-			}
+			notifyCheckStateChangeListeners(event);
 		});
 	}
 	/**
@@ -209,7 +197,6 @@ public class CheckboxTreeAndListGroup implements ICheckStateListener, ISelection
 	 *	@param parent org.eclipse.swt.widgets.Composite
 	 *	@param width int
 	 *	@param height int
-	 * @param style
 	 */
 	protected void createContents(
 		Composite parent,
@@ -291,8 +278,8 @@ public class CheckboxTreeAndListGroup implements ICheckStateListener, ISelection
 		// if any children of treeElement are still gray-checked then treeElement
 		// must remain gray-checked as well
 		Object[] children= getTreeChildren(treeElement);
-		for (int i= 0; i < children.length; ++i) {
-			if (fCheckedStateStore.containsKey(children[i]))
+		for (Object element : children) {
+			if (fCheckedStateStore.containsKey(element))
 				return true;
 		}
 
@@ -320,8 +307,8 @@ public class CheckboxTreeAndListGroup implements ICheckStateListener, ISelection
 		// statuses will be needed to determine the white-checked status for
 		// this tree element
 		Object[] children= getTreeChildren(treeElement);
-		for (int i= 0; i < children.length; ++i)
-			determineWhiteCheckedDescendents(children[i]);
+		for (Object element : children)
+			determineWhiteCheckedDescendents(element);
 
 		// now determine the white-checked status for this tree element
 		if (determineShouldBeWhiteChecked(treeElement))
@@ -412,7 +399,6 @@ public class CheckboxTreeAndListGroup implements ICheckStateListener, ISelection
 	/**
 	 *	Logically gray-check all ancestors of treeItem by ensuring that they
 	 *	appear in the checked table
-	 * @param treeElement
 	 */
 	protected void grayCheckHierarchy(Object treeElement) {
 
@@ -430,7 +416,6 @@ public class CheckboxTreeAndListGroup implements ICheckStateListener, ISelection
 	}
 	/**
 	 *	Sets the initial checked state of the passed list element to true.
-	 * @param element
 	 */
 	public void initialCheckListItem(Object element) {
 		Object parent= fTreeContentProvider.getParent(element);
@@ -442,7 +427,6 @@ public class CheckboxTreeAndListGroup implements ICheckStateListener, ISelection
 	/**
 	 *	Sets the initial checked state of the passed element to true,
 	 *	as well as to all of its children and associated list elements
-	 * @param element
 	 */
 	public void initialCheckTreeItem(Object element) {
 		treeItemChecked(element, true);
@@ -457,9 +441,6 @@ public class CheckboxTreeAndListGroup implements ICheckStateListener, ISelection
 	 *	Callback that's invoked when the checked status of an item in the list
 	 *	is changed by the user. Do not try and update the hierarchy if we are building the
 	 *  initial list.
-	 * @param listElement
-	 * @param state
-	 * @param updatingFromSelection
 	 */
 	protected void listItemChecked(
 		Object listElement,
@@ -490,7 +471,6 @@ public class CheckboxTreeAndListGroup implements ICheckStateListener, ISelection
 	/**
 	 *	Notifies all checked state listeners that the passed element has had
 	 *	its checked state changed to the passed state
-	 * @param event
 	 */
 	protected void notifyCheckStateChangeListeners(CheckStateChangedEvent event) {
 		Iterator<ICheckStateListener> listenersEnum= fListeners.iterator();
@@ -532,35 +512,28 @@ public class CheckboxTreeAndListGroup implements ICheckStateListener, ISelection
 	 */
 	@Override
 	public void selectionChanged(final SelectionChangedEvent event) {
-		BusyIndicator.showWhile(getTable().getShell().getDisplay(), new Runnable() {
-			@Override
-			public void run() {
-				IStructuredSelection selection= (IStructuredSelection) event.getSelection();
-				Object selectedElement= selection.getFirstElement();
-				if (selectedElement == null) {
-					fCurrentTreeSelection= null;
-					fListViewer.setInput(fCurrentTreeSelection);
-					return;
-				}
-				populateListViewer(selectedElement);
+		BusyIndicator.showWhile(getTable().getShell().getDisplay(), () -> {
+			IStructuredSelection selection= (IStructuredSelection) event.getSelection();
+			Object selectedElement= selection.getFirstElement();
+			if (selectedElement == null) {
+				fCurrentTreeSelection= null;
+				fListViewer.setInput(fCurrentTreeSelection);
+				return;
 			}
+			populateListViewer(selectedElement);
 		});
 	}
 
 	/**
 	 * Selects or deselect all of the elements in the tree depending on the value of the selection
 	 * boolean. Be sure to update the displayed files as well.
-	 * @param selection
 	 */
 	public void setAllSelections(final boolean selection) {
 
 		//Potentially long operation - show a busy cursor
-		BusyIndicator.showWhile(fTreeViewer.getControl().getDisplay(), new Runnable() {
-			@Override
-			public void run() {
-				setTreeChecked(fRoot, selection);
-				fListViewer.setAllChecked(selection);
-			}
+		BusyIndicator.showWhile(fTreeViewer.getControl().getDisplay(), () -> {
+			setTreeChecked(fRoot, selection);
+			fListViewer.setAllChecked(selection);
 		});
 	}
 
@@ -578,7 +551,6 @@ public class CheckboxTreeAndListGroup implements ICheckStateListener, ISelection
 	}
 	/**
 	 *	Sets the sorter that is to be applied to self's list viewer
-	 * @param comparator
 	 */
 	public void setListComparator(ViewerComparator comparator) {
 		fListViewer.setComparator(comparator);
@@ -586,8 +558,6 @@ public class CheckboxTreeAndListGroup implements ICheckStateListener, ISelection
 	/**
 	 * Sets the root of the widget to be new Root. Regenerate all of the tables and lists from this
 	 * value.
-	 *
-	 * @param newRoot
 	 */
 	public void setRoot(Object newRoot) {
 		this.fRoot= newRoot;
@@ -596,8 +566,6 @@ public class CheckboxTreeAndListGroup implements ICheckStateListener, ISelection
 	/**
 	 *	Sets the checked state of the passed tree element appropriately, and
 	 *	do so recursively to all of its child tree elements as well
-	 * @param treeElement
-	 * @param state
 	 */
 	protected void setTreeChecked(Object treeElement, boolean state) {
 
@@ -608,8 +576,7 @@ public class CheckboxTreeAndListGroup implements ICheckStateListener, ISelection
 		if (state) {
 			Object[] listItems= getListElements(treeElement);
 			List<Object> listItemsChecked= new ArrayList<>();
-			for (int i= 0; i < listItems.length; ++i)
-				listItemsChecked.add(listItems[i]);
+			Collections.addAll(listItemsChecked, listItems);
 
 			fCheckedStateStore.put(treeElement, listItemsChecked);
 		} else
@@ -621,8 +588,8 @@ public class CheckboxTreeAndListGroup implements ICheckStateListener, ISelection
 
 		// now logically check/uncheck all children as well
 		Object[] children= getTreeChildren(treeElement);
-		for (int i= 0; i < children.length; ++i) {
-			setTreeChecked(children[i], state);
+		for (Object child : children) {
+			setTreeChecked(child, state);
 		}
 	}
 	/**
@@ -639,7 +606,6 @@ public class CheckboxTreeAndListGroup implements ICheckStateListener, ISelection
 	}
 	/**
 	 *	Sets the sorter that is to be applied to self's tree viewer
-	 * @param sorter
 	 */
 	public void setTreeComparator(ViewerComparator sorter) {
 		fTreeViewer.setComparator(sorter);
@@ -659,7 +625,6 @@ public class CheckboxTreeAndListGroup implements ICheckStateListener, ISelection
 	}
 	/**
 	 *	Handle the collapsing of an element in a tree viewer
-	 * @param event
 	 */
 	@Override
 	public void treeCollapsed(TreeExpansionEvent event) {
@@ -668,7 +633,6 @@ public class CheckboxTreeAndListGroup implements ICheckStateListener, ISelection
 
 	/**
 	 *	Handles the expansionsion of an element in a tree viewer
-	 * @param event
 	 */
 	@Override
 	public void treeExpanded(TreeExpansionEvent event) {
@@ -686,8 +650,6 @@ public class CheckboxTreeAndListGroup implements ICheckStateListener, ISelection
 	/**
 	 *  Callback that's invoked when the checked status of an item in the tree
 	 *  is changed by the user.
-	 * @param treeElement
-	 * @param state
 	 */
 	protected void treeItemChecked(Object treeElement, boolean state) {
 
@@ -708,7 +670,6 @@ public class CheckboxTreeAndListGroup implements ICheckStateListener, ISelection
 	}
 	/**
 	 *	Logically un-gray-check all ancestors of treeItem iff appropriate.
-	 * @param treeElement
 	 */
 	protected void ungrayCheckHierarchy(Object treeElement) {
 		if (!determineShouldBeAtLeastGrayChecked(treeElement))
@@ -720,7 +681,6 @@ public class CheckboxTreeAndListGroup implements ICheckStateListener, ISelection
 	}
 	/**
 	 *	Sets the checked state of self and all ancestors appropriately
-	 * @param treeElement
 	 */
 	protected void updateHierarchy(Object treeElement) {
 
@@ -750,32 +710,26 @@ public class CheckboxTreeAndListGroup implements ICheckStateListener, ISelection
 	public void updateSelections(final Map<Object, List<Object>> items) {
 
 		//Potentially long operation - show a busy cursor
-		BusyIndicator.showWhile(fTreeViewer.getControl().getDisplay(), new Runnable() {
-			@Override
-			public void run() {
-				handleUpdateSelection(items);
-			}
-		});
+		BusyIndicator.showWhile(fTreeViewer.getControl().getDisplay(), () -> handleUpdateSelection(items));
 	}
 	/**
 	 * Returns the result of running the given elements through the filters.
-	 * @param filters
-	 *
 	 * @param elements the elements to filter
 	 * @return only the elements which all filters accept
 	 */
 	protected Object[] filter(ViewerFilter[] filters, Object[] elements) {
 		if (filters != null) {
 			ArrayList<Object> filtered = new ArrayList<>(elements.length);
-			for (int i = 0; i < elements.length; i++) {
+			for (Object element : elements) {
 				boolean add = true;
-				for (int j = 0; j < filters.length; j++) {
-					add = filters[j].select(null, null, elements[i]);
+				for (ViewerFilter filter : filters) {
+					add = filter.select(null, null, element);
 					if (!add)
 						break;
 				}
-				if (add)
-					filtered.add(elements[i]);
+				if (add) {
+					filtered.add(element);
+				}
 			}
 			return filtered.toArray();
 		}
@@ -802,7 +756,7 @@ public class CheckboxTreeAndListGroup implements ICheckStateListener, ISelection
 			Object key= keyIterator.next();
 			//Replace the items in the checked state store with those from the supplied items
 			List<Object> selections= items.get(key);
-			if (selections.size() == 0)
+			if (selections.isEmpty())
 				//If it is empty remove it from the list
 				fCheckedStateStore.remove(key);
 			else {
@@ -830,7 +784,6 @@ public class CheckboxTreeAndListGroup implements ICheckStateListener, ISelection
 
 	/**
 	 * Checks if an element is grey checked.
-	 * @param object
 	 * @return if an element is grey checked.
 	 */
 	public boolean isTreeItemGreyChecked(Object object) {
@@ -839,15 +792,10 @@ public class CheckboxTreeAndListGroup implements ICheckStateListener, ISelection
 
 	/**
 	 * For a given element, expand its chidren to a level.
-	 * @param object
-	 * @param level
 	 */
 	public void expandTreeToLevel(Object object, int level) {
 		fTreeViewer.expandToLevel(object, level);
 	}
-	/**
-	 * @param selection
-	 */
 	public void setTreeSelection(ISelection selection) {
 		fTreeViewer.setSelection(selection);
 	}

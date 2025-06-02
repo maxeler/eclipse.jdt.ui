@@ -1,16 +1,26 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.ui.tests.core;
 
+import static org.junit.Assert.assertEquals;
+
 import java.util.List;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
 
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 
@@ -27,73 +37,59 @@ import org.eclipse.jdt.core.dom.SingleVariableDeclaration;
 import org.eclipse.jdt.core.dom.TypeDeclaration;
 
 import org.eclipse.jdt.internal.corext.dom.Bindings;
+import org.eclipse.jdt.internal.corext.dom.IASTSharedValues;
 
-import org.eclipse.jdt.internal.ui.javaeditor.ASTProvider;
+import org.eclipse.jdt.ui.tests.core.rules.ProjectTestSetup;
 
-import junit.framework.Test;
-import junit.framework.TestCase;
-import junit.framework.TestSuite;
-
-/**
-  */
-public class BindingsNameTest extends TestCase {
-
-	private static final Class<BindingsNameTest> THIS= BindingsNameTest.class;
+public class BindingsNameTest {
+	@Rule
+	public ProjectTestSetup pts= new ProjectTestSetup();
 
 	private IJavaProject fJProject1;
 	private IPackageFragmentRoot fSourceFolder;
 	private ICompilationUnit fCompilationUnit;
 
-	public BindingsNameTest(String name) {
-		super(name);
-	}
-
-	public static Test suite() {
-		return setUpTest(new TestSuite(THIS));
-	}
-
-	public static Test setUpTest(Test test) {
-		return new ProjectTestSetup(test);
-	}
-
-	@Override
-	protected void setUp() throws Exception {
+	@Before
+	public void setUp() throws Exception {
 		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "bin");
 		JavaProjectHelper.addRTJar13(fJProject1);
 
 		fSourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
-		IPackageFragment pack0= fSourceFolder.createPackageFragment("", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("public class X {\n");
-		buf.append("}\n");
-		pack0.createCompilationUnit("X.java", buf.toString(), false, null);
+		IPackageFragment pack0= fSourceFolder.createPackageFragment("x", false, null);
+		String str= """
+			package x;
+			public class X {
+			}
+			""";
+		pack0.createCompilationUnit("X.java", str, false, null);
 
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1.ae", false, null);
-		buf= new StringBuffer();
-		buf.append("package test1.ae;\n");
-		buf.append("import X;\n");
-		buf.append("public class E {\n");
-		buf.append("    public class Inner {\n");
-		buf.append("        public class InnerInner {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("    public void goo(int i, int[] j, Object o, Object[] p, Inner.InnerInner x, Inner.InnerInner[][] y, X a, X[][][] b) {\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		fCompilationUnit= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str1= """
+			package test1.ae;
+			import x.X;
+			public class E {
+			    public class Inner {
+			        public class InnerInner {
+			        }
+			    }
+			    public void goo(int i, int[] j, Object o, Object[] p, Inner.InnerInner x, Inner.InnerInner[][] y, X a, X[][][] b) {
+			    }
+			}
+			""";
+		fCompilationUnit= pack1.createCompilationUnit("E.java", str1, false, null);
 	}
 
-
-	@Override
-	protected void tearDown() throws Exception {
+	@After
+	public void tearDown() throws Exception {
 		JavaProjectHelper.delete(fJProject1);
 	}
 
-	public void testGetFullyQualifiedName() throws Exception {
+	@Test
+	public void getFullyQualifiedName() throws Exception {
 		CompilationUnit astRoot= createAST(fCompilationUnit);
 		IProblem[] problems= astRoot.getProblems();
-		assertTrue(problems.length == 0);
+		assertEquals(0, problems.length);
 
 		TypeDeclaration typeDeclaration= (TypeDeclaration) astRoot.types().get(0);
 		MethodDeclaration methodDeclaration= typeDeclaration.getMethods()[0];
@@ -113,14 +109,15 @@ public class BindingsNameTest extends TestCase {
 		assertEquals("java.lang.Object[]", fullNames[3]);
 		assertEquals("test1.ae.E.Inner.InnerInner", fullNames[4]);
 		assertEquals("test1.ae.E.Inner.InnerInner[][]", fullNames[5]);
-		assertEquals("X", fullNames[6]);
-		assertEquals("X[][][]", fullNames[7]);
+		assertEquals("x.X", fullNames[6]);
+		assertEquals("x.X[][][]", fullNames[7]);
 	}
 
-	public void testGetTypeQualifiedName() throws Exception {
+	@Test
+	public void getTypeQualifiedName() throws Exception {
 		CompilationUnit astRoot= createAST(fCompilationUnit);
 		IProblem[] problems= astRoot.getProblems();
-		assertTrue(problems.length == 0);
+		assertEquals(0, problems.length);
 
 		TypeDeclaration typeDeclaration= (TypeDeclaration) astRoot.types().get(0);
 		MethodDeclaration methodDeclaration= typeDeclaration.getMethods()[0];
@@ -144,10 +141,11 @@ public class BindingsNameTest extends TestCase {
 		assertEquals("X[][][]", fullNames[7]);
 	}
 
-	public void testGetAllNameComponents() throws Exception {
+	@Test
+	public void getAllNameComponents() throws Exception {
 		CompilationUnit astRoot= createAST(fCompilationUnit);
 		IProblem[] problems= astRoot.getProblems();
-		assertTrue(problems.length == 0);
+		assertEquals(0, problems.length);
 
 		TypeDeclaration typeDeclaration= (TypeDeclaration) astRoot.types().get(0);
 		MethodDeclaration methodDeclaration= typeDeclaration.getMethods()[0];
@@ -167,14 +165,15 @@ public class BindingsNameTest extends TestCase {
 		assertEqualArray(new String[] { "java", "lang", "Object[]" }, fullNames[3]);
 		assertEqualArray(new String[] { "test1", "ae", "E", "Inner", "InnerInner" }, fullNames[4]);
 		assertEqualArray(new String[] { "test1", "ae", "E", "Inner", "InnerInner[][]" }, fullNames[5]);
-		assertEqualArray(new String[] { "X" }, fullNames[6]);
-		assertEqualArray(new String[] { "X[][][]" }, fullNames[7]);
+		assertEqualArray(new String[] { "x", "X" }, fullNames[6]);
+		assertEqualArray(new String[] { "x", "X[][][]" }, fullNames[7]);
 	}
 
-	public void testGetNameComponents() throws Exception {
+	@Test
+	public void getNameComponents() throws Exception {
 		CompilationUnit astRoot= createAST(fCompilationUnit);
 		IProblem[] problems= astRoot.getProblems();
-		assertTrue(problems.length == 0);
+		assertEquals(0, problems.length);
 
 		TypeDeclaration typeDeclaration= (TypeDeclaration) astRoot.types().get(0);
 		MethodDeclaration methodDeclaration= typeDeclaration.getMethods()[0];
@@ -206,10 +205,9 @@ public class BindingsNameTest extends TestCase {
 	}
 
 	private CompilationUnit createAST(ICompilationUnit compilationUnit) {
-		ASTParser parser= ASTParser.newParser(ASTProvider.SHARED_AST_LEVEL);
+		ASTParser parser= ASTParser.newParser(IASTSharedValues.SHARED_AST_LEVEL);
 		parser.setSource(compilationUnit);
 		parser.setResolveBindings(true);
 		return (CompilationUnit) parser.createAST(null);
 	}
-
 }

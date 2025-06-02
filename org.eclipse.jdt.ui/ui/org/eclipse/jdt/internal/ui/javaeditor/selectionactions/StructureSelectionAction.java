@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -19,7 +22,6 @@ import org.eclipse.jface.dialogs.MessageDialog;
 
 import org.eclipse.jface.text.ITextSelection;
 
-import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.ISourceRange;
 import org.eclipse.jdt.core.ISourceReference;
 import org.eclipse.jdt.core.ITypeRoot;
@@ -29,12 +31,11 @@ import org.eclipse.jdt.core.dom.ASTNode;
 import org.eclipse.jdt.core.dom.ChildListPropertyDescriptor;
 import org.eclipse.jdt.core.dom.CompilationUnit;
 import org.eclipse.jdt.core.dom.StructuralPropertyDescriptor;
+import org.eclipse.jdt.core.manipulation.SharedASTProviderCore;
 
 import org.eclipse.jdt.internal.corext.dom.ASTNodes;
 import org.eclipse.jdt.internal.corext.dom.Selection;
 import org.eclipse.jdt.internal.corext.dom.SelectionAnalyzer;
-
-import org.eclipse.jdt.ui.SharedASTProvider;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.javaeditor.EditorUtility;
@@ -70,11 +71,10 @@ public abstract class StructureSelectionAction extends Action {
 	 */
 	@Override
 	public final  void run() {
-		IJavaElement inputElement= EditorUtility.getEditorInputJavaElement(fEditor, false);
-		if (!(inputElement instanceof ITypeRoot && inputElement.exists()))
+		ITypeRoot typeRoot= EditorUtility.getEditorInputJavaElement(fEditor, false);
+		if (typeRoot == null || !typeRoot.exists())
 			return;
 
-		ITypeRoot typeRoot= (ITypeRoot) inputElement;
 		ISourceRange sourceRange;
 		try {
 			sourceRange= typeRoot.getSourceRange();
@@ -117,7 +117,7 @@ public abstract class StructureSelectionAction extends Action {
 
 	/**
 	 * Subclasses determine the actual new selection.
-	 * 
+	 *
 	 * @param oldSourceRange the selected range
 	 * @param sr the current type root
 	 * @param selAnalyzer the selection analyzer
@@ -152,7 +152,7 @@ public abstract class StructureSelectionAction extends Action {
 	}
 
 	private static CompilationUnit getAST(ITypeRoot sr) {
-		return SharedASTProvider.getAST(sr, SharedASTProvider.WAIT_YES, null);
+		return SharedASTProviderCore.getAST(sr, SharedASTProviderCore.WAIT_YES, null);
 	}
 
 	//-- helper methods for this class and subclasses

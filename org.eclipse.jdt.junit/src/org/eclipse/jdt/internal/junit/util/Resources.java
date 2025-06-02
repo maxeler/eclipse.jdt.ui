@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2010 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -57,8 +60,7 @@ public class Resources {
 	 */
 	public static IStatus checkInSync(IResource[] resources) {
 		IStatus result= null;
-		for (int i= 0; i < resources.length; i++) {
-			IResource resource= resources[i];
+		for (IResource resource : resources) {
 			if (!resource.isSynchronized(IResource.DEPTH_INFINITE)) {
 				result= addOutOfSync(result, resource);
 			}
@@ -71,7 +73,7 @@ public class Resources {
 	/**
 	 * Makes the given resource committable. Committable means that it is
 	 * writeable and that its content hasn't changed by calling
-	 * <code>validateEdit</code> for the given resource on <tt>IWorkspace</tt>.
+	 * <code>validateEdit</code> for the given resource on <code>IWorkspace</code>.
 	 *
 	 * @param resource the resource to be checked
 	 * @param context the context passed to <code>validateEdit</code>
@@ -89,7 +91,7 @@ public class Resources {
 	 * Makes the given resources committable. Committable means that all
 	 * resources are writeable and that the content of the resources hasn't
 	 * changed by calling <code>validateEdit</code> for a given file on
-	 * <tt>IWorkspace</tt>.
+	 * <code>IWorkspace</code>.
 	 *
 	 * @param resources the resources to be checked
 	 * @param context the context passed to <code>validateEdit</code>
@@ -105,7 +107,7 @@ public class Resources {
 			if (resource.getType() == IResource.FILE && resource.getResourceAttributes().isReadOnly())
 				readOnlyFiles.add((IFile) resource);
 		}
-		if (readOnlyFiles.size() == 0)
+		if (readOnlyFiles.isEmpty())
 			return Status.OK_STATUS;
 
 		Map<IFile, Long> oldTimeStamps= createModificationStampMap(readOnlyFiles);
@@ -128,7 +130,7 @@ public class Resources {
 	private static Map<IFile, Long> createModificationStampMap(List<IFile> files){
 		Map<IFile, Long> map= new HashMap<>();
 		for (IFile file : files) {
-			map.put(file, new Long(file.getModificationStamp()));
+			map.put(file, file.getModificationStamp());
 		}
 		return map;
 	}

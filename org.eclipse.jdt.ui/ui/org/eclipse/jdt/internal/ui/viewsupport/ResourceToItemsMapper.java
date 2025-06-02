@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2017 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -31,8 +34,8 @@ import org.eclipse.jdt.core.IJavaElement;
  */
 public class ResourceToItemsMapper {
 
-	public static interface IContentViewerAccessor {
-		public void doUpdateItem(Widget item);
+	public interface IContentViewerAccessor {
+		void doUpdateItem(Widget item);
 	}
 
 
@@ -64,8 +67,8 @@ public class ResourceToItemsMapper {
 		} else { // List of Items
 			@SuppressWarnings("unchecked")
 			List<Item> list= (List<Item>) obj;
-			for (int k= 0; k < list.size(); k++) {
-				updateItem(list.get(k));
+			for (Item element : list) {
+				updateItem(element);
 			}
 		}
 	}
@@ -122,7 +125,7 @@ public class ResourceToItemsMapper {
 				List<Item> list= (List<Item>) existingMapping;
 				list.remove(item);
 				if (list.isEmpty()) {
-					fResourceToItem.remove(list);
+					fResourceToItem.remove(resource);
 					releaseList(list);
 				}
 			}

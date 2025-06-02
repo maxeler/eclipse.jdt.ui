@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2023 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,23 +15,23 @@
 package org.eclipse.jdt.internal.ui.actions;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.ResourceBundle;
-
-import org.eclipse.swt.custom.BusyIndicator;
-import org.eclipse.swt.widgets.Display;
 
 import org.eclipse.core.runtime.Assert;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.Status;
-
-import org.eclipse.text.edits.MultiTextEdit;
-import org.eclipse.text.edits.ReplaceEdit;
-import org.eclipse.text.edits.TextEdit;
-
-import org.eclipse.jface.viewers.ISelection;
-import org.eclipse.jface.viewers.ISelectionProvider;
-
+import org.eclipse.jdt.core.ICompilationUnit;
+import org.eclipse.jdt.core.IJavaProject;
+import org.eclipse.jdt.core.JavaCore;
+import org.eclipse.jdt.core.formatter.DefaultCodeFormatterConstants;
+import org.eclipse.jdt.core.formatter.IndentManipulation;
+import org.eclipse.jdt.internal.core.manipulation.util.Strings;
+import org.eclipse.jdt.internal.corext.util.CodeFormatterUtil;
+import org.eclipse.jdt.internal.ui.JavaPlugin;
+import org.eclipse.jdt.internal.ui.javaeditor.JavaEditor;
+import org.eclipse.jdt.internal.ui.text.JavaHeuristicScanner;
+import org.eclipse.jdt.internal.ui.text.JavaIndenter;
+import org.eclipse.jdt.ui.text.IJavaPartitions;
 import org.eclipse.jface.text.BadLocationException;
 import org.eclipse.jface.text.IDocument;
 import org.eclipse.jface.text.IRegion;
@@ -39,25 +42,18 @@ import org.eclipse.jface.text.Position;
 import org.eclipse.jface.text.TextSelection;
 import org.eclipse.jface.text.TextUtilities;
 import org.eclipse.jface.text.source.ISourceViewer;
-
+import org.eclipse.jface.viewers.ISelection;
+import org.eclipse.jface.viewers.ISelectionProvider;
+import org.eclipse.swt.custom.BusyIndicator;
+import org.eclipse.swt.widgets.Display;
+import org.eclipse.text.edits.MultiTextEdit;
+import org.eclipse.text.edits.ReplaceEdit;
+import org.eclipse.text.edits.TextEdit;
 import org.eclipse.ui.IEditorInput;
-
 import org.eclipse.ui.texteditor.IDocumentProvider;
 import org.eclipse.ui.texteditor.ITextEditor;
 import org.eclipse.ui.texteditor.ITextEditorExtension3;
 import org.eclipse.ui.texteditor.TextEditorAction;
-
-import org.eclipse.jdt.core.ICompilationUnit;
-import org.eclipse.jdt.core.IJavaProject;
-import org.eclipse.jdt.core.JavaCore;
-import org.eclipse.jdt.core.formatter.DefaultCodeFormatterConstants;
-
-import org.eclipse.jdt.ui.text.IJavaPartitions;
-
-import org.eclipse.jdt.internal.ui.JavaPlugin;
-import org.eclipse.jdt.internal.ui.javaeditor.JavaEditor;
-import org.eclipse.jdt.internal.ui.text.JavaHeuristicScanner;
-import org.eclipse.jdt.internal.ui.text.JavaIndenter;
 
 
 /**
@@ -115,6 +111,12 @@ public class IndentAction extends TextEditorAction {
 	 */
 	private final boolean fIsTabAction;
 
+	public static final String TEXT_BLOCK_STR= "\"\"\""; //$NON-NLS-1$
+	public static final String POTENTIAL_TEXT_BLOCK_STR= "\"\""; //$NON-NLS-1$
+	public static final String SPACE_STR= " "; //$NON-NLS-1$
+	public static final String EMPTY_STR= ""; //$NON-NLS-1$
+	private static String TAB_STR= "\t"; //$NON-NLS-1$
+
 	/**
 	 * Creates a new instance.
 	 *
@@ -158,47 +160,45 @@ public class IndentAction extends TextEditorAction {
 				return;
 			}
 
-			Runnable runnable= new Runnable() {
-				@Override
-				public void run() {
-					IRewriteTarget target= getTextEditor().getAdapter(IRewriteTarget.class);
-					if (target != null)
-						target.beginCompoundChange();
+			Runnable runnable= () -> {
+				IRewriteTarget target= getTextEditor().getAdapter(IRewriteTarget.class);
+				if (target != null)
+					target.beginCompoundChange();
 
-					try {
-						JavaHeuristicScanner scanner= new JavaHeuristicScanner(document);
-						JavaIndenter indenter= new JavaIndenter(document, scanner, getJavaProject());
-						final boolean multiLine= nLines > 1;
-						boolean hasChanged= false;
-						for (int i= 0; i < nLines; i++) {
-							hasChanged |= indentLine(document, firstLine + i, offset, indenter, scanner, multiLine);
-						}
-
-						// update caret position: move to new position when indenting just one line
-						// keep selection when indenting multiple
-						int newOffset, newLength;
-						if (!fIsTabAction && multiLine) {
-							newOffset= offset;
-							newLength= end.getOffset() - offset;
-						} else {
-							newOffset= fCaretOffset;
-							newLength= 0;
-						}
-
-						// always reset the selection if anything was replaced
-						// but not when we had a single line non-tab invocation
-						if (newOffset != -1 && (hasChanged || newOffset != offset || newLength != length))
-							selectAndReveal(newOffset, newLength);
-
-						document.removePosition(end);
-					} catch (BadLocationException e) {
-						// will only happen on concurrent modification
-						JavaPlugin.log(new Status(IStatus.ERROR, JavaPlugin.getPluginId(), IStatus.OK, "ConcurrentModification in IndentAction", e)); //$NON-NLS-1$
-
-					} finally {
-						if (target != null)
-							target.endCompoundChange();
+				try {
+					JavaHeuristicScanner scanner= new JavaHeuristicScanner(document);
+					JavaIndenter indenter= new JavaIndenter(document, scanner, getJavaProject());
+					final boolean multiLine= nLines > 1;
+					boolean hasChanged= false;
+					TextBlockInfo textBlockInfo= new TextBlockInfo(-1, -1);
+					for (int i= 0; i < nLines; i++) {
+						hasChanged |= indentLine(document, firstLine + i, offset, indenter, scanner, multiLine, textBlockInfo);
 					}
+
+					// update caret position: move to new position when indenting just one line
+					// keep selection when indenting multiple
+					int newOffset, newLength;
+					if (!fIsTabAction && multiLine) {
+						newOffset= offset;
+						newLength= end.getOffset() - offset;
+					} else {
+						newOffset= fCaretOffset;
+						newLength= 0;
+					}
+
+					// always reset the selection if anything was replaced
+					// but not when we had a single line non-tab invocation
+					if (newOffset != -1 && (hasChanged || newOffset != offset || newLength != length))
+						selectAndReveal(newOffset, newLength);
+
+					document.removePosition(end);
+				} catch (BadLocationException e) {
+					// will only happen on concurrent modification
+					JavaPlugin.log(new Status(IStatus.ERROR, JavaPlugin.getPluginId(), IStatus.OK, "ConcurrentModification in IndentAction", e)); //$NON-NLS-1$
+
+				} finally {
+					if (target != null)
+						target.endCompoundChange();
 				}
 			};
 
@@ -229,6 +229,32 @@ public class IndentAction extends TextEditorAction {
 			// this is too intrusive, but will never get called anyway
 			getTextEditor().selectAndReveal(newOffset, newLength);
 
+	}
+
+	private static class TextBlockInfo {
+		private int partitionOffset;
+		private int minIndent;
+
+		public TextBlockInfo(int partitionOffset, int minIndent) {
+			this.setPartitionOffset(partitionOffset);
+			this.setMinIndent(minIndent);
+		}
+
+		public int getPartitionOffset() {
+			return partitionOffset;
+		}
+
+		public void setPartitionOffset(int partitionOffset) {
+			this.partitionOffset = partitionOffset;
+		}
+
+		public int getMinIndent() {
+			return minIndent;
+		}
+
+		public void setMinIndent(int minIndent) {
+			this.minIndent = minIndent;
+		}
 	}
 
 	/**
@@ -263,9 +289,11 @@ public class IndentAction extends TextEditorAction {
 		int minusOne= length == 0 ? 0 : 1;
 		int numberOfLines= document.getLineOfOffset(offset + length - minusOne) - firstLine + 1;
 
+		TextBlockInfo textBlockInfo= new TextBlockInfo(-1, -1);
+
 		int shift= 0;
 		for (int i= 0; i < numberOfLines; i++) {
-			ReplaceData data= computeReplaceData(document, firstLine + i, indenter, scanner, numberOfLines > 1, false, project);
+			ReplaceData data= computeReplaceData(document, firstLine + i, indenter, scanner, numberOfLines > 1, false, textBlockInfo, project);
 
 			int replaceLength= data.end - data.offset;
 			String currentIndent= document.get(data.offset, replaceLength);
@@ -279,16 +307,15 @@ public class IndentAction extends TextEditorAction {
 			}
 		}
 
-		if (edits.size() == 0)
+		if (edits.isEmpty())
 			return null;
 
 		if (edits.size() == 1)
 			return edits.get(0);
 
 		MultiTextEdit result= new MultiTextEdit();
-		for (Iterator<ReplaceEdit> iterator= edits.iterator(); iterator.hasNext();) {
-			TextEdit edit= iterator.next();
-			result.addChild(edit);
+		for (ReplaceEdit replaceEdit : edits) {
+			result.addChild(replaceEdit);
 		}
 
 		return result;
@@ -304,15 +331,15 @@ public class IndentAction extends TextEditorAction {
 	 * @param scanner the heuristic scanner
 	 * @param multiLine <code>true</code> if more than one line is being indented
 	 * @param isTabAction <code>true</code> if this action has been invoked by TAB
+	 * @param textBlockInfo info about current text block being indented if applicable
 	 * @param project the project to retrieve the indentation settings from, <b>null</b> for workspace settings
 	 * @return <code>true</code> if <code>document</code> was modified, <code>false</code> otherwise
 	 * @throws BadLocationException if the document got changed concurrently
 	 */
-	private static ReplaceData computeReplaceData(IDocument document, int line, JavaIndenter indenter, JavaHeuristicScanner scanner, boolean multiLine, boolean isTabAction, IJavaProject project) throws BadLocationException {
+	private static ReplaceData computeReplaceData(IDocument document, int line, JavaIndenter indenter, JavaHeuristicScanner scanner, boolean multiLine, boolean isTabAction, TextBlockInfo textBlockInfo, IJavaProject project) throws BadLocationException {
 		IRegion currentLine= document.getLineInformation(line);
 		int offset= currentLine.getOffset();
 		int wsStart= offset; // where we start searching for non-WS; after the "//" in single line comments
-
 		String indent= null;
 		if (offset < document.getLength()) {
 			ITypedRegion partition= TextUtilities.getPartition(document, IJavaPartitions.JAVA_PARTITIONING, offset, true);
@@ -342,6 +369,25 @@ public class IndentAction extends TextEditorAction {
 					removeIndentations(slashes, getTabSize(project), computed);
 					indent= document.get(offset, wsStart - offset) + computed;
 				}
+			} else if (IJavaPartitions.JAVA_MULTI_LINE_STRING.equals(type)) {
+				if (textBlockInfo != null) {
+					if (textBlockInfo.getPartitionOffset() != partition.getOffset()) {
+						textBlockInfo.setPartitionOffset(partition.getOffset());
+						textBlockInfo.setMinIndent(IndentAction.getTextBlockMinIndent(document, partition.getOffset(), partition.getLength()));
+					}
+					indent= IndentAction.getTextBlockIndentationString(document, partition.getOffset(), currentLine.getOffset(), textBlockInfo.getMinIndent(), project);
+				}
+			} else if (document.get(currentLine.getOffset(), currentLine.getLength()).trim().equals(TEXT_BLOCK_STR)) {
+				ITypedRegion nextPartition= TextUtilities.getPartition(document, IJavaPartitions.JAVA_PARTITIONING, offset + currentLine.getLength(), false);
+				if (IJavaPartitions.JAVA_MULTI_LINE_STRING.equals(nextPartition.getType())) {
+					if (textBlockInfo != null) {
+						if (textBlockInfo.getPartitionOffset() != nextPartition.getOffset()) {
+							textBlockInfo.setPartitionOffset(nextPartition.getOffset());
+							textBlockInfo.setMinIndent(IndentAction.getTextBlockMinIndent(document, nextPartition.getOffset(), nextPartition.getLength()));
+						}
+						indent= IndentAction.getTextBlockIndentationString(document, nextPartition.getOffset(), currentLine.getOffset(), textBlockInfo.getMinIndent(), project);
+					}
+				}
 			}
 		}
 
@@ -368,6 +414,56 @@ public class IndentAction extends TextEditorAction {
 		return new ReplaceData(offset, end, indent);
 	}
 
+	private static String getLineIndentation(IDocument document, int offset) throws BadLocationException {
+		// find start of line
+		int adjustedOffset= (offset == document.getLength() ? offset - 1 : offset);
+		IRegion line= document.getLineInformationOfOffset(adjustedOffset);
+		int start= line.getOffset();
+
+		// find white spaces
+		int end= findEndOfWhiteSpace(document, start, offset + line.getLength());
+
+		return document.get(start, end - start);
+	}
+
+	private static int findEndOfWhiteSpace(IDocument document, int offset, int end) throws BadLocationException {
+		while (offset < end) {
+			char c= document.getChar(offset);
+			if (c != ' ' && c != '\t') {
+				return offset;
+			}
+			offset++;
+		}
+		return end;
+	}
+
+	public static int measureLengthInSpaces(CharSequence line, int tabWidth) {
+		if (tabWidth < 0 || line == null) {
+			throw new IllegalArgumentException();
+		}
+
+		int length= 0;
+		int max= line.length();
+		for (int i= 0; i < max; i++) {
+			char ch= line.charAt(i);
+			if (ch == '\t') {
+				length= calculateSpaceEquivalents(tabWidth, length);
+			} else {
+				length++;
+			}
+		}
+		return length;
+	}
+
+	private static int calculateSpaceEquivalents(int tabWidth, int spaceEquivalents) {
+		if (tabWidth == 0) {
+			return spaceEquivalents;
+		}
+		int remainder= spaceEquivalents % tabWidth;
+		spaceEquivalents+= tabWidth - remainder;
+		return spaceEquivalents;
+	}
+
 	/**
 	 * Removes <code>count</code> indentations from start
 	 * of <code>buffer</code>. The size of a space character
@@ -379,17 +475,23 @@ public class IndentAction extends TextEditorAction {
 	 * @since 3.4
 	 */
 	private static void removeIndentations(int count, int tabSize, StringBuffer buffer) {
+		OUTER:
 		while (count > 0 && buffer.length() > 0) {
 			char c= buffer.charAt(0);
-			if (c == '\t')
-				if (count > tabSize)
+			switch (c) {
+			case '\t':
+				if (count > tabSize) {
 					count-= tabSize;
-				else
-					break;
-			else if (c == ' ')
+				} else {
+					break OUTER;
+				}
+				break;
+			case ' ':
 				count--;
-			else break;
-
+				break;
+			default:
+				break OUTER;
+			}
 			buffer.deleteCharAt(0);
 		}
 	}
@@ -401,7 +503,6 @@ public class IndentAction extends TextEditorAction {
 	 * @param document the document to inspect
 	 * @param offset the offset where to start looking for slash pairs
 	 * @return the number of slash pairs.
-	 * @throws BadLocationException
 	 * @since 3.4
 	 */
 	private static int countLeadingSlashPairs(IDocument document, int offset) throws BadLocationException {
@@ -409,7 +510,7 @@ public class IndentAction extends TextEditorAction {
 		int max= lineInfo.getOffset() + lineInfo.getLength() - 1;
 
 		int pairCount= 0;
-		while (offset < max && document.get(offset, 2).equals("//")) { //$NON-NLS-1$
+		while (offset < max && "//".equals(document.get(offset, 2))) { //$NON-NLS-1$
 			pairCount++;
 			offset= offset + 2;
 		}
@@ -427,12 +528,14 @@ public class IndentAction extends TextEditorAction {
 	 * @param indenter the java indenter
 	 * @param scanner the heuristic scanner
 	 * @param multiLine <code>true</code> if more than one line is being indented
+	 * @param textBlockInfo info about latest Text Block being indented
 	 * @return <code>true</code> if <code>document</code> was modified, <code>false</code> otherwise
 	 * @throws BadLocationException if the document got changed concurrently
 	 */
-	private boolean indentLine(IDocument document, int line, int caret, JavaIndenter indenter, JavaHeuristicScanner scanner, boolean multiLine) throws BadLocationException {
+	private boolean indentLine(IDocument document, int line, int caret, JavaIndenter indenter, JavaHeuristicScanner scanner, boolean multiLine, TextBlockInfo textBlockInfo) throws BadLocationException {
 		IJavaProject project= getJavaProject();
-		ReplaceData data= computeReplaceData(document, line, indenter, scanner, multiLine, fIsTabAction, project);
+
+		ReplaceData data= computeReplaceData(document, line, indenter, scanner, multiLine, fIsTabAction, textBlockInfo, project);
 
 		String indent= data.indent;
 		int end= data.end;
@@ -473,7 +576,6 @@ public class IndentAction extends TextEditorAction {
 	 * @param scanner the scanner
 	 * @param partition the javadoc partition
 	 * @return the indent, or <code>null</code> if not computable
-	 * @throws BadLocationException
 	 * @since 3.1
 	 */
 	private static String computeJavadocIndent(IDocument document, int line, JavaHeuristicScanner scanner, ITypedRegion partition) throws BadLocationException {
@@ -499,7 +601,7 @@ public class IndentAction extends TextEditorAction {
 		int previousLineLength= previousLine.getLength();
 		int previousLineEnd= previousLineStart + previousLineLength;
 
-		StringBuffer buf= new StringBuffer();
+		StringBuilder buf= new StringBuilder();
 		int previousLineNonWS= scanner.findNonWhitespaceForwardInAnyPartition(previousLineStart, previousLineEnd);
 		if (previousLineNonWS == JavaHeuristicScanner.NOT_FOUND || document.getChar(previousLineNonWS) != '*') {
 			// align with the comment start if the previous line is not an asterisked line
@@ -534,11 +636,11 @@ public class IndentAction extends TextEditorAction {
 			return 0;
 		else {
 			int size= 0;
-			int l= indent.length();
 			int tabSize= getTabSize(project);
 
-			for (int i= 0; i < l; i++)
-				size += indent.charAt(i) == '\t' ? tabSize : 1;
+			for (char c : indent.toCharArray()) {
+				size += c == '\t' ? tabSize : 1;
+			}
 			return size;
 		}
 	}
@@ -554,10 +656,12 @@ public class IndentAction extends TextEditorAction {
 		String tab;
 		if (JavaCore.SPACE.equals(getCoreFormatterOption(DefaultCodeFormatterConstants.FORMATTER_TAB_CHAR, project))) {
 			int size= getTabSize(project);
-			StringBuffer buf= new StringBuffer();
-			for (int i= 0; i< size; i++)
-				buf.append(' ');
-			tab= buf.toString();
+
+			if (size < 1) {
+				tab= ""; //$NON-NLS-1$
+			} else {
+				tab= String.format("%" + size + "s", ""); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+			}
 		} else
 			tab= "\t"; //$NON-NLS-1$
 
@@ -777,4 +881,281 @@ public class IndentAction extends TextEditorAction {
 		return TextSelection.emptySelection();
 	}
 
+	public static int getTextBlockMinIndent(IDocument document, int offset, int length) throws BadLocationException {
+		int indent= Integer.MAX_VALUE;
+
+		int startLine= document.getLineOfOffset(offset);
+		int numLines= document.getNumberOfLines(offset, length);
+		boolean opened= false;
+		for (int i= startLine; i < startLine + numLines; ++i) {
+			IRegion line= document.getLineInformation(i);
+			String lineStr= document.get(line.getOffset(), line.getLength());
+			if (opened) {
+				String indentation= getLineIndentation(document, line.getOffset());
+				if (!indentation.equals(lineStr) && indentation.length() < indent) {
+					indent= indentation.length();
+				}
+			} else if (lineStr.trim().endsWith(IndentAction.TEXT_BLOCK_STR)) {
+				opened= true;
+			}
+		}
+		if (indent == Integer.MAX_VALUE) {
+			indent= 0;
+		}
+		return indent;
+	}
+
+	public static String getTextBlockIndentationString(IDocument document, int offset, int commandOffset, int minIndent, IJavaProject javaProject) throws BadLocationException {
+		IRegion line= document.getLineInformationOfOffset(offset);
+		String fullStrNoTrim= document.get(line.getOffset(), commandOffset - line.getOffset());
+		if (!fullStrNoTrim.trim().endsWith(IndentAction.TEXT_BLOCK_STR)) {
+			fullStrNoTrim= document.get(line.getOffset(), line.getLength());
+		}
+		String indentation= getLineIndentation(document, offset);
+		int startIndex= fullStrNoTrim.lastIndexOf(IndentAction.TEXT_BLOCK_STR);
+		if (startIndex > 0) {
+			if (fullStrNoTrim.charAt(startIndex - 1) == '\\') {
+				startIndex= -1;
+			}
+		}
+		String tabString= getTabString(javaProject);
+		String tabSpaceString= getTabSpaceString(javaProject);
+		int textBlockIndentationOption= getTextBlockIndentation(javaProject);
+		String formatterTabValue= getFormatterTabValue(javaProject);
+		String stringTocalculate= null;
+		boolean isTextBlockStarting= false;
+		boolean prevLineEndsWithComma= false;
+		if ((fullStrNoTrim.endsWith(IndentAction.TEXT_BLOCK_STR) || fullStrNoTrim.trim().endsWith(IndentAction.TEXT_BLOCK_STR)) && startIndex != -1) {
+			stringTocalculate= fullStrNoTrim.substring(0, startIndex);
+			if (fullStrNoTrim.trim().equals(IndentAction.TEXT_BLOCK_STR)) {
+				int lineno= document.getLineOfOffset(line.getOffset());
+				boolean done= false;
+				while (--lineno > 0 && !done) {
+					IRegion prevLine= document.getLineInformation(lineno);
+					String prevLineString= document.get(prevLine.getOffset(), prevLine.getLength());
+					if (!prevLineString.trim().isEmpty()) {
+						stringTocalculate= prevLineString;
+						indentation= getLineIndentation(document, prevLine.getOffset());
+						prevLineEndsWithComma= prevLineString.trim().endsWith(","); //$NON-NLS-1$
+						done= true;
+					}
+				}
+			}
+			isTextBlockStarting= true;
+		} else {
+			stringTocalculate= indentation;
+		}
+		String commandIndent= EMPTY_STR;
+		if (isTextBlockStarting) {
+			if (!prevLineEndsWithComma) {
+				switch (textBlockIndentationOption) {
+					case DefaultCodeFormatterConstants.INDENT_ON_COLUMN: {
+						String newStr= indentation;
+						int length= IndentAction.measureLengthInSpaces(stringTocalculate, CodeFormatterUtil.getTabWidth(javaProject));
+						StringBuilder str= new StringBuilder();
+						if (getUseTabsOnlyForLeadingIndentations(javaProject)) {
+							int existing= IndentAction.measureLengthInSpaces(indentation, CodeFormatterUtil.getTabWidth(javaProject));
+							if (length - existing > 0) {
+								for (int i= 0; i < length - existing; i++) {
+									newStr+= IndentAction.SPACE_STR;
+								}
+							}
+						} else {
+							for (int i= 0; i < length; i++) {
+								str.append(IndentAction.SPACE_STR);
+							}
+							int units= Strings.computeIndentUnits(str.toString(), javaProject);
+							newStr= CodeFormatterUtil.createIndentString(units, javaProject);
+							int newLength= IndentManipulation.measureIndentInSpaces(newStr, CodeFormatterUtil.getTabWidth(javaProject));
+							if (newLength < length) {
+								if (DefaultCodeFormatterConstants.MIXED.equals(formatterTabValue) || JavaCore.SPACE.equals(formatterTabValue)) {
+									for (int i= newLength; i < length; i++) {
+										newStr+= IndentAction.SPACE_STR;
+									}
+								} else if (JavaCore.TAB.equals(formatterTabValue)) {
+									newStr+= tabString;
+								}
+							}
+						}
+						indentation= newStr;
+						break;
+					}
+					case DefaultCodeFormatterConstants.INDENT_BY_ONE:
+						if (JavaCore.TAB.equals(formatterTabValue)
+								|| DefaultCodeFormatterConstants.MIXED.equals(formatterTabValue)) {
+							indentation+= tabString;
+						} else if (JavaCore.SPACE.equals(formatterTabValue)) {
+							indentation+= tabSpaceString;
+						}
+						break;
+					case DefaultCodeFormatterConstants.INDENT_PRESERVE:
+						indentation= IndentAction.EMPTY_STR;
+						break;
+					case DefaultCodeFormatterConstants.INDENT_DEFAULT: {
+						String indentString= EMPTY_STR;
+						if (JavaCore.TAB.equals(formatterTabValue)
+								|| DefaultCodeFormatterConstants.MIXED.equals(formatterTabValue)) {
+							indentString= tabString;
+						} else if (JavaCore.SPACE.equals(formatterTabValue)) {
+							indentString= tabSpaceString;
+						}
+						int count= getFormatterContinuationIndentation(javaProject);
+						for (int i= 0; i < count; i++) {
+							indentation+= indentString;
+						}
+						break;
+					}
+					default:
+						break;
+				}
+			}
+		}
+		if (minIndent > 0) {
+			IRegion commandLine= document.getLineInformationOfOffset(commandOffset);
+			if (commandLine.getOffset() != line.getOffset()) {
+				// handle extra indentation but ignore empty lines or short lines with only white-space
+				if (commandLine.getLength() > minIndent) {
+					String currentLineIndent= getLineIndentation(document, commandLine.getOffset());
+					if (currentLineIndent.length() > minIndent) {
+						commandIndent= currentLineIndent.substring(minIndent);
+					}
+				}
+			}
+		}
+		return indentation + commandIndent;
+	}
+
+	public static String getIndentationAsPerTextBlockSettings(IDocument document, int offset, IJavaProject javaProject) throws BadLocationException {
+		IRegion line= document.getLineInformationOfOffset(offset);
+		int startLength= document.getLineOffset(document.getLineOfOffset(offset));
+		String fullStrNoTrim= document.get(line.getOffset(), offset - startLength);
+		String indentation= getLineIndentation(document, offset);
+		String tabString= getTabString(javaProject);
+		String tabSpaceString= getTabSpaceString(javaProject);
+		int textBlockIndentationOption= getTextBlockIndentation(javaProject);
+		String formatterTabValue= getFormatterTabValue(javaProject);
+		String stringTocalculate= fullStrNoTrim;
+		switch (textBlockIndentationOption) {
+			case DefaultCodeFormatterConstants.INDENT_ON_COLUMN: {
+				String newStr= indentation;
+				int length= IndentAction.measureLengthInSpaces(stringTocalculate, CodeFormatterUtil.getTabWidth(javaProject));
+				StringBuilder str= new StringBuilder();
+				if (getUseTabsOnlyForLeadingIndentations(javaProject)) {
+					int existing= IndentAction.measureLengthInSpaces(indentation, CodeFormatterUtil.getTabWidth(javaProject));
+					if (length - existing > 0) {
+						for (int i= 0; i < length - existing; i++) {
+							newStr+= IndentAction.SPACE_STR;
+						}
+					}
+				} else {
+					for (int i= 0; i < length; i++) {
+						str.append(IndentAction.SPACE_STR);
+					}
+					int units= Strings.computeIndentUnits(str.toString(), javaProject);
+					newStr= CodeFormatterUtil.createIndentString(units, javaProject);
+					int newLength= IndentManipulation.measureIndentInSpaces(newStr, CodeFormatterUtil.getTabWidth(javaProject));
+					if (newLength < length) {
+						if (DefaultCodeFormatterConstants.MIXED.equals(formatterTabValue) || JavaCore.SPACE.equals(formatterTabValue)) {
+							for (int i= newLength; i < length; i++) {
+								newStr+= IndentAction.SPACE_STR;
+							}
+						} else if (JavaCore.TAB.equals(formatterTabValue)) {
+							newStr+= tabString;
+						}
+					}
+				}
+				indentation= newStr;
+				break;
+			}
+			case DefaultCodeFormatterConstants.INDENT_BY_ONE:
+				if (JavaCore.TAB.equals(formatterTabValue)
+						|| DefaultCodeFormatterConstants.MIXED.equals(formatterTabValue)) {
+					indentation+= tabString;
+				} else if (JavaCore.SPACE.equals(formatterTabValue)) {
+					indentation+= tabSpaceString;
+				}
+				break;
+			case DefaultCodeFormatterConstants.INDENT_PRESERVE:
+				indentation= IndentAction.EMPTY_STR;
+				break;
+			case DefaultCodeFormatterConstants.INDENT_DEFAULT: {
+				String indentString= EMPTY_STR;
+				if (JavaCore.TAB.equals(formatterTabValue)
+						|| DefaultCodeFormatterConstants.MIXED.equals(formatterTabValue)) {
+					indentString= tabString;
+				} else if (JavaCore.SPACE.equals(formatterTabValue)) {
+					indentString= tabSpaceString;
+				}
+				int count= getFormatterContinuationIndentation(javaProject);
+				for (int i= 0; i < count; i++) {
+					indentation+= indentString;
+				}
+				break;
+			}
+			default:
+				break;
+		}
+		return indentation;
+	}
+
+	private static int getTextBlockIndentation(IJavaProject javaProject) {
+		String textBlockIndentationOption= getCoreFormatterOption(DefaultCodeFormatterConstants.FORMATTER_TEXT_BLOCK_INDENTATION, javaProject);
+		int val= DefaultCodeFormatterConstants.INDENT_DEFAULT;
+		if (textBlockIndentationOption != null) {
+			Integer iVal= Integer.valueOf(textBlockIndentationOption);
+			if (iVal != null) {
+				val= iVal;
+			}
+		}
+		return val;
+	}
+
+	private static boolean getUseTabsOnlyForLeadingIndentations(IJavaProject javaProject) {
+		boolean val= false;
+		String useTabsOnlyForLeadingIndentations= getCoreFormatterOption(DefaultCodeFormatterConstants.FORMATTER_USE_TABS_ONLY_FOR_LEADING_INDENTATIONS, javaProject);
+		if (useTabsOnlyForLeadingIndentations != null) {
+			val= Boolean.parseBoolean(useTabsOnlyForLeadingIndentations);
+		}
+		return val;
+	}
+
+	private static String getTabString(IJavaProject javaProject) {
+		String tabString= TAB_STR;
+		if (getUseTabsOnlyForLeadingIndentations(javaProject)) {
+			int tabWidth= CodeFormatterUtil.getTabWidth(javaProject);
+			tabString= EMPTY_STR;
+			for (int i= 0; i < tabWidth; i++) {
+				tabString+= SPACE_STR;
+			}
+		}
+		return tabString;
+	}
+
+	private static String getTabSpaceString(IJavaProject javaProject) {
+		int tabWidth= CodeFormatterUtil.getTabWidth(javaProject);
+		String tabString= EMPTY_STR;
+		for (int i= 0; i < tabWidth; i++) {
+			tabString+= SPACE_STR;
+		}
+		return tabString;
+	}
+
+	private static int getFormatterContinuationIndentation(IJavaProject javaProject) {
+		int formatterContinuationIndentationSize= 2;
+		try {
+			formatterContinuationIndentationSize= Integer.parseInt(getCoreFormatterOption(
+					DefaultCodeFormatterConstants.FORMATTER_CONTINUATION_INDENTATION, javaProject));
+		} catch (NumberFormatException ex) {
+			// Ignore, use default of 2
+		}
+		return formatterContinuationIndentationSize;
+	}
+
+	private static String getFormatterTabValue(IJavaProject javaProject) {
+		String formatterTabValue= getCoreFormatterOption(DefaultCodeFormatterConstants.FORMATTER_TAB_CHAR, javaProject);
+		if (formatterTabValue == null) {
+			formatterTabValue= JavaCore.TAB;
+		}
+		return formatterTabValue;
+	}
 }

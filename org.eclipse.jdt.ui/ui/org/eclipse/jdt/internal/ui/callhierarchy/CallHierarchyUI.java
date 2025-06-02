@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *   Jesper Kamstrup Linnet (eclipse@kamstrup-linnet.dk) - initial API and implementation
@@ -14,7 +17,6 @@
 package org.eclipse.jdt.internal.ui.callhierarchy;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 
 import org.eclipse.swt.widgets.Shell;
@@ -108,9 +110,7 @@ public class CallHierarchyUI {
         if (element != null) {
             try {
                 JavaUI.openInEditor(element, true, true);
-            } catch (JavaModelException e) {
-                JavaPlugin.log(e);
-            } catch (PartInitException e) {
+            } catch (JavaModelException | PartInitException e) {
                 JavaPlugin.log(e);
             }
         }
@@ -124,9 +124,7 @@ public class CallHierarchyUI {
                 editor.selectAndReveal(callLocation.getStart(),
                     (callLocation.getEnd() - callLocation.getStart()));
             }
-        } catch (JavaModelException e) {
-            JavaPlugin.log(e);
-        } catch (PartInitException e) {
+        } catch (JavaModelException | PartInitException e) {
             JavaPlugin.log(e);
         }
     }
@@ -141,60 +139,66 @@ public class CallHierarchyUI {
 	 *         <code>false</code> iff an error dialog was raised.
 	 */
 	public static boolean openInEditor(Object element, Shell shell, boolean activateOnOpen) {
-        CallLocation callLocation= CallHierarchy.getCallLocation(element);
+		CallLocation callLocation= CallHierarchy.getCallLocation(element);
 
-        try {
-	        IMember enclosingMember;
-	        int selectionStart;
+		String name= ""; //$NON-NLS-1$
+		try {
+			IMember enclosingMember;
+			int selectionStart;
 			int selectionLength;
 
-	        if (callLocation != null) {
+			if (callLocation != null) {
 				enclosingMember= callLocation.getMember();
 				selectionStart= callLocation.getStart();
 				selectionLength= callLocation.getEnd() - selectionStart;
-	        } else if (element instanceof MethodWrapper) {
-	        	enclosingMember= ((MethodWrapper) element).getMember();
-	        	ISourceRange selectionRange= enclosingMember.getNameRange();
-	        	if (selectionRange == null)
-	        		selectionRange= enclosingMember.getSourceRange();
-	        	if (selectionRange == null)
-	        		return true;
-	        	selectionStart= selectionRange.getOffset();
-	        	selectionLength= selectionRange.getLength();
-	        } else {
-	            return true;
-	        }
+				name= callLocation.getCalledMember().getElementName();
+				if (!enclosingMember.exists()) {
+					MessageDialog.openInformation(shell, CallHierarchyMessages.OpenLocationAction_error_title,
+							Messages.format(CallHierarchyMessages.CallHierarchyUI_open_in_editor_notExists, name));
+				}
+			} else if (element instanceof MethodWrapper mw) {
+				name= mw.getName();
+				try {
+					enclosingMember= mw.getMember();
+					ISourceRange selectionRange= enclosingMember.getNameRange();
+					if (selectionRange == null)
+						selectionRange= enclosingMember.getSourceRange();
+					if (selectionRange == null)
+						return true;
+					selectionStart= selectionRange.getOffset();
+					selectionLength= selectionRange.getLength();
+				} catch (JavaModelException e) {
+					MessageDialog.openInformation(shell, CallHierarchyMessages.OpenLocationAction_error_title,
+							Messages.format(CallHierarchyMessages.CallHierarchyUI_open_in_editor_notExists, name));
+					return false;
+				}
+			} else {
+				return true;
+			}
 
-			IEditorPart methodEditor = JavaUI.openInEditor(enclosingMember, activateOnOpen, false);
-            if (methodEditor instanceof ITextEditor) {
-                ITextEditor editor = (ITextEditor) methodEditor;
+			IEditorPart methodEditor= JavaUI.openInEditor(enclosingMember, activateOnOpen, false);
+			if (methodEditor instanceof ITextEditor) {
+				ITextEditor editor= (ITextEditor) methodEditor;
 				editor.selectAndReveal(selectionStart, selectionLength);
-            }
-            return true;
-        } catch (JavaModelException e) {
-            JavaPlugin.log(new Status(IStatus.ERROR, JavaPlugin.getPluginId(),
-                    IJavaStatusConstants.INTERNAL_ERROR,
-                    CallHierarchyMessages.CallHierarchyUI_open_in_editor_error_message, e));
+			}
+			return true;
+		} catch (JavaModelException e) {
+			JavaPlugin.log(new Status(IStatus.ERROR, JavaPlugin.getPluginId(),
+					IJavaStatusConstants.INTERNAL_ERROR,
+					CallHierarchyMessages.CallHierarchyUI_open_in_editor_error_message, e));
 
-            ErrorDialog.openError(shell, CallHierarchyMessages.OpenLocationAction_error_title,
-                CallHierarchyMessages.CallHierarchyUI_open_in_editor_error_message,
-                e.getStatus());
-            return false;
-        } catch (PartInitException x) {
-            String name;
-        	if (callLocation != null)
-        		name= callLocation.getCalledMember().getElementName();
-        	else if (element instanceof MethodWrapper)
-        		name= ((MethodWrapper) element).getName();
-        	else
-        		name= "";  //$NON-NLS-1$
-            MessageDialog.openError(shell, CallHierarchyMessages.OpenLocationAction_error_title,
-                Messages.format(
-                    CallHierarchyMessages.CallHierarchyUI_open_in_editor_error_messageArgs,
-                    new String[] { name, x.getMessage() }));
-            return false;
-        }
-    }
+			ErrorDialog.openError(shell, CallHierarchyMessages.OpenLocationAction_error_title,
+					CallHierarchyMessages.CallHierarchyUI_open_in_editor_error_message,
+					e.getStatus());
+			return false;
+		} catch (PartInitException x) {
+			MessageDialog.openError(shell, CallHierarchyMessages.OpenLocationAction_error_title,
+					Messages.format(
+							CallHierarchyMessages.CallHierarchyUI_open_in_editor_error_messageArgs,
+							new String[] { name, x.getMessage() }));
+			return false;
+		}
+	}
 
     public static IEditorPart isOpenInEditor(Object elem) {
         IJavaElement javaElement= null;
@@ -253,15 +257,14 @@ public class CallHierarchyUI {
 
 	/**
 	 * Finds the first Call Hierarchy view part instance that is not pinned.
-	 * 
+	 *
 	 * @param page the active page
 	 * @return the Call Hierarchy view part to open or <code>null</code> if none found
 	 * @since 3.7
 	 */
 	private CallHierarchyViewPart findLRUCallHierarchyViewPart(IWorkbenchPage page) {
 		boolean viewFoundInPage= false;
-		for (Iterator<CallHierarchyViewPart> iter= fLRUCallHierarchyViews.iterator(); iter.hasNext();) {
-			CallHierarchyViewPart view= iter.next();
+		for (CallHierarchyViewPart view : fLRUCallHierarchyViews) {
 			if (page.equals(view.getSite().getPage())) {
 				if (!view.isPinned()) {
 					return view;
@@ -271,9 +274,7 @@ public class CallHierarchyUI {
 		}
 		if (!viewFoundInPage) {
 			// find unresolved views
-			IViewReference[] viewReferences= page.getViewReferences();
-			for (int i= 0; i < viewReferences.length; i++) {
-				IViewReference curr= viewReferences[i];
+			for (IViewReference curr : page.getViewReferences()) {
 				if (CallHierarchyViewPart.ID_CALL_HIERARCHY.equals(curr.getId()) && page.equals(curr.getPage())) {
 					CallHierarchyViewPart view= (CallHierarchyViewPart)curr.getView(true);
 					if (view != null && !view.isPinned()) {
@@ -287,7 +288,7 @@ public class CallHierarchyUI {
 
 	/**
 	 * Adds the activated view part to the head of the list.
-	 * 
+	 *
 	 * @param view the Call Hierarchy view part
 	 * @since 3.7
 	 */
@@ -298,7 +299,7 @@ public class CallHierarchyUI {
 
 	/**
 	 * Removes the closed view part from the list.
-	 * 
+	 *
 	 * @param view the closed view part
 	 * @since 3.7
 	 */
@@ -322,8 +323,7 @@ public class CallHierarchyUI {
         if (selection instanceof IStructuredSelection) {
             IStructuredSelection structuredSelection= (IStructuredSelection) selection;
             List<IMember> javaElements= new ArrayList<>();
-            for (Iterator<?> iter= structuredSelection.iterator(); iter.hasNext();) {
-                Object element= iter.next();
+            for (Object element : structuredSelection) {
                 if (element instanceof MethodWrapper) {
                     IMember member= ((MethodWrapper)element).getMember();
                     if (member != null) {
@@ -343,12 +343,11 @@ public class CallHierarchyUI {
 
 	/**
 	 * Clears the history and updates all the open views.
-	 * 
+	 *
 	 * @since 3.7
 	 */
 	void clearHistory() {
-		for (Iterator<CallHierarchyViewPart> iter= fLRUCallHierarchyViews.iterator(); iter.hasNext();) {
-			CallHierarchyViewPart part= iter.next();
+		for (CallHierarchyViewPart part : fLRUCallHierarchyViews) {
 			part.setHistoryEntries(new IMember[0][]);
 			part.setInputElements(null);
 		}
@@ -356,7 +355,7 @@ public class CallHierarchyUI {
 
 	/**
 	 * Returns the method history.
-	 * 
+	 *
 	 * @return the method history
 	 * @since 3.7
 	 */

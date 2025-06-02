@@ -1,14 +1,21 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2017 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.text.java.hover;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.StyledText;
@@ -43,21 +50,40 @@ import org.eclipse.jface.text.IDocument;
 import org.eclipse.jface.text.IInformationControl;
 import org.eclipse.jface.text.IInformationControlCreator;
 import org.eclipse.jface.text.IInformationControlExtension;
+import org.eclipse.jface.text.IInformationControlExtension2;
 import org.eclipse.jface.text.IInformationControlExtension3;
 import org.eclipse.jface.text.IInformationControlExtension5;
+import org.eclipse.jface.text.IRegion;
+import org.eclipse.jface.text.Position;
+import org.eclipse.jface.text.TextPresentation;
+import org.eclipse.jface.text.presentation.IPresentationReconciler;
 import org.eclipse.jface.text.source.ISourceViewer;
-import org.eclipse.jface.text.source.SourceViewer;
+
+import org.eclipse.ui.IEditorPart;
 
 import org.eclipse.ui.texteditor.AbstractTextEditor;
+
+import org.eclipse.jdt.core.IJavaElement;
+import org.eclipse.jdt.core.ITypeRoot;
+
+import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 
 import org.eclipse.jdt.ui.JavaUI;
 import org.eclipse.jdt.ui.PreferenceConstants;
 import org.eclipse.jdt.ui.text.IJavaColorConstants;
 import org.eclipse.jdt.ui.text.IJavaPartitions;
+import org.eclipse.jdt.ui.text.JavaSourceViewerConfiguration;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
+import org.eclipse.jdt.internal.ui.javaeditor.JavaEditor;
 import org.eclipse.jdt.internal.ui.javaeditor.JavaSourceViewer;
+import org.eclipse.jdt.internal.ui.javaeditor.SemanticHighlightingManager;
+import org.eclipse.jdt.internal.ui.javaeditor.SemanticHighlightingPresenter;
+import org.eclipse.jdt.internal.ui.javaeditor.SemanticHighlightingReconciler;
+import org.eclipse.jdt.internal.ui.javaeditor.SemanticHighlightings;
 import org.eclipse.jdt.internal.ui.text.SimpleJavaSourceViewerConfiguration;
+import org.eclipse.jdt.internal.ui.text.java.hover.JavaSourceHover.JavaSourceInformationInput;
+import org.eclipse.jdt.internal.ui.text.java.hover.JavaSourceHover.JavaSourceSemanticInformationInput;
 
 /**
  * Source viewer based implementation of <code>IInformationControl</code>.
@@ -65,7 +91,8 @@ import org.eclipse.jdt.internal.ui.text.SimpleJavaSourceViewerConfiguration;
  *
  * @since 3.0
  */
-public class SourceViewerInformationControl implements IInformationControl, IInformationControlExtension, IInformationControlExtension3, IInformationControlExtension5, DisposeListener {
+public class SourceViewerInformationControl
+		implements IInformationControl, IInformationControlExtension, IInformationControlExtension2, IInformationControlExtension3, IInformationControlExtension5, DisposeListener {
 
 	/** The control's shell */
 	private Shell fShell;
@@ -74,7 +101,7 @@ public class SourceViewerInformationControl implements IInformationControl, IInf
 	/** The text font (do not dispose!) */
 	private Font fTextFont;
 	/** The control's source viewer */
-	private SourceViewer fViewer;
+	private JavaSourceViewer fViewer;
 	/**
 	 * The optional status field.
 	 *
@@ -93,12 +120,7 @@ public class SourceViewerInformationControl implements IInformationControl, IInf
 	 * @since 3.0
 	 */
 	private Font fStatusTextFont;
-	/**
-	 * The color of the optional status text label or <code>null</code> if none.
-	 * 
-	 * @since 3.6
-	 */
-	private Color fStatusTextForegroundColor;
+
 	/**
 	 * The width size constraint.
 	 * @since 3.2
@@ -115,9 +137,16 @@ public class SourceViewerInformationControl implements IInformationControl, IInf
 	 */
 	private final int fOrientation;
 
+	private Color fForegroundColor;
 	private Color fBackgroundColor;
-	private boolean fIsSystemBackgroundColor= true;
 
+	private JavaSourceViewerConfiguration fViewerConfiguration;
+	private Map<String, JavaSourceViewerConfiguration> fKindToViewerConfiguration= new HashMap<>();
+
+	/** Hidden source viewer used to prepare semantic highlighting of displayed source viewer content */
+	private JavaSourceViewer fSemanticHighlightingViewer;
+	/** Semantic highlighting manager doing semantic coloring of source content */
+	private SourceViewerSemanticHighlightingManager fSemanticHighlightingManager;
 
 	/**
 	 * Creates a source viewer information control with the given shell as parent. The given
@@ -131,6 +160,23 @@ public class SourceViewerInformationControl implements IInformationControl, IInf
 	 *            or <code>null</code> if the status field should be hidden
 	 */
 	public SourceViewerInformationControl(Shell parent, boolean isResizable, int orientation, String statusFieldText) {
+		this(parent, null, isResizable, orientation, statusFieldText);
+	}
+
+	/**
+	 * Creates a source viewer information control with the given shell as parent. The given
+	 * styles are applied to the created styled text widget. The status field will
+	 * contain the given text or be hidden.
+	 *
+	 * @param parent the parent shell
+	 * @param editor the editor in which source viewer is being displayed
+	 * @param isResizable <code>true</code> if resizable
+	 * @param orientation the orientation
+	 * @param statusFieldText the text to be used in the optional status field
+	 *            or <code>null</code> if the status field should be hidden
+	 */
+	public SourceViewerInformationControl(Shell parent, IEditorPart editor, boolean isResizable, int orientation, String statusFieldText) {
+
 		Assert.isLegal(orientation == SWT.RIGHT_TO_LEFT || orientation == SWT.LEFT_TO_RIGHT || orientation == SWT.NONE);
 		fOrientation= orientation;
 
@@ -141,7 +187,6 @@ public class SourceViewerInformationControl implements IInformationControl, IInf
 		int textStyle= isResizable ? SWT.V_SCROLL | SWT.H_SCROLL : SWT.NONE;
 
 		fShell= new Shell(parent, SWT.NO_FOCUS | SWT.ON_TOP | shellStyle);
-		Display display= fShell.getDisplay();
 
 		initializeColors();
 
@@ -162,20 +207,22 @@ public class SourceViewerInformationControl implements IInformationControl, IInf
 			composite.setLayout(layout);
 			gd= new GridData(GridData.FILL_BOTH);
 			composite.setLayoutData(gd);
-			composite.setForeground(display.getSystemColor(SWT.COLOR_INFO_FOREGROUND));
+			composite.setForeground(fForegroundColor);
 			composite.setBackground(fBackgroundColor);
 		}
 
 		// Source viewer
 		IPreferenceStore store= JavaPlugin.getDefault().getCombinedPreferenceStore();
 		fViewer= new JavaSourceViewer(composite, null, null, false, textStyle, store);
-		fViewer.configure(new SimpleJavaSourceViewerConfiguration(JavaPlugin.getDefault().getJavaTextTools().getColorManager(), store, null, IJavaPartitions.JAVA_PARTITIONING, false));
+		fViewerConfiguration= new SimpleJavaSourceViewerConfiguration(JavaPlugin.getDefault().getJavaTextTools().getColorManager(), store, null, IJavaPartitions.JAVA_PARTITIONING, false);
+		fKindToViewerConfiguration.put(SimpleJavaSourceViewerConfiguration.STANDARD, fViewerConfiguration);
+		fViewer.configure(fViewerConfiguration);
 		fViewer.setEditable(false);
 
 		fText= fViewer.getTextWidget();
 		gd= new GridData(GridData.BEGINNING | GridData.FILL_BOTH);
 		fText.setLayoutData(gd);
-		fText.setForeground(display.getSystemColor(SWT.COLOR_INFO_FOREGROUND));
+		fText.setForeground(fForegroundColor);
 		fText.setBackground(fBackgroundColor);
 
 		initializeFont();
@@ -204,20 +251,46 @@ public class SourceViewerInformationControl implements IInformationControl, IInf
 			fStatusField.setText(statusFieldText);
 			Font font= fStatusField.getFont();
 			FontData[] fontDatas= font.getFontData();
-			for (int i= 0; i < fontDatas.length; i++)
-				fontDatas[i].setHeight(fontDatas[i].getHeight() * 9 / 10);
+			for (FontData fontData : fontDatas) {
+				fontData.setHeight(fontData.getHeight() * 9 / 10);
+			}
 			fStatusTextFont= new Font(fStatusField.getDisplay(), fontDatas);
 			fStatusField.setFont(fStatusTextFont);
 			GridData gd2= new GridData(GridData.FILL_HORIZONTAL | GridData.VERTICAL_ALIGN_BEGINNING);
 			fStatusField.setLayoutData(gd2);
-			
+
 			RGB javaDefaultColor= JavaUI.getColorManager().getColor(IJavaColorConstants.JAVA_DEFAULT).getRGB();
-			fStatusTextForegroundColor= new Color(fStatusField.getDisplay(), blend(fBackgroundColor.getRGB(), javaDefaultColor, 0.56f));
-			fStatusField.setForeground(fStatusTextForegroundColor);
+			Color statusTextForegroundColor= new Color(fStatusField.getDisplay(), blend(fBackgroundColor.getRGB(), javaDefaultColor, 0.56));
+			fStatusField.setForeground(statusTextForegroundColor);
 			fStatusField.setBackground(fBackgroundColor);
 		}
 
 		addDisposeListener(this);
+
+		setupSemanticColoring(editor, store);
+	}
+
+	private void setupSemanticColoring(IEditorPart editor, IPreferenceStore preferenceStore) {
+		if (editor instanceof JavaEditor && SemanticHighlightings.isEnabled(preferenceStore)) {
+			fSemanticHighlightingViewer= new JavaSourceViewer(fShell, null, null, false, SWT.NONE, preferenceStore);
+			fSemanticHighlightingViewer.configure(fViewerConfiguration);
+			fSemanticHighlightingViewer.setEditable(false);
+			StyledText textWidget= fSemanticHighlightingViewer.getTextWidget();
+			textWidget.setForeground(fForegroundColor);
+			textWidget.setBackground(fBackgroundColor);
+			GridData gd= new GridData(GridData.FILL_BOTH);
+			gd.exclude= true; // do not consider hidden viewer when computing displayed shell size
+			textWidget.setLayoutData(gd);
+			fSemanticHighlightingManager= new SourceViewerSemanticHighlightingManager();
+			fSemanticHighlightingManager.install((JavaEditor) editor, fSemanticHighlightingViewer, JavaPlugin.getDefault().getJavaTextTools().getColorManager(), preferenceStore);
+		}
+	}
+
+	private void disposeSemanticColoring() {
+		if (fSemanticHighlightingManager != null) {
+			fSemanticHighlightingManager.uninstall();
+		}
+		fSemanticHighlightingManager= null;
 	}
 
 	/**
@@ -232,20 +305,21 @@ public class SourceViewerInformationControl implements IInformationControl, IInf
 	 * @return the interpolated color
 	 * @since 3.6
 	 */
-	private static RGB blend(RGB bg, RGB fg, float factor) {
+	private static RGB blend(RGB bg, RGB fg, double factor) {
 		// copy of org.eclipse.jface.internal.text.revisions.Colors#blend(..)
 		Assert.isLegal(bg != null);
 		Assert.isLegal(fg != null);
-		Assert.isLegal(factor >= 0f && factor <= 1f);
-		
-		float complement= 1f - factor;
+		Assert.isLegal(factor >= 0.0);
+		Assert.isLegal(factor <= 1.0);
+
+		double complement= 1.0 - factor;
 		return new RGB(
 				(int) (complement * bg.red + factor * fg.red),
 				(int) (complement * bg.green + factor * fg.green),
 				(int) (complement * bg.blue + factor * fg.blue)
 		);
 	}
-	
+
 	private void initializeColors() {
 		IPreferenceStore store= JavaPlugin.getDefault().getPreferenceStore();
 		RGB bgRGB;
@@ -256,28 +330,27 @@ public class SourceViewerInformationControl implements IInformationControl, IInf
 		}
 		if (bgRGB != null) {
 			fBackgroundColor= new Color(fShell.getDisplay(), bgRGB);
-			fIsSystemBackgroundColor= false;
 		} else {
 			fBackgroundColor= fShell.getDisplay().getSystemColor(SWT.COLOR_INFO_BACKGROUND);
-			fIsSystemBackgroundColor= true;
 		}
+		fForegroundColor= fShell.getDisplay().getSystemColor(SWT.COLOR_INFO_FOREGROUND);
 	}
 
 	/**
 	 * Returns <code>null</code> if {@link SWT#COLOR_INFO_BACKGROUND} is visibly distinct from the
 	 * default Java source text color. Otherwise, returns the editor background color.
-	 * 
+	 *
 	 * @param display the display
 	 * @return an RGB or <code>null</code>
 	 * @since 3.6.1
 	 */
 	public static RGB getVisibleBackgroundColor(Display display) {
 		float[] infoBgHSB= display.getSystemColor(SWT.COLOR_INFO_BACKGROUND).getRGB().getHSB();
-		
+
 		Color javaDefaultColor= JavaUI.getColorManager().getColor(IJavaColorConstants.JAVA_DEFAULT);
 		RGB javaDefaultRGB= javaDefaultColor != null ? javaDefaultColor.getRGB() : new RGB(255, 255, 255);
 		float[] javaDefaultHSB= javaDefaultRGB.getHSB();
-		
+
 		if (Math.abs(infoBgHSB[2] - javaDefaultHSB[2]) < 0.5f) {
 			// workaround for dark tooltip background color, see https://bugs.eclipse.org/309334
 			IPreferenceStore preferenceStore= JavaPlugin.getDefault().getCombinedPreferenceStore();
@@ -300,29 +373,79 @@ public class SourceViewerInformationControl implements IInformationControl, IInf
 		styledText.setFont(fTextFont);
 	}
 
-	/*
-	 * @see org.eclipse.jface.text.IInformationControlExtension2#setInput(java.lang.Object)
-	 */
+	@Override
 	public void setInput(Object input) {
-		if (input instanceof String)
-			setInformation((String)input);
-		else
-			setInformation(null);
+		String content= null;
+		boolean doSetInformation= true;
+		if (input instanceof String) {
+			content= (String) input;
+		} else if (input instanceof JavaSourceInformationInput) {
+			content= ((JavaSourceInformationInput) input).getHoverInfo();
+			if (input instanceof JavaSourceSemanticInformationInput && fSemanticHighlightingManager != null) {
+				JavaSourceSemanticInformationInput semanticInfoInput= (JavaSourceSemanticInformationInput) input;
+				setContentToViewer(content, fSemanticHighlightingViewer);
+				if (semanticInfoInput.shouldTriggerSemanticColoring(fSemanticHighlightingViewer)) {
+					fSemanticHighlightingManager.fInput= semanticInfoInput;
+					fSemanticHighlightingManager.getReconciler().refresh(); // triggers semantic coloring job
+				} else {
+					setContentFrom(fSemanticHighlightingViewer);
+					doSetInformation= false;
+				}
+			}
+		}
+
+		if (doSetInformation) {
+			setInformation(content);
+		}
+
+		if (fShell != null && !fShell.isDisposed()) {
+			Display display= fShell.getDisplay();
+			if (!display.isDisposed()) {
+				display.asyncExec(() -> {
+					IJavaElement javaElement= null;
+					if (input instanceof JavaSourceInformationInput) {
+						javaElement= ((JavaSourceInformationInput) input).getJavaElement();
+					}
+					updateViewerConfiguration(javaElement);
+				});
+			}
+		}
 	}
 
-	/*
-	 * @see IInformationControl#setInformation(String)
-	 */
 	@Override
 	public void setInformation(String content) {
+		setContentToViewer(content, fViewer);
+	}
+
+	private void setContentToViewer(String content, JavaSourceViewer viewer) {
 		if (content == null) {
-			fViewer.setInput(null);
+			viewer.setInput(null);
 			return;
 		}
 
 		IDocument doc= new Document(content);
 		JavaPlugin.getDefault().getJavaTextTools().setupJavaDocumentPartitioner(doc, IJavaPartitions.JAVA_PARTITIONING);
-		fViewer.setInput(doc);
+		viewer.setInput(doc);
+	}
+
+	private void updateViewerConfiguration(IJavaElement input) {
+		if (fKindToViewerConfiguration != null) {
+			JavaSourceViewerConfiguration oldViewerConfiguration= fViewerConfiguration;
+			if (JavaModelUtil.isModule(input)) {
+				fViewerConfiguration= fKindToViewerConfiguration.get(SimpleJavaSourceViewerConfiguration.MODULE);
+				if (fViewerConfiguration == null) {
+					IPreferenceStore store= JavaPlugin.getDefault().getCombinedPreferenceStore();
+					fViewerConfiguration= new SimpleJavaSourceViewerConfiguration(JavaPlugin.getDefault().getJavaTextTools().getColorManager(), store, null, IJavaPartitions.JAVA_PARTITIONING, false, true);
+					fKindToViewerConfiguration.put(SimpleJavaSourceViewerConfiguration.MODULE, fViewerConfiguration);
+				}
+			} else {
+				fViewerConfiguration= fKindToViewerConfiguration.get(SimpleJavaSourceViewerConfiguration.STANDARD);
+			}
+			if (fViewerConfiguration != null && !fViewerConfiguration.equals(oldViewerConfiguration)) {
+				IPresentationReconciler pReconciler= fViewerConfiguration.getPresentationReconciler(fViewer);
+				pReconciler.install(fViewer);
+			}
+		}
 	}
 
 	/*
@@ -330,7 +453,7 @@ public class SourceViewerInformationControl implements IInformationControl, IInf
 	 */
 	@Override
 	public void setVisible(boolean visible) {
-			fShell.setVisible(visible);
+		fShell.setVisible(visible);
 	}
 
 	/**
@@ -343,10 +466,6 @@ public class SourceViewerInformationControl implements IInformationControl, IInf
 			fStatusTextFont.dispose();
 		fStatusTextFont= null;
 
-		if (fStatusTextForegroundColor != null && !fStatusTextForegroundColor.isDisposed())
-			fStatusTextForegroundColor.dispose();
-		fStatusTextForegroundColor= null;
-
 		fTextFont= null;
 		fShell= null;
 		fText= null;
@@ -354,12 +473,12 @@ public class SourceViewerInformationControl implements IInformationControl, IInf
 
 	@Override
 	public final void dispose() {
-		if (!fIsSystemBackgroundColor)
-			fBackgroundColor.dispose();
+		disposeSemanticColoring();
 		if (fShell != null && !fShell.isDisposed())
 			fShell.dispose();
 		else
 			widgetDisposed(null);
+		fKindToViewerConfiguration= null;
 	}
 
 	/*
@@ -549,12 +668,7 @@ public class SourceViewerInformationControl implements IInformationControl, IInf
 	 */
 	@Override
 	public IInformationControlCreator getInformationPresenterControlCreator() {
-		return new IInformationControlCreator() {
-			@Override
-			public IInformationControl createInformationControl(Shell parent) {
-				return new SourceViewerInformationControl(parent, true, fOrientation, null);
-			}
-		};
+		return parent -> new SourceViewerInformationControl(parent, null, true, fOrientation, null);
 	}
 
 	/*
@@ -589,10 +703,66 @@ public class SourceViewerInformationControl implements IInformationControl, IInf
 	public Point computeSizeConstraints(int widthInChars, int heightInChars) {
 		GC gc= new GC(fText);
 		gc.setFont(fTextFont);
-		int width= gc.getFontMetrics().getAverageCharWidth();
+		double width= gc.getFontMetrics().getAverageCharacterWidth();
 		int height= fText.getLineHeight(); //https://bugs.eclipse.org/bugs/show_bug.cgi?id=377109
 		gc.dispose();
 
-		return new Point(widthInChars * width, heightInChars * height);
+		return new Point((int) (widthInChars * width), heightInChars * height);
+	}
+
+	protected void setContentFrom(ISourceViewer other) {
+		fViewer.setDocument(other.getDocument());
+		// replicating previously set range indication with workaround for getRangeIndication() returning null
+		IRegion visibleRegion= other.getVisibleRegion();
+		fViewer.setRangeIndication(other.getSelectedRange().x, visibleRegion.getLength(), true);
+		fViewer.setVisibleRegion(visibleRegion.getOffset(), visibleRegion.getLength());
+		fViewer.getTextWidget().setStyleRanges(other.getTextWidget().getStyleRanges());
+	}
+
+	private class SourceViewerSemanticHighlightingManager extends SemanticHighlightingManager {
+		volatile JavaSourceSemanticInformationInput fInput;
+
+		@Override
+		protected SemanticHighlightingReconciler createSemanticHighlightingReconciler() {
+			return new SemanticHighlightingReconciler() {
+
+				@Override
+				protected ITypeRoot getElement() {
+					return fInput == null ? null : fInput.fRootElement;
+				}
+
+				@Override
+				protected boolean registerAsEditorReconcilingListener() {
+					return false;
+				}
+
+				@Override
+				protected boolean registerAsSourceViewerTextInputListener() {
+					return false;
+				}
+			};
+		}
+
+		@Override
+		protected SemanticHighlightingPresenter createSemanticHighlightingPresenter() {
+			return new SemanticHighlightingPresenter() {
+
+				@Override
+				public Runnable createUpdateRunnable(TextPresentation textPresentation, List<Position> addedPositions, List<Position> removedPositions) {
+					Runnable parentRunnable= super.createUpdateRunnable(textPresentation, addedPositions, removedPositions);
+					if (parentRunnable == null) {
+						return null;
+					}
+					return () -> {
+						if (!fShell.isVisible()) {
+							return;
+						}
+						parentRunnable.run(); // applies semantic coloring
+						fInput.postSemanticColoring(fSemanticHighlightingViewer); // then finalizes hidden source viewer content (preserving coloring)
+						setContentFrom(fSemanticHighlightingViewer); // then replaces content of displayed viewer (with coloring)
+					};
+				}
+			};
+		}
 	}
 }

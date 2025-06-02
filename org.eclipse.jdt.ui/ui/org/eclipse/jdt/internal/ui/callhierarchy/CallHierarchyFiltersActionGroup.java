@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *   Jesper Kamstrup Linnet (eclipse@kamstrup-linnet.dk) - initial API and implementation
@@ -18,13 +21,9 @@ import org.eclipse.core.runtime.Assert;
 import org.eclipse.jface.action.Action;
 import org.eclipse.jface.action.IMenuManager;
 import org.eclipse.jface.action.Separator;
-import org.eclipse.jface.viewers.StructuredViewer;
 
 import org.eclipse.ui.IActionBars;
-import org.eclipse.ui.IViewPart;
 import org.eclipse.ui.actions.ActionGroup;
-
-import org.eclipse.jdt.internal.ui.JavaPluginImages;
 
 /**
  * Action group to add the filter actions to a view part's toolbar
@@ -35,39 +34,26 @@ import org.eclipse.jdt.internal.ui.JavaPluginImages;
  */
 public class CallHierarchyFiltersActionGroup extends ActionGroup {
 
-    class ShowFilterDialogAction extends Action {
-        ShowFilterDialogAction() {
-            setText(CallHierarchyMessages.ShowFilterDialogAction_text);
-            setImageDescriptor(JavaPluginImages.DESC_ELCL_FILTER);
-			setDisabledImageDescriptor(JavaPluginImages.DESC_DLCL_FILTER);
-        }
-
-        @Override
-		public void run() {
-            openFiltersDialog();
-        }
-    }
-
     class ShowExpandWithConstructorsDialogAction extends Action {
     	ShowExpandWithConstructorsDialogAction() {
     		setText(CallHierarchyMessages.ShowExpandWithConstructorsDialogAction_text);
     	}
-    	
+
     	@Override
 		public void run() {
     		openExpandWithConstructorsDialog();
     	}
     }
-    
-    private IViewPart fPart;
+
+    private CallHierarchyViewPart fPart;
 
     /**
      * Creates a new <code>CustomFiltersActionGroup</code>.
      *
-     * @param part      the view part that owns this action group
-     * @param viewer    the viewer to be filtered
+	 * @param part the call hierarchy view part
+	 * @param viewer the call hierarchy viewer
      */
-    public CallHierarchyFiltersActionGroup(IViewPart part, StructuredViewer viewer) {
+    public CallHierarchyFiltersActionGroup(CallHierarchyViewPart part, CallHierarchyViewer viewer) {
         Assert.isNotNull(part);
         Assert.isNotNull(viewer);
         fPart= part;
@@ -80,7 +66,7 @@ public class CallHierarchyFiltersActionGroup extends ActionGroup {
 
     private void fillViewMenu(IMenuManager viewMenu) {
         viewMenu.add(new Separator("filters")); //$NON-NLS-1$
-        viewMenu.add(new ShowFilterDialogAction());
+        viewMenu.add(new ShowCallHierarchyFilterDialogAction(fPart, null));
         viewMenu.add(new ShowExpandWithConstructorsDialogAction());
     }
 
@@ -91,13 +77,6 @@ public class CallHierarchyFiltersActionGroup extends ActionGroup {
 
     // ---------- dialog related code ----------
 
-    private void openFiltersDialog() {
-        FiltersDialog dialog= new FiltersDialog(
-            fPart.getViewSite().getShell());
-
-        dialog.open();
-    }
-    
     private void openExpandWithConstructorsDialog() {
     	Shell parentShell= fPart.getViewSite().getShell();
 		new ExpandWithConstructorsDialog(parentShell).open();

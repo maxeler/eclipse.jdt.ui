@@ -1,195 +1,131 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2019 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *   Jesper Kamstrup Linnet (eclipse@kamstrup-linnet.dk) - initial API and implementation
  *          (report 36180: Callers/Callees view)
  *   Stephan Herrmann (stephan@cs.tu-berlin.de):
  *          - bug 75800: [call hierarchy] should allow searches for fields
+ *   Red Hat Inc. - modified to use CallHierarchyCore instance
  *******************************************************************************/
 package org.eclipse.jdt.internal.corext.callhierarchy;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collection;
-import java.util.Iterator;
-import java.util.List;
-import java.util.StringTokenizer;
+import static org.eclipse.jdt.internal.corext.callhierarchy.CallHierarchyCore.PREF_FILTERS_LIST;
+import static org.eclipse.jdt.internal.corext.callhierarchy.CallHierarchyCore.PREF_HIDE_TEST_CODE;
+import static org.eclipse.jdt.internal.corext.callhierarchy.CallHierarchyCore.PREF_SHOW_ALL_CODE;
+import static org.eclipse.jdt.internal.corext.callhierarchy.CallHierarchyCore.PREF_SHOW_TEST_CODE_ONLY;
+import static org.eclipse.jdt.internal.corext.callhierarchy.CallHierarchyCore.PREF_USE_FILTERS;
+import static org.eclipse.jdt.internal.corext.callhierarchy.CallHierarchyCore.PREF_USE_IMPLEMENTORS;
 
-import org.eclipse.core.runtime.NullProgressMonitor;
+import java.util.Collection;
+import java.util.List;
 
 import org.eclipse.jface.preference.IPreferenceStore;
 
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IMember;
 import org.eclipse.jdt.core.IMethod;
-import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.core.ITypeRoot;
 import org.eclipse.jdt.core.JavaModelException;
 import org.eclipse.jdt.core.dom.ASTParser;
 import org.eclipse.jdt.core.dom.CompilationUnit;
 import org.eclipse.jdt.core.search.IJavaSearchScope;
-import org.eclipse.jdt.core.search.SearchEngine;
 
-import org.eclipse.jdt.internal.corext.refactoring.util.JavaElementUtil;
+import org.eclipse.jdt.internal.corext.dom.IASTSharedValues;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
-import org.eclipse.jdt.internal.ui.javaeditor.ASTProvider;
 import org.eclipse.jdt.internal.ui.util.StringMatcher;
 
-public class CallHierarchy {
-    private static final String PREF_USE_IMPLEMENTORS= "PREF_USE_IMPLEMENTORS"; //$NON-NLS-1$
-    private static final String PREF_USE_FILTERS = "PREF_USE_FILTERS"; //$NON-NLS-1$
-    private static final String PREF_FILTERS_LIST = "PREF_FILTERS_LIST"; //$NON-NLS-1$
 
-    private static final String DEFAULT_IGNORE_FILTERS = "java.*,javax.*"; //$NON-NLS-1$
+public class CallHierarchy {
+
     private static CallHierarchy fgInstance;
-    private IJavaSearchScope fSearchScope;
-    private StringMatcher[] fFilters;
+    private CallHierarchyCore fgCallHierarchyCore;
+
+    private CallHierarchy() {
+        fgCallHierarchyCore = CallHierarchyCore.getDefault();
+    }
 
     public static CallHierarchy getDefault() {
         if (fgInstance == null) {
             fgInstance = new CallHierarchy();
         }
-
         return fgInstance;
+    }
+
+    public void setShowAll(boolean value) {
+        IPreferenceStore settings = JavaPlugin.getDefault().getPreferenceStore();
+        settings.setValue(PREF_SHOW_ALL_CODE, value);
+    }
+
+    public void setHideTestCode(boolean value) {
+        IPreferenceStore settings = JavaPlugin.getDefault().getPreferenceStore();
+        settings.setValue(PREF_HIDE_TEST_CODE, value);
+    }
+
+    public void setShowTestCode(boolean value) {
+        IPreferenceStore settings = JavaPlugin.getDefault().getPreferenceStore();
+        settings.setValue(PREF_SHOW_TEST_CODE_ONLY, value);
     }
 
     public boolean isSearchUsingImplementorsEnabled() {
         IPreferenceStore settings = JavaPlugin.getDefault().getPreferenceStore();
-
         return settings.getBoolean(PREF_USE_IMPLEMENTORS);
     }
 
-    public void setSearchUsingImplementorsEnabled(boolean enabled) {
+    public static void setSearchUsingImplementorsEnabled(boolean enabled) {
         IPreferenceStore settings = JavaPlugin.getDefault().getPreferenceStore();
 
         settings.setValue(PREF_USE_IMPLEMENTORS, enabled);
     }
 
     public Collection<IJavaElement> getImplementingMethods(IMethod method) {
-        if (isSearchUsingImplementorsEnabled()) {
-            IJavaElement[] result = Implementors.getInstance().searchForImplementors(new IJavaElement[] {
-                        method
-                    }, new NullProgressMonitor());
-
-            if ((result != null) && (result.length > 0)) {
-                return Arrays.asList(result);
-            }
-        }
-
-        return new ArrayList<>(0);
+        return fgCallHierarchyCore.getImplementingMethods(method);
     }
 
     public Collection<IJavaElement> getInterfaceMethods(IMethod method) {
-        if (isSearchUsingImplementorsEnabled()) {
-            IJavaElement[] result = Implementors.getInstance().searchForInterfaces(new IJavaElement[] {
-                        method
-                    }, new NullProgressMonitor());
-
-            if ((result != null) && (result.length > 0)) {
-                return Arrays.asList(result);
-            }
-        }
-
-        return new ArrayList<>(0);
+        return fgCallHierarchyCore.getInterfaceMethods(method);
     }
 
     public MethodWrapper[] getCallerRoots(IMember[] members) {
-    	return getRoots(members, true);
+        return fgCallHierarchyCore.getCallerRoots(members);
     }
 
     public MethodWrapper[] getCalleeRoots(IMember[] members) {
-    	return getRoots(members, false);
+        return fgCallHierarchyCore.getCalleeRoots(members);
     }
 
-	private MethodWrapper[] getRoots(IMember[] members, boolean callers) {
-		ArrayList<MethodWrapper> roots= new ArrayList<>();
-    	for (int i= 0; i < members.length; i++) {
-			IMember member= members[i];
-			if (member instanceof IType) {
-				IType type= (IType) member;
-				try {
-					if (! type.isAnonymous()) {
-						IMethod[] constructors= JavaElementUtil.getAllConstructors(type);
-						if (constructors.length == 0) {
-							addRoot(member, roots, callers); // IType is a stand-in for the non-existing default constructor
-						} else {
-							for (int j= 0; j < constructors.length; j++) {
-								IMethod constructor= constructors[j];
-								addRoot(constructor, roots, callers);
-							}
-						}
-					} else {
-						addRoot(member, roots, callers);
-					}
-				} catch (JavaModelException e) {
-					JavaPlugin.log(e);
-				}
-			} else {
-				addRoot(member, roots, callers);
-			}
-		}
-    	return roots.toArray(new MethodWrapper[roots.size()]);
-	}
-
-	private void addRoot(IMember member, ArrayList<MethodWrapper> roots, boolean callers) {
-		MethodCall methodCall= new MethodCall(member);
-		MethodWrapper root;
-		if (callers) {
-			root= new CallerMethodWrapper(null, methodCall);
-		} else {
-			root= new CalleeMethodWrapper(null, methodCall);
-		}
-		roots.add(root);
-	}
-
     public static CallLocation getCallLocation(Object element) {
-        CallLocation callLocation = null;
-
-        if (element instanceof MethodWrapper) {
-            MethodWrapper methodWrapper = (MethodWrapper) element;
-            MethodCall methodCall = methodWrapper.getMethodCall();
-
-            if (methodCall != null) {
-                callLocation = methodCall.getFirstCallLocation();
-            }
-        } else if (element instanceof CallLocation) {
-            callLocation = (CallLocation) element;
-        }
-
-        return callLocation;
+        return CallHierarchyCore.getCallLocation(element);
     }
 
     public IJavaSearchScope getSearchScope() {
-        if (fSearchScope == null) {
-            fSearchScope= SearchEngine.createWorkspaceScope();
-        }
-
-        return fSearchScope;
+        return fgCallHierarchyCore.getSearchScope();
     }
 
     public void setSearchScope(IJavaSearchScope searchScope) {
-        this.fSearchScope = searchScope;
+        fgCallHierarchyCore.setSearchScope(searchScope);
     }
 
-	/**
-	 * Checks whether the fully qualified name is ignored by the set filters.
-	 *
-	 * @param fullyQualifiedName the fully qualified name
-	 *
-	 * @return <code>true</code> if the fully qualified name is ignored
-	 */
+    /**
+     * Checks whether the fully qualified name is ignored by the set filters.
+     *
+     * @param fullyQualifiedName the fully qualified name
+     *
+     * @return <code>true</code> if the fully qualified name is ignored
+     */
     public boolean isIgnored(String fullyQualifiedName) {
-        if ((getIgnoreFilters() != null) && (getIgnoreFilters().length > 0)) {
-            for (int i = 0; i < getIgnoreFilters().length; i++) {
-                String fullyQualifiedName1 = fullyQualifiedName;
-
-                if (getIgnoreFilters()[i].match(fullyQualifiedName1)) {
+        StringMatcher[] ignoreFilters= getIgnoreFilters();
+        if (ignoreFilters != null) {
+            for (StringMatcher ignoreFilter : ignoreFilters) {
+                if (ignoreFilter.match(fullyQualifiedName)) {
                     return true;
                 }
             }
@@ -202,6 +138,22 @@ public class CallHierarchy {
         IPreferenceStore settings = JavaPlugin.getDefault().getPreferenceStore();
         return settings.getBoolean(PREF_USE_FILTERS);
     }
+
+    public boolean isShowAll() {
+        IPreferenceStore settings = JavaPlugin.getDefault().getPreferenceStore();
+        return settings.getBoolean(PREF_SHOW_ALL_CODE);
+    }
+
+    public boolean isHideTestCode() {
+    	IPreferenceStore settings = JavaPlugin.getDefault().getPreferenceStore();
+        return settings.getBoolean(PREF_HIDE_TEST_CODE);
+    }
+
+    public boolean isShowTestCode() {
+    	IPreferenceStore settings = JavaPlugin.getDefault().getPreferenceStore();
+        return settings.getBoolean(PREF_SHOW_TEST_CODE_ONLY);
+    }
+
 
     public void setFilterEnabled(boolean filterEnabled) {
         IPreferenceStore settings = JavaPlugin.getDefault().getPreferenceStore();
@@ -219,7 +171,7 @@ public class CallHierarchy {
     }
 
     public void setFilters(String filters) {
-        fFilters = null;
+        fgCallHierarchyCore.resetFilters();
 
         IPreferenceStore settings = JavaPlugin.getDefault().getPreferenceStore();
         settings.setValue(PREF_FILTERS_LIST, filters);
@@ -231,60 +183,18 @@ public class CallHierarchy {
      * @return StringMatcher[]
      */
     private StringMatcher[] getIgnoreFilters() {
-        if (fFilters == null) {
-            String filterString = null;
-
-            if (isFilterEnabled()) {
-                filterString = getFilters();
-
-                if (filterString == null) {
-                    filterString = DEFAULT_IGNORE_FILTERS;
-                }
-            }
-
-            if (filterString != null) {
-                fFilters = parseList(filterString);
-            } else {
-                fFilters = null;
-            }
-        }
-
-        return fFilters;
+    	return fgCallHierarchyCore.getIgnoreFilters();
     }
 
     public static boolean arePossibleInputElements(List<?> elements) {
-		if (elements.size() < 1)
-			return false;
-		for (Iterator<?> iter= elements.iterator(); iter.hasNext();) {
-			if (! isPossibleInputElement(iter.next()))
-				return false;
-		}
-		return true;
+        return CallHierarchyCore.arePossibleInputElements(elements);
 	}
 
-	/**
-	 * Parses the comma separated string into an array of {@link StringMatcher} objects.
-	 *
-	 * @param listString the string to parse
-	 * @return an array of {@link StringMatcher} objects
-	 */
-    private static StringMatcher[] parseList(String listString) {
-        List<StringMatcher> list = new ArrayList<>(10);
-        StringTokenizer tokenizer = new StringTokenizer(listString, ","); //$NON-NLS-1$
-
-        while (tokenizer.hasMoreTokens()) {
-            String textFilter = tokenizer.nextToken().trim();
-            list.add(new StringMatcher(textFilter, false, false));
-        }
-
-        return list.toArray(new StringMatcher[list.size()]);
-    }
-
-    static CompilationUnit getCompilationUnitNode(IMember member, boolean resolveBindings) {
+	static CompilationUnit getCompilationUnitNode(IMember member, boolean resolveBindings) {
     	ITypeRoot typeRoot= member.getTypeRoot();
         try {
 	    	if (typeRoot.exists() && typeRoot.getBuffer() != null) {
-				ASTParser parser= ASTParser.newParser(ASTProvider.SHARED_AST_LEVEL);
+				ASTParser parser= ASTParser.newParser(IASTSharedValues.SHARED_AST_LEVEL);
 				parser.setSource(typeRoot);
 				parser.setResolveBindings(resolveBindings);
 				return (CompilationUnit) parser.createAST(null);
@@ -296,18 +206,6 @@ public class CallHierarchy {
     }
 
     public static boolean isPossibleInputElement(Object element){
-    	if (! (element instanceof IMember))
-    		return false;
-
-    	if (element instanceof IType) {
-			IType type= (IType) element;
-			try {
-				return type.isClass() || type.isEnum();
-			} catch (JavaModelException e) {
-				return false;
-			}
-		}
-
-    	return true;
+        return CallHierarchyCore.isPossibleInputElement(element);
     }
 }

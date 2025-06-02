@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2005, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -58,7 +61,7 @@ final class SpecificContentAssistAction extends Action implements IUpdate {
 
 	/**
 	 * Creates a new action for a certain proposal category.
-	 * 
+	 *
 	 * @param category the completion proposal category
 	 */
 	public SpecificContentAssistAction(CompletionProposalCategory category) {
@@ -104,15 +107,15 @@ final class SpecificContentAssistAction extends Action implements IUpdate {
 	private boolean computeEnablement(ITextEditor editor) {
 		if (editor == null)
 			return false;
-		
+
 		ITextOperationTarget target= editor.getAdapter(ITextOperationTarget.class);
 		if (target == null || ! target.canDoOperation(ISourceViewer.CONTENTASSIST_PROPOSALS))
 			return false;
-		
+
 		IJavaProject javaProject = EditorUtility.getJavaProject(editor.getEditorInput());
 		if (! fCategory.matches(javaProject))
 			return false;
-		
+
 		ISelection selection= editor.getSelectionProvider().getSelection();
 		return isValidSelection(selection);
 	}

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2005, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -29,11 +32,11 @@ import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.FileLocator;
 import org.eclipse.core.runtime.IConfigurationElement;
 import org.eclipse.core.runtime.IExtension;
+import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.Path;
 import org.eclipse.core.runtime.Platform;
 import org.eclipse.core.runtime.Status;
-import org.eclipse.core.runtime.SubProgressMonitor;
 
 import org.eclipse.jface.action.LegacyActionTools;
 import org.eclipse.jface.resource.ImageDescriptor;
@@ -65,7 +68,7 @@ public final class CompletionProposalCategory {
 	private final IConfigurationElement fElement;
 	/** The image descriptor for this category, or <code>null</code> if none specified. */
 	private final ImageDescriptor fImage;
-	
+
 	/** The enablement expression for this category, or <code>null</code> if none specified. */
 	private final Expression fEnablementExpression;
 
@@ -81,7 +84,7 @@ public final class CompletionProposalCategory {
 	 * Flag indicating whether any completion engine associated with this category requests
 	 * resorting of its proposals after filtering is triggered. Filtering is, e.g., triggered when a
 	 * user continues typing with an open completion window.
-	 * 
+	 *
 	 * @since 3.8
 	 */
 	private boolean fNeedsSortingAfterFiltering;
@@ -97,7 +100,7 @@ public final class CompletionProposalCategory {
 			fName= fId;
 		else
 			fName= name;
-		
+
 		IConfigurationElement[] children= fElement.getChildren(ExpressionTagNames.ENABLEMENT);
 		if (children.length == 1) {
 			ExpressionConverter parser= ExpressionConverter.getDefault();
@@ -106,7 +109,7 @@ public final class CompletionProposalCategory {
 		else {
 			fEnablementExpression = null;
 		}
-		
+
 		String icon= element.getAttribute(ICON);
 		ImageDescriptor img= null;
 		if (icon != null) {
@@ -172,7 +175,7 @@ public final class CompletionProposalCategory {
 
 	/**
 	 * Returns the enablement element of the described extension.
-	 * 
+	 *
 	 * @return the enablement expression or <code>null</code> if it is not specified
 	 * @since 3.8.1
 	 */
@@ -286,10 +289,10 @@ public final class CompletionProposalCategory {
 	public void setSortOrder(int sortOrder) {
 		fSortOrder= sortOrder;
 	}
-	
+
 	/**
 	 * Determines if the project matches any enablement expression defined on the extension.
-	 * 
+	 *
 	 * @param javaProject the Java project against which to test the enablement expression, can be
 	 *            <code>null</code>
 	 * @return <code>true</code> if any enablement expression matches the given project or if the
@@ -301,11 +304,11 @@ public final class CompletionProposalCategory {
 		if (fEnablementExpression == null) {
 			return true;
 		}
-		
+
 		if (javaProject == null) {
 			return false;
 		}
-		
+
 		try {
 			EvaluationContext evalContext= new EvaluationContext(null, javaProject);
 			evalContext.addVariable("project", javaProject); //$NON-NLS-1$
@@ -313,7 +316,7 @@ public final class CompletionProposalCategory {
 		} catch (CoreException e) {
 			JavaPlugin.log(e);
 		}
-		
+
 		return false;
 	}
 
@@ -328,7 +331,7 @@ public final class CompletionProposalCategory {
 	 * @return the list of computed completion proposals (element type:
 	 *         {@link org.eclipse.jface.text.contentassist.ICompletionProposal})
 	 */
-	public List<ICompletionProposal> computeCompletionProposals(ContentAssistInvocationContext context, String partition, SubProgressMonitor monitor) {
+	public List<ICompletionProposal> computeCompletionProposals(ContentAssistInvocationContext context, String partition, IProgressMonitor monitor) {
 		fLastError= null;
 		List<ICompletionProposal> result= new ArrayList<>();
 		List<CompletionProposalComputerDescriptor> descriptors= new ArrayList<>(fRegistry.getProposalComputerDescriptors(partition));
@@ -352,7 +355,7 @@ public final class CompletionProposalCategory {
 	 * @return the list of computed context information objects (element type:
 	 *         {@link org.eclipse.jface.text.contentassist.IContextInformation})
 	 */
-	public List<IContextInformation> computeContextInformation(ContentAssistInvocationContext context, String partition, SubProgressMonitor monitor) {
+	public List<IContextInformation> computeContextInformation(ContentAssistInvocationContext context, String partition, IProgressMonitor monitor) {
 		fLastError= null;
 		List<IContextInformation> result= new ArrayList<>();
 		List<CompletionProposalComputerDescriptor> descriptors= new ArrayList<>(fRegistry.getProposalComputerDescriptors(partition));
@@ -406,7 +409,7 @@ public final class CompletionProposalCategory {
 	/**
 	 * Returns whether any completion proposal computer associated with this category requires
 	 * proposals to be sorted again after filtering.
-	 * 
+	 *
 	 * @return <code>true</code> if any completion proposal computer in this category requires
 	 *         proposals to be sorted.
 	 */

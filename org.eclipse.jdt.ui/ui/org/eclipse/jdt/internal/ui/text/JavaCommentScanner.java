@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -90,10 +93,9 @@ public class JavaCommentScanner extends AbstractJavaScanner{
 		}
 
 		public synchronized void addTaskTags(String value) {
-			String[] tasks= split(value, ","); //$NON-NLS-1$
-			for (int i= 0; i < tasks.length; i++) {
-				if (tasks[i].length() > 0) {
-					addWord(tasks[i], fToken);
+			for (String task : split(value, ",")) { //$NON-NLS-1$
+				if (task.length() > 0) {
+					addWord(task, fToken);
 				}
 			}
 		}
@@ -221,8 +223,8 @@ public class JavaCommentScanner extends AbstractJavaScanner{
 		List<WordMatcher> matchers= createMatchers();
 		if (matchers.size() > 0) {
 			CombinedWordRule combinedWordRule= new CombinedWordRule(new AtJavaIdentifierDetector(), defaultToken);
-			for (int i= 0, n= matchers.size(); i < n; i++)
-				combinedWordRule.addWordMatcher(matchers.get(i));
+			for (WordMatcher matcher : matchers)
+				combinedWordRule.addWordMatcher(matcher);
 			list.add(combinedWordRule);
 		}
 
@@ -264,7 +266,7 @@ public class JavaCommentScanner extends AbstractJavaScanner{
 	 */
 	@Override
 	public boolean affectsBehavior(PropertyChangeEvent event) {
-		return event.getProperty().equals(COMPILER_TASK_TAGS) || event.getProperty().equals(COMPILER_TASK_CASE_SENSITIVE) || super.affectsBehavior(event);
+		return COMPILER_TASK_TAGS.equals(event.getProperty()) || COMPILER_TASK_CASE_SENSITIVE.equals(event.getProperty()) || super.affectsBehavior(event);
 	}
 
 	/*
@@ -272,7 +274,7 @@ public class JavaCommentScanner extends AbstractJavaScanner{
 	 */
 	@Override
 	public void adaptToPreferenceChange(PropertyChangeEvent event) {
-		if (fTaskTagMatcher != null && event.getProperty().equals(COMPILER_TASK_TAGS)) {
+		if (fTaskTagMatcher != null && COMPILER_TASK_TAGS.equals(event.getProperty())) {
 			Object value= event.getNewValue();
 			if (value instanceof String) {
 				synchronized (fTaskTagMatcher) {
@@ -280,7 +282,7 @@ public class JavaCommentScanner extends AbstractJavaScanner{
 					fTaskTagMatcher.addTaskTags((String) value);
 				}
 			}
-		} else if (fTaskTagMatcher != null && event.getProperty().equals(COMPILER_TASK_CASE_SENSITIVE)) {
+		} else if (fTaskTagMatcher != null && COMPILER_TASK_CASE_SENSITIVE.equals(event.getProperty())) {
 			Object value= event.getNewValue();
 			if (value instanceof String)
 				fTaskTagMatcher.setCaseSensitive(ENABLED.equals(value));

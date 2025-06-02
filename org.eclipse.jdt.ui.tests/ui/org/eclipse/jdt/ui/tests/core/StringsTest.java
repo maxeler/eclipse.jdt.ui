@@ -1,28 +1,27 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.ui.tests.core;
 
-import junit.framework.Test;
-import junit.framework.TestCase;
-import junit.framework.TestSuite;
+import static org.junit.Assert.assertEquals;
 
-import org.eclipse.jdt.internal.corext.util.Strings;
+import org.junit.Test;
 
-public class StringsTest extends TestCase {
+import org.eclipse.jdt.internal.core.manipulation.util.Strings;
 
-	public static Test suite() {
-		return new TestSuite(StringsTest.class);
-	}
-
-	public void testRemoveTrailingCharacters() {
+public class StringsTest {
+	@Test
+	public void removeTrailingCharacters() {
 		assertEquals("x", Strings.removeTrailingCharacters("x", ','));
 		assertEquals("x,y", Strings.removeTrailingCharacters("x,y", ','));
 		assertEquals("x", Strings.removeTrailingCharacters("x,", ','));

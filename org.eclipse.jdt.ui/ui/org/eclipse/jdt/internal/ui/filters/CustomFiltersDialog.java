@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2017 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -37,15 +40,11 @@ import org.eclipse.core.runtime.Assert;
 
 import org.eclipse.jface.dialogs.IDialogConstants;
 import org.eclipse.jface.viewers.ArrayContentProvider;
-import org.eclipse.jface.viewers.CheckStateChangedEvent;
 import org.eclipse.jface.viewers.CheckboxTableViewer;
-import org.eclipse.jface.viewers.ICheckStateListener;
 import org.eclipse.jface.viewers.ILabelProvider;
 import org.eclipse.jface.viewers.ISelection;
-import org.eclipse.jface.viewers.ISelectionChangedListener;
 import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.jface.viewers.LabelProvider;
-import org.eclipse.jface.viewers.SelectionChangedEvent;
 
 import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.dialogs.SelectionDialog;
@@ -183,10 +182,10 @@ public class CustomFiltersDialog extends SelectionDialog {
 		fCheckBoxList.getTable().setLayoutData(data);
 
 		fCheckBoxList.setLabelProvider(createLabelPrivder());
-		fCheckBoxList.setContentProvider(new ArrayContentProvider());
+		fCheckBoxList.setContentProvider(ArrayContentProvider.getInstance());
 		Arrays.sort(fBuiltInFilters);
 		fCheckBoxList.setInput(fBuiltInFilters);
-		setInitialSelections(getEnabledFilterDescriptors());
+		setInitialSelections((Object[]) getEnabledFilterDescriptors());
 
 		List<Object[]> initialSelection= getInitialElementSelections();
 		if (initialSelection != null && !initialSelection.isEmpty())
@@ -200,31 +199,23 @@ public class CustomFiltersDialog extends SelectionDialog {
 		data = new GridData(GridData.FILL_HORIZONTAL);
 		data.heightHint= convertHeightInCharsToPixels(3);
 		description.setLayoutData(data);
-		fCheckBoxList.addSelectionChangedListener(new ISelectionChangedListener() {
-			@Override
-			public void selectionChanged(SelectionChangedEvent event) {
-				ISelection selection= event.getSelection();
-				if (selection instanceof IStructuredSelection) {
-					Object selectedElement= ((IStructuredSelection)selection).getFirstElement();
-					if (selectedElement instanceof FilterDescriptor)
-						description.setText(((FilterDescriptor)selectedElement).getDescription());
-				}
+		fCheckBoxList.addSelectionChangedListener(event -> {
+			ISelection selection= event.getSelection();
+			if (selection instanceof IStructuredSelection) {
+				Object selectedElement= ((IStructuredSelection)selection).getFirstElement();
+				if (selectedElement instanceof FilterDescriptor)
+					description.setText(((FilterDescriptor)selectedElement).getDescription());
 			}
 		});
-		fCheckBoxList.addCheckStateListener(new ICheckStateListener() {
-			/*
-			 * @see org.eclipse.jface.viewers.ICheckStateListener#checkStateChanged(org.eclipse.jface.viewers.CheckStateChangedEvent)
-			 */
-			@Override
-			public void checkStateChanged(CheckStateChangedEvent event) {
-				Object element= event.getElement();
-				if (element instanceof FilterDescriptor) {
-					// renew if already touched
-					if (fFilterDescriptorChangeHistory.contains(element))
-						fFilterDescriptorChangeHistory.remove(element);
-					fFilterDescriptorChangeHistory.push((FilterDescriptor) element);
-				}
-			}});
+		fCheckBoxList.addCheckStateListener(event -> {
+			Object element= event.getElement();
+			if (element instanceof FilterDescriptor) {
+				// renew if already touched
+				if (fFilterDescriptorChangeHistory.contains(element))
+					fFilterDescriptorChangeHistory.remove(element);
+				fFilterDescriptorChangeHistory.push((FilterDescriptor) element);
+			}
+		});
 
 		addSelectionButtons(parent);
 	}
@@ -247,8 +238,9 @@ public class CustomFiltersDialog extends SelectionDialog {
 			public void widgetSelected(SelectionEvent e) {
 				fCheckBoxList.setAllChecked(true);
 				fFilterDescriptorChangeHistory.clear();
-				for (int i= 0; i < fBuiltInFilters.length; i++)
-					fFilterDescriptorChangeHistory.push(fBuiltInFilters[i]);
+				for (FilterDescriptor builtInFilter : fBuiltInFilters) {
+					fFilterDescriptorChangeHistory.push(builtInFilter);
+				}
 			}
 		};
 		selectButton.addSelectionListener(listener);
@@ -262,8 +254,9 @@ public class CustomFiltersDialog extends SelectionDialog {
 			public void widgetSelected(SelectionEvent e) {
 				fCheckBoxList.setAllChecked(false);
 				fFilterDescriptorChangeHistory.clear();
-				for (int i= 0; i < fBuiltInFilters.length; i++)
-					fFilterDescriptorChangeHistory.push(fBuiltInFilters[i]);
+				for (FilterDescriptor builtInFilter : fBuiltInFilters) {
+					fFilterDescriptorChangeHistory.push(builtInFilter);
+				}
 			}
 		};
 		deselectButton.addSelectionListener(listener);
@@ -279,9 +272,9 @@ public class CustomFiltersDialog extends SelectionDialog {
 	protected void okPressed() {
 		if (fBuiltInFilters != null) {
 			ArrayList<FilterDescriptor> result= new ArrayList<>();
-			for (int i= 0; i < fBuiltInFilters.length; ++i) {
-				if (fCheckBoxList.getChecked(fBuiltInFilters[i]))
-					result.add(fBuiltInFilters[i]);
+			for (FilterDescriptor fBuiltInFilter : fBuiltInFilters) {
+				if (fCheckBoxList.getChecked(fBuiltInFilter))
+					result.add(fBuiltInFilter);
 			}
 			setResult(result);
 		}
@@ -333,8 +326,9 @@ public class CustomFiltersDialog extends SelectionDialog {
 	public String[] getEnabledFilterIds() {
 		Object[] result= getResult();
 		Set<String> enabledIds= new HashSet<>(result.length);
-		for (int i= 0; i < result.length; i++)
-			enabledIds.add(((FilterDescriptor)result[i]).getId());
+		for (Object r : result) {
+			enabledIds.add(((FilterDescriptor) r).getId());
+		}
 		return enabledIds.toArray(new String[enabledIds.size()]);
 	}
 
@@ -357,10 +351,11 @@ public class CustomFiltersDialog extends SelectionDialog {
 		FilterDescriptor[] filterDescs= fBuiltInFilters;
 		List<FilterDescriptor> result= new ArrayList<>(filterDescs.length);
 		List<String> enabledFilterIds= Arrays.asList(fEnabledFilterIds);
-		for (int i= 0; i < filterDescs.length; i++) {
-			String id= filterDescs[i].getId();
-			if (enabledFilterIds.contains(id))
-				result.add(filterDescs[i]);
+		for (FilterDescriptor filterDesc : filterDescs) {
+			String id= filterDesc.getId();
+			if (enabledFilterIds.contains(id)) {
+				result.add(filterDesc);
+			}
 		}
 		return result.toArray(new FilterDescriptor[result.size()]);
 	}
@@ -404,7 +399,7 @@ public class CustomFiltersDialog extends SelectionDialog {
 
 	public static String convertToString(String[] patterns, String separator) {
 		int length= patterns.length;
-		StringBuffer strBuf= new StringBuffer();
+		StringBuilder strBuf= new StringBuilder();
 		if (length > 0)
 			strBuf.append(escapeSeparator(patterns[0], separator));
 		else
@@ -420,9 +415,8 @@ public class CustomFiltersDialog extends SelectionDialog {
 
 	private static String escapeSeparator(String pattern, String separator) {
 		int length= pattern.length();
-		StringBuffer buf= new StringBuffer(length);
-		for (int i= 0; i < length; i++) {
-			char ch= pattern.charAt(i);
+		StringBuilder buf= new StringBuilder(length);
+		for (char ch : pattern.toCharArray()) {
 			if (separator.equals(String.valueOf(ch)))
 				buf.append(ch);
 			buf.append(ch);

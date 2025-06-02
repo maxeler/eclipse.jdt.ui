@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -53,7 +56,6 @@ import org.eclipse.jface.text.DocumentCommand;
 import org.eclipse.jface.text.DocumentEvent;
 import org.eclipse.jface.text.IDocument;
 import org.eclipse.jface.text.IDocumentExtension;
-import org.eclipse.jface.text.IDocumentListener;
 import org.eclipse.jface.text.IPositionUpdater;
 import org.eclipse.jface.text.IRegion;
 import org.eclipse.jface.text.ITextOperationTarget;
@@ -112,6 +114,7 @@ import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
 import org.eclipse.jdt.core.dom.CompilationUnit;
 import org.eclipse.jdt.core.formatter.DefaultCodeFormatterConstants;
+import org.eclipse.jdt.core.manipulation.CoreASTProvider;
 
 import org.eclipse.jdt.internal.corext.fix.CleanUpPreferenceUtil;
 import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
@@ -134,8 +137,10 @@ import org.eclipse.jdt.internal.ui.actions.RemoveBlockCommentAction;
 import org.eclipse.jdt.internal.ui.actions.SurroundWithActionGroup;
 import org.eclipse.jdt.internal.ui.compare.LocalHistoryActionGroup;
 import org.eclipse.jdt.internal.ui.preferences.SaveParticipantPreferencePage;
+import org.eclipse.jdt.internal.ui.preferences.formatter.FormatterProfileManager;
 import org.eclipse.jdt.internal.ui.text.ContentAssistPreference;
 import org.eclipse.jdt.internal.ui.text.JavaHeuristicScanner;
+import org.eclipse.jdt.internal.ui.text.JavaReconciler;
 import org.eclipse.jdt.internal.ui.text.SmartBackspaceManager;
 import org.eclipse.jdt.internal.ui.text.Symbols;
 import org.eclipse.jdt.internal.ui.text.correction.CorrectionCommandInstaller;
@@ -236,9 +241,10 @@ public class CompilationUnitEditor extends JavaEditor implements IJavaReconcilin
 			if (javaProject == null)
 				preferences= new HashMap<>(JavaCore.getOptions());
 			else
-				preferences= new HashMap<>(javaProject.getOptions(true));
+				preferences= FormatterProfileManager.getProjectSettings(javaProject);
 
 			context.setProperty(FormattingContextProperties.CONTEXT_PREFERENCES, preferences);
+			context.setProperty(JavaFormattingContext.KEY_SOURCE_PATH, inputJavaElement != null ? inputJavaElement.getPath().toString() : null);
 
 			return context;
 		}
@@ -283,7 +289,7 @@ public class CompilationUnitEditor extends JavaEditor implements IJavaReconcilin
 						if (document.getChar(offset - 1) == '{')
 							return new ExitFlags(ILinkedModeListener.EXIT_ALL, true);
 
-						// see bug 308217: while overriding a method and using '(' followed by parameter type to filter the content assist proposals, if ')' is added 
+						// see bug 308217: while overriding a method and using '(' followed by parameter type to filter the content assist proposals, if ')' is added
 						// automatically on typing '(', pressing return key should not result in jumping after ')' instead of applying the selected proposal.
 						if (document.getChar(offset) == ')' && sourceViewer instanceof AdaptedSourceViewer && ((AdaptedSourceViewer) sourceViewer).getContentAssistant() instanceof ContentAssistant) {
 							ContentAssistant contentAssistant= (ContentAssistant) ((AdaptedSourceViewer) sourceViewer).getContentAssistant();
@@ -351,9 +357,7 @@ public class CompilationUnitEditor extends JavaEditor implements IJavaReconcilin
 			try {
 				Position[] positions= event.getDocument().getPositions(fCategory);
 
-				for (int i= 0; i != positions.length; i++) {
-
-					Position position= positions[i];
+				for (Position position : positions) {
 
 					if (position.isDeleted())
 						continue;
@@ -399,7 +403,6 @@ public class CompilationUnitEditor extends JavaEditor implements IJavaReconcilin
 
 		private boolean fCloseBrackets= true;
 		private boolean fCloseStrings= true;
-		private boolean fCloseAngularBrackets= true;
 		private final String CATEGORY= toString();
 		private final IPositionUpdater fUpdater= new ExclusivePositionUpdater(CATEGORY);
 		private final Stack<BracketLevel> fBracketLevelStack= new Stack<>();
@@ -412,25 +415,20 @@ public class CompilationUnitEditor extends JavaEditor implements IJavaReconcilin
 			fCloseStrings= enabled;
 		}
 
-		public void setCloseAngularBracketsEnabled(boolean enabled) {
-			fCloseAngularBrackets= enabled;
-		}
-
 		private boolean isTypeArgumentStart(String identifier) {
 			return identifier.length() > 0
 					&& Character.isUpperCase(identifier.charAt(0));
 		}
-		
+
 		private boolean isAngularIntroducer(String identifier) {
 			return identifier.length() > 0
 					&& (Character.isUpperCase(identifier.charAt(0))
 							|| identifier.startsWith("final") //$NON-NLS-1$
 							|| identifier.startsWith("public") //$NON-NLS-1$
-							|| identifier.startsWith("public") //$NON-NLS-1$
 							|| identifier.startsWith("protected") //$NON-NLS-1$
 							|| identifier.startsWith("private")); //$NON-NLS-1$
 		}
-		
+
 		private boolean isMultilineSelection() {
 			ISelection selection= getSelectionProvider().getSelection();
 			if (selection instanceof ITextSelection) {
@@ -478,6 +476,10 @@ public class CompilationUnitEditor extends JavaEditor implements IJavaReconcilin
 				int prevTokenOffset= scanner.getPosition() + 1;
 				String previous= prevToken == Symbols.TokenEOF ? null : document.get(prevTokenOffset, offset - prevTokenOffset).trim();
 
+				ICompilationUnit cu= (ICompilationUnit)getInputJavaElement();
+				IJavaProject project= cu.getJavaProject();
+				boolean textBlockSupported= JavaModelUtil.is15OrHigher(project);
+
 				switch (event.character) {
 					case '(':
 						if (!fCloseBrackets
@@ -488,7 +490,7 @@ public class CompilationUnitEditor extends JavaEditor implements IJavaReconcilin
 						break;
 
 					case '<':
-						if (!(fCloseAngularBrackets && fCloseBrackets)
+						if (!fCloseBrackets
 								|| nextToken == Symbols.TokenLESSTHAN
 								|| nextToken == Symbols.TokenQUESTIONMARK
 								|| nextToken == Symbols.TokenIDENT && isTypeArgumentStart(next)
@@ -515,7 +517,8 @@ public class CompilationUnitEditor extends JavaEditor implements IJavaReconcilin
 								|| nextToken == Symbols.TokenIDENT
 								|| prevToken == Symbols.TokenIDENT
 								|| next != null && next.length() > 1
-								|| previous != null && previous.length() > 1)
+								|| previous != null && previous.length() > 1
+								|| textBlockSupported && previous == null && offset > 2 && document.get(offset - 2, 2).equals("\"\"")) //$NON-NLS-1$
 							return;
 						break;
 
@@ -524,15 +527,14 @@ public class CompilationUnitEditor extends JavaEditor implements IJavaReconcilin
 				}
 
 				ITypedRegion partition= TextUtilities.getPartition(document, IJavaPartitions.JAVA_PARTITIONING, offset, true);
-				if (!IDocument.DEFAULT_CONTENT_TYPE.equals(partition.getType()))
+				if (!IDocument.DEFAULT_CONTENT_TYPE.equals(partition.getType()) && !IJavaPartitions.JAVA_MARKDOWN_COMMENT.equals(partition.getType()))
 					return;
-
 				if (!validateEditorInputState())
 					return;
 
 				final char character= event.character;
 				final char closingCharacter= getPeerCharacter(character);
-				final StringBuffer buffer= new StringBuffer();
+				final StringBuilder buffer= new StringBuilder();
 				buffer.append(character);
 				buffer.append(closingCharacter);
 
@@ -573,9 +575,7 @@ public class CompilationUnitEditor extends JavaEditor implements IJavaReconcilin
 
 				event.doit= false;
 
-			} catch (BadLocationException e) {
-				JavaPlugin.log(e);
-			} catch (BadPositionCategoryException e) {
+			} catch (BadLocationException | BadPositionCategoryException e) {
 				JavaPlugin.log(e);
 			}
 		}
@@ -596,30 +596,26 @@ public class CompilationUnitEditor extends JavaEditor implements IJavaReconcilin
 			final IDocument document= sourceViewer.getDocument();
 			if (document instanceof IDocumentExtension) {
 				IDocumentExtension extension= (IDocumentExtension) document;
-				extension.registerPostNotificationReplace(null, new IDocumentExtension.IReplace() {
-
-					@Override
-					public void perform(IDocument d, IDocumentListener owner) {
-						if ((level.fFirstPosition.isDeleted || level.fFirstPosition.length == 0)
-								&& !level.fSecondPosition.isDeleted
-								&& level.fSecondPosition.offset == level.fFirstPosition.offset)
-						{
-							try {
-								document.replace(level.fSecondPosition.offset,
-												 level.fSecondPosition.length,
-												 ""); //$NON-NLS-1$
-							} catch (BadLocationException e) {
-								JavaPlugin.log(e);
-							}
+				extension.registerPostNotificationReplace(null, (d, owner) -> {
+					if ((level.fFirstPosition.isDeleted || level.fFirstPosition.length == 0)
+							&& !level.fSecondPosition.isDeleted
+							&& level.fSecondPosition.offset == level.fFirstPosition.offset)
+					{
+						try {
+							document.replace(level.fSecondPosition.offset,
+											 level.fSecondPosition.length,
+											 ""); //$NON-NLS-1$
+						} catch (BadLocationException e1) {
+							JavaPlugin.log(e1);
 						}
+					}
 
-						if (fBracketLevelStack.size() == 0) {
-							document.removePositionUpdater(fUpdater);
-							try {
-								document.removePositionCategory(CATEGORY);
-							} catch (BadPositionCategoryException e) {
-								JavaPlugin.log(e);
-							}
+					if (fBracketLevelStack.isEmpty()) {
+						document.removePositionUpdater(fUpdater);
+						try {
+							document.removePositionCategory(CATEGORY);
+						} catch (BadPositionCategoryException e2) {
+							JavaPlugin.log(e2);
 						}
 					}
 				});
@@ -1006,8 +1002,6 @@ public class CompilationUnitEditor extends JavaEditor implements IJavaReconcilin
 	private final static String CLOSE_BRACKETS= PreferenceConstants.EDITOR_CLOSE_BRACKETS;
 
 
-	/** The editor's save policy */
-	protected ISavePolicy fSavePolicy;
 	/** Listener to annotation model changes that updates the error tick in the tab image */
 	private JavaEditorErrorTickUpdater fJavaEditorErrorTickUpdater;
 	/**
@@ -1056,7 +1050,6 @@ public class CompilationUnitEditor extends JavaEditor implements IJavaReconcilin
 		setRulerContextMenuId("#CompilationUnitRulerContext"); //$NON-NLS-1$
 		setOutlinerContextMenuId("#CompilationUnitOutlinerContext"); //$NON-NLS-1$
 		// don't set help contextId, we install our own help context
-		fSavePolicy= null;
 
 		fJavaEditorErrorTickUpdater= new JavaEditorErrorTickUpdater(this);
 		fCorrectionCommands= null;
@@ -1173,7 +1166,7 @@ public class CompilationUnitEditor extends JavaEditor implements IJavaReconcilin
 
 	/**
 	 * Returns the refactor action group.
-	 * 
+	 *
 	 * @return the refactor action group, or <code>null</code> if there is none
 	 * @since 3.5
 	 */
@@ -1183,7 +1176,7 @@ public class CompilationUnitEditor extends JavaEditor implements IJavaReconcilin
 
 	/**
 	 * Returns the generate action group.
-	 * 
+	 *
 	 * @return the generate action group, or <code>null</code> if there is none
 	 * @since 3.5
 	 */
@@ -1263,7 +1256,7 @@ public class CompilationUnitEditor extends JavaEditor implements IJavaReconcilin
 		IDocumentProvider p= getDocumentProvider();
 		if (p instanceof ICompilationUnitDocumentProvider) {
 			ICompilationUnitDocumentProvider cp= (ICompilationUnitDocumentProvider) p;
-			cp.setSavePolicy(fSavePolicy);
+			cp.setSavePolicy(null);
 		}
 		try {
 			super.performSave(overwrite, progressMonitor);
@@ -1471,6 +1464,7 @@ public class CompilationUnitEditor extends JavaEditor implements IJavaReconcilin
 			int tabWidth= config.getTabWidth(sourceViewer);
 			TabsToSpacesConverter tabToSpacesConverter= new TabsToSpacesConverter();
 			tabToSpacesConverter.setNumberOfSpacesPerTab(tabWidth);
+			tabToSpacesConverter.setDeleteSpacesAsTab(isSpacesAsTabsDeletionEnabled());
 			IDocumentProvider provider= getDocumentProvider();
 			if (provider instanceof ICompilationUnitDocumentProvider) {
 				ICompilationUnitDocumentProvider cup= (ICompilationUnitDocumentProvider) provider;
@@ -1529,11 +1523,9 @@ public class CompilationUnitEditor extends JavaEditor implements IJavaReconcilin
 		IPreferenceStore preferenceStore= getPreferenceStore();
 		boolean closeBrackets= preferenceStore.getBoolean(CLOSE_BRACKETS);
 		boolean closeStrings= preferenceStore.getBoolean(CLOSE_STRINGS);
-		boolean closeAngularBrackets= JavaCore.VERSION_1_5.compareTo(preferenceStore.getString(JavaCore.COMPILER_SOURCE)) <= 0;
 
 		fBracketInserter.setCloseBracketsEnabled(closeBrackets);
 		fBracketInserter.setCloseStringsEnabled(closeStrings);
-		fBracketInserter.setCloseAngularBracketsEnabled(closeAngularBrackets);
 
 		ISourceViewer sourceViewer= getSourceViewer();
 		if (sourceViewer instanceof ITextViewerExtension)
@@ -1574,8 +1566,6 @@ public class CompilationUnitEditor extends JavaEditor implements IJavaReconcilin
 				return '[';
 
 			case '"':
-				return character;
-
 			case '\'':
 				return character;
 
@@ -1597,34 +1587,29 @@ public class CompilationUnitEditor extends JavaEditor implements IJavaReconcilin
 
 				String p= event.getProperty();
 
-				if (CLOSE_BRACKETS.equals(p)) {
-					fBracketInserter.setCloseBracketsEnabled(getPreferenceStore().getBoolean(p));
-					return;
-				}
-
-				if (CLOSE_STRINGS.equals(p)) {
-					fBracketInserter.setCloseStringsEnabled(getPreferenceStore().getBoolean(p));
-					return;
-				}
-
-				if (JavaCore.COMPILER_SOURCE.equals(p)) {
-					boolean closeAngularBrackets= JavaCore.VERSION_1_5.compareTo(getPreferenceStore().getString(p)) <= 0;
-					fBracketInserter.setCloseAngularBracketsEnabled(closeAngularBrackets);
-				}
-
-				if (SPACES_FOR_TABS.equals(p)) {
-					if (isTabsToSpacesConversionEnabled())
-						installTabsToSpacesConverter();
-					else
-						uninstallTabsToSpacesConverter();
-					return;
-				}
-
-				if (PreferenceConstants.EDITOR_SMART_TAB.equals(p)) {
-					if (getPreferenceStore().getBoolean(PreferenceConstants.EDITOR_SMART_TAB)) {
-						setActionActivationCode("IndentOnTab", '\t', -1, SWT.NONE); //$NON-NLS-1$
-					} else {
-						removeActionActivationCode("IndentOnTab"); //$NON-NLS-1$
+				if (p != null) {
+					switch (p) {
+						case CLOSE_BRACKETS:
+							fBracketInserter.setCloseBracketsEnabled(getPreferenceStore().getBoolean(p));
+							return;
+						case CLOSE_STRINGS:
+							fBracketInserter.setCloseStringsEnabled(getPreferenceStore().getBoolean(p));
+							return;
+						case SPACES_FOR_TABS:
+							if (isTabsToSpacesConversionEnabled())
+								installTabsToSpacesConverter();
+							else
+								uninstallTabsToSpacesConverter();
+							return;
+						case PreferenceConstants.EDITOR_SMART_TAB:
+							if (getPreferenceStore().getBoolean(PreferenceConstants.EDITOR_SMART_TAB)) {
+								setActionActivationCode("IndentOnTab", '\t', -1, SWT.NONE); //$NON-NLS-1$
+							} else {
+								removeActionActivationCode("IndentOnTab"); //$NON-NLS-1$
+							}
+							break;
+						default:
+							break;
 					}
 				}
 
@@ -1657,14 +1642,16 @@ public class CompilationUnitEditor extends JavaEditor implements IJavaReconcilin
 	 */
 	@Override
 	public void aboutToBeReconciled() {
-
-		// Notify AST provider
-		JavaPlugin.getDefault().getASTProvider().aboutToBeReconciled(getInputJavaElement());
-
 		// Notify listeners
 		for (IJavaReconcilingListener listener : fReconcilingListeners) {
 			listener.aboutToBeReconciled();
 		}
+	}
+
+	@Override
+	public void aboutToWork(JavaReconciler javaReconciler) {
+		// Notify AST provider
+		CoreASTProvider.getInstance().aboutToBeReconciled(getInputJavaElement(), javaReconciler::signalWaitForFinish);
 	}
 
 	/*
@@ -1680,7 +1667,7 @@ public class CompilationUnitEditor extends JavaEditor implements IJavaReconcilin
 			return;
 
 		// Always notify AST provider
-		javaPlugin.getASTProvider().reconciled(ast, getInputJavaElement(), progressMonitor);
+		CoreASTProvider.getInstance().reconciled(ast, getInputJavaElement(), progressMonitor);
 
 		// Notify listeners
 		for (IJavaReconcilingListener listener : fReconcilingListeners) {
@@ -1691,12 +1678,7 @@ public class CompilationUnitEditor extends JavaEditor implements IJavaReconcilin
 		if (!forced && !progressMonitor.isCanceled()) {
 			Shell shell= getSite().getShell();
 			if (shell != null && !shell.isDisposed()) {
-				shell.getDisplay().asyncExec(new Runnable() {
-					@Override
-					public void run() {
-						selectionChanged();
-					}
-				});
+				shell.getDisplay().asyncExec(this::selectionChanged);
 			}
 		}
 	}
@@ -1713,7 +1695,7 @@ public class CompilationUnitEditor extends JavaEditor implements IJavaReconcilin
 		if (page == null)
 			return false;
 		IEditorPart activeEditor= page.getActiveEditor();
-		return activeEditor != null && activeEditor.equals(this);
+		return activeEditor != null && this.equals(activeEditor);
 	}
 
 	/**
@@ -1849,7 +1831,7 @@ public class CompilationUnitEditor extends JavaEditor implements IJavaReconcilin
 
 	/**
 	 * Returns the correction command installer.
-	 * 
+	 *
 	 * @return the correction command installer, or <code>null</code> if there is none
 	 * @since 3.5
 	 */

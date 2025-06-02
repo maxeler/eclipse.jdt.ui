@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2019 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -47,7 +50,7 @@ import org.eclipse.jdt.internal.ui.text.correction.QuickAssistLightBulbUpdater.A
  * Action which gets triggered when selecting (annotations) in the vertical ruler.
  *
  * <p>
- * Was originally called >code>JavaSelectMarkerRulerAction</code>.
+ * Was originally called <code>JavaSelectMarkerRulerAction</code>.
  * </p>
  */
 public class JavaSelectAnnotationRulerAction extends SelectMarkerRulerAction {
@@ -158,15 +161,17 @@ public class JavaSelectAnnotationRulerAction extends SelectMarkerRulerAction {
 				continue;
 
 			AnnotationPreference preference= fAnnotationPreferenceLookup.getAnnotationPreference(annotation);
-			if (preference == null)
-				continue;
+			if (!(annotation instanceof AssistAnnotation)) {
+				if (preference == null)
+					continue;
 
-			String key= preference.getVerticalRulerPreferenceKey();
-			if (key == null)
-				continue;
+				String key= preference.getVerticalRulerPreferenceKey();
+				if (key == null)
+					continue;
 
-			if (!fStore.getBoolean(key))
-				continue;
+				if (!fStore.getBoolean(key))
+					continue;
+			}
 
 			boolean isReadOnly= fTextEditor instanceof ITextEditorExtension && ((ITextEditorExtension)fTextEditor).isEditorInputReadOnly();
 			if (!isReadOnly

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2010 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -27,8 +30,6 @@ import org.eclipse.swt.widgets.Widget;
 
 import org.eclipse.jface.dialogs.Dialog;
 import org.eclipse.jface.dialogs.IDialogSettings;
-import org.eclipse.jface.viewers.CheckStateChangedEvent;
-import org.eclipse.jface.viewers.ICheckStateListener;
 import org.eclipse.jface.viewers.ITreeContentProvider;
 import org.eclipse.jface.viewers.StructuredSelection;
 import org.eclipse.jface.viewers.Viewer;
@@ -167,18 +168,13 @@ public class NewTestCaseWizardPageTwo extends WizardPage {
 
 		fMethodsTree.setLabelProvider(new JavaElementLabelProvider());
 		fMethodsTree.setAutoExpandLevel(2);
-		fMethodsTree.addCheckStateListener(new ICheckStateListener() {
-			@Override
-			public void checkStateChanged(CheckStateChangedEvent event) {
-				doCheckedStateChanged();
-			}
-		});
+		fMethodsTree.addCheckStateListener(event -> doCheckedStateChanged());
 		fMethodsTree.addFilter(new ViewerFilter() {
 			@Override
 			public boolean select(Viewer viewer, Object parentElement, Object element) {
 				if (element instanceof IMethod) {
 					IMethod method = (IMethod) element;
-					return !method.getElementName().equals("<clinit>"); //$NON-NLS-1$
+					return !"<clinit>".equals(method.getElementName()); //$NON-NLS-1$
 				}
 				return true;
 			}
@@ -295,15 +291,16 @@ public class NewTestCaseWizardPageTwo extends WizardPage {
 	 */
 	public IMethod[] getCheckedMethods() {
 		int methodCount= 0;
-		for (int i = 0; i < fCheckedObjects.length; i++) {
-			if (fCheckedObjects[i] instanceof IMethod)
+		for (Object fCheckedObject : fCheckedObjects) {
+			if (fCheckedObject instanceof IMethod) {
 				methodCount++;
+			}
 		}
 		IMethod[] checkedMethods= new IMethod[methodCount];
 		int j= 0;
-		for (int i = 0; i < fCheckedObjects.length; i++) {
-			if (fCheckedObjects[i] instanceof IMethod) {
-				checkedMethods[j]= (IMethod)fCheckedObjects[i];
+		for (Object fCheckedObject : fCheckedObjects) {
+			if (fCheckedObject instanceof IMethod) {
+				checkedMethods[j]= (IMethod) fCheckedObject;
 				j++;
 			}
 		}
@@ -325,8 +322,7 @@ public class NewTestCaseWizardPageTwo extends WizardPage {
 					try {
 						IMethod[] currMethods= type.getMethods();
 						for_currMethods:
-						for (int j = 0; j < currMethods.length; j++) {
-							IMethod currMethod = currMethods[j];
+						for (IMethod currMethod : currMethods) {
 							int flags= currMethod.getFlags();
 							if (!Flags.isPrivate(flags) && !Flags.isSynthetic(flags)) {
 								for (int k = 0; k < methods.size(); k++) {
@@ -357,9 +353,9 @@ public class NewTestCaseWizardPageTwo extends WizardPage {
 			if (parentElement instanceof IType) {
 				IType parentType= (IType)parentElement;
 				ArrayList<IMethod> result= new ArrayList<>(fMethods.length);
-				for (int i= 0; i < fMethods.length; i++) {
-					if (fMethods[i].getDeclaringType().equals(parentType)) {
-						result.add(fMethods[i]);
+				for (IMethod fMethod : fMethods) {
+					if (fMethod.getDeclaringType().equals(parentType)) {
+						result.add(fMethod);
 					}
 				}
 				return result.toArray();
@@ -440,9 +436,9 @@ public class NewTestCaseWizardPageTwo extends WizardPage {
 		}
 		String label= ""; //$NON-NLS-1$
 		if (checkedMethodCount == 1)
-			label= Messages.format(WizardMessages.NewTestCaseWizardPageTwo_selected_methods_label_one, new Integer(checkedMethodCount));
+			label= Messages.format(WizardMessages.NewTestCaseWizardPageTwo_selected_methods_label_one, Integer.valueOf(checkedMethodCount));
 		else
-			label= Messages.format(WizardMessages.NewTestCaseWizardPageTwo_selected_methods_label_many, new Integer(checkedMethodCount));
+			label= Messages.format(WizardMessages.NewTestCaseWizardPageTwo_selected_methods_label_many, Integer.valueOf(checkedMethodCount));
 		fSelectedMethodsLabel.setText(label);
 	}
 

@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2017 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,7 +14,6 @@
 package org.eclipse.jdt.internal.ui.wizards.buildpaths;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 
 import org.eclipse.equinox.bidi.StructuredTextTypeHandlerFactory;
@@ -48,7 +50,6 @@ import org.eclipse.jdt.internal.corext.buildpath.ClasspathModifier;
 
 import org.eclipse.jdt.ui.actions.AbstractOpenWizardAction;
 
-import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.wizards.NewWizardMessages;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.DialogField;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.IDialogFieldListener;
@@ -86,10 +87,10 @@ public class SourceContainerWorkbookPage extends BuildPathBasePage {
 		protected Shell getShell() {
 			return SourceContainerWorkbookPage.this.getShell();
 		}
-		
+
 		@Override
 		public void propertyChange(PropertyChangeEvent event) {
-			if (event.getProperty().equals(IAction.RESULT)) {
+			if (IAction.RESULT.equals(event.getProperty())) {
 				if (event.getNewValue().equals(Boolean.TRUE)) {
 					finishWizard();
 				} else {
@@ -133,17 +134,16 @@ public class SourceContainerWorkbookPage extends BuildPathBasePage {
 	private final ListDialogField<CPListElement> fClassPathList;
 	private IJavaProject fCurrJProject;
 
-	private Control fSWTControl;
 	private final TreeListDialogField<CPListElement> fFoldersList;
 
 	private final StringDialogField fOutputLocationField;
 
 	private final SelectionButtonDialogField fUseFolderOutputs;
 
-	private final int IDX_ADD= 0;
-	private final int IDX_ADD_LINK= 1;
-	private final int IDX_EDIT= 3;
-	private final int IDX_REMOVE= 4;
+	private static final int IDX_ADD= 0;
+	private static final int IDX_ADD_LINK= 1;
+	private static final int IDX_EDIT= 3;
+	private static final int IDX_REMOVE= 4;
 
 	public SourceContainerWorkbookPage(ListDialogField<CPListElement> classPathList, StringDialogField outputLocationField) {
 		fClassPathList= classPathList;
@@ -183,12 +183,7 @@ public class SourceContainerWorkbookPage extends BuildPathBasePage {
 		if (Display.getCurrent() != null) {
 			updateFoldersList();
 		} else {
-			Display.getDefault().asyncExec(new Runnable() {
-				@Override
-				public void run() {
-					updateFoldersList();
-				}
-			});
+			Display.getDefault().asyncExec(this::updateFoldersList);
 		}
 	}
 
@@ -201,8 +196,7 @@ public class SourceContainerWorkbookPage extends BuildPathBasePage {
 
 		boolean useFolderOutputs= false;
 		List<CPListElement> cpelements= fClassPathList.getElements();
-		for (int i= 0; i < cpelements.size(); i++) {
-			CPListElement cpe= cpelements.get(i);
+		for (CPListElement cpe : cpelements) {
 			if (cpe.getEntryKind() == IClasspathEntry.CPE_SOURCE) {
 				folders.add(cpe);
 				boolean hasOutputFolder= (cpe.getAttribute(CPListElement.OUTPUT) != null);
@@ -215,8 +209,7 @@ public class SourceContainerWorkbookPage extends BuildPathBasePage {
 		fFoldersList.setElements(folders);
 		fUseFolderOutputs.setSelection(useFolderOutputs);
 
-		for (int i= 0; i < folders.size(); i++) {
-			CPListElement cpe= folders.get(i);
+		for (CPListElement cpe : folders) {
 			IPath[] ePatterns= (IPath[]) cpe.getAttribute(CPListElement.EXCLUSION);
 			IPath[] iPatterns= (IPath[])cpe.getAttribute(CPListElement.INCLUSION);
 			boolean hasOutputFolder= (cpe.getAttribute(CPListElement.OUTPUT) != null);
@@ -242,8 +235,7 @@ public class SourceContainerWorkbookPage extends BuildPathBasePage {
 
 		// expand
 		List<CPListElement> elements= fFoldersList.getElements();
-		for (int i= 0; i < elements.size(); i++) {
-			CPListElement elem= elements.get(i);
+		for (CPListElement elem : elements) {
 			IPath[] exclusionPatterns= (IPath[]) elem.getAttribute(CPListElement.EXCLUSION);
 			IPath[] inclusionPatterns= (IPath[]) elem.getAttribute(CPListElement.INCLUSION);
 			IPath output= (IPath) elem.getAttribute(CPListElement.OUTPUT);
@@ -253,14 +245,6 @@ public class SourceContainerWorkbookPage extends BuildPathBasePage {
 		}
 		return composite;
 	}
-
-	private Shell getShell() {
-		if (fSWTControl != null) {
-			return fSWTControl.getShell();
-		}
-		return JavaPlugin.getActiveWorkbenchShell();
-	}
-
 
 	private class SourceContainerAdapter implements ITreeListAdapter<CPListElement>, IDialogFieldListener {
 
@@ -338,7 +322,8 @@ public class SourceContainerWorkbookPage extends BuildPathBasePage {
 
 	protected void sourcePageCustomButtonPressed(DialogField field, int index) {
 		if (field == fFoldersList) {
-			if (index == IDX_ADD) {
+			switch (index) {
+			case IDX_ADD:
 				IProject project= fCurrJProject.getProject();
 				if (project.isAccessible() && hasFolders(project)) {
 					List<CPListElement> existingElements= fFoldersList.getElements();
@@ -353,15 +338,21 @@ public class SourceContainerWorkbookPage extends BuildPathBasePage {
 					OpenBuildPathWizardAction action= new OpenBuildPathWizardAction(wizard);
 					action.run();
 				}
-			} else if (index == IDX_ADD_LINK) {
+				break;
+			case IDX_ADD_LINK:
 				CPListElement newElement= new CPListElement(fCurrJProject, IClasspathEntry.CPE_SOURCE);
 				AddSourceFolderWizard wizard= newLinkedSourceFolderWizard(newElement, fFoldersList.getElements(), fOutputLocationField.getText(), true);
 				OpenBuildPathWizardAction action= new OpenBuildPathWizardAction(wizard);
 				action.run();
-			} else if (index == IDX_EDIT) {
+				break;
+			case IDX_EDIT:
 				editEntry();
-			} else if (index == IDX_REMOVE) {
+				break;
+			case IDX_REMOVE:
 				removeEntry();
+				break;
+			default:
+				break;
 			}
 		}
 	}
@@ -369,9 +360,8 @@ public class SourceContainerWorkbookPage extends BuildPathBasePage {
 	private boolean hasFolders(IContainer container) {
 
 		try {
-			IResource[] members= container.members();
-			for (int i= 0; i < members.length; i++) {
-				if (members[i] instanceof IContainer) {
+			for (IResource member : container.members()) {
+				if (member instanceof IContainer) {
 					return true;
 				}
 			}
@@ -383,7 +373,7 @@ public class SourceContainerWorkbookPage extends BuildPathBasePage {
 		if (elements.size() > 1)
 			return true;
 
-		if (elements.size() == 0)
+		if (elements.isEmpty())
 			return false;
 
 		CPListElement single= elements.get(0);
@@ -420,27 +410,50 @@ public class SourceContainerWorkbookPage extends BuildPathBasePage {
 
 	private void editAttributeEntry(CPListElementAttribute elem) {
 		String key= elem.getKey();
-		if (key.equals(CPListElement.OUTPUT)) {
-			CPListElement selElement=  elem.getParent();
-			OutputLocationDialog dialog= new OutputLocationDialog(getShell(), selElement, fClassPathList.getElements(), new Path(fOutputLocationField.getText()).makeAbsolute(), true);
-			if (dialog.open() == Window.OK) {
-				selElement.setAttribute(CPListElement.OUTPUT, dialog.getOutputLocation());
-				fFoldersList.refresh();
-				fClassPathList.dialogFieldChanged(); // validate
+		switch (key) {
+			case CPListElement.OUTPUT: {
+				CPListElement selElement=  elem.getParent();
+				OutputLocationDialog dialog= new OutputLocationDialog(getShell(), selElement, fClassPathList.getElements(), new Path(fOutputLocationField.getText()).makeAbsolute(), true);
+				if (dialog.open() == Window.OK) {
+					selElement.setAttribute(CPListElement.OUTPUT, dialog.getOutputLocation());
+					fFoldersList.refresh();
+					fClassPathList.dialogFieldChanged(); // validate
+				}
+				break;
 			}
-		} else if (key.equals(CPListElement.EXCLUSION) || key.equals(CPListElement.INCLUSION)) {
-			EditFilterWizard wizard= newEditFilterWizard(elem.getParent(), fFoldersList.getElements(), fOutputLocationField.getText());
-			OpenBuildPathWizardAction action= new OpenBuildPathWizardAction(wizard);
-			action.run();
-		} else if (key.equals(CPListElement.IGNORE_OPTIONAL_PROBLEMS)) {
-			String newValue= "true".equals(elem.getValue()) ? null : "true"; //$NON-NLS-1$ //$NON-NLS-2$
-			elem.setValue(newValue);
-			fFoldersList.refresh(elem);
-		} else {
-			if (editCustomAttribute(getShell(), elem)) {
-				fFoldersList.refresh();
-				fClassPathList.dialogFieldChanged(); // validate
+			case CPListElement.EXCLUSION:
+			case CPListElement.INCLUSION: {
+				EditFilterWizard wizard= newEditFilterWizard(elem.getParent(), fFoldersList.getElements(), fOutputLocationField.getText());
+				OpenBuildPathWizardAction action= new OpenBuildPathWizardAction(wizard);
+				action.run();
+				break;
 			}
+			case CPListElement.IGNORE_OPTIONAL_PROBLEMS: {
+				String newValue= "true".equals(elem.getValue()) ? null : "true"; //$NON-NLS-1$ //$NON-NLS-2$
+				elem.setValue(newValue);
+				fFoldersList.refresh(elem);
+				break;
+			}
+			case CPListElement.TEST: {
+				String newValue= "true".equals(elem.getValue()) ? null : "true"; //$NON-NLS-1$ //$NON-NLS-2$
+				elem.setValue(newValue);
+				fFoldersList.refresh(elem.getParent());
+				fClassPathList.dialogFieldChanged(); // validate
+				break;
+			}
+			case CPListElement.WITHOUT_TEST_CODE: {
+				String newValue= "true".equals(elem.getValue()) ? null : "true"; //$NON-NLS-1$ //$NON-NLS-2$
+				elem.setValue(newValue);
+				fFoldersList.refresh(elem.getParent());
+				break;
+			}
+			default:
+				if (editCustomAttribute(getShell(), elem)) {
+					fFoldersList.refresh();
+					fClassPathList.dialogFieldChanged(); // validate
+					checkAttributeEffect(key, fCurrJProject);
+				}
+				break;
 		}
 	}
 
@@ -452,7 +465,13 @@ public class SourceContainerWorkbookPage extends BuildPathBasePage {
 		boolean isIgnoreOptionalProblems= selected.size() == 1
 				&& selected.get(0) instanceof CPListElementAttribute
 				&& CPListElement.IGNORE_OPTIONAL_PROBLEMS.equals(((CPListElementAttribute) selected.get(0)).getKey());
-		fFoldersList.getButton(IDX_EDIT).setText(isIgnoreOptionalProblems
+		boolean isTest= selected.size() == 1
+				&& selected.get(0) instanceof CPListElementAttribute
+				&& CPListElement.TEST.equals(((CPListElementAttribute) selected.get(0)).getKey());
+		boolean isWithoutTestCode= selected.size() == 1
+				&& selected.get(0) instanceof CPListElementAttribute
+				&& CPListElement.WITHOUT_TEST_CODE.equals(((CPListElementAttribute) selected.get(0)).getKey());
+		fFoldersList.getButton(IDX_EDIT).setText((isIgnoreOptionalProblems||isTest||isWithoutTestCode)
 				? NewWizardMessages.SourceContainerWorkbookPage_folders_toggle_button
 				: NewWizardMessages.SourceContainerWorkbookPage_folders_edit_button);
 		fFoldersList.enableButton(IDX_EDIT, canEdit(selected));
@@ -470,7 +489,7 @@ public class SourceContainerWorkbookPage extends BuildPathBasePage {
 				String key= attrib.getKey();
 				if (attrib.isBuiltIn()) {
 					Object value= null;
-					if (key.equals(CPListElement.EXCLUSION) || key.equals(CPListElement.INCLUSION)) {
+					if (CPListElement.EXCLUSION.equals(key) || CPListElement.INCLUSION.equals(key)) {
 						value= new Path[0];
 					}
 					attrib.getParent().setAttribute(key, value);
@@ -484,12 +503,10 @@ public class SourceContainerWorkbookPage extends BuildPathBasePage {
 			fFoldersList.refresh();
 			fClassPathList.dialogFieldChanged(); // validate
 		} else {
-			for (Iterator<Object> iter= selElements.iterator(); iter.hasNext();) {
-				CPListElement element= (CPListElement)iter.next();
+			for (Object object : selElements) {
+				CPListElement element= (CPListElement)object;
 				if (element.getEntryKind() == IClasspathEntry.CPE_SOURCE) {
-					List<CPListElement> list= ClasspathModifier.removeFilters(element.getPath(), fCurrJProject, fFoldersList.getElements());
-					for (Iterator<CPListElement> iterator= list.iterator(); iterator.hasNext();) {
-						CPListElement modified= iterator.next();
+					for (CPListElement modified : ClasspathModifier.removeFilters(element.getPath(), fCurrJProject, fFoldersList.getElements())) {
 						fFoldersList.refresh(modified);
 						fFoldersList.expandElement(modified, 3);
 					}
@@ -500,20 +517,16 @@ public class SourceContainerWorkbookPage extends BuildPathBasePage {
 	}
 
 	private boolean canRemove(List<Object> selElements) {
-		if (selElements.size() == 0) {
+		if (selElements.isEmpty()) {
 			return false;
 		}
-		for (int i= 0; i < selElements.size(); i++) {
-			Object elem= selElements.get(i);
+		for (Object elem : selElements) {
 			if (elem instanceof CPListElementAttribute) {
 				CPListElementAttribute attrib= (CPListElementAttribute) elem;
 				String key= attrib.getKey();
 				if (attrib.isBuiltIn()) {
-					if (CPListElement.INCLUSION.equals(key)) {
-						if (((IPath[]) attrib.getValue()).length == 0) {
-							return false;
-						}
-					} else if (CPListElement.EXCLUSION.equals(key)) {
+					if (CPListElement.INCLUSION.equals(key)
+							|| CPListElement.EXCLUSION.equals(key)) {
 						if (((IPath[]) attrib.getValue()).length == 0) {
 							return false;
 						}
@@ -549,9 +562,7 @@ public class SourceContainerWorkbookPage extends BuildPathBasePage {
 		}
 		if (elem instanceof CPListElementAttribute) {
 			CPListElementAttribute attrib= (CPListElementAttribute) elem;
-			if (attrib.isBuiltIn()) {
-				return true;
-			} else if (CPListElement.IGNORE_OPTIONAL_PROBLEMS.equals(attrib.getKey())) {
+			if (attrib.isBuiltIn() || CPListElement.IGNORE_OPTIONAL_PROBLEMS.equals(attrib.getKey())) {
 				return true;
 			} else {
 				return canEditCustomAttribute(attrib);
@@ -629,8 +640,8 @@ public class SourceContainerWorkbookPage extends BuildPathBasePage {
 	public void setSelection(List<?> selElements, boolean expand) {
 		fFoldersList.selectElements(new StructuredSelection(selElements));
 		if (expand) {
-			for (int i= 0; i < selElements.size(); i++) {
-				fFoldersList.expandElement(selElements.get(i), 1);
+			for (Object selElement : selElements) {
+				fFoldersList.expandElement(selElement, 1);
 			}
 		}
 	}
@@ -642,15 +653,13 @@ public class SourceContainerWorkbookPage extends BuildPathBasePage {
 
 	private void refresh(List<CPListElement> insertedElements, List<?> removedElements, List<CPListElement> modifiedElements, IPath outputLocation) {
 		fFoldersList.addElements(insertedElements);
-		for (Iterator<CPListElement> iter= insertedElements.iterator(); iter.hasNext();) {
-			CPListElement element= iter.next();
+		for (CPListElement element : insertedElements) {
 			fFoldersList.expandElement(element, 3);
 		}
 
 		fFoldersList.removeElements(removedElements);
 
-		for (Iterator<CPListElement> iter= modifiedElements.iterator(); iter.hasNext();) {
-			CPListElement element= iter.next();
+		for (CPListElement element : modifiedElements) {
 			fFoldersList.refresh(element);
 			fFoldersList.expandElement(element, 3);
 		}

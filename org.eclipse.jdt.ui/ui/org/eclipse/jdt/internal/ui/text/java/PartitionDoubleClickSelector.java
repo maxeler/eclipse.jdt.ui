@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2008, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -22,12 +25,12 @@ import org.eclipse.jface.text.TextUtilities;
 /**
  * Double click strategy that selects the partition if double click occurs at the partition
  * boundaries.
- * 
+ *
  * @since 3.5
  */
 public class PartitionDoubleClickSelector extends DefaultTextDoubleClickStrategy {
 
-	private String fPartitioning;
+	protected final String fPartitioning;
 
 	int fLeftBorder;
 	int fRightBorder;
@@ -36,7 +39,7 @@ public class PartitionDoubleClickSelector extends DefaultTextDoubleClickStrategy
 
 	/**
 	 * Creates a new partition double click selector for the given document partitioning.
-	 * 
+	 *
 	 * @param partitioning the document partitioning
 	 * @param leftBorder number of characters to ignore from the left border of the partition
 	 * @param rightBorder number of characters to ignore from the right border of the partition
@@ -47,7 +50,7 @@ public class PartitionDoubleClickSelector extends DefaultTextDoubleClickStrategy
 
 	/**
 	 * Creates a new partition double click selector for the given document partitioning.
-	 * 
+	 *
 	 * @param partitioning the document partitioning
 	 * @param leftBorder number of characters to ignore from the left border of the partition
 	 * @param rightBorder number of characters to ignore from the right border of the partition

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,7 +15,6 @@ package org.eclipse.jdt.internal.ui.text.template.contentassist;
 
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
 
@@ -243,9 +245,7 @@ public class MultiVariableGuess {
 	private void updateSlaves(MultiVariable variable, IDocument document, Object oldChoice) {
 		Object choice= variable.getCurrentChoice();
 		if (!oldChoice.equals(choice)) {
-			Set<MultiVariable> slaves= fDependencies.get(variable);
-			for (Iterator<MultiVariable> it= slaves.iterator(); it.hasNext();) {
-				MultiVariable slave= it.next();
+			for (MultiVariable slave : fDependencies.get(variable)) {
 				VariablePosition pos= fPositions.get(slave);
 
 				Object slavesOldChoice= slave.getCurrentChoice();
@@ -262,16 +262,11 @@ public class MultiVariableGuess {
 		}
 	}
 
-	/**
-	 * @param position
-	 */
 	public void addSlave(VariablePosition position) {
 		fPositions.put(position.getVariable(), position);
 	}
 
 	/**
-	 * @param master
-	 * @param slave
 	 * @since 3.3
 	 */
 	public void addDependency(MultiVariable master, MultiVariable slave) {

@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2007, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2007, 2019 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -15,8 +18,12 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
+import org.eclipse.swt.graphics.Point;
+
 import org.eclipse.core.runtime.IProgressMonitor;
 
+import org.eclipse.jface.text.ITextSelection;
+import org.eclipse.jface.text.TextSelection;
 import org.eclipse.jface.text.contentassist.ICompletionProposal;
 import org.eclipse.jface.text.contentassist.IContextInformation;
 
@@ -51,41 +58,49 @@ public abstract class AbstractTemplateCompletionProposalComputer implements IJav
 	 */
 	@Override
 	public List<ICompletionProposal> computeCompletionProposals(ContentAssistInvocationContext context, IProgressMonitor monitor) {
-		if (!(context instanceof JavaContentAssistInvocationContext))
+		if (!(context instanceof JavaContentAssistInvocationContext)) {
 			return Collections.emptyList();
+		}
 
 		JavaContentAssistInvocationContext javaContext= (JavaContentAssistInvocationContext) context;
 		ICompilationUnit unit= javaContext.getCompilationUnit();
-		if (unit == null)
+		if (unit == null) {
 			return Collections.emptyList();
+		}
 
-		fEngine= computeCompletionEngine(javaContext);
-		if (fEngine == null)
+		TemplateEngine engine= fEngine= computeCompletionEngine(javaContext);
+		if (engine == null) {
 			return Collections.emptyList();
+		}
 
-		fEngine.reset();
-		fEngine.complete(javaContext.getViewer(), javaContext.getInvocationOffset(), unit);
+		engine.reset();
+		ITextSelection viewerSelection= context.getTextSelection();
+		if (viewerSelection == null) {
+			viewerSelection = new TextSelection(context.getDocument(), context.getInvocationOffset(), 0);
+		}
+		Point selectionAsPoint = new Point(viewerSelection.getOffset(), viewerSelection.getLength());
+		engine.complete(javaContext.getViewer(), selectionAsPoint, javaContext.getInvocationOffset(), unit);
 
-		TemplateProposal[] templateProposals= fEngine.getResults();
-		List<ICompletionProposal> result= new ArrayList<ICompletionProposal>(Arrays.asList(templateProposals));
+		TemplateProposal[] templateProposals= engine.getResults();
+		List<ICompletionProposal> result= new ArrayList<>(Arrays.asList(templateProposals));
 
 		IJavaCompletionProposal[] keyWordResults= javaContext.getKeywordProposals();
-		if (keyWordResults.length == 0)
+		if (keyWordResults.length == 0) {
 			return result;
+		}
 
 		/* Update relevance of template proposals that match with a keyword
 		 * give those templates slightly more relevance than the keyword to
 		 * sort them first.
 		 */
-		for (int k= 0; k < templateProposals.length; k++) {
-			TemplateProposal curr= templateProposals[k];
+		for (TemplateProposal curr : templateProposals) {
 			String name= curr.getTemplate().getName();
-			for (int i= 0; i < keyWordResults.length; i++) {
-				String keyword= keyWordResults[i].getDisplayString();
+			for (IJavaCompletionProposal keyWordResult : keyWordResults) {
+				String keyword= keyWordResult.getDisplayString();
 				if (name.startsWith(keyword)) {
 					String content= curr.getTemplate().getPattern();
 					if (content.startsWith(keyword)) {
-						curr.setRelevance(keyWordResults[i].getRelevance() + 1);
+						curr.setRelevance(keyWordResult.getRelevance() + 1);
 						break;
 					}
 				}
@@ -127,8 +142,9 @@ public abstract class AbstractTemplateCompletionProposalComputer implements IJav
 
 	@Override
 	public void sessionEnded() {
-		if (fEngine != null) {
-			fEngine.reset();
+		TemplateEngine engine= fEngine;
+		if (engine != null) {
+			engine.reset();
 			fEngine= null;
 		}
 	}

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,8 +15,6 @@ package org.eclipse.jdt.internal.ui.text;
 
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.Iterator;
-import java.util.List;
 import java.util.Set;
 
 import org.eclipse.swt.SWT;
@@ -92,11 +93,10 @@ public class TypingRunDetector {
 			if (fType.equals(change.fType)) {
 				if (fType == TypingRun.DELETE)
 					return fNextOffset == change.fNextOffset - 1;
-				else if (fType == TypingRun.INSERT)
+				else if (fType == TypingRun.INSERT
+						|| fType == TypingRun.OVERTYPE) {
 					return fNextOffset == change.fNextOffset + 1;
-				else if (fType == TypingRun.OVERTYPE)
-					return fNextOffset == change.fNextOffset + 1;
-				else if (fType == TypingRun.SELECTION)
+				} else if (fType == TypingRun.SELECTION)
 					return true;
 			}
 			return false;
@@ -308,7 +308,7 @@ public class TypingRunDetector {
 	 */
 	public void removeTypingRunListener(ITypingRunListener listener) {
 		fListeners.remove(listener);
-		if (fListeners.size() == 0)
+		if (fListeners.isEmpty())
 			disconnect();
 	}
 
@@ -337,7 +337,7 @@ public class TypingRunDetector {
 		int end= e.getOffset() + e.getLength();
 		String newText= e.getText();
 		if (newText == null)
-			newText= new String();
+			newText= ""; //$NON-NLS-1$
 
 		if (start == end) {
 			// no replace / delete / overwrite
@@ -458,9 +458,7 @@ public class TypingRunDetector {
 	 * @param run the new run
 	 */
 	private void fireRunBegun(TypingRun run) {
-		List<ITypingRunListener> listeners= new ArrayList<>(fListeners);
-		for (Iterator<ITypingRunListener> it= listeners.iterator(); it.hasNext();) {
-			ITypingRunListener listener= it.next();
+		for (ITypingRunListener listener : new ArrayList<>(fListeners)) {
 			listener.typingRunStarted(fRun);
 		}
 	}
@@ -472,9 +470,7 @@ public class TypingRunDetector {
 	 * @param reason the type of change that caused the run to be ended
 	 */
 	private void fireRunEnded(TypingRun run, ChangeType reason) {
-		List<ITypingRunListener> listeners= new ArrayList<>(fListeners);
-		for (Iterator<ITypingRunListener> it= listeners.iterator(); it.hasNext();) {
-			ITypingRunListener listener= it.next();
+		for (ITypingRunListener listener : new ArrayList<>(fListeners)) {
 			listener.typingRunEnded(fRun, reason);
 		}
 	}

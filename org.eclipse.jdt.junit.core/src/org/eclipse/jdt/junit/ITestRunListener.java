@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -32,53 +35,53 @@ public interface ITestRunListener {
  	 *
      * @see #testFailed(int, String, String, String)
  	 */
- 	public static final int STATUS_OK= ITestRunListener2.STATUS_OK;
+ 	int STATUS_OK= ITestRunListener2.STATUS_OK;
  	/**
 	 * Status constant indicating that a test had an error an unanticipated
 	 * exception (constant value 1).
  	 *
 	 * @see #testFailed(int, String, String, String)
  	 */
- 	public static final int STATUS_ERROR= ITestRunListener2.STATUS_ERROR;
+ 	int STATUS_ERROR= ITestRunListener2.STATUS_ERROR;
  	/**
 	 * Status constant indicating that a test failed an assertion
 	 * (constant value 2).
  	 *
  	 * @see #testFailed(int, String, String, String)
 	 */
- 	public static final int STATUS_FAILURE= ITestRunListener2.STATUS_FAILURE;
+ 	int STATUS_FAILURE= ITestRunListener2.STATUS_FAILURE;
  	/**
  	 * A test run has started.
  	 *
  	 * @param testCount the number of individual tests that will be run
  	 */
-	public void testRunStarted(int testCount);
+	void testRunStarted(int testCount);
 	/**
  	 * A test run has ended.
 	 *
 	 * @param elapsedTime the total elapsed time of the test run
 	 */
-	public void testRunEnded(long elapsedTime);
+	void testRunEnded(long elapsedTime);
 	/**
 	 * A test run has been stopped prematurely.
 	 *
  	 * @param elapsedTime the time elapsed before the test run was stopped
 	 */
-	public void testRunStopped(long elapsedTime);
+	void testRunStopped(long elapsedTime);
 	/**
 	 * An individual test has started.
 	 *
 	 * @param testId a unique Id identifying the test
 	 * @param testName the name of the test that started
 	 */
-	public void testStarted(String testId, String testName);
+	void testStarted(String testId, String testName);
 	/**
 	 * An individual test has ended.
 	 *
 	 * @param testId a unique Id identifying the test
 	 * @param testName the name of the test that ended
 	 */
-	public void testEnded(String testId, String testName);
+	void testEnded(String testId, String testName);
 	/**
 	 * An individual test has failed with a stack trace.
 	 *
@@ -89,12 +92,12 @@ public interface ITestRunListener {
  	 * @param testName the name of the test that failed
 	 * @param trace the stack trace
 	 */
-	public void testFailed(int status, String testId, String testName, String trace);
+	void testFailed(int status, String testId, String testName, String trace);
 
 	/**
 	 * The VM instance performing the tests has terminated.
 	 */
-	public void testRunTerminated();
+	void testRunTerminated();
 
 	/**
  	 * An individual test has been rerun.
@@ -108,7 +111,7 @@ public interface ITestRunListener {
 	 * @param trace the stack trace in the case of abnormal termination,
 	 * or the empty string if none
 	 */
-	public void testReran(String testId, String testClass, String testName, int status, String trace);
+	void testReran(String testId, String testClass, String testName, int status, String trace);
 }
 
 

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,7 +14,6 @@
 package org.eclipse.jdt.internal.ui.text.java.hover;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 
 import org.eclipse.jface.text.IInformationControlCreator;
@@ -28,6 +30,7 @@ import org.eclipse.jdt.ui.PreferenceConstants;
 import org.eclipse.jdt.ui.text.java.hover.IJavaEditorTextHover;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
+import org.eclipse.jdt.internal.ui.util.SelectionUtil;
 
 
 /**
@@ -58,11 +61,11 @@ public class BestMatchHover extends AbstractJavaEditorTextHover {
 		fInstantiatedTextHovers= new ArrayList<>(2);
 
 		// populate list
-		JavaEditorTextHoverDescriptor[] hoverDescs= JavaPlugin.getDefault().getJavaEditorTextHoverDescriptors();
-		for (int i= 0; i < hoverDescs.length; i++) {
+		for (JavaEditorTextHoverDescriptor hoverDesc : JavaPlugin.getDefault().getJavaEditorTextHoverDescriptors()) {
 			// ensure that we don't add ourselves to the list
-			if (!PreferenceConstants.ID_BESTMATCH_HOVER.equals(hoverDescs[i].getId()))
-				fTextHoverSpecifications.add(hoverDescs[i]);
+			if (!PreferenceConstants.ID_BESTMATCH_HOVER.equals(hoverDesc.getId())) {
+				fTextHoverSpecifications.add(hoverDesc);
+			}
 		}
 	}
 
@@ -71,10 +74,9 @@ public class BestMatchHover extends AbstractJavaEditorTextHover {
 			return;
 
 		boolean done= true;
-		int i= -1;
-		for (Iterator<JavaEditorTextHoverDescriptor> iterator= fTextHoverSpecifications.iterator(); iterator.hasNext();) {
-			i++;
-			JavaEditorTextHoverDescriptor spec= iterator.next();
+
+		for (int i= 0; i < fTextHoverSpecifications.size(); i++) {
+			JavaEditorTextHoverDescriptor spec= fTextHoverSpecifications.get(i);
 			if (spec == null)
 				continue;
 
@@ -107,8 +109,7 @@ public class BestMatchHover extends AbstractJavaEditorTextHover {
 		if (fInstantiatedTextHovers == null)
 			return null;
 
-		for (Iterator<IJavaEditorTextHover> iterator= fInstantiatedTextHovers.iterator(); iterator.hasNext(); ) {
-			ITextHover hover= iterator.next();
+		for (ITextHover hover : fInstantiatedTextHovers) {
 			if (hover == null)
 				continue;
 
@@ -129,11 +130,11 @@ public class BestMatchHover extends AbstractJavaEditorTextHover {
 	public Object getHoverInfo2(ITextViewer textViewer, IRegion hoverRegion) {
 		return getHoverInfo2(textViewer, hoverRegion, false);
 	}
-	
+
 	/**
 	 * Returns the information which should be presented when a hover or persistent popup is shown
 	 * for the specified hover region.
-	 * 
+	 *
 	 * @param textViewer the viewer on which the hover popup should be shown
 	 * @param hoverRegion the text range in the viewer which is used to determine the hover display
 	 *            information
@@ -141,9 +142,9 @@ public class BestMatchHover extends AbstractJavaEditorTextHover {
 	 *            information presenter. In this case, the method only considers text hovers for
 	 *            which a proper IInformationControlCreator is available that can supply focusable
 	 *            and resizable information controls.
-	 * 
+	 *
 	 * @return the hover popup display information, or <code>null</code> if none available
-	 * 
+	 *
 	 * @see ITextHoverExtension2#getHoverInfo2(ITextViewer, IRegion)
 	 * @since 3.8
 	 */
@@ -155,23 +156,26 @@ public class BestMatchHover extends AbstractJavaEditorTextHover {
 		if (fInstantiatedTextHovers == null)
 			return null;
 
-		for (Iterator<IJavaEditorTextHover> iterator= fInstantiatedTextHovers.iterator(); iterator.hasNext(); ) {
-			ITextHover hover= iterator.next();
+		for (IJavaEditorTextHover hover : fInstantiatedTextHovers) {
 			if (hover == null)
 				continue;
 
-			if (hover instanceof ITextHoverExtension2) {
-				Object info= ((ITextHoverExtension2) hover).getHoverInfo2(textViewer, hoverRegion);
-				if (info != null && !(forInformationProvider && getInformationPresenterControlCreator(hover) == null)) {
-					fBestHover= hover;
-					return info;
+			try {
+				if (hover instanceof ITextHoverExtension2) {
+					Object info= ((ITextHoverExtension2) hover).getHoverInfo2(textViewer, hoverRegion);
+					if (info != null && (!forInformationProvider || (getInformationPresenterControlCreator(hover) != null))) {
+						fBestHover= hover;
+						return info;
+					}
+				} else {
+					String s= hover.getHoverInfo(textViewer, hoverRegion);
+					if (s != null && s.trim().length() > 0) {
+						fBestHover= hover;
+						return s;
+					}
 				}
-			} else {
-				String s= hover.getHoverInfo(textViewer, hoverRegion);
-				if (s != null && s.trim().length() > 0) {
-					fBestHover= hover;
-					return s;
-				}
+			} catch (RuntimeException e) {
+				SelectionUtil.logException("computing hover information", e, getEditor().getTitle(), textViewer.getDocument(), hoverRegion.getOffset()); //$NON-NLS-1$
 			}
 		}
 

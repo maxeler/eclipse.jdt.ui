@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2006, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2006, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,6 +15,8 @@
  *******************************************************************************/
 
 package org.eclipse.jdt.internal.junit.launcher;
+
+import java.util.Objects;
 
 public class JUnitRuntimeClasspathEntry {
 	private final String fPluginId;
@@ -45,14 +50,13 @@ public class JUnitRuntimeClasspathEntry {
 		if (!(obj instanceof JUnitRuntimeClasspathEntry))
 			return false;
 		JUnitRuntimeClasspathEntry other = (JUnitRuntimeClasspathEntry) obj;
-		return fPluginId.equals(other.getPluginId())
-				&& ( (fPluginRelativePath == null && other.getPluginRelativePath() == null)
-						|| fPluginRelativePath.equals(other.getPluginRelativePath()) );
+		if (!fPluginId.equals(other.getPluginId()))
+			return false;
+		return Objects.equals(fPluginRelativePath,other.getPluginRelativePath());
 	}
 
 	@Override
 	public int hashCode() {
-		// TODO Auto-generated method stub
-		return super.hashCode();
+		return Objects.hash(fPluginId,fPluginRelativePath);
 	}
 }

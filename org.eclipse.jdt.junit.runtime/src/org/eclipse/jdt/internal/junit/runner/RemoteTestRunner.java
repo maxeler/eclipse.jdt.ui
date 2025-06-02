@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2025 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -22,6 +25,7 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.io.UnsupportedEncodingException;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.util.Vector;
 
 import org.eclipse.jdt.internal.junit.runner.junit3.JUnit3TestLoader;
@@ -61,6 +65,19 @@ public class RemoteTestRunner implements MessageSender, IVisitsTestTrees {
 	 * The name of the test (argument -test)
 	 */
 	private String fTestName;
+	/**
+	 * The names of the packages containing tests to run
+	 */
+	private String[] fPackageNames;
+	/**
+	 * The unique ID of test to run or "" if not available
+	 */
+	private String fUniqueId;
+	/**
+	 * Tags to be included and excluded in the test run
+	 */
+	private String[][] fIncludeExcludeTags= new String[2][];
+
 	/**
 	 * The current test result
 	 */
@@ -102,7 +119,7 @@ public class RemoteTestRunner implements MessageSender, IVisitsTestTrees {
 	/**
 	 * Queue of rerun requests.
 	 */
-	private Vector fRerunRequests= new Vector(10);
+	private Vector<RerunRequest> fRerunRequests= new Vector<>(10);
 	/**
 	 * Thread reading from the socket
 	 */
@@ -128,6 +145,7 @@ public class RemoteTestRunner implements MessageSender, IVisitsTestTrees {
 			super("ReaderThread"); //$NON-NLS-1$
 		}
 
+		@Override
 		public void run(){
 			try {
 				String message= null;
@@ -180,6 +198,7 @@ public class RemoteTestRunner implements MessageSender, IVisitsTestTrees {
 	 * <pre>-classnames: the name of the test suite class
 	 * -testfilename: the name of a file containing classnames of test suites
 	 * -test: the test method name (format classname testname)
+	 * -packagenamefile: the name of a file containing package names of tests
 	 * -host: the host to connect to default local host
 	 * -port: the port to connect to, mandatory argument
 	 * -keepalive: keep the process alive after a test run
@@ -222,16 +241,16 @@ public class RemoteTestRunner implements MessageSender, IVisitsTestTrees {
 	 */
 	protected final void defaultInit(String[] args) {
 		for(int i= 0; i < args.length; i++) {
-			if(args[i].toLowerCase().equals("-classnames") || args[i].toLowerCase().equals("-classname")){ //$NON-NLS-1$ //$NON-NLS-2$
-				Vector list= new Vector();
+			if("-classnames".equalsIgnoreCase(args[i]) || "-classname".equalsIgnoreCase(args[i])){ //$NON-NLS-1$ //$NON-NLS-2$
+				Vector<String> list= new Vector<>();
 				for (int j= i+1; j < args.length; j++) {
 					if (args[j].startsWith("-")) //$NON-NLS-1$
 						break;
 					list.add(args[j]);
 				}
-				fTestClassNames= (String[]) list.toArray(new String[list.size()]);
+				fTestClassNames= list.toArray(new String[list.size()]);
 			}
-			else if(args[i].toLowerCase().equals("-test")) { //$NON-NLS-1$
+			else if("-test".equalsIgnoreCase(args[i])) { //$NON-NLS-1$
 				String testName= args[i+1];
 				int p= testName.indexOf(':');
 				if (p == -1)
@@ -240,7 +259,7 @@ public class RemoteTestRunner implements MessageSender, IVisitsTestTrees {
 				fTestClassNames= new String[]{ testName.substring(0, p)  };
 				i++;
 			}
-			else if(args[i].toLowerCase().equals("-testnamefile")) { //$NON-NLS-1$
+			else if("-testnamefile".equalsIgnoreCase(args[i])) { //$NON-NLS-1$
 				String testNameFile= args[i+1];
 				try {
 					readTestNames(testNameFile);
@@ -249,7 +268,16 @@ public class RemoteTestRunner implements MessageSender, IVisitsTestTrees {
 				}
 				i++;
 
-			} else if(args[i].toLowerCase().equals("-testfailures")) { //$NON-NLS-1$
+			} else if ("-packagenamefile".equalsIgnoreCase(args[i])) { //$NON-NLS-1$
+				String pkgNameFile= args[i+1];
+				try {
+					readPackageNames(pkgNameFile);
+				} catch (IOException e) {
+					throw new IllegalArgumentException("Cannot read packagename file.");		 //$NON-NLS-1$
+				}
+				i++;
+
+			} else if ("-testfailures".equalsIgnoreCase(args[i])) { //$NON-NLS-1$
 				String testFailuresFile= args[i+1];
 				try {
 					readFailureNames(testFailuresFile);
@@ -258,29 +286,58 @@ public class RemoteTestRunner implements MessageSender, IVisitsTestTrees {
 				}
 				i++;
 
-			} else if(args[i].toLowerCase().equals("-port")) { //$NON-NLS-1$
+			} else if("-port".equalsIgnoreCase(args[i])) { //$NON-NLS-1$
 				fPort= Integer.parseInt(args[i+1]);
 				i++;
 			}
-			else if(args[i].toLowerCase().equals("-host")) { //$NON-NLS-1$
+			else if("-host".equalsIgnoreCase(args[i])) { //$NON-NLS-1$
 				fHost= args[i+1];
 				i++;
 			}
-			else if(args[i].toLowerCase().equals("-rerun")) { //$NON-NLS-1$
+			else if("-rerun".equalsIgnoreCase(args[i])) { //$NON-NLS-1$
 				fRerunTest= args[i+1];
 				i++;
 			}
-			else if(args[i].toLowerCase().equals("-keepalive")) { //$NON-NLS-1$
+			else if("-keepalive".equalsIgnoreCase(args[i])) { //$NON-NLS-1$
 				fKeepAlive= true;
 			}
-			else if(args[i].toLowerCase().equals("-debugging") || args[i].toLowerCase().equals("-debug")){ //$NON-NLS-1$ //$NON-NLS-2$
+			else if("-debugging".equalsIgnoreCase(args[i]) || "-debug".equalsIgnoreCase(args[i])){ //$NON-NLS-1$ //$NON-NLS-2$
 			    fDebugMode= true;
 
-			} else if (args[i].toLowerCase().equals("-junitconsole")) { //$NON-NLS-1$
+			} else if ("-junitconsole".equalsIgnoreCase(args[i])) { //$NON-NLS-1$
 			    fConsoleMode  = true;
-			} else if (args[i].toLowerCase().equals("-testloaderclass")) { //$NON-NLS-1$
+			} else if ("-testloaderclass".equalsIgnoreCase(args[i])) { //$NON-NLS-1$
 				String className = args[i + 1];
 				createLoader(className);
+				i++;
+			} else if("-uniqueid".equalsIgnoreCase(args[i])) { //$NON-NLS-1$
+				fUniqueId= args[i+1];
+				i++;
+			} else if ("--include-tag".equalsIgnoreCase(args[i])) { //$NON-NLS-1$
+				String[] includeTags= fIncludeExcludeTags[0];
+				if (includeTags == null) {
+					includeTags= new String[1];
+					includeTags[0]= args[i + 1];
+				} else {
+					String[] tags= new String[includeTags.length + 1];
+					System.arraycopy(includeTags, 0, tags, 0, includeTags.length);
+					tags[includeTags.length]= args[i + 1];
+					includeTags= tags;
+				}
+				fIncludeExcludeTags[0]= includeTags;
+				i++;
+			} else if ("--exclude-tag".equalsIgnoreCase(args[i])) { //$NON-NLS-1$
+				String[] excludeTags= fIncludeExcludeTags[1];
+				if (excludeTags == null) {
+					excludeTags= new String[1];
+					excludeTags[0]= args[i + 1];
+				} else {
+					String[] tags= new String[excludeTags.length + 1];
+					System.arraycopy(excludeTags, 0, tags, 0, excludeTags.length);
+					tags[excludeTags.length]= args[i + 1];
+					excludeTags= tags;
+				}
+				fIncludeExcludeTags[1]= excludeTags;
 				i++;
 			}
 		}
@@ -288,8 +345,13 @@ public class RemoteTestRunner implements MessageSender, IVisitsTestTrees {
 		if (getTestLoader() == null)
 			initDefaultLoader();
 
-		if(fTestClassNames == null || fTestClassNames.length == 0)
-			throw new IllegalArgumentException(JUnitMessages.getString("RemoteTestRunner.error.classnamemissing")); //$NON-NLS-1$
+		if(fTestClassNames == null || fTestClassNames.length == 0) {
+			if (fPackageNames == null || fPackageNames.length == 0) {
+				throw new IllegalArgumentException(JUnitMessages.getString("RemoteTestRunner.error.classnamemissing")); //$NON-NLS-1$
+			} else {
+				fTestClassNames= new String[0];
+			}
+		}
 
 		if (fPort == -1)
 			throw new IllegalArgumentException(JUnitMessages.getString("RemoteTestRunner.error.portmissing")); //$NON-NLS-1$
@@ -307,7 +369,7 @@ public class RemoteTestRunner implements MessageSender, IVisitsTestTrees {
 
 	protected ITestLoader createRawTestLoader(String className) {
 		try {
-			return (ITestLoader) loadTestLoaderClass(className).newInstance();
+			return (ITestLoader) loadTestLoaderClass(className).getDeclaredConstructor().newInstance();
 		} catch (Exception e) {
 			StringWriter trace= new StringWriter();
 			e.printStackTrace(new PrintWriter(trace));
@@ -316,7 +378,7 @@ public class RemoteTestRunner implements MessageSender, IVisitsTestTrees {
 		}
 	}
 
-	protected Class loadTestLoaderClass(String className) throws ClassNotFoundException {
+	protected Class<?> loadTestLoaderClass(String className) throws ClassNotFoundException {
 		return Class.forName(className);
 	}
 
@@ -324,44 +386,43 @@ public class RemoteTestRunner implements MessageSender, IVisitsTestTrees {
 		fLoader = newInstance;
 	}
 
-	private void readTestNames(String testNameFile) throws IOException {
-		BufferedReader br= new BufferedReader(new InputStreamReader(new FileInputStream(new File(testNameFile)), "UTF-8")); //$NON-NLS-1$
-		try {
+	private String[] readLines(String fileName) throws IOException {
+		try(BufferedReader br= new BufferedReader(new InputStreamReader(new FileInputStream(new File(fileName)), StandardCharsets.UTF_8))) {
 			String line;
-			Vector list= new Vector();
+			Vector<String> list= new Vector<>();
 			while ((line= br.readLine()) != null) {
 				list.add(line);
 			}
-			fTestClassNames= (String[]) list.toArray(new String[list.size()]);
+			return list.toArray(new String[list.size()]);
 		}
-		finally {
-			br.close();
+	}
+
+	private void readPackageNames(String pkgNameFile) throws IOException {
+		fPackageNames= readLines(pkgNameFile);
+		if (fDebugMode) {
+			System.out.println("Packages:"); //$NON-NLS-1$
+			for (String fPackageName : fPackageNames) {
+				System.out.println("    "+fPackageName); //$NON-NLS-1$
+			}
 		}
+	}
+
+	private void readTestNames(String testNameFile) throws IOException {
+		fTestClassNames= readLines(testNameFile);
 		if (fDebugMode) {
 			System.out.println("Tests:"); //$NON-NLS-1$
-			for (int i= 0; i < fTestClassNames.length; i++) {
-				System.out.println("    "+fTestClassNames[i]); //$NON-NLS-1$
+			for (String fTestClassName : fTestClassNames) {
+				System.out.println("    "+fTestClassName); //$NON-NLS-1$
 			}
 		}
 	}
 
 	private void readFailureNames(String testFailureFile) throws IOException {
-		BufferedReader br= new BufferedReader(new InputStreamReader(new FileInputStream(new File(testFailureFile)), "UTF-8")); //$NON-NLS-1$
-		try {
-			String line;
-			Vector list= new Vector();
-			while ((line= br.readLine()) != null) {
-				list.add(line);
-			}
-			fFailureNames= (String[]) list.toArray(new String[list.size()]);
-		}
-		finally {
-			br.close();
-		}
+		fFailureNames = readLines(testFailureFile);
 		if (fDebugMode) {
 			System.out.println("Failures:"); //$NON-NLS-1$
-			for (int i= 0; i < fFailureNames.length; i++) {
-				System.out.println("    "+fFailureNames[i]); //$NON-NLS-1$
+			for (String fFailureName : fFailureNames) {
+				System.out.println("    "+fFailureName); //$NON-NLS-1$
 			}
 		}
 	}
@@ -399,7 +460,7 @@ public class RemoteTestRunner implements MessageSender, IVisitsTestTrees {
 			try {
 				wait();
 				if (!fStopped && fRerunRequests.size() > 0) {
-					RerunRequest r= (RerunRequest)fRerunRequests.remove(0);
+					RerunRequest r= fRerunRequests.remove(0);
 					rerunTest(r);
 				}
 			} catch (InterruptedException e) {
@@ -414,24 +475,23 @@ public class RemoteTestRunner implements MessageSender, IVisitsTestTrees {
 			exception.printStackTrace(System.err);
 	}
 
-	protected Class[] loadClasses(String[] testClassNames) {
-		Vector classes= new Vector();
-		for (int i = 0; i < testClassNames.length; i++) {
-			String name = testClassNames[i];
-			Class clazz = loadClass(name, this);
+	protected Class<?>[] loadClasses(String[] testClassNames) {
+		Vector<Class<?>> classes= new Vector<>();
+		for (String name : testClassNames) {
+			Class<?> clazz = loadClass(name, this);
 			if (clazz != null) {
 				classes.add(clazz);
 			}
 		}
-		return (Class[]) classes.toArray(new Class[classes.size()]);
+		return classes.toArray(new Class[classes.size()]);
 	}
 
 	protected void notifyListenersOfTestEnd(TestExecution execution,
-			long testStartTime) {
-		if (execution == null || execution.shouldStop())
-			notifyTestRunStopped(System.currentTimeMillis() - testStartTime);
-		else
-			notifyTestRunEnded(System.currentTimeMillis() - testStartTime);
+			long elapsedTime) {
+		if (execution == null || execution.shouldStop()) {
+			notifyTestRunStopped(elapsedTime);
+		} else
+			notifyTestRunEnded(elapsedTime);
 	}
 
 	/**
@@ -440,32 +500,34 @@ public class RemoteTestRunner implements MessageSender, IVisitsTestTrees {
 	 * @param testName individual method to be run
 	 * @param execution executor
 	 */
-	public void runTests(String[] testClassNames, String testName, TestExecution execution) {
-		ITestReference[] suites= fLoader.loadTests(loadClasses(testClassNames), testName, fFailureNames, this);
+	private void runTests(String[] testClassNames, String testName, TestExecution execution) {
+		ITestReference[] suites= fLoader.loadTests(loadClasses(testClassNames), testName, fFailureNames, fPackageNames, fIncludeExcludeTags, fUniqueId, this);
 
 		// count all testMethods and inform ITestRunListeners
 		int count= countTests(suites);
 
 		notifyTestRunStarted(count);
 
-		if (count == 0) {
+		// test count is 0 if only dynamic tests will be run (i.e. only @TestFactory methods are present), hence test run should continue.
+		/*if (count == 0) {
 			notifyTestRunEnded(0);
 			return;
-		}
+		}*/
 
 		sendTrees(suites);
 
-		long testStartTime= System.currentTimeMillis();
+		long testStartTime= System.nanoTime();
 		execution.run(suites);
-		notifyListenersOfTestEnd(execution, testStartTime);
+		long elapsedTime= (System.nanoTime() - testStartTime) / 1_000_000L;
+		notifyListenersOfTestEnd(execution, elapsedTime);
 	}
 
 	private void sendTrees(ITestReference[] suites) {
 		long startTime = System.currentTimeMillis();
 		if (fDebugMode)
 			System.out.print("start send tree..."); //$NON-NLS-1$
-		for (int i = 0; i < suites.length; i++) {
-			suites[i].sendTree(this);
+		for (ITestReference suite : suites) {
+			suite.sendTree(this);
 			}
 		if (fDebugMode)
 			System.out.println("done send tree - time(ms): " + (System.currentTimeMillis() - startTime)); //$NON-NLS-1$
@@ -473,8 +535,7 @@ public class RemoteTestRunner implements MessageSender, IVisitsTestTrees {
 
 	private int countTests(ITestReference[] tests) {
 		int count= 0;
-		for (int i= 0; i < tests.length; i++) {
-			ITestReference test= tests[i];
+		for (ITestReference test : tests) {
 			if (test != null)
 				count= count + test.countTestCases();
 		}
@@ -487,8 +548,8 @@ public class RemoteTestRunner implements MessageSender, IVisitsTestTrees {
 	 * @param r rerun request
 	 */
 	public void rerunTest(RerunRequest r) {
-		final Class[] classes= loadClasses(new String[] { r.fRerunClassName });
-		ITestReference rerunTest1= fLoader.loadTests(classes, r.fRerunTestName, null, this)[0];
+		final Class<?>[] classes= loadClasses(new String[] { r.fRerunClassName });
+		ITestReference rerunTest1= fLoader.loadTests(classes, r.fRerunTestName, null, null, fIncludeExcludeTags, fUniqueId, this)[0];
 		RerunExecutionListener service= rerunExecutionListener();
 
 		TestExecution execution= new TestExecution(service, getClassifier());
@@ -506,36 +567,46 @@ public class RemoteTestRunner implements MessageSender, IVisitsTestTrees {
 		return new DefaultClassifier();
 	}
 
-	public void visitTreeEntry(ITestIdentifier id, boolean b, int i) {
-		notifyTestTreeEntry(getTestId(id) + ',' + escapeTestName(id.getName()) + ',' + b + ',' + i);
+	@Override
+	public void visitTreeEntry(ITestIdentifier identifier, boolean hasChildren, int testCount, boolean isDynamicTest, String parentId) {
+		String treeEntry= getTestId(identifier) + ',' + escapeText(identifier.getName()) + ',' + hasChildren + ',' + testCount
+				+ ',' + isDynamicTest + ',' + parentId + ',' + escapeText(identifier.getDisplayName()) + ',' + escapeText(identifier.getParameterTypes())
+				+ ',' + escapeText(identifier.getUniqueId());
+		notifyTestTreeEntry(treeEntry);
 	}
 
-	public static String escapeTestName(String s) {
+	public static String escapeText(String s) {
 		if ((s.indexOf(',') < 0) && (s.indexOf('\\') < 0) && (s.indexOf('\r') < 0) && (s.indexOf('\n') < 0))
 			return s;
-		StringBuffer sb= new StringBuffer(s.length()+10);
+		StringBuilder sb= new StringBuilder(s.length()+10);
 		for (int i= 0; i < s.length(); i++) {
 			char c= s.charAt(i);
-			if (c == ',') {
+			switch (c) {
+			case ',':
 				sb.append("\\,"); //$NON-NLS-1$
-			} else if (c == '\\') {
+				break;
+			case '\\':
 				sb.append("\\\\"); //$NON-NLS-1$
-			} else if (c == '\r') {
+				break;
+			case '\r':
 				if (i + 1 < s.length() && s.charAt(i + 1) == '\n') {
 					i++;
 				}
 				sb.append(' ');
-			} else if (c == '\n') {
+				break;
+			case '\n':
 				sb.append(' ');
-			} else {
+				break;
+			default:
 				sb.append(c);
+				break;
 			}
 		}
 		return sb.toString();
 	}
 
 	// WANT: work in bug fixes since RC2?
-	private String getTestId(ITestIdentifier id) {
+	public String getTestId(ITestIdentifier id) {
 		return fIds.getTestId(id);
 	}
 
@@ -569,12 +640,12 @@ public class RemoteTestRunner implements MessageSender, IVisitsTestTrees {
 			try{
 				fClientSocket= new Socket(fHost, fPort);
 				try {
-				    fWriter= new PrintWriter(new BufferedWriter(new OutputStreamWriter(fClientSocket.getOutputStream(), "UTF-8")), false/*true*/); //$NON-NLS-1$
+				    fWriter= new PrintWriter(new BufferedWriter(new OutputStreamWriter(fClientSocket.getOutputStream(), StandardCharsets.UTF_8)), false/*true*/);
 	            } catch (UnsupportedEncodingException e1) {
 	                fWriter= new PrintWriter(new BufferedWriter(new OutputStreamWriter(fClientSocket.getOutputStream())), false/*true*/);
 	            }
 				try {
-				    fReader= new BufferedReader(new InputStreamReader(fClientSocket.getInputStream(), "UTF-8")); //$NON-NLS-1$
+				    fReader= new BufferedReader(new InputStreamReader(fClientSocket.getInputStream(), StandardCharsets.UTF_8));
                 } catch (UnsupportedEncodingException e1) {
                     fReader= new BufferedReader(new InputStreamReader(fClientSocket.getInputStream()));
                 }
@@ -628,9 +699,7 @@ public class RemoteTestRunner implements MessageSender, IVisitsTestTrees {
 		}
 	}
 
-	/*
-	 * @see org.eclipse.jdt.internal.junit.runner.MessageSender#sendMessage(java.lang.String)
-	 */
+	@Override
 	public void sendMessage(String msg) {
 		if(fWriter == null)
 			return;
@@ -670,20 +739,21 @@ public class RemoteTestRunner implements MessageSender, IVisitsTestTrees {
 		}
 	}
 
+	@Override
 	public void flush() {
 	    fWriter.flush();
 	}
 
-	public void runTests(TestExecution execution) {
+	private void runTests(TestExecution execution) {
 		runTests(fTestClassNames, fTestName, execution);
-		}
+	}
 
 	public ITestLoader getTestLoader() {
 		return fLoader;
 	}
 
-	public Class loadClass(String className, RemoteTestRunner listener) {
-		Class clazz= null;
+	public Class<?> loadClass(String className, RemoteTestRunner listener) {
+		Class<?> clazz= null;
 		try {
 			clazz= getTestClassLoader().loadClass(className);
 		} catch (ClassNotFoundException e) {

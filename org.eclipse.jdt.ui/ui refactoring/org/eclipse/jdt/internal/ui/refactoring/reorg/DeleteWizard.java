@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2023 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -33,7 +36,7 @@ import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.JavaModelException;
 
 import org.eclipse.jdt.internal.corext.refactoring.reorg.JavaDeleteProcessor;
-import org.eclipse.jdt.internal.corext.refactoring.reorg.ReorgUtils;
+import org.eclipse.jdt.internal.corext.refactoring.reorg.ReorgUtilsCore;
 import org.eclipse.jdt.internal.corext.refactoring.util.JavaElementUtil;
 import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 import org.eclipse.jdt.internal.corext.util.Messages;
@@ -75,7 +78,7 @@ public class DeleteWizard extends RefactoringWizard {
 		private final JavaDeleteProcessor fProcessor;
 
 		public DeleteInputPage(JavaDeleteProcessor processor) {
-			super(PAGE_NAME, true, MessageWizardPage.STYLE_QUESTION);
+			super(PAGE_NAME, MessageWizardPage.STYLE_QUESTION);
 			fProcessor= processor;
 		}
 
@@ -149,9 +152,9 @@ public class DeleteWizard extends RefactoringWizard {
 
 		private String getNameOfSingleSelectedElement() throws JavaModelException {
 			if (getSingleSelectedResource() != null)
-				return ReorgUtils.getName(getSingleSelectedResource());
+				return ReorgUtilsCore.getName(getSingleSelectedResource());
 			else
-				return ReorgUtils.getName(getSingleSelectedJavaElement());
+				return ReorgUtilsCore.getName(getSingleSelectedJavaElement());
 		}
 
 		private IJavaElement getSingleSelectedJavaElement() {
@@ -230,8 +233,7 @@ public class DeleteWizard extends RefactoringWizard {
 		}
 
 		private static boolean containsLinkedPackagesOrPackageFragmentRoots(IJavaElement[] javaElements) {
-			for (int i= 0; i < javaElements.length; i++) {
-				IJavaElement element= javaElements[i];
+			for (IJavaElement element : javaElements) {
 				if (isLinkedPackageOrPackageFragmentRoot(element))
 					return true;
 			}
@@ -239,15 +241,13 @@ public class DeleteWizard extends RefactoringWizard {
 		}
 
 		private static boolean containsLinkedResources(IResource[] resources, IJavaElement[] javaElements) throws JavaModelException {
-			for (int i= 0; i < javaElements.length; i++) {
-				IJavaElement element= javaElements[i];
+			for (IJavaElement element : javaElements) {
 				if (isLinkedResource(element))
 					return true;
 				if (isDefaultPackageWithLinkedFiles(element))
 					return true;
 			}
-			for (int i= 0; i < resources.length; i++) {
-				IResource resource= resources[i];
+			for (IResource resource : resources) {
 				if (isLinked(resource))
 					return true;
 			}
@@ -258,16 +258,16 @@ public class DeleteWizard extends RefactoringWizard {
 			if (!JavaElementUtil.isDefaultPackage(firstElement))
 				return false;
 			IPackageFragment defaultPackage= (IPackageFragment)firstElement;
-			ICompilationUnit[] cus= defaultPackage.getCompilationUnits();
-			for (int i= 0; i < cus.length; i++) {
-				if (isLinkedResource(cus[i]))
+			for (ICompilationUnit cu : defaultPackage.getCompilationUnits()) {
+				if (isLinkedResource(cu)) {
 					return true;
+				}
 			}
 			return false;
 		}
 
 		private static boolean isLinkedResource(IJavaElement element) {
-			return isLinked(ReorgUtils.getResource(element));
+			return isLinked(ReorgUtilsCore.getResource(element));
 		}
 
 		private static boolean isLinked(IResource resource) {

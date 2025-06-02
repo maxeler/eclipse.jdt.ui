@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -13,7 +16,6 @@ package org.eclipse.jdt.internal.ui.text.spelling;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Iterator;
 import java.util.List;
 
 import org.eclipse.core.runtime.IProgressMonitor;
@@ -41,10 +43,7 @@ import org.eclipse.jdt.internal.ui.text.spelling.engine.RankedWordProposal;
  * <strong>Note:</strong> This is currently not supported because the spelling engine
  * cannot return word proposals but only correction proposals.
  * <p>
- * If we enable this again we must register the computer in <code>plugin.xml</code>:
- * <pre>
- * </pre>
- * </p>
+ * If we enable this again we must register the computer in <code>plugin.xml</code>
  *
  * @since 3.0
  */
@@ -83,16 +82,15 @@ public final class WordCompletionProposalComputer implements IJavaCompletionProp
 						final List<RankedWordProposal> proposals= new ArrayList<>(checker.getProposals(candidate, Character.isUpperCase(candidate.charAt(0))));
 						final List<ICompletionProposal> result= new ArrayList<>(proposals.size());
 
-						for (Iterator<RankedWordProposal> it= proposals.iterator(); it.hasNext();) {
-							RankedWordProposal word= it.next();
+						for (RankedWordProposal word : proposals) {
 							String text= word.getText();
 							if (text.startsWith(candidate))
 								word.setRank(word.getRank() + PREFIX_RANK_SHIFT);
 
 							result.add(new JavaCompletionProposal(text, start, candidate.length(), JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_RENAME), text, word.getRank()) {
 								/*
-								 * @see org.eclipse.jdt.internal.ui.text.java.JavaCompletionProposal#validate(org.eclipse.jface.text.IDocument, int, org.eclipse.jface.text.DocumentEvent)
-								 */
+								* @see org.eclipse.jdt.internal.ui.text.java.JavaCompletionProposal#validate(org.eclipse.jface.text.IDocument, int, org.eclipse.jface.text.DocumentEvent)
+								*/
 								@Override
 								public boolean validate(IDocument doc, int validate_offset, DocumentEvent event) {
 									return offset == validate_offset;

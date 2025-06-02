@@ -1,17 +1,29 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.ui.tests.buildpath;
 
-import java.util.Iterator;
+import static org.junit.Assert.assertSame;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+
 import java.util.List;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 
@@ -35,31 +47,15 @@ import org.eclipse.jdt.internal.corext.buildpath.ClasspathModifier;
 
 import org.eclipse.jdt.internal.ui.wizards.buildpaths.CPListElement;
 
-import junit.framework.Test;
-import junit.framework.TestCase;
-import junit.framework.TestSuite;
-
-public class BuildpathModifierActionTest extends TestCase {
+public class BuildpathModifierActionTest {
 
     private static final String DEFAULT_OUTPUT_FOLDER_NAME= "bin";
 	private static final String PROJECT_NAME= "P01";
 
 	private IJavaProject fJavaProject;
 
-	public BuildpathModifierActionTest(String name) {
-		super(name);
-	}
-
-	public static Test suite() {
-		return new TestSuite(BuildpathModifierActionTest.class);
-	}
-
-	@Override
-	protected void setUp() throws Exception {
-	}
-
-	@Override
-	protected void tearDown() throws Exception {
+	@AfterEach
+	public void tearDown() throws Exception {
 		if (fJavaProject != null) {
 			JavaProjectHelper.delete(fJavaProject);
 			fJavaProject= null;
@@ -74,11 +70,12 @@ public class BuildpathModifierActionTest extends TestCase {
     }
 
 	private static void assertIsOnBuildpath(IClasspathEntry[] entries, IPath path) {
-		for (int i= 0; i < entries.length; i++) {
-	        if (entries[i].getPath().equals(path))
-	        	return;
-        }
-		assertTrue("Element with location " + path + " is not on buildpath", false);
+		for (IClasspathEntry entry : entries) {
+			if (entry.getPath().equals(path)) {
+				return;
+			}
+		}
+		fail("Element with location " + path + " is not on buildpath");
     }
 
     private static void assertDeltaResources(BuildpathDelta delta, IPath[] createdFolders, IPath[] removedFolders, IPath[] createdFiles, IPath[] removedFiles) {
@@ -91,19 +88,19 @@ public class BuildpathModifierActionTest extends TestCase {
     	for (int i= 0; i < createdPaths.length; i++) {
 	        IPath path= createdPaths[i];
 			if (createdResources[i] instanceof IFile) {
-	        	assertTrue("File " + createdResources[i] + " is unexpected created", contains(createdFiles, path));
+	        	assertTrue(contains(createdFiles, path), "File " + createdResources[i] + " is unexpected created");
 	        } else if (createdResources[i] instanceof IFolder) {
-	        	assertTrue("Folder " + createdResources[i] + " is unexpected created", contains(createdFolders, path));
+	        	assertTrue(contains(createdFolders, path), "Folder " + createdResources[i] + " is unexpected created");
 	        } else {
-	        	assertTrue("Resource " + createdResources[i] + " is nor file nor folder.", false);
+	        	fail("Resource " + createdResources[i] + " is nor file nor folder.");
 	        }
         }
-    	for (int i= 0; i < createdFolders.length; i++) {
-	        assertTrue("Folder at " + createdFolders[i] + " was not created", contains(createdPaths, createdFolders[i]));
-        }
-    	for (int i= 0; i < createdFiles.length; i++) {
-    		assertTrue("File at " + createdFiles[i] + " was not created", contains(createdPaths, createdFiles[i]));
-        }
+		for (IPath createdFolder : createdFolders) {
+			assertTrue(contains(createdPaths, createdFolder), "Folder at " + createdFolder + " was not created");
+		}
+		for (IPath createdFile : createdFiles) {
+			assertTrue(contains(createdPaths, createdFile), "File at " + createdFile + " was not created");
+		}
 
     	IResource[] deletedResources= delta.getDeletedResources();
     	IPath[] deletedPaths= new IPath[deletedResources.length];
@@ -114,74 +111,74 @@ public class BuildpathModifierActionTest extends TestCase {
     	for (int i= 0; i < deletedPaths.length; i++) {
 	        IPath path= deletedPaths[i];
 			if (deletedResources[i] instanceof IFile) {
-	        	assertTrue("File " + deletedResources[i] + " is unexpected removed", contains(removedFiles, path));
+	        	assertTrue(contains(removedFiles, path), "File " + deletedResources[i] + " is unexpected removed");
 	        } else if (deletedResources[i] instanceof IFolder) {
-	        	assertTrue("Folder " + deletedResources[i] + " is unexpected removed", contains(removedFolders, path));
+	        	assertTrue(contains(removedFolders, path), "Folder " + deletedResources[i] + " is unexpected removed");
 	        } else {
-	        	assertTrue("Resource " + deletedResources[i] + " is nor file nor folder.", false);
+	        	fail("Resource " + deletedResources[i] + " is nor file nor folder.");
 	        }
         }
-    	for (int i= 0; i < removedFolders.length; i++) {
-	        assertTrue("Folder at " + removedFolders[i] + " was not removed", contains(deletedPaths, removedFolders[i]));
-        }
-    	for (int i= 0; i < removedFiles.length; i++) {
-    		assertTrue("File at " + removedFiles[i] + " was not removed", contains(deletedPaths, removedFiles[i]));
-        }
+		for (IPath removedFolder : removedFolders) {
+			assertTrue(contains(deletedPaths, removedFolder), "Folder at " + removedFolder + " was not removed");
+		}
+		for (IPath removedFile : removedFiles) {
+			assertTrue(contains(deletedPaths, removedFile), "File at " + removedFile + " was not removed");
+		}
     }
 
     private static void assertDeltaRemovedEntries(BuildpathDelta delta, IPath[] paths) {
     	List<CPListElement> removedEntries= delta.getRemovedEntries();
-    	assertTrue("Expected " + paths.length + " is " + removedEntries.size(), removedEntries.size() == paths.length);
+    	assertEquals(removedEntries.size(), paths.length, "Expected " + paths.length + " is " + removedEntries.size());
     	IPath[] removed= new IPath[removedEntries.size()];
     	int i= 0;
-    	for (Iterator<CPListElement> iterator= removedEntries.iterator(); iterator.hasNext();) {
-	        CPListElement element= iterator.next();
+    	for (CPListElement element : removedEntries) {
 	        removed[i]= element.getPath();
 	        i++;
         }
-    	for (int j= 0; j < paths.length; j++) {
-	        assertTrue("Entry " + paths[j] + " was not removed", contains(removed, paths[j]));
-        }
-    	for (int j= 0; j < removed.length; j++) {
-	        assertTrue("Entry " + removed[j] + " was removed", contains(paths, removed[j]));
-        }
+		for (IPath path : paths) {
+			assertTrue(contains(removed, path), "Entry " + path + " was not removed");
+		}
+		for (IPath removed1 : removed) {
+			assertTrue(contains(paths, removed1), "Entry " + removed1 + " was removed");
+		}
     }
 
     private static void assertDeltaAddedEntries(BuildpathDelta delta, IPath[] paths) {
     	List<CPListElement> addedEntries= delta.getAddedEntries();
-    	assertTrue("Expected " + paths.length + " is " + addedEntries.size(), addedEntries.size() == paths.length);
+    	assertEquals(addedEntries.size(), paths.length, "Expected " + paths.length + " is " + addedEntries.size());
     	IPath[] added= new IPath[addedEntries.size()];
     	int i= 0;
-    	for (Iterator<CPListElement> iterator= addedEntries.iterator(); iterator.hasNext();) {
-	        CPListElement element= iterator.next();
+    	for (CPListElement element : addedEntries) {
 	        added[i]= element.getPath();
 	        i++;
         }
-    	for (int j= 0; j < paths.length; j++) {
-	        assertTrue("Entry " + paths[j] + " was not added", contains(added, paths[j]));
-        }
-    	for (int j= 0; j < added.length; j++) {
-	        assertTrue("Entry " + added[j] + " was added", contains(paths, added[j]));
-        }
+		for (IPath path : paths) {
+			assertTrue(contains(added, path), "Entry " + path + " was not added");
+		}
+		for (IPath add : added) {
+			assertTrue(contains(paths, add), "Entry " + add + " was added");
+		}
     }
 
     private static boolean contains(IPath[] paths, IPath path) {
-    	for (int i= 0; i < paths.length; i++) {
-	        if (paths[i].equals(path))
-	        	return true;
-        }
+		for (IPath p : paths) {
+			if (p.equals(path)) {
+				return true;
+			}
+		}
 	    return false;
     }
 
     private static void assertDeltaDefaultOutputFolder(BuildpathDelta delta, IPath expectedLocation) {
     	IPath location= delta.getDefaultOutputLocation();
-		assertTrue("Default output location is " + location + " expected was " + expectedLocation, location.equals(expectedLocation));
+		assertTrue(location.equals(expectedLocation), "Default output location is " + location + " expected was " + expectedLocation);
     }
 
     private static void assertNumberOfEntries(IClasspathEntry[] entries, int expected) {
-    	assertTrue("Expected count was " + expected + " is " + entries.length, expected == entries.length);
+    	assertEquals(expected, entries.length, "Expected count was " + expected + " is " + entries.length);
     }
 
+    @Test
 	public void testAddExternalJar01AddMyLib() throws Exception {
 		fJavaProject= createProject(DEFAULT_OUTPUT_FOLDER_NAME);
 
@@ -204,6 +201,7 @@ public class BuildpathModifierActionTest extends TestCase {
 		assertIsOnBuildpath(classpathEntries, JavaProjectHelper.MYLIB.makeAbsolute());
 	}
 
+    @Test
 	public void testAddExternalJar02AddMuiltiLibs() throws Exception {
 		fJavaProject= createProject(DEFAULT_OUTPUT_FOLDER_NAME);
 
@@ -230,6 +228,7 @@ public class BuildpathModifierActionTest extends TestCase {
 		assertIsOnBuildpath(classpathEntries, JavaProjectHelper.NLS_LIB.makeAbsolute());
 	}
 
+    @Test
 	public void testAddExternalJar02AddMuiltiLibsTwice() throws Exception {
 		fJavaProject= createProject(DEFAULT_OUTPUT_FOLDER_NAME);
 
@@ -246,7 +245,7 @@ public class BuildpathModifierActionTest extends TestCase {
 
 		cpProject= CPJavaProject.createFromExisting(fJavaProject);
 		IStatus status= ClasspathModifier.checkAddExternalJarsPrecondition(jarPaths, cpProject);
-		assertTrue(status.getMessage(), status.getSeverity() == IStatus.INFO);
+		assertEquals(IStatus.INFO, status.getSeverity(), status.getMessage());
 
 		BuildpathDelta delta= ClasspathModifier.addExternalJars(jarPaths, cpProject);
 		assertDeltaResources(delta, new IPath[0], new IPath[0], new IPath[0], new IPath[0]);
@@ -262,6 +261,7 @@ public class BuildpathModifierActionTest extends TestCase {
 		assertIsOnBuildpath(classpathEntries, JavaProjectHelper.NLS_LIB.makeAbsolute());
 	}
 
+    @Test
 	public void testAddExternalJarBug132827() throws Exception {
 		fJavaProject= createProject(DEFAULT_OUTPUT_FOLDER_NAME);
 
@@ -273,7 +273,7 @@ public class BuildpathModifierActionTest extends TestCase {
 
 		cpProject= CPJavaProject.createFromExisting(fJavaProject);
 		IStatus status= ClasspathModifier.checkAddExternalJarsPrecondition(jarPaths, cpProject);
-		assertTrue(status.getSeverity() == IStatus.INFO);
+		assertEquals(IStatus.INFO, status.getSeverity());
 
 		BuildpathDelta delta= ClasspathModifier.addExternalJars(jarPaths, cpProject);
 		assertDeltaResources(delta, new IPath[0], new IPath[0], new IPath[0], new IPath[0]);
@@ -288,6 +288,7 @@ public class BuildpathModifierActionTest extends TestCase {
 		assertIsOnBuildpath(classpathEntries, JavaProjectHelper.MYLIB.makeAbsolute());
 	}
 
+    @Test
 	public void testEditOutputFolder01SetOutputFolderForSourceFolder() throws Exception {
 		fJavaProject= createProject(DEFAULT_OUTPUT_FOLDER_NAME);
 		IPackageFragmentRoot src= JavaProjectHelper.addSourceContainer(fJavaProject, "src");
@@ -298,7 +299,7 @@ public class BuildpathModifierActionTest extends TestCase {
 		CPJavaProject cpProject= CPJavaProject.createFromExisting(fJavaProject);
 		CPListElement element= cpProject.getCPElement(CPListElement.createFromExisting(src.getRawClasspathEntry(), fJavaProject));
 		IStatus status= ClasspathModifier.checkSetOutputLocationPrecondition(element, outputPath, false, cpProject);
-		assertTrue(status.getMessage(), status.getSeverity() != IStatus.ERROR);
+		assertNotEquals(IStatus.ERROR, status.getSeverity(), status.getMessage());
 
 		BuildpathDelta delta= ClasspathModifier.setOutputLocation(element, outputPath, false, cpProject);
 		assertDeltaResources(delta, new IPath[] {outputPath}, new IPath[0], new IPath[0], new IPath[0]);
@@ -311,11 +312,12 @@ public class BuildpathModifierActionTest extends TestCase {
 		IClasspathEntry[] classpathEntries= fJavaProject.getRawClasspath();
 		assertNumberOfEntries(classpathEntries, 2);
 		IClasspathEntry entry= classpathEntries[1];
-		assertTrue(src.getRawClasspathEntry() == entry);
+		assertSame(src.getRawClasspathEntry(), entry);
 		IPath location= entry.getOutputLocation();
-		assertTrue("Output path is " + location + " expected was " + outputPath, outputPath.equals(location));
+		assertTrue(outputPath.equals(location), "Output path is " + location + " expected was " + outputPath);
 	}
 
+    @Test
 	public void testEditOutputFolder02RemoveProjectAsSourceFolder() throws Exception {
 		fJavaProject= createProject(null);
 
@@ -331,7 +333,7 @@ public class BuildpathModifierActionTest extends TestCase {
 		CPJavaProject cpProject= CPJavaProject.createFromExisting(fJavaProject);
 		CPListElement element= cpProject.getCPElement(CPListElement.createFromExisting(src.getRawClasspathEntry(), fJavaProject));
 		IStatus status= ClasspathModifier.checkSetOutputLocationPrecondition(element, outputPath, false, cpProject);
-		assertTrue(status.getMessage(), status.getSeverity() == IStatus.INFO);
+		assertEquals(IStatus.INFO, status.getSeverity(), status.getMessage());
 
 		BuildpathDelta delta= ClasspathModifier.setOutputLocation(element, outputPath, false, cpProject);
 		assertDeltaResources(delta, new IPath[] {outputPath}, new IPath[0], new IPath[0], new IPath[0]);
@@ -341,16 +343,17 @@ public class BuildpathModifierActionTest extends TestCase {
 
 		ClasspathModifier.commitClassPath(cpProject, null);
 
-		assertTrue("Default output folder was not set to bin", fJavaProject.getOutputLocation().equals(fJavaProject.getPath().append(DEFAULT_OUTPUT_FOLDER_NAME)));
+		assertTrue(fJavaProject.getOutputLocation().equals(fJavaProject.getPath().append(DEFAULT_OUTPUT_FOLDER_NAME)), "Default output folder was not set to bin");
 
 		IClasspathEntry[] classpathEntries= fJavaProject.getRawClasspath();
 		assertNumberOfEntries(classpathEntries, 2);
 		IClasspathEntry entry= classpathEntries[1];
-		assertTrue(src.getRawClasspathEntry() == entry);
+		assertSame(src.getRawClasspathEntry(), entry);
 		IPath location= entry.getOutputLocation();
-		assertTrue("Output path is " + location + " expected was " + outputPath, outputPath.equals(location));
+		assertTrue(outputPath.equals(location), "Output path is " + location + " expected was " + outputPath);
 	}
 
+    @Test
 	public void testEditOutputFolder03ExcludeOutputFolderSelf() throws Exception {
 		fJavaProject= createProject(DEFAULT_OUTPUT_FOLDER_NAME);
 		IPackageFragmentRoot src1= JavaProjectHelper.addSourceContainer(fJavaProject, "src1");
@@ -361,7 +364,7 @@ public class BuildpathModifierActionTest extends TestCase {
 		CPJavaProject cpProject= CPJavaProject.createFromExisting(fJavaProject);
 		CPListElement element= cpProject.getCPElement(CPListElement.createFromExisting(src1.getRawClasspathEntry(), fJavaProject));
 		IStatus status= ClasspathModifier.checkSetOutputLocationPrecondition(element, outputPath, false, cpProject);
-		assertTrue(status.getMessage(), status.getSeverity() != IStatus.ERROR);
+		assertNotEquals(IStatus.ERROR, status.getSeverity(), status.getMessage());
 
 		BuildpathDelta delta= ClasspathModifier.setOutputLocation(element, outputPath, false, cpProject);
 		assertDeltaResources(delta, new IPath[] {outputPath}, new IPath[0], new IPath[0], new IPath[0]);
@@ -374,14 +377,15 @@ public class BuildpathModifierActionTest extends TestCase {
 		IClasspathEntry[] classpathEntries= fJavaProject.getRawClasspath();
 		assertNumberOfEntries(classpathEntries, 2);
 		IClasspathEntry entry= classpathEntries[1];
-		assertTrue(src1.getRawClasspathEntry() == entry);
+		assertSame(src1.getRawClasspathEntry(), entry);
 		IPath location= entry.getOutputLocation();
-		assertTrue("Output path is " + location + " expected was " + outputPath, outputPath.equals(location));
+		assertTrue(outputPath.equals(location), "Output path is " + location + " expected was " + outputPath);
 		IPath[] exclusionPatterns= entry.getExclusionPatterns();
-		assertTrue(exclusionPatterns.length == 1);
-		assertTrue(exclusionPatterns[0].toString().equals("bin/"));
+		assertEquals(1, exclusionPatterns.length);
+		assertEquals("bin/", exclusionPatterns[0].toString());
 	}
 
+    @Test
 	public void testEditOutputFolder03ExcludeOutputFolderOther() throws Exception {
 		fJavaProject= createProject(DEFAULT_OUTPUT_FOLDER_NAME);
 		IPackageFragmentRoot src1= JavaProjectHelper.addSourceContainer(fJavaProject, "src1");
@@ -393,7 +397,7 @@ public class BuildpathModifierActionTest extends TestCase {
 		CPJavaProject cpProject= CPJavaProject.createFromExisting(fJavaProject);
 		CPListElement element= cpProject.getCPElement(CPListElement.createFromExisting(src1.getRawClasspathEntry(), fJavaProject));
 		IStatus status= ClasspathModifier.checkSetOutputLocationPrecondition(element, outputPath, false, cpProject);
-		assertTrue(status.getMessage(), status.getSeverity() != IStatus.ERROR);
+		assertNotEquals(IStatus.ERROR, status.getSeverity(), status.getMessage());
 
 		BuildpathDelta delta= ClasspathModifier.setOutputLocation(element, outputPath, false, cpProject);
 		assertDeltaResources(delta, new IPath[] {outputPath}, new IPath[0], new IPath[0], new IPath[0]);
@@ -406,17 +410,18 @@ public class BuildpathModifierActionTest extends TestCase {
 		IClasspathEntry[] classpathEntries= fJavaProject.getRawClasspath();
 		assertNumberOfEntries(classpathEntries, 3);
 		IClasspathEntry entry= classpathEntries[1];
-		assertTrue(src1.getRawClasspathEntry() == entry);
+		assertSame(src1.getRawClasspathEntry(), entry);
 		IPath location= entry.getOutputLocation();
-		assertTrue("Output path is " + location + " expected was " + outputPath, outputPath.equals(location));
+		assertTrue(outputPath.equals(location), "Output path is " + location + " expected was " + outputPath);
 
 		entry= classpathEntries[2];
-		assertTrue(src2.getRawClasspathEntry() == entry);
+		assertSame(src2.getRawClasspathEntry(), entry);
 		IPath[] exclusionPatterns= entry.getExclusionPatterns();
-		assertTrue(exclusionPatterns.length == 1);
-		assertTrue(exclusionPatterns[0].toString().equals("bin/"));
+		assertEquals(1, exclusionPatterns.length);
+		assertEquals("bin/", exclusionPatterns[0].toString());
 	}
 
+    @Test
 	public void testEditOutputFolder04RemoveProjectAndExcludeOutput() throws Exception {
 		fJavaProject= createProject(null);
 
@@ -433,7 +438,7 @@ public class BuildpathModifierActionTest extends TestCase {
 		CPJavaProject cpProject= CPJavaProject.createFromExisting(fJavaProject);
 		CPListElement element= cpProject.getCPElement(CPListElement.createFromExisting(src1.getRawClasspathEntry(), fJavaProject));
 		IStatus status= ClasspathModifier.checkSetOutputLocationPrecondition(element, outputPath, false, cpProject);
-		assertTrue(status.getMessage(), status.getSeverity() == IStatus.INFO);
+		assertEquals(IStatus.INFO, status.getSeverity(), status.getMessage());
 
 		BuildpathDelta delta= ClasspathModifier.setOutputLocation(element, outputPath, false, cpProject);
 		assertDeltaResources(delta, new IPath[] {outputPath}, new IPath[0], new IPath[0], new IPath[0]);
@@ -443,22 +448,23 @@ public class BuildpathModifierActionTest extends TestCase {
 
 		ClasspathModifier.commitClassPath(cpProject, null);
 
-		assertTrue("Default output folder was not set to bin", fJavaProject.getOutputLocation().equals(fJavaProject.getPath().append(DEFAULT_OUTPUT_FOLDER_NAME)));
+		assertTrue(fJavaProject.getOutputLocation().equals(fJavaProject.getPath().append(DEFAULT_OUTPUT_FOLDER_NAME)), "Default output folder was not set to bin");
 
 		IClasspathEntry[] classpathEntries= fJavaProject.getRawClasspath();
 		assertNumberOfEntries(classpathEntries, 3);
 		IClasspathEntry entry= classpathEntries[1];
-		assertTrue(src1.getRawClasspathEntry() == entry);
+		assertSame(src1.getRawClasspathEntry(), entry);
 		IPath location= entry.getOutputLocation();
-		assertTrue("Output path is " + location + " expected was " + outputPath, outputPath.equals(location));
+		assertTrue(outputPath.equals(location), "Output path is " + location + " expected was " + outputPath);
 
 		entry= classpathEntries[2];
-		assertTrue(src2.getRawClasspathEntry() == entry);
+		assertSame(src2.getRawClasspathEntry(), entry);
 		IPath[] exclusionPatterns= entry.getExclusionPatterns();
-		assertTrue(exclusionPatterns.length == 1);
-		assertTrue(exclusionPatterns[0].toString().equals("bin/"));
+		assertEquals(1, exclusionPatterns.length);
+		assertEquals("bin/", exclusionPatterns[0].toString());
 	}
 
+    @Test
 	public void testEditOutputFolder05CannotOutputToSource() throws Exception {
 		fJavaProject= createProject(DEFAULT_OUTPUT_FOLDER_NAME);
 		IPackageFragmentRoot src1= JavaProjectHelper.addSourceContainer(fJavaProject, "src1");
@@ -470,9 +476,10 @@ public class BuildpathModifierActionTest extends TestCase {
 		CPJavaProject cpProject= CPJavaProject.createFromExisting(fJavaProject);
 		CPListElement element= cpProject.getCPElement(CPListElement.createFromExisting(src1.getRawClasspathEntry(), fJavaProject));
 		IStatus status= ClasspathModifier.checkSetOutputLocationPrecondition(element, outputPath, false, cpProject);
-		assertTrue(status.getMessage(), status.getSeverity() == IStatus.ERROR);
+		assertEquals(IStatus.ERROR, status.getSeverity(), status.getMessage());
 	}
 
+    @Test
 	public void testEditOutputFolderBug153068() throws Exception {
 		fJavaProject= createProject(DEFAULT_OUTPUT_FOLDER_NAME);
 		IPackageFragmentRoot src= JavaProjectHelper.addSourceContainer(fJavaProject, "src");
@@ -483,9 +490,10 @@ public class BuildpathModifierActionTest extends TestCase {
 		CPJavaProject cpProject= CPJavaProject.createFromExisting(fJavaProject);
 		CPListElement element= cpProject.getCPElement(CPListElement.createFromExisting(src.getRawClasspathEntry(), fJavaProject));
 		IStatus status= ClasspathModifier.checkSetOutputLocationPrecondition(element, outputPath, false, cpProject);
-		assertTrue(status.getMessage(), status.getSeverity() == IStatus.ERROR);
+		assertEquals(IStatus.ERROR, status.getSeverity(), status.getMessage());
 	}
 
+    @Test
 	public void testEditOutputFolderBug154044() throws Exception {
 		fJavaProject= createProject(DEFAULT_OUTPUT_FOLDER_NAME);
 		IPackageFragmentRoot src1= JavaProjectHelper.addSourceContainer(fJavaProject, "src1");
@@ -503,7 +511,7 @@ public class BuildpathModifierActionTest extends TestCase {
 		cpProject= CPJavaProject.createFromExisting(fJavaProject);
 		element= cpProject.getCPElement(CPListElement.createFromExisting(src1.getRawClasspathEntry(), fJavaProject));
 		IStatus status= ClasspathModifier.checkSetOutputLocationPrecondition(element, outputPath, false, cpProject);
-		assertTrue(status.getMessage(), status.isOK());
+		assertTrue(status.isOK(), status.getMessage());
 
 		BuildpathDelta delta= ClasspathModifier.setOutputLocation(element, outputPath, false, cpProject);
 		assertDeltaResources(delta, new IPath[] {outputPath}, new IPath[] {oldOutputPath}, new IPath[0], new IPath[0]);
@@ -516,14 +524,15 @@ public class BuildpathModifierActionTest extends TestCase {
 		IClasspathEntry[] classpathEntries= fJavaProject.getRawClasspath();
 		assertNumberOfEntries(classpathEntries, 2);
 		IClasspathEntry entry= classpathEntries[1];
-		assertTrue(src1.getRawClasspathEntry() == entry);
+		assertSame(src1.getRawClasspathEntry(), entry);
 		IPath location= entry.getOutputLocation();
-		assertTrue("Output path is " + location + " expected was " + outputPath, outputPath.equals(location));
+		assertTrue(outputPath.equals(location), "Output path is " + location + " expected was " + outputPath);
 		IPath[] exclusionPatterns= entry.getExclusionPatterns();
-		assertTrue(exclusionPatterns.length == 1);
-		assertTrue(exclusionPatterns[0].toString(), exclusionPatterns[0].toString().equals("sub/newBin/"));
+		assertEquals(1, exclusionPatterns.length);
+		assertEquals("sub/newBin/", exclusionPatterns[0].toString(), exclusionPatterns[0].toString());
 	}
 
+    @Test
 	public void testEditOutputFolderBug154044OldIsProject() throws Exception {
 		fJavaProject= createProject(null);
 		IPackageFragmentRoot p01= JavaProjectHelper.addSourceContainer(fJavaProject, null);
@@ -540,7 +549,7 @@ public class BuildpathModifierActionTest extends TestCase {
 		cpProject= CPJavaProject.createFromExisting(fJavaProject);
 		element= cpProject.getCPElement(CPListElement.createFromExisting(p01.getRawClasspathEntry(), fJavaProject));
 		IStatus status= ClasspathModifier.checkSetOutputLocationPrecondition(element, outputPath, false, cpProject);
-		assertTrue(status.getMessage(), status.isOK());
+		assertTrue(status.isOK(), status.getMessage());
 
 		BuildpathDelta delta= ClasspathModifier.setOutputLocation(element, outputPath, false, cpProject);
 		assertDeltaResources(delta, new IPath[] {outputPath}, new IPath[0], new IPath[0], new IPath[0]);
@@ -553,14 +562,15 @@ public class BuildpathModifierActionTest extends TestCase {
 		IClasspathEntry[] classpathEntries= fJavaProject.getRawClasspath();
 		assertNumberOfEntries(classpathEntries, 2);
 		IClasspathEntry entry= classpathEntries[1];
-		assertTrue(p01.getRawClasspathEntry() == entry);
+		assertSame(p01.getRawClasspathEntry(), entry);
 		IPath location= entry.getOutputLocation();
-		assertTrue("Output path is " + location + " expected was " + outputPath, outputPath.equals(location));
+		assertTrue(outputPath.equals(location), "Output path is " + location + " expected was " + outputPath);
 		IPath[] exclusionPatterns= entry.getExclusionPatterns();
-		assertTrue(exclusionPatterns.length == 1);
-		assertTrue(exclusionPatterns[0].toString(), exclusionPatterns[0].toString().equals("bin/"));
+		assertEquals(1, exclusionPatterns.length);
+		assertEquals("bin/", exclusionPatterns[0].toString(), exclusionPatterns[0].toString());
 	}
 
+    @Test
 	public void testEditOutputFolderBug154044DonotDeleteDefaultOutputFolder() throws Exception {
 		fJavaProject= createProject(DEFAULT_OUTPUT_FOLDER_NAME);
 		IPackageFragmentRoot src1= JavaProjectHelper.addSourceContainer(fJavaProject, "src1");
@@ -578,7 +588,7 @@ public class BuildpathModifierActionTest extends TestCase {
 		cpProject= CPJavaProject.createFromExisting(fJavaProject);
 		element= cpProject.getCPElement(CPListElement.createFromExisting(src1.getRawClasspathEntry(), fJavaProject));
 		IStatus status= ClasspathModifier.checkSetOutputLocationPrecondition(element, outputPath, false, cpProject);
-		assertTrue(status.getMessage(), status.isOK());
+		assertTrue(status.isOK(), status.getMessage());
 
 		BuildpathDelta delta= ClasspathModifier.setOutputLocation(element, outputPath, false, cpProject);
 		assertDeltaResources(delta, new IPath[] {outputPath}, new IPath[0], new IPath[0], new IPath[0]);
@@ -591,13 +601,14 @@ public class BuildpathModifierActionTest extends TestCase {
 		IClasspathEntry[] classpathEntries= fJavaProject.getRawClasspath();
 		assertNumberOfEntries(classpathEntries, 2);
 		IClasspathEntry entry= classpathEntries[1];
-		assertTrue(src1.getRawClasspathEntry() == entry);
+		assertSame(src1.getRawClasspathEntry(), entry);
 		IPath location= entry.getOutputLocation();
-		assertTrue("Output path is " + location + " expected was " + outputPath, outputPath.equals(location));
+		assertTrue(outputPath.equals(location), "Output path is " + location + " expected was " + outputPath);
 		IPath[] exclusionPatterns= entry.getExclusionPatterns();
-		assertTrue(exclusionPatterns.length == 0);
+		assertEquals(0, exclusionPatterns.length);
 	}
 
+    @Test
 	public void testEditOutputFolderBug154196() throws Exception {
 		fJavaProject= createProject(DEFAULT_OUTPUT_FOLDER_NAME);
 		IPackageFragmentRoot src1= JavaProjectHelper.addSourceContainer(fJavaProject, "src1");
@@ -613,7 +624,7 @@ public class BuildpathModifierActionTest extends TestCase {
 		cpProject= CPJavaProject.createFromExisting(fJavaProject);
 		element= cpProject.getCPElement(CPListElement.createFromExisting(src1.getRawClasspathEntry(), fJavaProject));
 		IStatus status= ClasspathModifier.checkSetOutputLocationPrecondition(element, null, false, cpProject);
-		assertTrue(status.getMessage(), status.isOK());
+		assertTrue(status.isOK(), status.getMessage());
 
 		BuildpathDelta delta= ClasspathModifier.setOutputLocation(element, null, false, cpProject);
 		assertDeltaResources(delta, new IPath[0], new IPath[] {oldOutputPath}, new IPath[0], new IPath[0]);
@@ -626,13 +637,14 @@ public class BuildpathModifierActionTest extends TestCase {
 		IClasspathEntry[] classpathEntries= fJavaProject.getRawClasspath();
 		assertNumberOfEntries(classpathEntries, 2);
 		IClasspathEntry entry= classpathEntries[1];
-		assertTrue(src1.getRawClasspathEntry() == entry);
+		assertSame(src1.getRawClasspathEntry(), entry);
 		IPath location= entry.getOutputLocation();
-		assertTrue(location == null);
+		assertNull(location);
 		IPath[] exclusionPatterns= entry.getExclusionPatterns();
-		assertTrue(exclusionPatterns.length == 0);
+		assertEquals(0, exclusionPatterns.length);
 	}
 
+    @Test
 	public void testRemoveFromBuildpath01() throws Exception {
 		fJavaProject= createProject(DEFAULT_OUTPUT_FOLDER_NAME);
 		IPackageFragmentRoot src1= JavaProjectHelper.addSourceContainer(fJavaProject, "src1");
@@ -655,6 +667,7 @@ public class BuildpathModifierActionTest extends TestCase {
 		assertNumberOfEntries(classpathEntries, 1);
 	}
 
+    @Test
 	public void testRemoveFromBuildpath01RemoveProject() throws Exception {
 		fJavaProject= createProject(null);
 		IPackageFragmentRoot p01= JavaProjectHelper.addSourceContainer(fJavaProject, null);
@@ -673,6 +686,7 @@ public class BuildpathModifierActionTest extends TestCase {
 		assertNumberOfEntries(classpathEntries, 1);
 	}
 
+    @Test
 	public void testRemoveFromBuildpath01RemoveLibs() throws Exception {
 		fJavaProject= createProject(DEFAULT_OUTPUT_FOLDER_NAME);
 
@@ -702,6 +716,7 @@ public class BuildpathModifierActionTest extends TestCase {
 		assertNumberOfEntries(classpathEntries, 1);
 	}
 
+    @Test
 	public void testRemoveFromBuildpathBug153299Src() throws Exception {
 		fJavaProject= createProject(null);
 
@@ -725,6 +740,7 @@ public class BuildpathModifierActionTest extends TestCase {
 		assertNumberOfEntries(classpathEntries, 2);
 	}
 
+    @Test
 	public void testRemoveFromBuildpathBug153299Lib() throws Exception {
 		fJavaProject= createProject(null);
 		IPackageFragmentRoot p01= JavaProjectHelper.addSourceContainer(fJavaProject, null, new IPath[] {new Path("src1/")});

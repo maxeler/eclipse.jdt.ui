@@ -1,20 +1,26 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2017 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.javadocexport;
 
+import static org.eclipse.jdt.internal.ui.javadocexport.JavadocSpecificsWizardPage.JavadocsSpecifics.ANTSTATUS;
+import static org.eclipse.jdt.internal.ui.javadocexport.JavadocSpecificsWizardPage.JavadocsSpecifics.OVERVIEWSTATUS;
+
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.events.ModifyEvent;
-import org.eclipse.swt.events.ModifyListener;
 import org.eclipse.swt.events.SelectionAdapter;
 import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.layout.GridData;
@@ -62,8 +68,9 @@ public class JavadocSpecificsWizardPage extends JavadocWizardPage {
 
 	private JavadocOptionsManager fStore;
 
-	private final int OVERVIEWSTATUS= 1;
-	private final int ANTSTATUS= 2;
+	enum JavadocsSpecifics {
+		OVERVIEWSTATUS, ANTSTATUS;
+	}
 
 	protected JavadocSpecificsWizardPage(String pageName, JavadocTreeWizardPage firstPage, JavadocOptionsManager store) {
 		super(pageName);
@@ -144,9 +151,11 @@ public class JavadocSpecificsWizardPage extends JavadocWizardPage {
 		createLabel(inner, SWT.NONE, JavadocExportMessages.JavadocSpecificsWizardPage_sourcecompatibility_label, createGridData(GridData.HORIZONTAL_ALIGN_BEGINNING, 1, 0));
 
 		fSourceCombo= createCombo(inner, SWT.NONE, fStore.getSource(), createGridData(1));
-		String[] versions= { "-", //$NON-NLS-1$
-				JavaCore.VERSION_1_3, JavaCore.VERSION_1_4, JavaCore.VERSION_1_5, JavaCore.VERSION_1_6, JavaCore.VERSION_1_7, JavaCore.VERSION_1_8 };
-		fSourceCombo.setItems(versions);
+		List<String> versions= new ArrayList<>();
+		versions.add("-"); //$NON-NLS-1$
+		versions.addAll(JavaCore.getAllJavaSourceVersionsSupportedByCompiler());
+		fSourceCombo.setItems(versions.toArray(new String[versions.size()]));
+
 		fSourceCombo.setText(fStore.getSource());
 
 
@@ -158,12 +167,7 @@ public class JavadocSpecificsWizardPage extends JavadocWizardPage {
 			}
 		});
 
-		fOverViewText.addModifyListener(new ModifyListener() {
-			@Override
-			public void modifyText(ModifyEvent e) {
-				doValidation(OVERVIEWSTATUS);
-			}
-		});
+		fOverViewText.addModifyListener(e -> doValidation(OVERVIEWSTATUS));
 
 		fOverViewBrowseButton.addSelectionListener(new SelectionAdapter() {
 			@Override
@@ -203,12 +207,7 @@ public class JavadocSpecificsWizardPage extends JavadocWizardPage {
 			}
 		});
 
-		fAntText.addModifyListener(new ModifyListener() {
-			@Override
-			public void modifyText(ModifyEvent e) {
-				doValidation(ANTSTATUS);
-			}
-		});
+		fAntText.addModifyListener(e -> doValidation(ANTSTATUS));
 
 		fAntBrowseButton.addSelectionListener(new SelectionAdapter() {
 			@Override
@@ -229,7 +228,7 @@ public class JavadocSpecificsWizardPage extends JavadocWizardPage {
 		});
 	} //end method createExtraOptionsGroup
 
-	private void doValidation(int val) {
+	private void doValidation(JavadocsSpecifics val) {
 		switch (val) {
 
 			case OVERVIEWSTATUS :
@@ -243,7 +242,7 @@ public class JavadocSpecificsWizardPage extends JavadocWizardPage {
 						String ext= filename.substring(filename.lastIndexOf('.') + 1);
 						if (!file.isFile()) {
 							fOverviewStatus.setError(JavadocExportMessages.JavadocSpecificsWizardPage_overviewnotfound_error);
-						} else if (!ext.equalsIgnoreCase("html")) { //$NON-NLS-1$
+						} else if (!"html".equalsIgnoreCase(ext)) { //$NON-NLS-1$
 							fOverviewStatus.setError(JavadocExportMessages.JavadocSpecificsWizardPage_overviewincorrect_error);
 						}
 					}
@@ -258,7 +257,7 @@ public class JavadocSpecificsWizardPage extends JavadocWizardPage {
 					} else {
 						File file= new File(filename);
 						String ext= filename.substring(filename.lastIndexOf('.') + 1);
-						if (file.isDirectory() || !(ext.equalsIgnoreCase("xml"))) //$NON-NLS-1$
+						if (file.isDirectory() || !("xml".equalsIgnoreCase(ext))) //$NON-NLS-1$
 							fAntStatus.setError(JavadocExportMessages.JavadocSpecificsWizardPage_antfileincorrect_error);
 						else if (file.exists())
 							fAntStatus.setWarning(JavadocExportMessages.JavadocSpecificsWizardPage_antfileoverwrite_warning);

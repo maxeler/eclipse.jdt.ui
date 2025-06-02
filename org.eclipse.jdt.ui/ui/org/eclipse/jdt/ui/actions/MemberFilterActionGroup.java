@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -139,7 +142,7 @@ public class MemberFilterActionGroup extends ActionGroup {
 			MemberFilterAction hideFields= new MemberFilterAction(this, title, filterProperty, helpContext, filterEnabled);
 			hideFields.setDescription(ActionMessages.MemberFilterActionGroup_hide_fields_description);
 			hideFields.setToolTipText(ActionMessages.MemberFilterActionGroup_hide_fields_tooltip);
-			JavaPluginImages.setLocalImageDescriptors(hideFields, "fields_co.png"); //$NON-NLS-1$
+			JavaPluginImages.setLocalImageDescriptors(hideFields, "fields_co.svg"); //$NON-NLS-1$
 			actions.add(hideFields);
 		}
 
@@ -155,7 +158,7 @@ public class MemberFilterActionGroup extends ActionGroup {
 			MemberFilterAction hideStatic= new MemberFilterAction(this, title, FILTER_STATIC, helpContext, filterEnabled);
 			hideStatic.setDescription(ActionMessages.MemberFilterActionGroup_hide_static_description);
 			hideStatic.setToolTipText(ActionMessages.MemberFilterActionGroup_hide_static_tooltip);
-			JavaPluginImages.setLocalImageDescriptors(hideStatic, "static_co.png"); //$NON-NLS-1$
+			JavaPluginImages.setLocalImageDescriptors(hideStatic, "static_co.svg"); //$NON-NLS-1$
 			actions.add(hideStatic);
 		}
 
@@ -171,7 +174,7 @@ public class MemberFilterActionGroup extends ActionGroup {
 			MemberFilterAction hideNonPublic= new MemberFilterAction(this, title, filterProperty, helpContext, filterEnabled);
 			hideNonPublic.setDescription(ActionMessages.MemberFilterActionGroup_hide_nonpublic_description);
 			hideNonPublic.setToolTipText(ActionMessages.MemberFilterActionGroup_hide_nonpublic_tooltip);
-			JavaPluginImages.setLocalImageDescriptors(hideNonPublic, "public_co.png"); //$NON-NLS-1$
+			JavaPluginImages.setLocalImageDescriptors(hideNonPublic, "public_co.svg"); //$NON-NLS-1$
 			actions.add(hideNonPublic);
 		}
 
@@ -187,7 +190,7 @@ public class MemberFilterActionGroup extends ActionGroup {
 			MemberFilterAction hideLocalTypes= new MemberFilterAction(this, title, filterProperty, helpContext, filterEnabled);
 			hideLocalTypes.setDescription(ActionMessages.MemberFilterActionGroup_hide_localtypes_description);
 			hideLocalTypes.setToolTipText(ActionMessages.MemberFilterActionGroup_hide_localtypes_tooltip);
-			JavaPluginImages.setLocalImageDescriptors(hideLocalTypes, "localtypes_co.png"); //$NON-NLS-1$
+			JavaPluginImages.setLocalImageDescriptors(hideLocalTypes, "localtypes_co.svg"); //$NON-NLS-1$
 			actions.add(hideLocalTypes);
 		}
 
@@ -226,10 +229,10 @@ public class MemberFilterActionGroup extends ActionGroup {
 
 			IPreferenceStore store= JavaPlugin.getDefault().getPreferenceStore();
 			boolean found= false;
-			for (int j= 0; j < fFilterActions.length; j++) {
-				int currProperty= fFilterActions[j].getFilterProperty();
+			for (MemberFilterAction fFilterAction : fFilterActions) {
+				int currProperty= fFilterAction.getFilterProperty();
 				if (currProperty == filterProperty) {
-					fFilterActions[j].setChecked(set);
+					fFilterAction.setChecked(set);
 					found= true;
 					store.setValue(getPreferenceKey(filterProperty), set);
 				}
@@ -244,12 +247,7 @@ public class MemberFilterActionGroup extends ActionGroup {
 		}
 		if (refresh) {
 			fViewer.getControl().setRedraw(false);
-			BusyIndicator.showWhile(fViewer.getControl().getDisplay(), new Runnable() {
-				@Override
-				public void run() {
-					fViewer.refresh();
-				}
-			});
+			BusyIndicator.showWhile(fViewer.getControl().getDisplay(), () -> fViewer.refresh());
 			fViewer.getControl().setRedraw(true);
 		}
 	}
@@ -293,10 +291,10 @@ public class MemberFilterActionGroup extends ActionGroup {
 		setMemberFilters(
 			new int[] {FILTER_FIELDS, FILTER_STATIC, FILTER_NONPUBLIC, FILTER_LOCALTYPES},
 			new boolean[] {
-				Boolean.valueOf(memento.getString(TAG_HIDEFIELDS)).booleanValue(),
-				Boolean.valueOf(memento.getString(TAG_HIDESTATIC)).booleanValue(),
-				Boolean.valueOf(memento.getString(TAG_HIDENONPUBLIC)).booleanValue(),
-				Boolean.valueOf(memento.getString(TAG_HIDELOCALTYPES)).booleanValue()
+				Boolean.parseBoolean(memento.getString(TAG_HIDEFIELDS)),
+				Boolean.parseBoolean(memento.getString(TAG_HIDESTATIC)),
+				Boolean.parseBoolean(memento.getString(TAG_HIDENONPUBLIC)),
+				Boolean.parseBoolean(memento.getString(TAG_HIDELOCALTYPES))
 			}, false);
 	}
 
@@ -313,8 +311,8 @@ public class MemberFilterActionGroup extends ActionGroup {
 	public void contributeToToolBar(IToolBarManager tbm) {
 		if (fInViewMenu)
 			return;
-		for (int i= 0; i < fFilterActions.length; i++) {
-			tbm.add(fFilterActions[i]);
+		for (MemberFilterAction fFilterAction : fFilterActions) {
+			tbm.add(fFilterAction);
 		}
 	}
 
@@ -329,12 +327,12 @@ public class MemberFilterActionGroup extends ActionGroup {
 			return;
 		final String filters= "filters"; //$NON-NLS-1$
 		if (menu.find(filters) != null) {
-			for (int i= 0; i < fFilterActions.length; i++) {
-				menu.prependToGroup(filters, fFilterActions[i]);
+			for (MemberFilterAction action : fFilterActions) {
+				menu.prependToGroup(filters, action);
 			}
 		} else {
-			for (int i= 0; i < fFilterActions.length; i++) {
-				menu.add(fFilterActions[i]);
+			for (MemberFilterAction action : fFilterActions) {
+				menu.add(action);
 			}
 		}
 	}

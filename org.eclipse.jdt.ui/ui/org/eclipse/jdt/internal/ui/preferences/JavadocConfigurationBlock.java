@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -57,7 +60,6 @@ import org.eclipse.jface.viewers.ViewerComparator;
 import org.eclipse.jface.window.Window;
 
 import org.eclipse.ui.ISharedImages;
-import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.dialogs.ElementTreeSelectionDialog;
 import org.eclipse.ui.dialogs.ISelectionStatusValidator;
 import org.eclipse.ui.model.WorkbenchContentProvider;
@@ -65,6 +67,7 @@ import org.eclipse.ui.model.WorkbenchLabelProvider;
 import org.eclipse.ui.views.navigator.ResourceComparator;
 import org.eclipse.ui.wizards.datatransfer.ZipFileStructureProvider;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.javadoc.JavaDocLocations;
 
 import org.eclipse.jdt.ui.JavaUI;
@@ -73,7 +76,6 @@ import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.actions.OpenBrowserUtil;
 import org.eclipse.jdt.internal.ui.dialogs.StatusInfo;
 import org.eclipse.jdt.internal.ui.dialogs.StatusUtil;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 import org.eclipse.jdt.internal.ui.viewsupport.FilteredElementTreeSelectionDialog;
 import org.eclipse.jdt.internal.ui.wizards.IStatusChangeListener;
 import org.eclipse.jdt.internal.ui.wizards.TypedElementSelectionValidator;
@@ -246,8 +248,8 @@ public class JavadocConfigurationBlock {
 			LayoutUtil.setHorizontalIndent(fArchiveField.getLabelControl(null));
 			LayoutUtil.setHorizontalIndent(fArchivePathField.getLabelControl(null));
 			LayoutUtil.setHorizontalIndent(fURLField.getLabelControl(null));
-
 			fURLRadioButton.attachDialogFields(new DialogField[] {fURLField,  fBrowseFolder, fValidateURLButton });
+			fValidateURLButton.setEnabled((fURLField.getText() != null) && !fURLField.getText().isEmpty());
 			fArchiveRadioButton.attachDialogFields(new DialogField[] {fArchiveField,  fBrowseArchive, fExternalRadio, fWorkspaceRadio, fArchivePathField, fBrowseArchivePath, fValidateArchiveButton });
 		}
 
@@ -298,7 +300,7 @@ public class JavadocConfigurationBlock {
 				IPath jarPath= new Path(jarPathUri.getSchemeSpecificPart());
 				URI insidePathUri= new URI(insidePathStr);
 				String insidePath= insidePathUri.getSchemeSpecificPart();
-				
+
 				fArchivePathField.setText(insidePath);
 				if (isWorkspaceArchive) {
 					fArchiveField.setText(jarPath.makeRelative().toString());
@@ -350,16 +352,14 @@ public class JavadocConfigurationBlock {
 
 			try {
 				String protocol = location.getProtocol();
-				if (protocol.startsWith("http") || protocol.equals("jar")) { //$NON-NLS-1$ //$NON-NLS-2$
+				if (protocol.startsWith("http") || "jar".equals(protocol)) { //$NON-NLS-1$ //$NON-NLS-2$
 					validateURL(location);
-				} else if (protocol.equals("file")) { //$NON-NLS-1$
+				} else if ("file".equals(protocol)) { //$NON-NLS-1$
 					validateFile(location);
 				} else {
 					MessageDialog.openWarning(fShell, fTitle, fUnable);
 				}
-			} catch (MalformedURLException e) {
-				MessageDialog.openWarning(fShell, fTitle, fUnable);
-			} catch (URISyntaxException e) {
+			} catch (MalformedURLException | URISyntaxException e) {
 				MessageDialog.openWarning(fShell, fTitle, fUnable);
 			}
 
@@ -375,8 +375,12 @@ public class JavadocConfigurationBlock {
 				File indexFile= new File(folder, "index.html"); //$NON-NLS-1$
 				if (indexFile.isFile()) {
 					File packageList= new File(folder, "package-list"); //$NON-NLS-1$
+					File elementList= new File(folder, "element-list"); //$NON-NLS-1$
 					if (packageList.exists()) {
-						showConfirmValidationDialog(indexFile.toURI().toURL());
+						showConfirmValidationDialog(indexFile.toURI().toURL(), false);
+						return;
+					} else if (elementList.exists()) {
+						showConfirmValidationDialog(indexFile.toURI().toURL(), true);
 						return;
 					}
 				}
@@ -388,19 +392,30 @@ public class JavadocConfigurationBlock {
 			URI path= URIUtil.toURI(location);
 			URI index = URIUtil.append(path, "index.html"); //$NON-NLS-1$
 			URI packagelist = URIUtil.append(path, "package-list"); //$NON-NLS-1$
+			URI elementlist= URIUtil.append(path, "element-list"); //$NON-NLS-1$
 			URL indexURL = URIUtil.toURL(index);
 			URL packagelistURL = URIUtil.toURL(packagelist);
-			
-			boolean suc= checkURLConnection(indexURL) && checkURLConnection(packagelistURL);
+			URL elementlistURL= URIUtil.toURL(elementlist);
+			boolean suc= checkURLConnection(packagelistURL);
+			boolean foundElementList= false;
+			if (!suc) {
+				suc= checkURLConnection(elementlistURL);
+				foundElementList= true;
+			}
+
+			suc= suc && checkURLConnection(indexURL);
 			if (suc) {
-				showConfirmValidationDialog(indexURL);
+				showConfirmValidationDialog(indexURL, foundElementList);
 			} else {
 				MessageDialog.openWarning(fShell, fTitle, fInvalidMessage);
 			}
 		}
 
-		private void showConfirmValidationDialog(URL url) {
-			String message= PreferencesMessages.JavadocConfigurationBlock_ValidLocation_message;
+		private void showConfirmValidationDialog(URL url, boolean foundElementList) {
+			String message= PreferencesMessages.JavadocConfigurationBlock_ValidPackageListJavadocLocation_message;
+			if (foundElementList) {
+				message= PreferencesMessages.JavadocConfigurationBlock_ValidElementListJavadocLocation_message;
+			}
 			String okLabel= PreferencesMessages.JavadocConfigurationBlock_OK_label;
 			String openLabel= PreferencesMessages.JavadocConfigurationBlock_Open_label;
 			MessageDialog dialog= new MessageDialog(fShell, fTitle, null, message, MessageDialog.INFORMATION, new String[] { okLabel, openLabel }, 0);
@@ -418,22 +433,15 @@ public class JavadocConfigurationBlock {
 				connection.connect();
 				res= ((HttpURLConnection) connection).getResponseCode();
 			}
-			InputStream is= null;
-			try {
-				is= connection.getInputStream();
+			try (InputStream is = connection.getInputStream()) {
 				byte[] buffer= new byte[256];
 				while (is.read(buffer) != -1) {
 					// just read
 				}
-			} finally {
-				if (is != null)
-					is.close();
 			}
-		} catch (IllegalArgumentException e) {
-			return false; // workaround for bug 91072
-		} catch (NullPointerException e) {
-			return false; // workaround for http://bugs.sun.com/bugdatabase/view_bug.do?bug_id=6536522
-		} catch (IOException e) {
+		} catch (IllegalArgumentException | NullPointerException | IOException e) {
+			// workaround for bug 91072
+			// workaround for http://bugs.sun.com/bugdatabase/view_bug.do?bug_id=6536522
 			return false;
 		}
 		return res < 400;
@@ -454,6 +462,9 @@ public class JavadocConfigurationBlock {
 		if (field == fURLField) {
 			fURLStatus= updateURLStatus();
 			statusChanged();
+			if (fValidateURLButton != null) {
+				fValidateURLButton.setEnabled(((fURLField.getText() != null) && !fURLField.getText().isEmpty()));
+			}
 		} else if (field == fArchiveField) {
 			fArchiveStatus= updateArchiveStatus();
 			statusChanged();
@@ -508,17 +519,12 @@ public class JavadocConfigurationBlock {
 
 	private String chooseArchivePath() {
 		final String[] res= new String[] { null };
-		BusyIndicator.showWhile(fShell.getDisplay(), new Runnable() {
-			@Override
-			public void run() {
-				res[0]= internalChooseArchivePath();
-			}
-		});
+		BusyIndicator.showWhile(fShell.getDisplay(), () -> res[0]= internalChooseArchivePath());
 		return res[0];
 	}
 
 	private String encodeExclamationMarks(String str) {
-		StringBuffer buf= new StringBuffer(str.length());
+		StringBuilder buf= new StringBuilder(str.length());
 		for (int i= 0; i < str.length(); i++) {
 			char ch= str.charAt(i);
 			if (ch == '!') {
@@ -531,19 +537,7 @@ public class JavadocConfigurationBlock {
 	}
 
 	private String internalChooseArchivePath() {
-		ZipFile zipFile= null;
-		try {
-			if (fWorkspaceRadio.isSelected()) {
-				IResource resource= ResourcesPlugin.getWorkspace().getRoot().findMember(new Path(fArchiveField.getText()));
-				if (resource != null) {
-					IPath location= resource.getLocation();
-					if (location != null) {
-						zipFile= new ZipFile(location.toOSString());
-					}
-				}
-			} else {
-				zipFile= new ZipFile(fArchiveField.getText());
-			}
+		try (ZipFile zipFile= createZipFile()) {
 			if (zipFile == null) {
 				return null;
 			}
@@ -573,16 +567,23 @@ public class JavadocConfigurationBlock {
 			}
 		} catch (IOException e) {
 			JavaPlugin.log(e);
-		} finally {
-			if (zipFile != null) {
-				try {
-					zipFile.close();
-				} catch (IOException e1) {
-					// ignore
-				}
-			}
 		}
 		return null;
+	}
+
+	private ZipFile createZipFile() throws IOException {
+		if (fWorkspaceRadio.isSelected()) {
+			IResource resource= ResourcesPlugin.getWorkspace().getRoot().findMember(new Path(fArchiveField.getText()));
+			if (resource != null) {
+				IPath location= resource.getLocation();
+				if (location != null) {
+					return new ZipFile(location.toOSString());
+				}
+			}
+			return null;
+		} else {
+			return new ZipFile(fArchiveField.getText());
+		}
 	}
 
 	private String chooseArchive() {
@@ -595,7 +596,7 @@ public class JavadocConfigurationBlock {
 			currPath= currPath.removeLastSegments(1);
 		}
 
-		FileDialog dialog= new FileDialog(fShell, SWT.OPEN);
+		FileDialog dialog= new FileDialog(fShell, SWT.OPEN | SWT.SHEET);
 		dialog.setFilterExtensions(ArchiveFileFilter.JAR_ZIP_FILTER_EXTENSIONS);
 		dialog.setText(PreferencesMessages.JavadocConfigurationBlock_zipImportSource_title);
 		dialog.setFilterPath(currPath.toOSString());
@@ -648,7 +649,7 @@ public class JavadocConfigurationBlock {
 		if (fURLResult != null && "file".equals(fURLResult.getProtocol())) { //$NON-NLS-1$
 			initPath= JavaDocLocations.toFile(fURLResult).getPath();
 		}
-		DirectoryDialog dialog= new DirectoryDialog(fShell);
+		DirectoryDialog dialog= new DirectoryDialog(fShell, SWT.SHEET);
 		dialog.setText(PreferencesMessages.JavadocConfigurationBlock_javadocFolderDialog_label);
 		dialog.setMessage(PreferencesMessages.JavadocConfigurationBlock_javadocFolderDialog_message);
 		dialog.setFilterPath(initPath);
@@ -771,14 +772,14 @@ public class JavadocConfigurationBlock {
 			} else {
 				baseUri= new File(jarLoc).toURI();
 			}
-			
+
 			if (innerPath.length() == 0 || innerPath.charAt(0) != '/') {
 				innerPath= '/' + innerPath;
 			}
 			String encodedInnerPath= new URI(null, null, innerPath, null, null).getRawSchemeSpecificPart();
-			
+
 			return new URI("jar:" + encodeExclamationMarks(baseUri.toString()) + '!' + encodeExclamationMarks(encodedInnerPath)).toURL(); //$NON-NLS-1$
-			
+
 		} catch (URISyntaxException e) {
 			throw new MalformedURLException(e.getMessage());
 		}
@@ -804,8 +805,7 @@ public class JavadocConfigurationBlock {
 				List<?> list= fProvider.getChildren(elem);
 				String name= segments[i];
 				elem= null;
-				for (int k= 0; k < list.size(); k++) {
-					Object curr= list.get(k);
+				for (Object curr : list) {
 					if (fProvider.isFolder(curr) && name.equals(fProvider.getLabel(curr))) {
 						elem= curr;
 						break;
@@ -845,8 +845,8 @@ public class JavadocConfigurationBlock {
 		public boolean hasChildren(Object element) {
 			List<?> list= fProvider.getChildren(element);
 			if (list != null) {
-				for (int i= 0; i < list.size(); i++) {
-					if (fProvider.isFolder(list.get(i))) {
+				for (Object element2 : list) {
+					if (fProvider.isFolder(element2)) {
 						return true;
 					}
 				}
@@ -862,8 +862,7 @@ public class JavadocConfigurationBlock {
 			List<?> list= fProvider.getChildren(element);
 			ArrayList<Object> res= new ArrayList<>();
 			if (list != null) {
-				for (int i= 0; i < list.size(); i++) {
-					Object curr= list.get(i);
+				for (Object curr : list) {
 					if (fProvider.isFolder(curr)) {
 						res.add(curr);
 					}
@@ -894,7 +893,7 @@ public class JavadocConfigurationBlock {
 		private final Image IMG_JAR=
 			JavaUI.getSharedImages().getImage(org.eclipse.jdt.ui.ISharedImages.IMG_OBJS_JAR);
 		private final Image IMG_FOLDER=
-			PlatformUI.getWorkbench().getSharedImages().getImage(ISharedImages.IMG_OBJ_FOLDER);
+			ISharedImages.get().getImage(ISharedImages.IMG_OBJ_FOLDER);
 
 		private ZipFileStructureProvider fProvider;
 
@@ -911,6 +910,7 @@ public class JavadocConfigurationBlock {
 			}
 		}
 
+		@SuppressWarnings("resource")
 		@Override
 		public String getText(Object element) {
 			if (element == fProvider.getRoot()) {

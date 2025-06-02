@@ -1,18 +1,22 @@
 /*******************************************************************************
  * Copyright (c) 2007, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.text.spelling;
 
+import java.text.BreakIterator;
 import java.util.Locale;
 
-import com.ibm.icu.text.BreakIterator;
+import org.eclipse.core.runtime.IProgressMonitor;
 
 import org.eclipse.jface.text.IDocument;
 import org.eclipse.jface.text.IRegion;
@@ -20,14 +24,14 @@ import org.eclipse.jface.text.IRegion;
 
 /**
  * Iterator to spell check Java properties files
- * where '&' is ignored.
+ * where {@code '&'} is ignored.
  *
  * @since 3.3
  */
 public class PropertiesFileSpellCheckIterator extends SpellCheckIterator {
 
-	public PropertiesFileSpellCheckIterator(IDocument document, IRegion region, Locale locale) {
-		super(document, region, locale);
+	public PropertiesFileSpellCheckIterator(IDocument document, IRegion region, Locale locale, IProgressMonitor monitor) {
+		super(document, region, locale, monitor);
 	}
 
 	/*

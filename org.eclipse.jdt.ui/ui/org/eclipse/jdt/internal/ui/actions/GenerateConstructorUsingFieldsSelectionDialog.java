@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2023 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -44,7 +47,7 @@ import org.eclipse.jdt.core.JavaModelException;
 import org.eclipse.jdt.core.dom.IMethodBinding;
 import org.eclipse.jdt.core.dom.Modifier;
 
-import org.eclipse.jdt.internal.corext.template.java.CodeTemplateContextType;
+import org.eclipse.jdt.internal.core.manipulation.CodeTemplateContextType;
 
 import org.eclipse.jdt.internal.ui.IJavaHelpContextIds;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
@@ -99,16 +102,16 @@ public class GenerateConstructorUsingFieldsSelectionDialog extends SourceActionD
 
 	int fWidth= 60;
 
-	final String OMIT_SUPER= "OmitCallToSuper"; //$NON-NLS-1$
+	static final String OMIT_SUPER= "OmitCallToSuper"; //$NON-NLS-1$
 
-	final String SETTINGS_SECTION= "GenerateConstructorUsingFieldsSelectionDialog"; //$NON-NLS-1$
+	static final String SETTINGS_SECTION= "GenerateConstructorUsingFieldsSelectionDialog"; //$NON-NLS-1$
 
 	private static final int DOWN_INDEX= 1;
 
 	private static final int UP_INDEX= 0;
 
 	public GenerateConstructorUsingFieldsSelectionDialog(Shell parent, ILabelProvider labelProvider, GenerateConstructorUsingFieldsContentProvider contentProvider, CompilationUnitEditor editor, IType type, IMethodBinding[] superConstructors) throws JavaModelException {
-		super(parent, labelProvider, contentProvider, editor, type, true);
+		super(parent, labelProvider, contentProvider, editor, type, true, true);
 		fTreeViewerAdapter= new GenerateConstructorUsingFieldsTreeViewerAdapter();
 
 		fSuperConstructors= superConstructors;
@@ -121,7 +124,8 @@ public class GenerateConstructorUsingFieldsSelectionDialog extends SourceActionD
 		}
 
 		final boolean isEnum= type.isEnum();
-		fOmitSuper= fGenConstructorSettings.getBoolean(OMIT_SUPER) || isEnum;
+		final boolean isRecord= type.isRecord();
+		fOmitSuper= fGenConstructorSettings.getBoolean(OMIT_SUPER) || isEnum || isRecord;
 		if (isEnum)
 			setVisibility(Modifier.PRIVATE);
 	}
@@ -135,8 +139,8 @@ public class GenerateConstructorUsingFieldsSelectionDialog extends SourceActionD
 		BindingLabelProvider provider= new BindingLabelProvider();
 		final Combo combo= new Combo(composite, SWT.READ_ONLY);
 		SWTUtil.setDefaultVisibleItemCount(combo);
-		for (int i= 0; i < fSuperConstructors.length; i++) {
-			combo.add(provider.getText(fSuperConstructors[i]));
+		for (IMethodBinding binding : fSuperConstructors) {
+			combo.add(provider.getText(binding));
 		}
 
 		// TODO: Can we be a little more intelligent about guessing the super() ?
@@ -154,6 +158,12 @@ public class GenerateConstructorUsingFieldsSelectionDialog extends SourceActionD
 		});
 
 		return composite;
+	}
+
+	@Override
+	protected void createButtonsForButtonBar(Composite parent) {
+		createButton(parent, IDialogConstants.OK_ID, ActionMessages.GenerateConstructorUsingFieldsSelectionDialog_button_generate, true);
+		createButton(parent, IDialogConstants.CANCEL_ID, IDialogConstants.CANCEL_LABEL, false);
 	}
 
 	@Override
@@ -187,7 +197,7 @@ public class GenerateConstructorUsingFieldsSelectionDialog extends SourceActionD
 
 		Composite composite= new Composite(parent, SWT.NONE);
 		GridLayout layout= new GridLayout();
-		GridData gd= null;
+		GridData gd;
 
 		layout.marginHeight= convertVerticalDLUsToPixels(IDialogConstants.VERTICAL_MARGIN);
 		layout.marginWidth= convertHorizontalDLUsToPixels(IDialogConstants.HORIZONTAL_MARGIN);
@@ -304,7 +314,8 @@ public class GenerateConstructorUsingFieldsSelectionDialog extends SourceActionD
 		try {
 			// Disable omit super checkbox unless default constructor and enum
 			final boolean hasContructor= getSuperConstructorChoice().getParameterTypes().length == 0;
-			fOmitSuperButton.setEnabled(hasContructor && !getType().isEnum());
+			IType type= getType();
+			fOmitSuperButton.setEnabled(hasContructor && !type.isEnum() && !type.isRecord());
 		} catch (JavaModelException exception) {
 			JavaPlugin.log(exception);
 		}
@@ -335,8 +346,8 @@ public class GenerateConstructorUsingFieldsSelectionDialog extends SourceActionD
 		int numButtons= 2; // up, down
 		fButtonControls= new Button[numButtons];
 		fButtonsEnabled= new boolean[numButtons];
-		fButtonControls[GenerateConstructorUsingFieldsSelectionDialog.UP_INDEX]= createButton(buttonComposite, UP_BUTTON, ActionMessages.GenerateConstructorUsingFieldsSelectionDialog_up_button, false);
-		fButtonControls[GenerateConstructorUsingFieldsSelectionDialog.DOWN_INDEX]= createButton(buttonComposite, DOWN_BUTTON, ActionMessages.GenerateConstructorUsingFieldsSelectionDialog_down_button, false);
+		fButtonControls[GenerateConstructorUsingFieldsSelectionDialog.UP_INDEX]= createButton(buttonComposite, UP_BUTTON, ActionMessages.GenerateConstructorUsingFieldsSelectionDialog_up_button,false);
+		fButtonControls[GenerateConstructorUsingFieldsSelectionDialog.DOWN_INDEX]= createButton(buttonComposite, DOWN_BUTTON, ActionMessages.GenerateConstructorUsingFieldsSelectionDialog_down_button,false);
 		boolean defaultState= false;
 		fButtonControls[GenerateConstructorUsingFieldsSelectionDialog.UP_INDEX].setEnabled(defaultState);
 		fButtonControls[GenerateConstructorUsingFieldsSelectionDialog.DOWN_INDEX].setEnabled(defaultState);
@@ -358,12 +369,9 @@ public class GenerateConstructorUsingFieldsSelectionDialog extends SourceActionD
 
 	List<?> getElementList() {
 		IStructuredSelection selection= (IStructuredSelection) getTreeViewer().getSelection();
-		List<?> elements= selection.toList();
-		ArrayList<Object> elementList= new ArrayList<>();
+		@SuppressWarnings("unchecked")
+		ArrayList<?> elementList= new ArrayList<>(selection.toList());
 
-		for (int i= 0; i < elements.size(); i++) {
-			elementList.add(elements.get(i));
-		}
 		return elementList;
 	}
 

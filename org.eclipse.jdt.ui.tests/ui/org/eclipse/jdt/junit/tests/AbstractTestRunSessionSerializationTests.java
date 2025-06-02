@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2007, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2007, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -14,17 +17,20 @@
 
 package org.eclipse.jdt.junit.tests;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
+import java.nio.file.Files;
 import java.util.StringTokenizer;
-
-import junit.framework.TestCase;
+import java.util.regex.Pattern;
 
 import org.eclipse.jdt.junit.JUnitCore;
 import org.eclipse.jdt.junit.TestRunListener;
@@ -54,7 +60,9 @@ import org.eclipse.jdt.internal.junit.model.JUnitModel;
 import org.eclipse.jdt.internal.junit.model.TestRunSession;
 import org.eclipse.jdt.internal.junit.model.TestSuiteElement;
 
-public class AbstractTestRunSessionSerializationTests extends TestCase {
+import org.eclipse.jdt.ui.tests.core.rules.JUnitWorkspaceTestSetup;
+
+public class AbstractTestRunSessionSerializationTests {
 
 	private static final int TIMEOUT= 10 * 1000;
 
@@ -119,27 +127,34 @@ public class AbstractTestRunSessionSerializationTests extends TestCase {
 
 	private void assertEqualXML(String expected, String actual) {
 		/*
-		 * Strips &#13; and &#10; 
+		 * Strips &#13; and &#10;
 		 */
-		String regex0= "&#1[03];";
+		Pattern regex0= Pattern.compile("&#1[03];");
 		/*
 		 * Avoid comparing stack traces (which are VM-dependent)
 		 */
-		String regex= "(?m)^\\s*at\\s+[\\w\\.\\:\\;\\$\\(\\)\\[ \\t]+$\r?\n?";
+		Pattern regex= Pattern.compile("(?m)^\\s*at\\s+[/\\w\\.\\:\\;\\$\\(\\)\\[ \\t]+$\r?\n?");
 		/*
 		 * Strips lines like " ... 18 more"
 		 */
-		String regex2= "(?m)^\\s*\\.{3}\\s+\\d+\\s+more\\s+$\r?\n?";
+		Pattern regex2= Pattern.compile("(?m)^\\s*\\.{3}\\s+\\d+\\s+more\\s+$\r?\n?");
 		/*
 		 * Strips running times
 		 */
-		String regex3= "(?<=time=\\\")\\d+\\.\\d+(?=\\\")";
+		Pattern regex3= Pattern.compile("(?<=time=\\\")\\d+\\.\\d+(?=\\\")");
 		String replacement= "";
-		expected= expected.replaceAll(regex0, replacement).replaceAll(regex, replacement).replaceAll(regex2, replacement).replaceAll(regex3, replacement);
-		actual= actual.replaceAll(regex0, replacement).replaceAll(regex, replacement).replaceAll(regex2, replacement).replaceAll(regex3, replacement);
+		expected= regex3.matcher(regex2.matcher(regex.matcher(regex0.matcher(expected).replaceAll(replacement)).replaceAll(replacement)).replaceAll(replacement)).replaceAll(replacement);
+		actual= regex3.matcher(regex2.matcher(regex.matcher(regex0.matcher(actual).replaceAll(replacement)).replaceAll(replacement)).replaceAll(replacement)).replaceAll(replacement);
 		int ibmJava6BugOffset= actual.indexOf("><");
 		if (ibmJava6BugOffset > 0) // https://bugs.eclipse.org/bugs/show_bug.cgi?id=197842
 			actual= new StringBuffer(actual).insert(ibmJava6BugOffset + 1, " ").toString();
+
+		// https://bugs.eclipse.org/bugs/show_bug.cgi?id=526754
+		String regex4= "</actual>\\s*";
+		String replacement4= "</actual>";
+		String regex5= "\\s*</failure>";
+		String replacement5= " </failure>";
+		actual= actual.replaceAll(regex4, replacement4).replaceAll(regex5, replacement5);
 
 		/*
 		 * Strip all whitespace
@@ -214,20 +229,6 @@ public class AbstractTestRunSessionSerializationTests extends TestCase {
 		}
 	}
 
-	public static String getContents(InputStream in) throws IOException {
-		InputStreamReader reader= new InputStreamReader(in);
-		StringBuffer sb= new StringBuffer(8192);
-		char[] cbuf= new char[8192];
-		try {
-			int read= 0;
-			while ((read= reader.read(cbuf)) != -1)
-				sb.append(cbuf, 0, read);
-		} finally {
-			reader.close();
-		}
-		return sb.toString();
-	}
-
 	protected void runCUTest(String test) throws CoreException, IOException, FileNotFoundException, Exception {
 		IPackageFragmentRoot root= JUnitWorkspaceTestSetup.getRoot();
 		IPackageFragment pack= root.getPackageFragment("pack");
@@ -236,7 +237,7 @@ public class AbstractTestRunSessionSerializationTests extends TestCase {
 
 		Path expectedPath= new Path(JUnitWorkspaceTestSetup.getProjectPath() + "xml/" + test + ".xml");
 		File expectedFile= JavaTestPlugin.getDefault().getFileInPlugin(expectedPath);
-		String expected= getContents(new FileInputStream(expectedFile));
+		String expected=  Files.readString(expectedFile.toPath());
 		runExportImport(aTestCase, expected);
 
 		runImportAntResult(test);
@@ -257,7 +258,7 @@ public class AbstractTestRunSessionSerializationTests extends TestCase {
 
 		Path expectedPath= new Path(JUnitWorkspaceTestSetup.getProjectPath() + "xml/" + testType + "_" + method + ".xml");
 		File expectedFile= JavaTestPlugin.getDefault().getFileInPlugin(expectedPath);
-		String expected= getContents(new FileInputStream(expectedFile));
+		String expected= Files.readString(expectedFile.toPath());
 		runExportImport(testMethod, expected);
 
 		//ant cannot run single test methods

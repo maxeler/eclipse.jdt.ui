@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2009 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2019 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -23,6 +26,8 @@ final class JavaTextMessages extends NLS {
 		// Do not instantiate
 	}
 
+	public static String AbstractJavaCompletionProposal_default;
+	public static String AbstractJavaCompletionProposal_value;
 	public static String CompletionProcessor_error_accessing_title;
 	public static String CompletionProcessor_error_accessing_message;
 	public static String CompletionProcessor_error_notOnBuildPath_title;
@@ -39,6 +44,7 @@ final class JavaTextMessages extends NLS {
 	public static String GetterSetterCompletionProposal_setter_label;
 	public static String MethodCompletionProposal_constructor_label;
 	public static String MethodCompletionProposal_method_label;
+	public static String RecordAccessorCompletionProposal_accessor_label;
 
 	static {
 		NLS.initializeMessages(BUNDLE_NAME, JavaTextMessages.class);

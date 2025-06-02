@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,8 +15,8 @@ package org.eclipse.jdt.internal.ui.javaeditor;
 
 
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.file.Files;
 
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IPath;
@@ -27,6 +30,8 @@ import org.eclipse.ui.IPersistableElement;
 
 import org.eclipse.jdt.core.IClassFile;
 import org.eclipse.jdt.core.IJavaElement;
+import org.eclipse.jdt.core.IModularClassFile;
+import org.eclipse.jdt.core.IOrdinaryClassFile;
 import org.eclipse.jdt.core.JavaModelException;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
@@ -96,7 +101,16 @@ public class InternalClassFileEditorInput implements IClassFileEditorInput, IPer
 	 */
 	@Override
 	public String getToolTipText() {
-		return fClassFile.getType().getFullyQualifiedName();
+		if (fClassFile instanceof IOrdinaryClassFile) {
+			return ((IOrdinaryClassFile) fClassFile).getType().getFullyQualifiedName();
+		} else if (fClassFile instanceof IModularClassFile) {
+			try {
+				return ((IModularClassFile) fClassFile).getModule().getElementName();
+			} catch (JavaModelException e) {
+				return e.getMessage();
+			}
+		}
+		throw new IllegalStateException("input must be either IClassFile or IModularClassFile");  //$NON-NLS-1$
 	}
 
 	/*
@@ -125,10 +139,10 @@ public class InternalClassFileEditorInput implements IClassFileEditorInput, IPer
 	@Override
 	@SuppressWarnings("unchecked")
 	public <T> T getAdapter(Class<T> adapter) {
-		if (adapter == IClassFile.class)
+		if (adapter == IClassFile.class
+				|| adapter == IJavaElement.class) {
 			return (T) fClassFile;
-		else if (adapter == IJavaElement.class)
-			return (T) fClassFile;
+		}
 		return null;
 	}
 
@@ -160,24 +174,16 @@ public class InternalClassFileEditorInput implements IClassFileEditorInput, IPer
 	}
 
 	private static IPath writeToTempFile(IClassFile classFile) {
-		FileOutputStream writer= null;
 		try {
 			File file= File.createTempFile(classFile.getElementName(), ".class"); //$NON-NLS-1$
+			file.deleteOnExit();
 			byte[] bytes= classFile.getBytes();
-			writer= new FileOutputStream(file);
-			writer.write(bytes);
+			Files.write(file.toPath(), bytes);
 			return new Path(file.toString());
 		} catch (IOException e) {
 			JavaPlugin.log(e);
 		} catch (CoreException e) {
 			JavaPlugin.log(e.getStatus());
-		} finally {
-			if (writer != null)
-				try {
-					writer.close();
-				} catch (IOException e) {
-					JavaPlugin.log(e);
-				}
 		}
 		throw new IllegalArgumentException("Could not create temporary file."); //$NON-NLS-1$
 	}

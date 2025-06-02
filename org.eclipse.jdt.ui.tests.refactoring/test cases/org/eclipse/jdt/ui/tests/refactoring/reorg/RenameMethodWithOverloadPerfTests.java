@@ -1,18 +1,23 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.ui.tests.refactoring.reorg;
 
-import junit.framework.Test;
+import org.junit.FixMethodOrder;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.runners.MethodSorters;
 
-import org.eclipse.test.OrderedTestSuite;
 import org.eclipse.test.performance.Dimension;
 
 import org.eclipse.ltk.core.refactoring.RefactoringStatus;
@@ -24,43 +29,32 @@ import org.eclipse.jdt.core.IPackageFragment;
 
 import org.eclipse.jdt.internal.corext.refactoring.rename.RenameVirtualMethodProcessor;
 
-import org.eclipse.jdt.ui.tests.refactoring.infra.RefactoringPerformanceTestSetup;
+import org.eclipse.jdt.ui.tests.refactoring.rules.RefactoringPerformanceTestSetup;
 
-public class RenameMethodWithOverloadPerfTests extends RepeatingRefactoringPerformanceTestCase {
+@FixMethodOrder(MethodSorters.NAME_ASCENDING)
+public class RenameMethodWithOverloadPerfTests extends RepeatingRefactoringPerformanceTestCaseCommon {
 
-	public static Test suite() {
-		// we must make sure that cold is executed before warm
-		OrderedTestSuite suite= new OrderedTestSuite(RenameMethodWithOverloadPerfTests.class, new String[] {
-			"testCold_10_10",
-			"test_10_10",
-			"test_100_10",
-			"test_1000_10",
-		});
-		return new RefactoringPerformanceTestSetup(suite);
-	}
+	@Rule
+	public RefactoringPerformanceTestSetup rpts= new RefactoringPerformanceTestSetup();
 
-	public static Test setUpTest(Test someTest) {
-		return new RefactoringPerformanceTestSetup(someTest);
-	}
-
-	public RenameMethodWithOverloadPerfTests(String name) {
-		super(name);
-	}
-
-	public void testCold_10_10() throws Exception {
+	@Test
+	public void testACold_10_10() throws Exception {
 		executeRefactoring(10, 10, false, 10);
 	}
 
-	public void test_10_10() throws Exception {
+	@Test
+	public void testB_10_10() throws Exception {
 		executeRefactoring(10, 10, true, 10);
 	}
 
-	public void test_100_10() throws Exception {
+	@Test
+	public void testC_100_10() throws Exception {
 		tagAsSummary("Rename method with overloading", Dimension.ELAPSED_PROCESS);
 		executeRefactoring(100, 10, true, 10);
 	}
 
-	public void test_1000_10() throws Exception {
+	@Test
+	public void testD_1000_10() throws Exception {
 		executeRefactoring(1000, 10, true, 10);
 	}
 
@@ -75,15 +69,16 @@ public class RenameMethodWithOverloadPerfTests extends RepeatingRefactoringPerfo
 
 	private ICompilationUnit generateSources(int numberOfCus, int numberOfRefs) throws Exception {
 		IPackageFragment definition= getTestProject().getSourceFolder().createPackageFragment("def", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package def;\n");
-		buf.append("public class A {\n");
-		buf.append("    public void set(Object s) {\n");
-		buf.append("    }\n");
-		buf.append("    public void setString(String s) {\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit result= definition.createCompilationUnit("A.java", buf.toString(), false, null);
+		String str= """
+			package def;
+			public class A {
+			    public void set(Object s) {
+			    }
+			    public void setString(String s) {
+			    }
+			}
+			""";
+		ICompilationUnit result= definition.createCompilationUnit("A.java", str, false, null);
 
 		IPackageFragment references= getTestProject().getSourceFolder().createPackageFragment("ref", false, null);
 		for(int i= 0; i < numberOfCus; i++) {
@@ -93,7 +88,7 @@ public class RenameMethodWithOverloadPerfTests extends RepeatingRefactoringPerfo
 	}
 
 	private void createReferenceCu(IPackageFragment pack, int index, int numberOfRefs) throws Exception {
-		StringBuffer buf= new StringBuffer();
+		StringBuilder buf= new StringBuilder();
 		buf.append("package " + pack.getElementName() + ";\n");
 		buf.append("import def.A;\n");
 		buf.append("public class Ref" + index + " {\n");

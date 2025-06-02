@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *   Jesper Kamstrup Linnet (eclipse@kamstrup-linnet.dk) - initial API and implementation
@@ -11,13 +14,9 @@
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.callhierarchy;
 
-import java.util.Iterator;
-
 import org.eclipse.jface.util.OpenStrategy;
 import org.eclipse.jface.viewers.ISelection;
-import org.eclipse.jface.viewers.ISelectionChangedListener;
 import org.eclipse.jface.viewers.IStructuredSelection;
-import org.eclipse.jface.viewers.SelectionChangedEvent;
 
 import org.eclipse.ui.IWorkbenchSite;
 
@@ -37,12 +36,7 @@ class OpenLocationAction extends SelectionDispatchAction {
         setToolTipText(CallHierarchyMessages.OpenLocationAction_tooltip);
 		setEnabled(!fPart.getSelection().isEmpty());
 
-		viewer.addSelectionChangedListener(new ISelectionChangedListener() {
-			@Override
-			public void selectionChanged(SelectionChangedEvent event) {
-				setEnabled(!event.getSelection().isEmpty());
-			}
-		});
+		viewer.addSelectionChangedListener(event -> setEnabled(!event.getSelection().isEmpty()));
 	}
 
     private boolean checkEnabled(IStructuredSelection selection) {
@@ -50,12 +44,9 @@ class OpenLocationAction extends SelectionDispatchAction {
             return false;
         }
 
-        for (Iterator<?> iter = selection.iterator(); iter.hasNext();) {
-            Object element = iter.next();
-
-            if (element instanceof MethodWrapper) {
-                continue;
-            } else if (element instanceof CallLocation) {
+        for (Object element : selection) {
+            if (element instanceof MethodWrapper
+                    || element instanceof CallLocation) {
                 continue;
             }
 
@@ -75,8 +66,8 @@ class OpenLocationAction extends SelectionDispatchAction {
         if (!checkEnabled(selection))
             return;
 
-        for (Iterator<?> iter= selection.iterator(); iter.hasNext();) {
-	        boolean noError= CallHierarchyUI.openInEditor(iter.next(), getShell(), OpenStrategy.activateOnOpen());
+        for (Object name : selection) {
+	        boolean noError= CallHierarchyUI.openInEditor(name, getShell(), OpenStrategy.activateOnOpen());
 	        if (! noError)
 	        	return;
 		}

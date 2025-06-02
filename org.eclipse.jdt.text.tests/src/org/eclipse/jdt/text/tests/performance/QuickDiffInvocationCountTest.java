@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2009 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,21 +15,20 @@
 package org.eclipse.jdt.text.tests.performance;
 
 
-import junit.framework.Test;
-import junit.framework.TestSuite;
-
 import org.eclipse.test.performance.PerformanceMeter;
 
 import org.eclipse.jface.text.DocumentRewriteSession;
 import org.eclipse.jface.text.DocumentRewriteSessionType;
 import org.eclipse.jface.text.IDocument;
 import org.eclipse.jface.text.IDocumentExtension4;
-import org.eclipse.jface.text.ITextViewerExtension;
-import org.eclipse.jface.text.source.ISourceViewer;
+import org.eclipse.jface.text.source.SourceViewer;
 
 import org.eclipse.ui.internal.texteditor.quickdiff.QuickDiffRangeDifference;
 
 import org.eclipse.ui.texteditor.AbstractTextEditor;
+
+import junit.framework.Test;
+import junit.framework.TestSuite;
 
 
 /**
@@ -36,6 +38,7 @@ import org.eclipse.ui.texteditor.AbstractTextEditor;
  * @since 3.1
  * @deprecated since INVOCATION_COUNT dimension is no longer supported.
  */
+@SuppressWarnings("restriction") // org.eclipse.ui.internal
 @Deprecated
 public class QuickDiffInvocationCountTest extends TextPerformanceTestCase {
 
@@ -57,12 +60,12 @@ public class QuickDiffInvocationCountTest extends TextPerformanceTestCase {
 		super.setUp();
 		fEditor= (AbstractTextEditor) EditorTestHelper.openInEditor(ResourceTestHelper.findFile(FILE), EditorTestHelper.TEXT_EDITOR_ID, true);
 		fEditor.showChangeInformation(false);
-		ISourceViewer viewer= EditorTestHelper.getSourceViewer(fEditor);
+		SourceViewer viewer= EditorTestHelper.getSourceViewer(fEditor);
 		IDocument document= EditorTestHelper.getDocument(fEditor);
 		DocumentRewriteSession rewriteSession= null;
 		try {
-			if (viewer instanceof ITextViewerExtension)
-				((ITextViewerExtension) viewer).getRewriteTarget().beginCompoundChange();
+			if (viewer != null)
+				viewer.getRewriteTarget().beginCompoundChange();
 			if (document instanceof IDocumentExtension4)
 				rewriteSession= ((IDocumentExtension4) document).startRewriteSession(DocumentRewriteSessionType.STRICTLY_SEQUENTIAL);
 			for (int i= 0; i < document.getNumberOfLines(); i += 2) {
@@ -71,8 +74,8 @@ public class QuickDiffInvocationCountTest extends TextPerformanceTestCase {
 		} finally {
 			if (document instanceof IDocumentExtension4)
 				((IDocumentExtension4) document).stopRewriteSession(rewriteSession);
-			if (viewer instanceof ITextViewerExtension)
-				((ITextViewerExtension) viewer).getRewriteTarget().endCompoundChange();
+			if (viewer != null)
+				viewer.getRewriteTarget().endCompoundChange();
 		}
 		EditorTestHelper.joinBackgroundActivities(fEditor);
 	}

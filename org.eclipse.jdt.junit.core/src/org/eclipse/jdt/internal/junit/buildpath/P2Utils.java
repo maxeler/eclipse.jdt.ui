@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2009, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -18,10 +21,10 @@ import java.net.URL;
 
 import org.osgi.framework.BundleContext;
 import org.osgi.framework.Version;
+import org.osgi.framework.VersionRange;
 
 import org.eclipse.equinox.frameworkadmin.BundleInfo;
 import org.eclipse.equinox.simpleconfigurator.manipulator.SimpleConfiguratorManipulator;
-import org.eclipse.osgi.service.resolver.VersionRange;
 
 import org.eclipse.core.runtime.Assert;
 import org.eclipse.core.runtime.FileLocator;
@@ -34,7 +37,7 @@ import org.eclipse.jdt.internal.junit.JUnitCorePlugin;
 
 /**
  * Utilities to read and write bundle and source information files.
- * 
+ *
  * @since 3.5
  */
 class P2Utils {
@@ -44,7 +47,7 @@ class P2Utils {
 	 * <p>
 	 * The first match will be returned if more than one bundle matches the arguments.
 	 * </p>
-	 * 
+	 *
 	 * @param symbolicName the symbolic name
 	 * @param version the bundle version
 	 * @param isSourceBundle <code>true</code> if it is a source bundle <code>false</code> otherwise
@@ -54,7 +57,7 @@ class P2Utils {
 		Assert.isLegal(symbolicName != null);
 		Assert.isLegal(version != null);
 
-		return findBundle(symbolicName, new VersionRange(version, true, version, true), isSourceBundle);
+		return findBundle(symbolicName, new VersionRange(VersionRange.LEFT_CLOSED, version, version, VersionRange.RIGHT_CLOSED), isSourceBundle);
 	}
 
 	/**
@@ -62,7 +65,7 @@ class P2Utils {
 	 * <p>
 	 * The best match (latest version) will be returned if more than one bundle matches the arguments.
 	 * </p>
-	 * 
+	 *
 	 * @param symbolicName the symbolic name
 	 * @param versionRange the version range for the bundle version
 	 * @param isSourceBundle <code>true</code> if it is a source bundle <code>false</code> otherwise
@@ -72,7 +75,7 @@ class P2Utils {
 		Assert.isLegal(symbolicName != null);
 		Assert.isLegal(versionRange != null);
 
-		SimpleConfiguratorManipulator manipulator= (SimpleConfiguratorManipulator)JUnitCorePlugin.getDefault().getService(SimpleConfiguratorManipulator.class.getName());
+		SimpleConfiguratorManipulator manipulator= (SimpleConfiguratorManipulator) JUnitCorePlugin.getDefault().getService(SimpleConfiguratorManipulator.class.getName());
 		if (manipulator == null)
 			return null;
 
@@ -85,25 +88,22 @@ class P2Utils {
 			bundleInfoPath= SimpleConfiguratorManipulator.SOURCE_INFO;
 
 		BundleContext context= JUnitCorePlugin.getDefault().getBundle().getBundleContext();
-		BundleInfo bundles[]= null;
+		BundleInfo[] bundles= null;
 		try {
 			bundles= manipulator.loadConfiguration(context, bundleInfoPath);
 		} catch (IOException e) {
 			JUnitCorePlugin.log(e);
 		}
-		
+
 		if (bundles != null) {
-			for (int j= 0; j < bundles.length; j++) {
-				BundleInfo bundleInfo= bundles[j];
+			for (BundleInfo bundleInfo : bundles) {
 				if (symbolicName.equals(bundleInfo.getSymbolicName())) {
 					Version version= new Version(bundleInfo.getVersion());
-					if (versionRange.isIncluded(version)) {
+					if (versionRange.includes(version)) {
 						IPath path= getBundleLocationPath(bundleInfo);
-						if (path.toFile().exists()) {
-							if (bestMatch == null || bestVersion.compareTo(version) < 0) {
-								bestMatch= bundleInfo;
-								bestVersion= version;
-							}
+						if ((bestVersion == null || bestVersion.compareTo(version) < 0) && path != null && path.toFile().exists()) {
+							bestMatch= bundleInfo;
+							bestVersion= version;
 						}
 					}
 				}
@@ -115,29 +115,29 @@ class P2Utils {
 
 	/**
 	 * Returns the bundle location path.
-	 * 
+	 *
 	 * @param bundleInfo the bundle info or <code>null</code>
 	 * @return the bundle location or <code>null</code> if it is not possible to convert to a path
 	 */
 	public static IPath getBundleLocationPath(BundleInfo bundleInfo) {
 		if (bundleInfo == null)
 			return null;
-	
+
 		URI bundleLocation= bundleInfo.getLocation();
 		if (bundleLocation == null)
 			return null;
-		
+
 		try {
 			URL localFileURL= FileLocator.toFileURL(URIUtil.toURL(bundleLocation));
 			URI localFileURI= new URI(localFileURL.toExternalForm());
 			return new Path(localFileURI.getPath());
-		} catch (IOException e) {
-			JUnitCorePlugin.log(e);
-			return null;
-		} catch (URISyntaxException e) {
+		} catch (IOException | URISyntaxException e) {
 			JUnitCorePlugin.log(e);
 			return null;
 		}
+	}
+
+	private P2Utils() {
 	}
 
 }

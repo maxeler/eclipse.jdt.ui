@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2010 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -24,6 +27,7 @@ import org.eclipse.jdt.core.Flags;
 import org.eclipse.jdt.core.IMethod;
 import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.core.ITypeHierarchy;
+import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
 import org.eclipse.jdt.core.dom.ASTNode;
 import org.eclipse.jdt.core.dom.CompilationUnit;
@@ -31,6 +35,7 @@ import org.eclipse.jdt.core.dom.IMethodBinding;
 import org.eclipse.jdt.core.dom.MethodDeclaration;
 import org.eclipse.jdt.core.dom.NodeFinder;
 import org.eclipse.jdt.core.dom.SimpleName;
+import org.eclipse.jdt.core.manipulation.SharedASTProviderCore;
 
 import org.eclipse.jdt.internal.corext.dom.Bindings;
 import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
@@ -121,32 +126,34 @@ public class OverrideIndicatorLabelDecorator implements ILabelDecorator, ILightw
 	 * @noreference This method is not intended to be referenced by clients.
 	 */
 	public int computeAdornmentFlags(Object element) {
-		if (element instanceof IMethod) {
-			try {
-				IMethod method= (IMethod) element;
-				if (!method.getJavaProject().isOnClasspath(method)) {
-					return 0;
-				}
-				int flags= method.getFlags();
-				if (!method.isConstructor() && !Flags.isPrivate(flags) && !Flags.isStatic(flags)) {
-					int res= getOverrideIndicators(method);
-					if (res != 0 && Flags.isSynchronized(flags)) {
-						return res | JavaElementImageDescriptor.SYNCHRONIZED;
+		return JavaCore.callReadOnly(() -> {
+			if (element instanceof IMethod) {
+				try {
+					IMethod method= (IMethod) element;
+					if (!method.getJavaProject().isOnClasspath(method)) {
+						return 0;
 					}
-					return res;
-				}
-			} catch (JavaModelException e) {
-				if (!e.isDoesNotExist()) {
-					JavaPlugin.log(e);
+					int flags= method.getFlags();
+					if (!method.isConstructor() && !Flags.isPrivate(flags) && !Flags.isStatic(flags)) {
+						int res= getOverrideIndicators(method);
+						if (res != 0 && Flags.isSynchronized(flags)) {
+							return res | JavaElementImageDescriptor.SYNCHRONIZED;
+						}
+						return res;
+					}
+				} catch (JavaModelException e) {
+					if (!e.isDoesNotExist()) {
+						JavaPlugin.log(e);
+					}
 				}
 			}
-		}
-		return 0;
+			return 0;
+		});
 	}
 
 	/**
 	 * Note: This method is for internal use only. Clients should not call this method.
-	 * 
+	 *
 	 * @param method The element to decorate
 	 * @return Resulting decorations (combination of JavaElementImageDescriptor.IMPLEMENTS and
 	 *         JavaElementImageDescriptor.OVERRIDES)
@@ -154,7 +161,7 @@ public class OverrideIndicatorLabelDecorator implements ILabelDecorator, ILightw
 	 * @noreference This method is not intended to be referenced by clients.
 	 */
 	protected int getOverrideIndicators(IMethod method) throws JavaModelException {
-		CompilationUnit astRoot= SharedASTProvider.getAST(method.getTypeRoot(), SharedASTProvider.WAIT_ACTIVE_ONLY, null);
+		CompilationUnit astRoot= SharedASTProviderCore.getAST(method.getTypeRoot(), SharedASTProviderCore.WAIT_ACTIVE_ONLY, null);
 		if (astRoot != null) {
 			int res= findInHierarchyWithAST(astRoot, method);
 			if (res != -1) {
@@ -197,7 +204,7 @@ public class OverrideIndicatorLabelDecorator implements ILabelDecorator, ILightw
 
 	/**
 	 * Note: This method is for internal use only. Clients should not call this method.
-	 * 
+	 *
 	 * @param type The declaring type of the method to decorate.
 	 * @param hierarchy The type hierarchy of the declaring type.
 	 * @param name The name of the method to find.
@@ -205,7 +212,7 @@ public class OverrideIndicatorLabelDecorator implements ILabelDecorator, ILightw
 	 * @return The resulting decoration.
 	 * @throws JavaModelException if accessing a Java Model element fails
 	 * @deprecated Not used anymore. This method is not accurate for methods in generic types.
-	 * 
+	 *
 	 * @noreference This method is not intended to be referenced by clients.
 	 */
 	@Deprecated
@@ -221,9 +228,8 @@ public class OverrideIndicatorLabelDecorator implements ILabelDecorator, ILightw
 				}
 			}
 		}
-		IType[] interfaces= hierarchy.getSuperInterfaces(type);
-		for (int i= 0; i < interfaces.length; i++) {
-			IMethod res= JavaModelUtil.findMethodInHierarchy(hierarchy, interfaces[i], name, paramTypes, false);
+		for (IType intf : hierarchy.getSuperInterfaces(type)) {
+			IMethod res= JavaModelUtil.findMethodInHierarchy(hierarchy, intf, name, paramTypes, false);
 			if (res != null) {
 				if (JdtFlags.isAbstract(res)) {
 					return JavaElementImageDescriptor.IMPLEMENTS;

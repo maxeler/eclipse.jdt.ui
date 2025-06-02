@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,8 +15,8 @@ package org.eclipse.jdt.ui.actions;
 
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.eclipse.core.runtime.IAdaptable;
 import org.eclipse.core.runtime.IStatus;
@@ -26,15 +29,16 @@ import org.eclipse.jface.window.Window;
 import org.eclipse.jface.text.ITextSelection;
 
 import org.eclipse.ui.IWorkbenchSite;
+import org.eclipse.ui.IWorkingSet;
 import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.dialogs.ElementListSelectionDialog;
 import org.eclipse.ui.progress.IProgressService;
 
-import org.eclipse.jdt.core.IClassFile;
 import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.ILocalVariable;
 import org.eclipse.jdt.core.IMember;
+import org.eclipse.jdt.core.IOrdinaryClassFile;
 import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.core.JavaCore;
@@ -121,8 +125,8 @@ public abstract class FindAction extends SelectionDispatchAction {
 		if (element == null || fValidTypes == null || fValidTypes.length == 0 || !ActionUtil.isOnBuildPath(element))
 			return false;
 
-		for (int i= 0; i < fValidTypes.length; i++) {
-			if (fValidTypes[i].isInstance(element)) {
+		for (Class<?> fValidType : fValidTypes) {
+			if (fValidType.isInstance(element)) {
 				if (element.getElementType() == IJavaElement.PACKAGE_FRAGMENT)
 					return hasChildren((IPackageFragment)element);
 				else
@@ -148,7 +152,9 @@ public abstract class FindAction extends SelectionDispatchAction {
 				else
 					return findType((ICompilationUnit)o, silent);
 			case IJavaElement.CLASS_FILE:
-				return ((IClassFile)o).getType();
+				if (o instanceof IOrdinaryClassFile)
+					return ((IOrdinaryClassFile)o).getType();
+				return o;
 			default:
 				return o;
 		}
@@ -157,8 +163,7 @@ public abstract class FindAction extends SelectionDispatchAction {
 	IJavaElement[] getJavaElements(IStructuredSelection selection, boolean silent) {
 		IJavaElement[] javaElements= new IJavaElement[selection.size()];
 		int index= 0;
-		for (Iterator<?> iter= selection.iterator(); iter.hasNext();) {
-			Object firstElement= iter.next();
+		for (Object firstElement : selection) {
 			IJavaElement elem= null;
 			if (firstElement instanceof IJavaElement)
 				elem= (IJavaElement) firstElement;
@@ -223,14 +228,12 @@ public abstract class FindAction extends SelectionDispatchAction {
 	@Override
 	public void run(IStructuredSelection selection) {
 		IJavaElement[] elements= getJavaElements(selection, false);
-		for (int i= 0; i < elements.length; i++) {
-			IJavaElement element= elements[i];
+		for (IJavaElement element : elements) {
 			if (element == null || !element.exists()) {
 				showOperationUnavailableDialog();
 				return;
-			} else if (element == RETURN_WITHOUT_BEEP) {
-				return;
-			} else if (!ActionUtil.isProcessable(getShell(), element)) {
+			} else if ((element == RETURN_WITHOUT_BEEP)
+					|| !ActionUtil.isProcessable(getShell(), element)) {
 				return;
 			}
 		}
@@ -296,7 +299,7 @@ public abstract class FindAction extends SelectionDispatchAction {
 
 	/**
 	 * Executes this action for the given Java element List.
-	 * 
+	 *
 	 * @param elements the Java elements to be found
 	 * @since 3.12
 	 */
@@ -313,10 +316,8 @@ public abstract class FindAction extends SelectionDispatchAction {
 			performNewSearch(new JavaSearchQuery(queryList));
 		} catch (JavaModelException ex) {
 			ExceptionHandler.handle(ex, getShell(), SearchMessages.Search_Error_search_notsuccessful_title, SearchMessages.Search_Error_search_notsuccessful_message);
-		} catch (InterruptedException e) {
-			// cancelled
-		} catch (IllegalArgumentException e) {
-			// no element
+		} catch (InterruptedException | IllegalArgumentException e) {
+			// cancelled or no element
 		}
 	}
 
@@ -354,10 +355,44 @@ public abstract class FindAction extends SelectionDispatchAction {
 	 * @throws InterruptedException thrown when the user interrupted the query selection
 	 */
 	QuerySpecification createQuery(IJavaElement element) throws JavaModelException, InterruptedException {
+		return createDefaultQuery(element);
+	}
+
+	QuerySpecification createDefaultQuery(IJavaElement element) {
 		JavaSearchScopeFactory factory= JavaSearchScopeFactory.getInstance();
 		IJavaSearchScope scope= factory.createWorkspaceScope(true);
 		String description= factory.getWorkspaceScopeDescription(true);
 		return new ElementQuerySpecification(element, getLimitTo(), scope, description);
+	}
+
+	/**
+	 * @param element non null
+	 * @param action non null
+	 * @param toUpdate working sets array reference that will be updated in this method
+	 * @return {@link QuerySpecification} for given object and action, that depends on action state
+	 * @throws InterruptedException if working sets query fail
+	 */
+	static QuerySpecification createQueryWithWorkingSets(IJavaElement element, FindAction action, AtomicReference<IWorkingSet[]> toUpdate) throws InterruptedException {
+		JavaSearchScopeFactory factory= JavaSearchScopeFactory.getInstance();
+
+		final IWorkingSet[] workingSets;
+		if (toUpdate.get() == null && action.isFirstElement()) {
+			workingSets= factory.queryWorkingSets();
+			if (workingSets == null) {
+				return action.createDefaultQuery(element); // workspace
+			}
+			if (action.isMultiSelect()) {
+				toUpdate.set(workingSets);
+			}
+		} else if (action.isMultiSelect() && action.isLastElement()) {
+			workingSets = toUpdate.get();
+			toUpdate.set(null);
+		} else {
+			workingSets = toUpdate.get();
+		}
+		SearchUtil.updateLRUWorkingSets(workingSets);
+		String description= factory.getWorkingSetScopeDescription(workingSets, JavaSearchScopeFactory.NO_PROJ);
+		return new LazyScopeQuerySpecification(element, action.getLimitTo(), () -> factory.createJavaSearchScope(workingSets, JavaSearchScopeFactory.NO_PROJ), description);
 	}
 
 	abstract int getLimitTo();
@@ -388,7 +423,7 @@ public abstract class FindAction extends SelectionDispatchAction {
 	boolean isLastElement() {
 		return numberOfElements == processedElementIndex;
 	}
-	
+
 	boolean isFirstElement() {
 		return processedElementIndex == 1;
 	}

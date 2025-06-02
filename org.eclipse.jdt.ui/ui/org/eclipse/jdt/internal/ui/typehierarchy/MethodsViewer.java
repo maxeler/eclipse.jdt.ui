@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -194,17 +197,17 @@ public class MethodsViewer extends ProblemTableViewer {
 		refresh();
 		getControl().setRedraw(true);
 
-		boolean showInherited= Boolean.valueOf(memento.getString(TAG_SHOWINHERITED)).booleanValue();
+		boolean showInherited= Boolean.parseBoolean(memento.getString(TAG_SHOWINHERITED));
 		showInheritedMethods(showInherited);
 
-		boolean showDefiningTypes= Boolean.valueOf(memento.getString(TAG_SORTBYDEFININGTYPE)).booleanValue();
+		boolean showDefiningTypes= Boolean.parseBoolean(memento.getString(TAG_SORTBYDEFININGTYPE));
 		sortByDefiningType(showDefiningTypes);
 
 		ScrollBar bar= getTable().getVerticalBar();
 		if (bar != null) {
 			Integer vScroll= memento.getInteger(TAG_VERTICAL_SCROLL);
 			if (vScroll != null) {
-				bar.setSelection(vScroll.intValue());
+				bar.setSelection(vScroll);
 			}
 		}
 	}
@@ -295,10 +298,9 @@ public class MethodsViewer extends ProblemTableViewer {
 		String[] paramTypes= meth.getParameterTypes();
 		boolean isConstructor= meth.isConstructor();
 
-		for (int i= 0; i < elements.length; i++) {
-			Object curr= elements[i];
-			if (curr instanceof IMethod && JavaModelUtil.isSameMethodSignature(name, paramTypes, isConstructor, (IMethod) curr)) {
-				return (IMethod) curr;
+		for (Object element : elements) {
+			if (element instanceof IMethod && JavaModelUtil.isSameMethodSignature(name, paramTypes, isConstructor, (IMethod) element)) {
+				return (IMethod) element;
 			}
 		}
 		return null;

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -47,8 +50,7 @@ public abstract class AbstractScrollAnnotatedJavaEditorTest extends ScrollEditor
 	}
 
 	private void renameMemberDecls(IDocument document, IMember[] members) throws JavaModelException, BadLocationException {
-		for (int j= 0; j < members.length; j++) {
-			IMember member= members[j];
+		for (IMember member : members) {
 			ISourceRange range= member.getNameRange();
 			if (range != null)
 				document.replace(range.getOffset(), 2, "XX");
@@ -67,9 +69,7 @@ public abstract class AbstractScrollAnnotatedJavaEditorTest extends ScrollEditor
 		try {
 			IDocument document= EditorTestHelper.getDocument((ITextEditor) editor);
 			ICompilationUnit unit= JavaPlugin.getDefault().getWorkingCopyManager().getWorkingCopy(javaEditor.getEditorInput());
-			IType[] allTypes= unit.getAllTypes();
-			for (int i= 0; i < allTypes.length; i++) {
-				IType type= allTypes[i];
+			for (IType type : unit.getAllTypes()) {
 				renameMemberDecls(document, type.getMethods());
 				renameMemberDecls(document, type.getFields());
 			}

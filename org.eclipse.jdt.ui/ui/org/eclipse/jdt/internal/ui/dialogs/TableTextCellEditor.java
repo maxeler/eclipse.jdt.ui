@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2005, 2014 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -21,8 +24,6 @@ import org.eclipse.swt.events.MouseAdapter;
 import org.eclipse.swt.events.MouseEvent;
 import org.eclipse.swt.events.SelectionAdapter;
 import org.eclipse.swt.events.SelectionEvent;
-import org.eclipse.swt.events.TraverseEvent;
-import org.eclipse.swt.events.TraverseListener;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Text;
@@ -51,7 +52,7 @@ import org.eclipse.jdt.internal.corext.util.Messages;
  */
 public class TableTextCellEditor extends CellEditor {
 	public interface IActivationListener {
-		public void activate();
+		void activate();
 	}
 
 	private final TableViewer fTableViewer;
@@ -143,12 +144,7 @@ public class TableTextCellEditor extends CellEditor {
 
 	private ModifyListener getModifyListener() {
 	    if (fModifyListener == null) {
-	        fModifyListener = new ModifyListener() {
-	            @Override
-				public void modifyText(ModifyEvent e) {
-	                editOccured(e);
-	            }
-	        };
+	        fModifyListener = this::editOccured;
 	    }
 	    return fModifyListener;
 	}
@@ -159,7 +155,7 @@ public class TableTextCellEditor extends CellEditor {
         text.addSelectionListener(new SelectionAdapter() {
             @Override
 			public void widgetDefaultSelected(SelectionEvent e) {
-                handleDefaultSelection(e);
+                handleDefaultSelection();
             }
         });
 		text.addKeyListener(new KeyAdapter() {
@@ -224,15 +220,12 @@ public class TableTextCellEditor extends CellEditor {
                 checkSelectable();
             }
         });
-        text.addTraverseListener(new TraverseListener() {
-            @Override
-			public void keyTraversed(TraverseEvent e) {
-                if (e.detail == SWT.TRAVERSE_ESCAPE
-                        || e.detail == SWT.TRAVERSE_RETURN) {
-                    e.doit = false;
-                }
-            }
-        });
+        text.addTraverseListener(e -> {
+		    if (e.detail == SWT.TRAVERSE_ESCAPE
+		            || e.detail == SWT.TRAVERSE_RETURN) {
+		        e.doit = false;
+		    }
+		});
         // We really want a selection listener but it is not supported so we
         // use a key listener and a mouse listener to know when selection changes
         // may have occurred
@@ -247,14 +240,11 @@ public class TableTextCellEditor extends CellEditor {
         text.addFocusListener(new FocusAdapter() {
             @Override
 			public void focusLost(FocusEvent e) {
-            	e.display.asyncExec(new Runnable() {
-					@Override
-					public void run() {
-						if (text.isDisposed())
-							return;
-						// without the asyncExec, focus has not had a chance to go to the content assist proposals
-						TableTextCellEditor.this.focusLost();
-					}
+            	e.display.asyncExec(() -> {
+					if (text.isDisposed())
+						return;
+					// without the asyncExec, focus has not had a chance to go to the content assist proposals
+					TableTextCellEditor.this.focusLost();
 				});
             }
         });
@@ -338,7 +328,7 @@ public class TableTextCellEditor extends CellEditor {
         return new LayoutData();
     }
 
-    protected void handleDefaultSelection(SelectionEvent event) {
+    protected final void handleDefaultSelection() {
         // same with enter-key handling code in keyReleaseOccured(e);
         fireApplyEditorValue();
         deactivate();

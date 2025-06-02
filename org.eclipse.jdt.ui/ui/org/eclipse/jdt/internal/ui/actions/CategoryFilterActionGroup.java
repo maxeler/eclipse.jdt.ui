@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,6 +14,7 @@
 package org.eclipse.jdt.internal.ui.actions;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -18,7 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import com.ibm.icu.text.Collator;
+import java.text.Collator;
 
 import org.eclipse.swt.custom.BusyIndicator;
 import org.eclipse.swt.graphics.Image;
@@ -79,9 +83,10 @@ public class CategoryFilterActionGroup extends ActionGroup {
 					if (categories.length == 0)
 						return !fFilterUncategorizedMembers;
 
-					for (int i= 0; i < categories.length; i++) {
-						if (!fFilteredCategories.contains(categories[i]))
+					for (String category : categories) {
+						if (!fFilteredCategories.contains(category)) {
 							return true;
+						}
 					}
 					return false;
 				} catch (JavaModelException e) {
@@ -93,7 +98,7 @@ public class CategoryFilterActionGroup extends ActionGroup {
 
 	}
 
-	private class CategoryFilterSelectionDialog extends SelectionStatusDialog implements IListAdapter<String> {
+	private static class CategoryFilterSelectionDialog extends SelectionStatusDialog implements IListAdapter<String> {
 
 		private static final int SELECT_ALL= 0;
 		private static final int DESELECT_ALL= 1;
@@ -128,11 +133,10 @@ public class CategoryFilterActionGroup extends ActionGroup {
 			fCategoryList.setViewerComparator(new ViewerComparator());
 			fCategoryList.setLabelText(ActionMessages.CategoryFilterActionGroup_SelectCategoriesDescription);
 			fCategoryList.checkAll(true);
-			for (Iterator<String> iter= selectedCategories.iterator(); iter.hasNext();) {
-				String selected= iter.next();
+			for (String selected : selectedCategories) {
 				fCategoryList.setChecked(selected, false);
 			}
-			if (categories.size() == 0) {
+			if (categories.isEmpty()) {
 				fCategoryList.setEnabled(false);
 			}
 		}
@@ -182,7 +186,7 @@ public class CategoryFilterActionGroup extends ActionGroup {
 			setDescription(ActionMessages.CategoryFilterActionGroup_ShowCategoriesActionDescription);
 			setToolTipText(ActionMessages.CategoryFilterActionGroup_ShowCategoriesToolTip);
 			setText(ActionMessages.CategoryFilterActionGroup_ShowCategoriesLabel);
-			JavaPluginImages.setLocalImageDescriptors(this, "category_menu.png"); //$NON-NLS-1$
+			JavaPluginImages.setLocalImageDescriptors(this, "category_menu.svg"); //$NON-NLS-1$
 		}
 
 		@Override
@@ -198,7 +202,7 @@ public class CategoryFilterActionGroup extends ActionGroup {
 
 		public CategoryFilterAction(String category, int count) {
 			fCategory= category;
-			StringBuffer buf = new StringBuffer();
+			StringBuilder buf = new StringBuilder();
 			buf.append('&').append(count).append(' ').append(fCategory);
 			setText(buf.toString());
 			setChecked(!fFilteredCategories.contains(fCategory));
@@ -237,13 +241,13 @@ public class CategoryFilterActionGroup extends ActionGroup {
 	}
 
 	private interface IResultCollector {
-		public boolean accept(String[] category);
+		boolean accept(String[] category);
 	}
 
 	private static int COUNTER= 0;//WORKAROUND for Bug 132669 https://bugs.eclipse.org/bugs/show_bug.cgi?id=132669
 
 	private static final String FILTER_CATEGORY_ACTION_ID= "FilterCategoryActionId"; //$NON-NLS-1$
-	private final String CATEGORY_MENU_GROUP_NAME= "CategoryMenuGroup" + (COUNTER++); //$NON-NLS-1$
+	private static final String CATEGORY_MENU_GROUP_NAME= "CategoryMenuGroup" + (COUNTER++); //$NON-NLS-1$
 	private static final int MAX_NUMBER_OF_CATEGORIES_IN_MENU= 5;
 
 	private final StructuredViewer fViewer;
@@ -262,7 +266,7 @@ public class CategoryFilterActionGroup extends ActionGroup {
 		Assert.isLegal(viewerId != null);
 		Assert.isLegal(input != null);
 
-		fLRUList= new LinkedHashMap<String, String>(MAX_NUMBER_OF_CATEGORIES_IN_MENU * 2, 0.75f, true) {
+		fLRUList= new LinkedHashMap<>(MAX_NUMBER_OF_CATEGORIES_IN_MENU * 2, 0.75f, true) {
 			private static final long serialVersionUID= 1L;
 			@Override
 			protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
@@ -294,9 +298,7 @@ public class CategoryFilterActionGroup extends ActionGroup {
 		String string= store.getString(getPreferenceKey());
 		if (string != null && string.length() > 0) {
 			String[] categories= string.split(";"); //$NON-NLS-1$
-			for (int i= 0; i < categories.length; i++) {
-				fFilteredCategories.add(categories[i]);
-			}
+			fFilteredCategories.addAll(Arrays.asList(categories));
 		}
 		string= store.getString(getPreferenceKey()+".LRU"); //$NON-NLS-1$
 		if (string != null && string.length() > 0) {
@@ -310,10 +312,10 @@ public class CategoryFilterActionGroup extends ActionGroup {
 
 	private void storeSettings() {
 		IPreferenceStore store= JavaPlugin.getDefault().getPreferenceStore();
-		if (fFilteredCategories.size() == 0) {
+		if (fFilteredCategories.isEmpty()) {
 			store.setValue(getPreferenceKey(), ""); //$NON-NLS-1$
 		} else {
-			StringBuffer buf= new StringBuffer();
+			StringBuilder buf= new StringBuilder();
 			Iterator<String> iter= fFilteredCategories.iterator();
 			String element= iter.next();
 			buf.append(element);
@@ -323,7 +325,7 @@ public class CategoryFilterActionGroup extends ActionGroup {
 				buf.append(element);
 			}
 			store.setValue(getPreferenceKey(), buf.toString());
-			buf= new StringBuffer();
+			buf= new StringBuilder();
 			iter= fLRUList.values().iterator();
 			element= iter.next();
 			buf.append(element);
@@ -340,14 +342,11 @@ public class CategoryFilterActionGroup extends ActionGroup {
 	public void contributeToViewMenu(IMenuManager menuManager) {
 		menuManager.add(new Separator(CATEGORY_MENU_GROUP_NAME));
 		menuManager.appendToGroup(CATEGORY_MENU_GROUP_NAME, fMenuAction);
-		fMenuListener= new IMenuListener() {
-					@Override
-					public void menuAboutToShow(IMenuManager manager) {
-						if (!manager.isVisible())
-							return;
-						updateMenu(manager);
-					}
-				};
+		fMenuListener= manager -> {
+			if (!manager.isVisible())
+				return;
+			updateMenu(manager);
+		};
 		menuManager.addMenuListener(fMenuListener);
 		fMenuManager= menuManager;
 	}
@@ -365,9 +364,8 @@ public class CategoryFilterActionGroup extends ActionGroup {
 	private void updateMenu(IMenuManager manager) {
 		IContributionItem[] items= manager.getItems();
 		if (items != null) {
-			for (int i= 0; i < items.length; i++) {
-				IContributionItem item= items[i];
-				if (item != null && item.getId() != null && item.getId().equals(FILTER_CATEGORY_ACTION_ID)) {
+			for (IContributionItem item : items) {
+				if (item != null && item.getId() != null && FILTER_CATEGORY_ACTION_ID.equals(item.getId())) {
 					IContributionItem removed= manager.remove(item);
 					if (removed != null) {
 						item.dispose();
@@ -383,8 +381,7 @@ public class CategoryFilterActionGroup extends ActionGroup {
 			manager.appendToGroup(CATEGORY_MENU_GROUP_NAME, new FilterUncategorizedMembersAction());
 
 		int count= 0;
-		for (Iterator<String> iter= menuEntries.iterator(); iter.hasNext();) {
-			String category= iter.next();
+		for (String category : menuEntries) {
 			manager.appendToGroup(CATEGORY_MENU_GROUP_NAME, new CategoryFilterAction(category, count + 1));
 			count++;
 		}
@@ -394,28 +391,23 @@ public class CategoryFilterActionGroup extends ActionGroup {
 		final HashSet<String> categories= new HashSet<>();
 		final HashSet<String> foundLRUCategories= new HashSet<>();
 		final boolean hasUncategorizedMember[]= new boolean[] {false};
-		for (int i= 0; i < fInputElement.length && !(hasUncategorizedMember[0] && foundLRUCategories.size() >= MAX_NUMBER_OF_CATEGORIES_IN_MENU); i++) {
-			collectCategories(fInputElement[i], new IResultCollector() {
-				@Override
-				public boolean accept(String[] cats) {
-					if (cats.length > 0) {
-						for (int j= 0; j < cats.length; j++) {
-							String category= cats[j];
-							categories.add(category);
-							if (fLRUList.containsKey(category)) {
-								foundLRUCategories.add(category);
-							}
+		for (int i= 0; i < fInputElement.length && (!hasUncategorizedMember[0] || (foundLRUCategories.size() < MAX_NUMBER_OF_CATEGORIES_IN_MENU)); i++) {
+			collectCategories(fInputElement[i], cats -> {
+				if (cats.length > 0) {
+					for (String category : cats) {
+						categories.add(category);
+						if (fLRUList.containsKey(category)) {
+							foundLRUCategories.add(category);
 						}
-					} else {
-						hasUncategorizedMember[0]= true;
 					}
-					return hasUncategorizedMember[0] && foundLRUCategories.size() >= MAX_NUMBER_OF_CATEGORIES_IN_MENU;
+				} else {
+					hasUncategorizedMember[0]= true;
 				}
+				return hasUncategorizedMember[0] && foundLRUCategories.size() >= MAX_NUMBER_OF_CATEGORIES_IN_MENU;
 			});
 		}
 		int count= 0;
-		for (Iterator<String> iter= foundLRUCategories.iterator(); iter.hasNext();) {
-			String element= iter.next();
+		for (String element : foundLRUCategories) {
 			result.add(element);
 			count++;
 		}
@@ -460,21 +452,17 @@ public class CategoryFilterActionGroup extends ActionGroup {
 	}
 
 	private boolean processChildren(IJavaElement[] children, IResultCollector collector) {
-		for (int i= 0; i < children.length; i++) {
-			if (collectCategories(children[i], collector))
+		for (IJavaElement child : children) {
+			if (collectCategories(child, collector)) {
 				return true;
+			}
 		}
 		return false;
 	}
 
 	private void fireSelectionChange() {
 		fViewer.getControl().setRedraw(false);
-		BusyIndicator.showWhile(fViewer.getControl().getDisplay(), new Runnable() {
-			@Override
-			public void run() {
-				fViewer.refresh();
-			}
-		});
+		BusyIndicator.showWhile(fViewer.getControl().getDisplay(), () -> fViewer.refresh());
 		fViewer.getControl().setRedraw(true);
 	}
 
@@ -484,22 +472,16 @@ public class CategoryFilterActionGroup extends ActionGroup {
 
 	private void showCategorySelectionDialog(IJavaElement[] input) {
 		final HashSet<String> categories= new HashSet<>();
-		for (int i= 0; i < input.length; i++) {
-			collectCategories(input[i], new IResultCollector() {
-				@Override
-				public boolean accept(String[] cats) {
-					for (int j= 0; j < cats.length; j++) {
-						categories.add(cats[j]);
-					}
-					return false;
-				}
+		for (IJavaElement i : input) {
+			collectCategories(i, cats -> {
+				categories.addAll(Arrays.asList(cats));
+				return false;
 			});
 		}
 		CategoryFilterSelectionDialog dialog= new CategoryFilterSelectionDialog(fViewer.getControl().getShell(), new ArrayList<>(categories), new ArrayList<>(fFilteredCategories));
 		if (dialog.open() == Window.OK) {
 			Object[] selected= dialog.getResult();
-			for (Iterator<String> iter= categories.iterator(); iter.hasNext();) {
-				String category= iter.next();
+			for (String category : categories) {
 				if (contains(selected, category)) {
 					if (fFilteredCategories.remove(category))
 						fLRUList.put(category, category);
@@ -514,9 +496,10 @@ public class CategoryFilterActionGroup extends ActionGroup {
 	}
 
 	private boolean contains(Object[] selected, String category) {
-		for (int i= 0; i < selected.length; i++) {
-			if (selected[i].equals(category))
+		for (Object s : selected) {
+			if (s.equals(category)) {
 				return true;
+			}
 		}
 		return false;
 	}

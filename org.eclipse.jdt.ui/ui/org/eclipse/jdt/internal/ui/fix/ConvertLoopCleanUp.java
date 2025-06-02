@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -19,7 +22,7 @@ import org.eclipse.core.runtime.CoreException;
 import org.eclipse.jdt.core.dom.CompilationUnit;
 
 import org.eclipse.jdt.internal.corext.fix.CleanUpConstants;
-import org.eclipse.jdt.internal.corext.fix.ConvertLoopFix;
+import org.eclipse.jdt.internal.corext.fix.ConvertLoopFixCore;
 
 import org.eclipse.jdt.ui.cleanup.CleanUpContext;
 import org.eclipse.jdt.ui.cleanup.CleanUpRequirements;
@@ -37,7 +40,7 @@ public class ConvertLoopCleanUp extends AbstractCleanUp {
 
 	@Override
 	public CleanUpRequirements getRequirements() {
-		return new CleanUpRequirements(isEnabled(CleanUpConstants.CONTROL_STATMENTS_CONVERT_FOR_LOOP_TO_ENHANCED), false, false, null);
+		return new CleanUpRequirements(isEnabled(CleanUpConstants.CONTROL_STATEMENTS_CONVERT_FOR_LOOP_TO_ENHANCED), false, false, null);
 	}
 
 	@Override
@@ -46,36 +49,49 @@ public class ConvertLoopCleanUp extends AbstractCleanUp {
 		if (compilationUnit == null)
 			return null;
 
-		boolean convertForLoops= isEnabled(CleanUpConstants.CONTROL_STATMENTS_CONVERT_FOR_LOOP_TO_ENHANCED);
+		boolean convertForLoops= isEnabled(CleanUpConstants.CONTROL_STATEMENTS_CONVERT_FOR_LOOP_TO_ENHANCED);
+		boolean checkIfLoopVarUsed= isEnabled(CleanUpConstants.CONTROL_STATEMENTS_CONVERT_FOR_LOOP_ONLY_IF_LOOP_VAR_USED);
 
-		return ConvertLoopFix.createCleanUp(compilationUnit,
-				convertForLoops, convertForLoops,
-				isEnabled(CleanUpConstants.VARIABLE_DECLARATIONS_USE_FINAL) && isEnabled(CleanUpConstants.VARIABLE_DECLARATIONS_USE_FINAL_LOCAL_VARIABLES));
+		return ConvertLoopFixCore.createCleanUp(compilationUnit, convertForLoops, convertForLoops, isEnabled(CleanUpConstants.VARIABLE_DECLARATIONS_USE_FINAL) && isEnabled(CleanUpConstants.VARIABLE_DECLARATIONS_USE_FINAL_LOCAL_VARIABLES), checkIfLoopVarUsed);
 	}
 
 	@Override
 	public String[] getStepDescriptions() {
 		List<String> result= new ArrayList<>();
 
-		if (isEnabled(CleanUpConstants.CONTROL_STATMENTS_CONVERT_FOR_LOOP_TO_ENHANCED))
-			result.add(MultiFixMessages.Java50CleanUp_ConvertToEnhancedForLoop_description);
-
+		if (isEnabled(CleanUpConstants.CONTROL_STATEMENTS_CONVERT_FOR_LOOP_TO_ENHANCED)) {
+			if (isEnabled(CleanUpConstants.CONTROL_STATEMENTS_CONVERT_FOR_LOOP_ONLY_IF_LOOP_VAR_USED)) {
+				result.add(MultiFixMessages.Java50CleanUp_ConvertLoopOnlyIfLoopVarUsed_description);
+			} else {
+				result.add(MultiFixMessages.Java50CleanUp_ConvertToEnhancedForLoop_description);
+			}
+		}
 		return result.toArray(new String[result.size()]);
 	}
 
 	@Override
 	public String getPreview() {
-		StringBuffer buf= new StringBuffer();
+		StringBuilder buf= new StringBuilder();
 
-		if (isEnabled(CleanUpConstants.CONTROL_STATMENTS_CONVERT_FOR_LOOP_TO_ENHANCED)) {
-			buf.append("for (int element : ids) {\n"); //$NON-NLS-1$
-			buf.append("    double value= element / 2; \n"); //$NON-NLS-1$
+		if (isEnabled(CleanUpConstants.CONTROL_STATEMENTS_CONVERT_FOR_LOOP_TO_ENHANCED)) {
+			buf.append("for (int id : ids) {\n"); //$NON-NLS-1$
+			buf.append("    double value= id / 2; \n"); //$NON-NLS-1$
 			buf.append("    System.out.println(value);\n"); //$NON-NLS-1$
-			buf.append("}\n"); //$NON-NLS-1$
+			buf.append("}\n\n"); //$NON-NLS-1$
 		} else {
 			buf.append("for (int i = 0; i < ids.length; i++) {\n"); //$NON-NLS-1$
 			buf.append("    double value= ids[i] / 2; \n"); //$NON-NLS-1$
 			buf.append("    System.out.println(value);\n"); //$NON-NLS-1$
+			buf.append("}\n\n"); //$NON-NLS-1$
+		}
+		if (isEnabled(CleanUpConstants.CONTROL_STATEMENTS_CONVERT_FOR_LOOP_TO_ENHANCED) &&
+				!isEnabled(CleanUpConstants.CONTROL_STATEMENTS_CONVERT_FOR_LOOP_ONLY_IF_LOOP_VAR_USED)) {
+			buf.append("for (int id : ids) {\n"); //$NON-NLS-1$
+			buf.append("    System.out.println(\"here\");\n"); //$NON-NLS-1$
+			buf.append("}\n"); //$NON-NLS-1$
+		} else {
+			buf.append("for (int i = 0; i < ids.length; i++) {\n"); //$NON-NLS-1$
+			buf.append("    System.out.println(\"here\");\n"); //$NON-NLS-1$
 			buf.append("}\n"); //$NON-NLS-1$
 		}
 

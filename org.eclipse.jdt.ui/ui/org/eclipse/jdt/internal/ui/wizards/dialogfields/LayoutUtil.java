@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -26,8 +29,8 @@ public class LayoutUtil {
 	 */
 	public static int getNumberOfColumns(DialogField[] editors) {
 		int nCulumns= 0;
-		for (int i= 0; i < editors.length; i++) {
-			nCulumns= Math.max(editors[i].getNumberOfControls(), nCulumns);
+		for (DialogField editor : editors) {
+			nCulumns= Math.max(editor.getNumberOfControls(), nCulumns);
 		}
 		return nCulumns;
 	}
@@ -73,8 +76,8 @@ public class LayoutUtil {
 	}
 
 	private static void modifyLabelSpans(Control[][] controls, int nCulumns) {
-		for (int i= 0; i < controls.length; i++) {
-			setHorizontalSpan(controls[i][0], nCulumns);
+		for (Control[] control : controls) {
+			setHorizontalSpan(control[0], nCulumns);
 		}
 	}
 
@@ -151,12 +154,15 @@ public class LayoutUtil {
 	 * <strong>Note:</strong> Use this method instead of {@link LayoutConstants#getIndent()} for
 	 * compatibility reasons.
 	 * </p>
-	 * 
+	 *
 	 * @return the indent of dependent controls, in pixels.
 	 * @since 3.9
 	 */
 	public static final int getIndent() {
 		return LayoutConstants.getIndent();
+	}
+
+	private LayoutUtil() {
 	}
 
 }

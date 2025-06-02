@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2023 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -51,7 +54,6 @@ import org.eclipse.jface.preference.IPreferenceStore;
 
 import org.eclipse.jface.text.IDocument;
 import org.eclipse.jface.text.IWidgetTokenKeeper;
-import org.eclipse.jface.text.IWidgetTokenOwner;
 import org.eclipse.jface.text.reconciler.AbstractReconciler;
 import org.eclipse.jface.text.source.SourceViewer;
 
@@ -95,6 +97,7 @@ import org.eclipse.jdt.internal.ui.text.JavaReconciler;
 /**
  * @since 3.1
  */
+@SuppressWarnings("restriction") // org.eclipse.core.filebuffers.tests
 public class EditorTestHelper {
 
 	private static class ImportOverwriteQuery implements IOverwriteQuery {
@@ -117,8 +120,6 @@ public class EditorTestHelper {
 	public static final String OUTLINE_VIEW_ID= "org.eclipse.ui.views.ContentOutline";
 
 	public static final String PACKAGE_EXPLORER_VIEW_ID= "org.eclipse.jdt.ui.PackageExplorer";
-
-	public static final String NAVIGATOR_VIEW_ID= "org.eclipse.ui.views.ResourceNavigator";
 
 	public static final String INTRO_VIEW_ID= "org.eclipse.ui.internal.introview";
 
@@ -165,13 +166,11 @@ public class EditorTestHelper {
 	}
 
 	public static void closeAllEditors() {
-		IWorkbenchWindow[] windows= PlatformUI.getWorkbench().getWorkbenchWindows();
-		for (int i= 0; i < windows.length; i++) {
-			IWorkbenchPage[] pages= windows[i].getPages();
-			for (int j= 0; j < pages.length; j++) {
-				IEditorReference[] editorReferences= pages[j].getEditorReferences();
-				for (int k= 0; k < editorReferences.length; k++)
-					closeEditor(editorReferences[k].getEditor(false));
+		for (IWorkbenchWindow window : PlatformUI.getWorkbench().getWorkbenchWindows()) {
+			for (IWorkbenchPage page : window.getPages()) {
+				for (IEditorReference editorReference : page.getEditorReferences()) {
+					closeEditor(editorReference.getEditor(false));
+				}
 			}
 		}
 	}
@@ -265,8 +264,8 @@ public class EditorTestHelper {
 
 	public static void joinBackgroundActivities() throws CoreException {
 		// Join Building
-		Logger.global.entering("EditorTestHelper", "joinBackgroundActivities");
-		Logger.global.finer("join builder");
+		Logger.getGlobal().entering("EditorTestHelper", "joinBackgroundActivities");
+		Logger.getGlobal().finer("join builder");
 		boolean interrupted= true;
 		while (interrupted) {
 			try {
@@ -277,7 +276,7 @@ public class EditorTestHelper {
 			}
 		}
 		// Join indexing
-		Logger.global.finer("join indexer");
+		Logger.getGlobal().finer("join indexer");
 		new SearchEngine().searchAllTypeNames(
 				null,
 				SearchPattern.R_EXACT_MATCH,
@@ -290,11 +289,11 @@ public class EditorTestHelper {
 				null);
 		// Join jobs
 		joinJobs(0, 0, 500);
-		Logger.global.exiting("EditorTestHelper", "joinBackgroundActivities");
+		Logger.getGlobal().exiting("EditorTestHelper", "joinBackgroundActivities");
 	}
 
 	public static boolean joinJobs(long minTime, long maxTime, long intervalTime) {
-		Logger.global.entering("EditorTestHelper", "joinJobs");
+		Logger.getGlobal().entering("EditorTestHelper", "joinJobs");
 		runEventQueue(minTime);
 
 		DisplayHelper helper= new DisplayHelper() {
@@ -304,7 +303,7 @@ public class EditorTestHelper {
 			}
 		};
 		boolean quiet= helper.waitForCondition(getActiveDisplay(), maxTime > 0 ? maxTime : Long.MAX_VALUE, intervalTime);
-		Logger.global.exiting("EditorTestHelper", "joinJobs", Boolean.valueOf(quiet));
+		Logger.getGlobal().exiting("EditorTestHelper", "joinJobs", Boolean.valueOf(quiet));
 		return quiet;
 	}
 
@@ -318,12 +317,10 @@ public class EditorTestHelper {
 
 	public static boolean allJobsQuiet() {
 		IJobManager jobManager= Job.getJobManager();
-		Job[] jobs= jobManager.find(null);
-		for (int i= 0; i < jobs.length; i++) {
-			Job job= jobs[i];
+		for (Job job : jobManager.find(null)) {
 			int state= job.getState();
 			if (state == Job.RUNNING || state == Job.WAITING) {
-				Logger.global.finest(job.toString());
+				Logger.getGlobal().finest(job.toString());
 				return false;
 			}
 		}
@@ -356,7 +353,7 @@ public class EditorTestHelper {
 	}
 
 	public static boolean joinReconciler(SourceViewer sourceViewer, long minTime, long maxTime, long intervalTime) {
-		Logger.global.entering("EditorTestHelper", "joinReconciler");
+		Logger.getGlobal().entering("EditorTestHelper", "joinReconciler");
 		runEventQueue(minTime);
 
 		AbstractReconciler reconciler= getReconciler(sourceViewer);
@@ -376,7 +373,7 @@ public class EditorTestHelper {
 			}
 		};
 		boolean finished= helper.waitForCondition(getActiveDisplay(), maxTime > 0 ? maxTime : Long.MAX_VALUE, intervalTime);
-		Logger.global.exiting("EditorTestHelper", "joinReconciler", Boolean.valueOf(finished));
+		Logger.getGlobal().exiting("EditorTestHelper", "joinReconciler", Boolean.valueOf(finished));
 		return finished;
 	}
 
@@ -399,15 +396,15 @@ public class EditorTestHelper {
 	}
 
 	private static boolean isInitialProcessDone(Accessor javaReconcilerAccessor) {
-		return ((Boolean) javaReconcilerAccessor.get("fIninitalProcessDone")).booleanValue();
+		return ((Boolean) javaReconcilerAccessor.get("fIninitalProcessDone"));
 	}
 
 	private static boolean isDirty(Accessor backgroundThreadAccessor) {
-		return ((Boolean) backgroundThreadAccessor.invoke("isDirty", new Object[0])).booleanValue();
+		return ((Boolean) backgroundThreadAccessor.invoke("isDirty", new Object[0]));
 	}
 
 	private static boolean isActive(Accessor backgroundThreadAccessor) {
-		return ((Boolean) backgroundThreadAccessor.invoke("isActive", new Object[0])).booleanValue();
+		return ((Boolean) backgroundThreadAccessor.invoke("isActive", new Object[0]));
 	}
 
 	public static String showPerspective(String perspective) throws WorkbenchException {
@@ -421,12 +418,7 @@ public class EditorTestHelper {
 	}
 
 	public static void closeAllPopUps(SourceViewer sourceViewer) {
-		IWidgetTokenKeeper tokenKeeper= new IWidgetTokenKeeper() {
-			@Override
-			public boolean requestWidgetToken(IWidgetTokenOwner owner) {
-				return true;
-			}
-		};
+		IWidgetTokenKeeper tokenKeeper= owner -> true;
 		sourceViewer.requestWidgetToken(tokenKeeper, Integer.MAX_VALUE);
 		sourceViewer.releaseWidgetToken(tokenKeeper);
 	}
@@ -463,6 +455,26 @@ public class EditorTestHelper {
 		return javaProject;
 	}
 
+	public static IJavaProject createJavaProject15(String project, String externalSourceFolder) throws CoreException, JavaModelException {
+		return createJavaProject15(project, externalSourceFolder, false);
+	}
+
+	public static IJavaProject createJavaProject15(String project, String externalSourceFolder, boolean linkSourceFolder) throws CoreException, JavaModelException {
+		IJavaProject javaProject= JavaProjectHelper.createJavaProject(project, "bin");
+		Assert.assertNotNull("JRE is null", JavaProjectHelper.addRTJar_15(javaProject, true));
+		IFolder folder;
+		if (linkSourceFolder)
+			folder= ResourceHelper.createLinkedFolder((IProject) javaProject.getUnderlyingResource(), new Path("src"), JdtTextTestPlugin.getDefault(), new Path(externalSourceFolder));
+		else {
+			folder= ((IProject) javaProject.getUnderlyingResource()).getFolder("src");
+			importFilesFromDirectory(FileTool.getFileInPlugin(JdtTextTestPlugin.getDefault(), new Path(externalSourceFolder)), folder.getFullPath(), null);
+		}
+		Assert.assertNotNull(folder);
+		Assert.assertTrue(folder.exists());
+		JavaProjectHelper.addSourceContainer(javaProject, "src");
+		return javaProject;
+	}
+
 	public static IFile[] findFiles(IResource resource) throws CoreException {
 		List<IResource> files= new ArrayList<>();
 		findFiles(resource, files);
@@ -475,9 +487,9 @@ public class EditorTestHelper {
 			return;
 		}
 		if (resource instanceof IContainer) {
-			IResource[] resources= ((IContainer) resource).members();
-			for (int i= 0; i < resources.length; i++)
-				findFiles(resources[i], files);
+			for (IResource res : ((IContainer) resource).members()) {
+				findFiles(res, files);
+			}
 		}
 	}
 
@@ -506,13 +518,12 @@ public class EditorTestHelper {
 	}
 
 	private static void addJavaFiles(File dir, List<File> collection) throws IOException {
-		File[] files= dir.listFiles();
 		List<File> subDirs= new ArrayList<>(2);
-		for (int i= 0; i < files.length; i++) {
-			if (files[i].isFile()) {
-				collection.add(files[i]);
-			} else if (files[i].isDirectory()) {
-				subDirs.add(files[i]);
+		for (File file : dir.listFiles()) {
+			if (file.isFile()) {
+				collection.add(file);
+			} else if (file.isDirectory()) {
+				subDirs.add(file);
 			}
 		}
 		Iterator<File> iter= subDirs.iterator();
@@ -520,5 +531,8 @@ public class EditorTestHelper {
 			File subDir= iter.next();
 			addJavaFiles(subDir, collection);
 		}
+	}
+
+	private EditorTestHelper() {
 	}
 }

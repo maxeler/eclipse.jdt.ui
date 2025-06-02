@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -15,7 +18,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-import com.ibm.icu.text.Collator;
+import java.text.Collator;
 
 import org.eclipse.core.runtime.Assert;
 import org.eclipse.core.runtime.IConfigurationElement;
@@ -37,6 +40,8 @@ import org.eclipse.jdt.ui.JavaUI;
 /**
  * Represents a custom filter which is provided by the
  * "org.eclipse.jdt.ui.javaElementFilters" extension point.
+ *
+ * Note: this class has a natural ordering that is inconsistent with equals.
  *
  * since 2.0
  */
@@ -93,12 +98,14 @@ public class FilterDescriptor implements Comparable<FilterDescriptor>, IPluginCo
 	public static FilterDescriptor[] getFilterDescriptors(String targetId) {
 		FilterDescriptor[] filterDescs= FilterDescriptor.getFilterDescriptors();
 		List<FilterDescriptor> result= new ArrayList<>(filterDescs.length);
-		for (int i= 0; i < filterDescs.length; i++) {
-			String tid= filterDescs[i].getTargetId();
-			if (WorkbenchActivityHelper.filterItem(filterDescs[i]))
+		for (FilterDescriptor filterDesc : filterDescs) {
+			String tid= filterDesc.getTargetId();
+			if (WorkbenchActivityHelper.filterItem(filterDesc)) {
 				continue;
-			if (tid == null || tid.equals(targetId))
-				result.add(filterDescs[i]);
+			}
+			if (tid == null || tid.equals(targetId)) {
+				result.add(filterDesc);
+			}
 		}
 		return result.toArray(new FilterDescriptor[result.size()]);
 	}
@@ -241,7 +248,7 @@ public class FilterDescriptor implements Comparable<FilterDescriptor>, IPluginCo
 		if (strVal == null)
 			// backward compatibility
 			strVal= fElement.getAttribute(SELECTED_ATTRIBUTE);
-		return strVal == null || Boolean.valueOf(strVal).booleanValue();
+		return strVal == null || Boolean.parseBoolean(strVal);
 	}
 
 	@Override
@@ -259,8 +266,7 @@ public class FilterDescriptor implements Comparable<FilterDescriptor>, IPluginCo
 	private static FilterDescriptor[] createFilterDescriptors(IConfigurationElement[] elements) {
 		List<FilterDescriptor> result= new ArrayList<>(5);
 		Set<String> descIds= new HashSet<>(5);
-		for (int i= 0; i < elements.length; i++) {
-			final IConfigurationElement element= elements[i];
+		for (IConfigurationElement element : elements) {
 			if (FILTER_TAG.equals(element.getName())) {
 
 				final FilterDescriptor[] desc= new FilterDescriptor[1];

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -18,12 +21,15 @@ import java.util.StringTokenizer;
 import org.eclipse.search.ui.text.Match;
 import org.eclipse.search.ui.text.MatchFilter;
 
+import org.eclipse.jdt.core.Flags;
+import org.eclipse.jdt.core.IClasspathEntry;
 import org.eclipse.jdt.core.IField;
 import org.eclipse.jdt.core.IImportDeclaration;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.ILocalVariable;
 import org.eclipse.jdt.core.IMember;
 import org.eclipse.jdt.core.IMethod;
+import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.core.ITypeParameter;
 import org.eclipse.jdt.core.JavaModelException;
@@ -45,7 +51,7 @@ abstract class JavaMatchFilter extends MatchFilter {
 
 	/**
 	 * Returns whether this filter is applicable for this query.
-	 * 
+	 *
 	 * @param query the query
 	 * @return <code>true</code> if this match filter is applicable for the given query
 	 */
@@ -79,9 +85,8 @@ abstract class JavaMatchFilter extends MatchFilter {
 	}
 
 	private static String encodeFilters(MatchFilter[] enabledFilters) {
-		StringBuffer buf= new StringBuffer();
-		for (int i= 0; i < enabledFilters.length; i++) {
-			MatchFilter matchFilter= enabledFilters[i];
+		StringBuilder buf= new StringBuilder();
+		for (MatchFilter matchFilter : enabledFilters) {
 			buf.append(matchFilter.getID());
 			buf.append(';');
 		}
@@ -100,8 +105,11 @@ abstract class JavaMatchFilter extends MatchFilter {
 		return result.toArray(new JavaMatchFilter[result.size()]);
 	}
 
+	private static final JavaMatchFilter TESTCODE_FILTER= new TestCodeFilter();
+	private static final JavaMatchFilter MAINCODE_FILTER= new MainCodeFilter();
 	private static final JavaMatchFilter POTENTIAL_FILTER= new PotentialFilter();
 	private static final JavaMatchFilter IMPORT_FILTER= new ImportFilter();
+	private static final JavaMatchFilter STATIC_IMPORT_FILTER= new StaticImportFilter();
 	private static final JavaMatchFilter JAVADOC_FILTER= new JavadocFilter();
 	private static final JavaMatchFilter READ_FILTER= new ReadFilter();
 	private static final JavaMatchFilter WRITE_FILTER= new WriteFilter();
@@ -117,8 +125,11 @@ abstract class JavaMatchFilter extends MatchFilter {
 	private static final JavaMatchFilter NON_DEPRECATED_FILTER= new NonDeprecatedFilter();
 
 	private static final JavaMatchFilter[] ALL_FILTERS= new JavaMatchFilter[] {
+			TESTCODE_FILTER,
+			MAINCODE_FILTER,
 			POTENTIAL_FILTER,
 			IMPORT_FILTER,
+			STATIC_IMPORT_FILTER,
 			JAVADOC_FILTER,
 			READ_FILTER,
 			WRITE_FILTER,
@@ -131,7 +142,7 @@ abstract class JavaMatchFilter extends MatchFilter {
 			STATIC_FILTER,
 			NON_STATIC_FILTER,
 			DEPRECATED_FILTER,
-			NON_DEPRECATED_FILTER
+			NON_DEPRECATED_FILTER,
 	};
 
 	public static JavaMatchFilter[] allFilters() {
@@ -140,8 +151,7 @@ abstract class JavaMatchFilter extends MatchFilter {
 
 	public static JavaMatchFilter[] allFilters(JavaSearchQuery query) {
 		ArrayList<JavaMatchFilter> res= new ArrayList<>();
-		for (int i= 0; i < ALL_FILTERS.length; i++) {
-			JavaMatchFilter curr= ALL_FILTERS[i];
+		for (JavaMatchFilter curr : ALL_FILTERS) {
 			if (curr.isApplicable(query)) {
 				res.add(curr);
 			}
@@ -150,8 +160,7 @@ abstract class JavaMatchFilter extends MatchFilter {
 	}
 
 	private static JavaMatchFilter findMatchFilter(String id) {
-		for (int i= 0; i < ALL_FILTERS.length; i++) {
-			JavaMatchFilter matchFilter= ALL_FILTERS[i];
+		for (JavaMatchFilter matchFilter : ALL_FILTERS) {
 			if (matchFilter.getID().equals(id))
 				return matchFilter;
 		}
@@ -191,10 +200,106 @@ class PotentialFilter extends JavaMatchFilter {
 	}
 }
 
+abstract class MainOrTestFilter extends JavaMatchFilter {
+	@Override
+	public boolean isApplicable(JavaSearchQuery query) {
+		return true;
+	}
+
+	protected static IClasspathEntry determineClassPathEntry(JavaElementMatch match) {
+		final Object element= match.getElement();
+		if (element instanceof IJavaElement) {
+			IPackageFragmentRoot packageFragmentRoot= (IPackageFragmentRoot) ((IJavaElement) element).getAncestor(IJavaElement.PACKAGE_FRAGMENT_ROOT);
+			if (packageFragmentRoot != null) {
+				try {
+					return packageFragmentRoot.getResolvedClasspathEntry();
+				} catch (JavaModelException e) {
+					return null;
+				}
+			}
+		}
+		return null;
+	}
+}
+
+
+class MainCodeFilter extends MainOrTestFilter {
+	@Override
+	public String getName() {
+		return SearchMessages.MatchFilter_MainCodeFilter_name;
+	}
+
+	@Override
+	public String getActionLabel() {
+		return SearchMessages.MatchFilter_MainCodeFilter_actionLabel;
+	}
+
+	@Override
+	public String getDescription() {
+		return SearchMessages.MatchFilter_MainCodeFilter_description;
+	}
+
+	@Override
+	public boolean filters(JavaElementMatch match) {
+		IClasspathEntry determineClasspathEntry= determineClassPathEntry(match);
+		return determineClasspathEntry == null ? false : !determineClasspathEntry.isTest();
+	}
+
+	@Override
+	public String getID() {
+		return "filter_production_code"; //$NON-NLS-1$
+	}
+}
+
+class TestCodeFilter extends MainOrTestFilter {
+	@Override
+	public String getName() {
+		return SearchMessages.MatchFilter_TestCodeFilter_name;
+	}
+
+	@Override
+	public String getActionLabel() {
+		return SearchMessages.MatchFilter_TestCodeFilter_actionLabel;
+	}
+
+	@Override
+	public String getDescription() {
+		return SearchMessages.MatchFilter_TestCodeFilter_description;
+	}
+
+	@Override
+	public boolean filters(JavaElementMatch match) {
+		IClasspathEntry determineClasspathEntry= determineClassPathEntry(match);
+		return determineClasspathEntry == null ? false : determineClasspathEntry.isTest();
+	}
+
+	@Override
+	public String getID() {
+		return "filter_test_code"; //$NON-NLS-1$
+	}
+}
+
+
+
 class ImportFilter extends JavaMatchFilter {
 	@Override
 	public boolean filters(JavaElementMatch match) {
-		return match.getElement() instanceof IImportDeclaration;
+
+		Object element= match.getElement();
+		if (element instanceof IImportDeclaration) {
+			return !isStaticImport((IImportDeclaration)element);
+		}
+
+		return false;
+	}
+
+	protected boolean isStaticImport(IImportDeclaration importElement) {
+		try {
+			return Flags.isStatic(importElement.getFlags());
+		} catch (JavaModelException e) {
+			JavaPlugin.log(e);
+		}
+		return false;
 	}
 
 	@Override
@@ -225,6 +330,7 @@ class ImportFilter extends JavaMatchFilter {
 					case IJavaElement.METHOD:
 					case IJavaElement.FIELD:
 					case IJavaElement.PACKAGE_FRAGMENT:
+					case IJavaElement.JAVA_MODULE:
 						isApplicable= true;
 						break;
 					default:
@@ -240,6 +346,40 @@ class ImportFilter extends JavaMatchFilter {
 	@Override
 	public String getID() {
 		return "filter_imports"; //$NON-NLS-1$
+	}
+}
+
+class StaticImportFilter extends ImportFilter {
+
+	@Override
+	public boolean filters(JavaElementMatch match) {
+
+		Object element= match.getElement();
+		if (element instanceof IImportDeclaration) {
+			return isStaticImport((IImportDeclaration)element);
+		}
+
+		return false;
+	}
+
+	@Override
+	public String getName() {
+		return SearchMessages.MatchFilter_StaticImportFilter_name;
+	}
+
+	@Override
+	public String getActionLabel() {
+		return SearchMessages.MatchFilter_StaticImportFilter_actionLabel;
+	}
+
+	@Override
+	public String getDescription() {
+		return SearchMessages.MatchFilter_StaticImportFilter_description;
+	}
+
+	@Override
+	public String getID() {
+		return "filter_static_imports"; //$NON-NLS-1$
 	}
 }
 
@@ -423,10 +563,10 @@ abstract class GenericTypeFilter extends JavaMatchFilter {
 			}
 			if (typeParameters == null)
 				return false;
-			
+
 			if (typeParameters.length > 0)
 				return true;
-			
+
 			element= element.getParent();
 		}
 		return false;

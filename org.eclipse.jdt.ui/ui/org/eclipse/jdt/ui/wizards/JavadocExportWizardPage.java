@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2007, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -44,7 +47,7 @@ public abstract class JavadocExportWizardPage {
 	 * This interface is not intended to be implemented by clients.
 	 * </p>
 	 */
-	public static interface IJavadocExportWizardPageContainer {
+	public interface IJavadocExportWizardPageContainer {
 
 		/**
 		 * Returns a runnable context top be used inside this wizard for long running
@@ -52,32 +55,32 @@ public abstract class JavadocExportWizardPage {
 		 *
 		 * @return a runnable context
 		 */
-		public IRunnableContext getRunnableContext();
+		IRunnableContext getRunnableContext();
 
 		/**
 		 * Calling this method will update status lines and button enablement in the
 		 * wizard page container
 		 */
-		public void statusUpdated();
+		void statusUpdated();
 
 		/**
 		 * Returns the currently configured VM options.
 		 * @return the VM Options
 		 */
-		public String[] getConfiguredVMOptions();
+		String[] getConfiguredVMOptions();
 
 		/**
 		 * Returns the currently configured Javadoc command options.
 		 * @return the Javadoc command options
 		 */
-		public String[] getConfiguredJavadocOptions();
+		String[] getConfiguredJavadocOptions();
 
 		/**
 		 * Returns the Java elements selected for Javadoc generation
 		 *
 		 * @return the Java elements selected for Javadoc generation
 		 */
-		public IJavaElement[] getSelectedJavaElements();
+		IJavaElement[] getSelectedJavaElements();
 	}
 
 
@@ -137,7 +140,7 @@ public abstract class JavadocExportWizardPage {
 
 	/**
 	 * Called when the command line arguments are collected. Clients can add or modify arguments.
-	 * 
+	 *
 	 * @param vmOptions A {@link List} of {@link String} with the VM arguments.
 	 * @param toolOptions A {@link List} of {@link String} with the Javadoc tool arguments. See the
 	 *            <a href=
@@ -149,7 +152,7 @@ public abstract class JavadocExportWizardPage {
 
 	/**
 	 * Called when the Javadoc ANT script is generated.
-	 * 
+	 *
 	 * @param xmlDocument The XML element for the 'javadoc' node. Clients can add or modify
 	 *            arguments. See the <a
 	 *            href="http://ant.apache.org/manual/Tasks/javadoc.html">Javadoc ANT task</a>

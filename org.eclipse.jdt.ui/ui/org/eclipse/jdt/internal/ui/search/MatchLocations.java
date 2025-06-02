@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2007, 2014 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2007, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -134,11 +137,11 @@ public class MatchLocations {
 			if (fSearchFor == IJavaSearchConstants.METHOD || fSearchFor == IJavaSearchConstants.FIELD) {
 				createButton(composite, SearchMessages.MatchLocations_this_label, IJavaSearchConstants.THIS_REFERENCE);
 				createButton(composite, SearchMessages.MatchLocations_implicit_this_label, IJavaSearchConstants.IMPLICIT_THIS_REFERENCE);
-	
+
 				createButton(composite, SearchMessages.MatchLocations_super_label, IJavaSearchConstants.SUPER_REFERENCE);
 				createButton(composite, SearchMessages.MatchLocations_qualified_label, IJavaSearchConstants.QUALIFIED_REFERENCE);
 			}
-			
+
 			if (fSearchFor == IJavaSearchConstants.METHOD || fSearchFor == IJavaSearchConstants.CONSTRUCTOR) {
 				createButton(composite, SearchMessages.MatchLocations_method_reference_label, IJavaSearchConstants.METHOD_REFERENCE_EXPRESSION);
 			}
@@ -152,15 +155,16 @@ public class MatchLocations {
 
 			createButton(group, SearchMessages.MatchLocations_imports_label, IJavaSearchConstants.IMPORT_DECLARATION_TYPE_REFERENCE);
 			createButton(group, SearchMessages.MatchLocations_super_types_label, IJavaSearchConstants.SUPERTYPE_TYPE_REFERENCE);
+			createButton(group, SearchMessages.MatchLocations_permitted_types_label, IJavaSearchConstants.PERMITTYPE_TYPE_REFERENCE);
 			addSeparator(group);
-			
+
 			createButton(group, SearchMessages.MatchLocations_annotations_label , IJavaSearchConstants.ANNOTATION_TYPE_REFERENCE);
 			addSeparator(group);
 
 			createButton(group, SearchMessages.MatchLocations_field_types_label, IJavaSearchConstants.FIELD_DECLARATION_TYPE_REFERENCE);
 			createButton(group, SearchMessages.MatchLocations_local_types_label, IJavaSearchConstants.LOCAL_VARIABLE_DECLARATION_TYPE_REFERENCE);
 			addSeparator(group);
-			
+
 			createButton(group, SearchMessages.MatchLocations_method_types_label, IJavaSearchConstants.RETURN_TYPE_REFERENCE);
 			createButton(group, SearchMessages.MatchLocations_parameter_types_label, IJavaSearchConstants.PARAMETER_DECLARATION_TYPE_REFERENCE);
 			createButton(group, SearchMessages.MatchLocations_thrown_exceptions_label, IJavaSearchConstants.THROWS_CLAUSE_TYPE_REFERENCE);
@@ -188,8 +192,7 @@ public class MatchLocations {
 		}
 
 		protected final void performSelectAction(boolean selectAll) {
-			for (int i= 0; i < fButtons.size(); i++) {
-				Button button= fButtons.get(i);
+			for (Button button : fButtons) {
 				button.setSelection(selectAll);
 			}
 			validateSettings();
@@ -208,7 +211,7 @@ public class MatchLocations {
 
 			Button button= new Button(parent, SWT.CHECK);
 			button.setText(text);
-			button.setData(new Integer(data));
+			button.setData(Integer.valueOf(data));
 			button.setLayoutData(new GridData());
 			button.setSelection(isSelected);
 			button.addSelectionListener(new SelectionAdapter() {
@@ -231,7 +234,7 @@ public class MatchLocations {
 		private int getIntValue(Button button) {
 			Integer bData= (Integer) button.getData();
 			if (bData != null) {
-				return bData.intValue();
+				return bData;
 			}
 			return 0;
 		}
@@ -242,8 +245,7 @@ public class MatchLocations {
 
 		private void validateSettings() {
 			int selected= 0;
-			for (int i= 0; i < fButtons.size(); i++) {
-				Button button= fButtons.get(i);
+			for (Button button : fButtons) {
 				if (button.getSelection()) {
 					selected |= getIntValue(button);
 				}
@@ -269,6 +271,9 @@ public class MatchLocations {
 		}
 		if (isSet(locations, IJavaSearchConstants.SUPERTYPE_TYPE_REFERENCE)) {
 			args.add(SearchMessages.MatchLocations_super_types_description);
+		}
+		if (isSet(locations, IJavaSearchConstants.PERMITTYPE_TYPE_REFERENCE)) {
+			args.add(SearchMessages.MatchLocations_permitted_types_description);
 		}
 		if (isSet(locations, IJavaSearchConstants.ANNOTATION_TYPE_REFERENCE)) {
 			args.add(SearchMessages.MatchLocations_annotations_description);
@@ -327,7 +332,7 @@ public class MatchLocations {
 		if (args.size() == 1) {
 			return args.get(0);
 		}
-		StringBuffer buf= new StringBuffer();
+		StringBuilder buf= new StringBuilder();
 		for (int i= 0; i < args.size(); i++) {
 			if (i > 0) {
 				buf.append(JavaElementLabels.COMMA_STRING);
@@ -342,16 +347,18 @@ public class MatchLocations {
 	}
 
 	public static int getTotalNumberOfSettings(int searchFor) {
-		if (searchFor == IJavaSearchConstants.TYPE) {
-			return 15;
-		} else if (searchFor == IJavaSearchConstants.CONSTRUCTOR) {
-			return 1;
-		} else if (searchFor == IJavaSearchConstants.METHOD) {
-			return 5;
-		} else if (searchFor == IJavaSearchConstants.FIELD) {
-			return 4;
+		switch (searchFor) {
+			case IJavaSearchConstants.TYPE:
+				return 16;
+			case IJavaSearchConstants.CONSTRUCTOR:
+				return 1;
+			case IJavaSearchConstants.METHOD:
+				return 5;
+			case IJavaSearchConstants.FIELD:
+				return 4;
+			default:
+				return 0;
 		}
-		return 0;
 	}
 
 	public static int getNumberOfSelectedSettings(int locations, int searchFor) {
@@ -362,6 +369,9 @@ public class MatchLocations {
 				count++;
 			}
 			if (isSet(locations, IJavaSearchConstants.SUPERTYPE_TYPE_REFERENCE)) {
+				count++;
+			}
+			if (isSet(locations, IJavaSearchConstants.PERMITTYPE_TYPE_REFERENCE)) {
 				count++;
 			}
 			if (isSet(locations, IJavaSearchConstants.ANNOTATION_TYPE_REFERENCE)) {
@@ -423,5 +433,8 @@ public class MatchLocations {
 			}
 		}
 		return count;
+	}
+
+	private MatchLocations() {
 	}
 }

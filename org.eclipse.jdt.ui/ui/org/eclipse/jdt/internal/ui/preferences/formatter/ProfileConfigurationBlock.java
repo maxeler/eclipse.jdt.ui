@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2014 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -50,6 +53,7 @@ import org.eclipse.jface.window.Window;
 
 import org.eclipse.jdt.core.JavaCore;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
 import org.eclipse.jdt.ui.JavaUI;
@@ -61,9 +65,9 @@ import org.eclipse.jdt.internal.ui.preferences.formatter.ProfileManager.CustomPr
 import org.eclipse.jdt.internal.ui.preferences.formatter.ProfileManager.Profile;
 import org.eclipse.jdt.internal.ui.util.ExceptionHandler;
 import org.eclipse.jdt.internal.ui.util.SWTUtil;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 
 
+@SuppressWarnings("deprecation") // java.util.Observable since 9;
 public abstract class ProfileConfigurationBlock {
 
 	private class StoreUpdater implements Observer {
@@ -76,7 +80,7 @@ public abstract class ProfileConfigurationBlock {
 		public void update(Observable o, Object arg) {
 			try {
 				fPreferenceListenerEnabled= false;
-    			final int value= ((Integer)arg).intValue();
+    			final int value= ((Integer)arg);
     			switch (value) {
     			case ProfileManager.PROFILE_DELETED_EVENT:
     			case ProfileManager.PROFILE_RENAMED_EVENT:
@@ -123,7 +127,7 @@ public abstract class ProfileConfigurationBlock {
 		@Override
 		public void update(Observable o, Object arg) {
 			if (arg == null) return;
-			final int value= ((Integer)arg).intValue();
+			final int value= ((Integer)arg);
 			switch (value) {
 			case ProfileManager.PROFILE_CREATED_EVENT:
 			case ProfileManager.PROFILE_DELETED_EVENT:
@@ -182,11 +186,11 @@ public abstract class ProfileConfigurationBlock {
 
 		/**
 		 * Exports all the profiles to a file.
-		 * 
+		 *
 		 * @since 3.6
 		 */
 		private void exportAllButtonPressed() {
-			final FileDialog dialog= new FileDialog(fComposite.getShell(), SWT.SAVE);
+			final FileDialog dialog= new FileDialog(fComposite.getShell(), SWT.SAVE | SWT.SHEET);
 			dialog.setText(FormatterMessages.CodingStyleConfigurationBlock_export_profiles_dialog_title);
 			dialog.setFilterExtensions(new String [] {"*.xml"}); //$NON-NLS-1$
 			final String lastPath= JavaPlugin.getDefault().getDialogSettings().get(fLastSaveLoadPathKey + ".loadpath"); //$NON-NLS-1$
@@ -207,8 +211,7 @@ public abstract class ProfileConfigurationBlock {
 			final IContentType type= Platform.getContentTypeManager().getContentType("org.eclipse.core.runtime.xml"); //$NON-NLS-1$
 			if (type != null)
 				encoding= type.getDefaultCharset();
-			final Collection<Profile> profiles= new ArrayList<>();
-			profiles.addAll(fProfileManager.getSortedProfiles());
+			final Collection<Profile> profiles= new ArrayList<>(fProfileManager.getSortedProfiles());
 			try {
 				fProfileStore.writeProfilesToFile(profiles, file, encoding);
 			} catch (CoreException e) {
@@ -248,7 +251,7 @@ public abstract class ProfileConfigurationBlock {
 		}
 
 		private void loadButtonPressed() {
-			final FileDialog dialog= new FileDialog(fComposite.getShell(), SWT.OPEN);
+			final FileDialog dialog= new FileDialog(fComposite.getShell(), SWT.OPEN | SWT.SHEET);
 			dialog.setText(FormatterMessages.CodingStyleConfigurationBlock_load_profile_dialog_title);
 			dialog.setFilterExtensions(new String [] {"*.xml"}); //$NON-NLS-1$
 			final String lastPath= JavaPlugin.getDefault().getDialogSettings().get(fLastSaveLoadPathKey + ".loadpath"); //$NON-NLS-1$
@@ -362,12 +365,9 @@ public abstract class ProfileConfigurationBlock {
 		new StoreUpdater();
 
 		fPreferenceListenerEnabled= true;
-		fPreferenceListener= new IPreferenceChangeListener() {
-			@Override
-			public void preferenceChange(PreferenceChangeEvent event) {
-				if (fPreferenceListenerEnabled) {
-					preferenceChanged(event);
-				}
+		fPreferenceListener= event -> {
+			if (fPreferenceListenerEnabled) {
+				preferenceChanged(event);
 			}
 		};
 		access.getInstanceScope().getNode(JavaUI.ID_PLUGIN).addPreferenceChangeListener(fPreferenceListener);
@@ -376,7 +376,7 @@ public abstract class ProfileConfigurationBlock {
 
 	/**
 	 * Notifies that a preference has been changed.
-	 * 
+	 *
 	 * @param event the preference change event
 	 */
 	protected void preferenceChanged(PreferenceChangeEvent event) {

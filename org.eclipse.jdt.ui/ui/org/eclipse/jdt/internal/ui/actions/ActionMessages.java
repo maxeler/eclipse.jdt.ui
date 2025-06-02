@@ -1,13 +1,17 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *     Mateusz Matela <mateusz.matela@gmail.com> - [code manipulation] [dcr] toString() builder wizard - https://bugs.eclipse.org/bugs/show_bug.cgi?id=26070
+ *     Pierre-Yves B. <pyvesdev@gmail.com> - Check whether enclosing instance implements hashCode and equals - https://bugs.eclipse.org/539900
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.actions;
 
@@ -28,12 +32,14 @@ public final class ActionMessages extends NLS {
 
 	public static String AddDelegateMethodsAction_template_link_message;
 	public static String AddDelegateMethodsAction_template_link_tooltip;
+	public static String AddDelegateMethodsAction_generate_button;
 	public static String AddGetterSetterAction_allow_setters_for_finals_description;
 	public static String AddGetterSetterAction_error_not_in_source_file;
 	public static String AddGetterSetterAction_template_link_description;
 	public static String AddGetterSetterAction_template_link_tooltip;
 	public static String AddUnimplementedConstructorsAction_template_link_message;
 	public static String AddUnimplementedConstructorsAction_template_link_tooltip;
+	public static String AddUnimplementedConstructorsAction_button_generate;
 
 	public static String GenerateConstructorUsingFieldsSelectionDialog_template_link_message;
 	public static String GenerateConstructorUsingFieldsSelectionDialog_template_link_tooltip;
@@ -106,10 +112,6 @@ public final class ActionMessages extends NLS {
 	public static String ShowInPackageViewAction_tooltip;
 	public static String ShowInPackageViewAction_dialog_title;
 	public static String ShowInPackageViewAction_error_message;
-	public static String ShowInNavigatorView_label;
-	public static String ShowInNavigatorView_dialog_title;
-	public static String ShowInNavigatorView_dialog_message;
-	public static String ShowInNavigatorView_error_activation_failed;
 	public static String OverrideMethodsAction_label;
 	public static String OverrideMethodsAction_description;
 	public static String OverrideMethodsAction_tooltip;
@@ -168,6 +170,7 @@ public final class ActionMessages extends NLS {
 	public static String GenerateMethodAbstractAction_final_method_in_superclass_error;
 	public static String GenerateMethodAbstractAction_already_has_this_method_error;
 	public static String GenerateMethodAbstractAction_super_class;
+	public static String GenerateMethodAbstractAction_enclosing_class;
 	public static String GenerateHashCodeEqualsAction_field_type;
 	public static String GenerateHashCodeEqualsAction_equals;
 	public static String GenerateHashCodeEqualsAction_hashCode;
@@ -179,6 +182,7 @@ public final class ActionMessages extends NLS {
 	public static String GetterSetterTreeSelectionDialog_alpha_pair_sort;
 	public static String GetterSetterTreeSelectionDialog_alpha_method_sort;
 	public static String GetterSetterTreeSelectionDialog_sort_label;
+	public static String GetterSetterTreeSelectionDialog_generate_button_label;
 	public static String SourceActionDialog_enterAt_label;
 	public static String SourceActionDialog_modifier_group;
 	public static String SourceActionDialog_modifier_public;
@@ -200,6 +204,7 @@ public final class ActionMessages extends NLS {
 	public static String AddUnimplementedConstructorsAction_not_applicable;
 	public static String AddUnimplementedConstructorsAction_interface_not_applicable;
 	public static String AddUnimplementedConstructorsAction_enum_not_applicable;
+	public static String AddUnimplementedConstructorsAction_record_not_applicable;
 	public static String AddUnimplementedConstructorsAction_annotation_not_applicable;
 	public static String AddUnimplementedConstructorsAction_methods_selected;
 	public static String AddUnimplementedConstructorsAction_error_nothing_found;
@@ -211,6 +216,7 @@ public final class ActionMessages extends NLS {
 	public static String GenerateConstructorUsingFieldsAction_tooltip;
 	public static String GenerateConstructorUsingFieldsAction_error_title;
 	public static String GenerateConstructorUsingFieldsAction_not_applicable;
+	public static String GenerateConstructorUsingFieldsAction_record_not_applicable;
 	public static String GenerateConstructorUsingFieldsAction_fields_selected;
 	public static String GenerateConstructorUsingFieldsAction_error_duplicate_constructor;
 	public static String GenerateConstructorUsingFieldsAction_error_nothing_found;
@@ -224,6 +230,7 @@ public final class ActionMessages extends NLS {
 	public static String GenerateConstructorUsingFieldsSelectionDialog_up_button;
 	public static String GenerateConstructorUsingFieldsSelectionDialog_down_button;
 	public static String GenerateConstructorUsingFieldsSelectionDialog_sort_constructor_choices_label;
+	public static String GenerateConstructorUsingFieldsSelectionDialog_button_generate;
 	public static String GenerateConstructorUsingFieldsSelectionDialog_omit_super;
 	public static String GenerateConstructorUsingFieldsAction_error_anonymous_class;
 
@@ -233,6 +240,9 @@ public final class ActionMessages extends NLS {
 	public static String AddJavaDocStubsAction_error_dialogTitle;
 	public static String AddJavaDocStubsAction_error_actionFailed;
 	public static String AddJavaDocStubsAction_not_applicable;
+	public static String AddTextBlockAction_label;
+	public static String AddTextBlockAction_description;
+	public static String AddTextBlockAction_tooltip;
 	public static String ExternalizeStringsAction_label;
 	public static String ExternalizeStringsAction_dialog_title;
 	public static String FindStringsToExternalizeAction_label;
@@ -269,12 +279,11 @@ public final class ActionMessages extends NLS {
 	public static String OrganizeImportsAction_selectiondialog_title;
 	public static String OrganizeImportsAction_selectiondialog_message;
 	public static String OrganizeImportsAction_error_title;
-	public static String OrganizeImportsAction_error_message;
 	public static String OrganizeImportsAction_single_error_parse;
-	
+
 	/**
 	 * DO NOT REMOVE, used in a product, see https://bugs.eclipse.org/296836 .
-	 * @deprecated As of 3.6, replaced by {@link #OrganizeImportsAction_summary_added_singular} and {@link #OrganizeImportsAction_summary_added_plural} 
+	 * @deprecated As of 3.6, replaced by {@link #OrganizeImportsAction_summary_added_singular} and {@link #OrganizeImportsAction_summary_added_plural}
 	 */
 	@Deprecated
 	public static String OrganizeImportsAction_summary_added;
@@ -374,6 +383,7 @@ public final class ActionMessages extends NLS {
 	public static String SurroundWithTemplateMenuAction_NoneApplicable;
 	public static String SurroundWithTemplateMenuAction_SurroundWithTemplateSubMenuName;
 	public static String SurroundWithTemplateMenuAction_SurroundWithTryCatchActionName;
+	public static String SurroundWithTemplateMenuAction_SurroundWithTryWithResourcesActionName;
 	public static String SurroundWithTemplateMenuAction_SurroundWithTryMultiCatchActionName;
 
 	public static String ToggleLinkingAction_label;
@@ -411,6 +421,9 @@ public final class ActionMessages extends NLS {
 	public static String OpenNewEnumWizardAction_text;
 	public static String OpenNewEnumWizardAction_description;
 	public static String OpenNewEnumWizardAction_tooltip;
+	public static String OpenNewRecordWizardAction_text;
+	public static String OpenNewRecordWizardAction_description;
+	public static String OpenNewRecordWizardAction_tooltip;
 	public static String OpenNewInterfaceWizardAction_text;
 	public static String OpenNewInterfaceWizardAction_description;
 	public static String OpenNewInterfaceWizardAction_tooltip;
@@ -431,6 +444,19 @@ public final class ActionMessages extends NLS {
 	public static String CollapsAllAction_label;
 	public static String CollapsAllAction_tooltip;
 	public static String CollapsAllAction_description;
+
+	public static String CreateModuleInfoAction_convert_message_compliance;
+	public static String CreateModuleInfoAction_convert_title;
+	public static String CreateModuleInfoAction_error_message_compliance;
+	public static String CreateModuleInfoAction_error_message_no_source_folder;
+	public static String CreateModuleInfoAction_error_title;
+	public static String CreateModuleInfoAction_question_message_overwrite_module_info;
+	public static String CreateModuleInfoAction_dialog_finish_button_label;
+	public static String CreateModuleInfoAction_dialog_cancel_button_label;
+
+	public static String EnablePreviewFeaturesAction_convert_message_compliance;
+	public static String EnablePreviewFeaturesAction_error_message_compliance;
+	public static String EnablePreviewFeaturesAction_error_title;
 
 	public static String GenerateToStringAction_label;
 	public static String GenerateToStringAction_description;

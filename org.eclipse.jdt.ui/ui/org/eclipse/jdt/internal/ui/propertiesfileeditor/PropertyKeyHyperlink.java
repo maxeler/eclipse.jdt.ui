@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,25 +15,20 @@
 package org.eclipse.jdt.internal.ui.propertiesfileeditor;
 
 import java.lang.reflect.InvocationTargetException;
+import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.List;
 import java.util.regex.Pattern;
-
-import com.ibm.icu.text.Collator;
 
 import org.eclipse.swt.widgets.Shell;
 
 import org.eclipse.core.runtime.Assert;
 import org.eclipse.core.runtime.CoreException;
-import org.eclipse.core.runtime.IAdaptable;
-import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.NullProgressMonitor;
 import org.eclipse.core.runtime.PlatformObject;
 import org.eclipse.core.runtime.Status;
-import org.eclipse.core.runtime.SubProgressMonitor;
 
 import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.IStorage;
@@ -41,7 +39,6 @@ import org.eclipse.core.filebuffers.ITextFileBufferManager;
 import org.eclipse.core.filebuffers.LocationKind;
 
 import org.eclipse.jface.dialogs.MessageDialog;
-import org.eclipse.jface.operation.IRunnableWithProgress;
 import org.eclipse.jface.resource.ImageDescriptor;
 import org.eclipse.jface.viewers.ILabelProvider;
 import org.eclipse.jface.window.Window;
@@ -75,6 +72,7 @@ import org.eclipse.jdt.core.search.SearchMatch;
 import org.eclipse.jdt.core.search.SearchPattern;
 import org.eclipse.jdt.core.search.SearchRequestor;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.util.Messages;
 import org.eclipse.jdt.internal.corext.util.SearchUtils;
 
@@ -85,18 +83,20 @@ import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.javaeditor.EditorUtility;
 import org.eclipse.jdt.internal.ui.util.ExceptionHandler;
 import org.eclipse.jdt.internal.ui.util.PatternConstructor;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
+import org.eclipse.jdt.internal.ui.util.Progress;
 import org.eclipse.jdt.internal.ui.viewsupport.JavaElementImageProvider;
 
 
 /**
  * Properties key hyperlink.
- * 
+ *
  * @since 3.1
  */
 public class PropertyKeyHyperlink implements IHyperlink {
 
-
+/**
+ * Note: this class KeyReference has a natural ordering that is inconsistent with equals
+ */
 	private static class KeyReference extends PlatformObject implements IWorkbenchAdapter, Comparable<KeyReference> {
 
 		private static final Collator fgCollator= Collator.getInstance();
@@ -157,7 +157,7 @@ public class PropertyKeyHyperlink implements IHyperlink {
 					if (document != null) {
 						int line= document.getLineOfOffset(offset) + 1;
 						String pathLabel= BasicElementLabels.getPathLabel(resource.getFullPath(), false);
-						Object[] args= new Object[] { new Integer(line), pathLabel };
+						Object[] args= new Object[] { Integer.valueOf(line), pathLabel };
 						return showLineNumber ? Messages.format(PropertiesFileEditorMessages.OpenAction_SelectionDialog_elementLabel, args) : pathLabel;
 					}
 				} finally {
@@ -326,13 +326,13 @@ public class PropertyKeyHyperlink implements IHyperlink {
 					}
 				}
 				if (count > 1) {
-					Object[] args= new Object[] { BasicElementLabels.getResourceName(name), new Integer(count) };
+					Object[] args= new Object[] { BasicElementLabels.getResourceName(name), Integer.valueOf(count) };
 					name= Messages.format(PropertiesFileEditorMessages.OpenAction_SelectionDialog_elementLabelWithMatchCount, args);
 				}
 
 				return name;
 			}
-			
+
 			@Override
 			protected ImageDescriptor decorateImage(ImageDescriptor input, Object element) {
 				KeyReference keyRef= (KeyReference)element;
@@ -343,12 +343,7 @@ public class PropertyKeyHyperlink implements IHyperlink {
 
 		TwoPaneElementSelector dialog= new TwoPaneElementSelector(fShell, labelProvider, new WorkbenchLabelProvider());
 		dialog.setLowerListLabel(PropertiesFileEditorMessages.OpenAction_SelectionDialog_details);
-		dialog.setLowerListComparator(new Comparator<Object>() {
-			@Override
-			public int compare(Object o1, Object o2) {
-				return 0; // don't sort
-			}
-		});
+		dialog.setLowerListComparator((o1, o2) -> 0);
 		dialog.setTitle(PropertiesFileEditorMessages.OpenAction_SelectionDialog_title);
 		dialog.setMessage(PropertiesFileEditorMessages.OpenAction_SelectionDialog_message);
 		dialog.setElements(keyReferences);
@@ -374,7 +369,7 @@ public class PropertyKeyHyperlink implements IHyperlink {
 
 			String message= null;
 
-			IWorkbenchAdapter wbAdapter= ((IAdaptable)keyReference).getAdapter(IWorkbenchAdapter.class);
+			IWorkbenchAdapter wbAdapter= keyReference.getAdapter(IWorkbenchAdapter.class);
 			if (wbAdapter != null)
 				message= Messages.format(PropertiesFileEditorMessages.OpenAction_error_messageArgs,
 						new String[] { wbAdapter.getLabel(keyReference), x.getLocalizedMessage() } );
@@ -400,15 +395,7 @@ public class PropertyKeyHyperlink implements IHyperlink {
 		fShell.getDisplay().beep();
 		final IEditorStatusLine statusLine= fEditor.getAdapter(IEditorStatusLine.class);
 		if (statusLine != null) {
-			fShell.getDisplay().asyncExec(new Runnable() {
-				/*
-				 * @see java.lang.Runnable#run()
-				 */
-				@Override
-				public void run() {
-					statusLine.setMessage(true, message, null);
-				}
-			});
+			fShell.getDisplay().asyncExec(() -> statusLine.setMessage(true, message, null));
 		}
 	}
 
@@ -442,63 +429,60 @@ public class PropertyKeyHyperlink implements IHyperlink {
 		final List<KeyReference> result= new ArrayList<>(5);
 		try {
 			fEditor.getEditorSite().getWorkbenchWindow().getWorkbench().getProgressService().busyCursorWhile(
-				new IRunnableWithProgress() {
-						@Override
-						public void run(IProgressMonitor monitor) throws InvocationTargetException, InterruptedException {
-							if (monitor == null)
-								monitor= new NullProgressMonitor();
+				monitor -> {
+					if (monitor == null)
+						monitor= new NullProgressMonitor();
 
-							monitor.beginTask("", 5); //$NON-NLS-1$
+					monitor.beginTask("", 5); //$NON-NLS-1$
+					try {
+						// XXX: This is a hack to improve the accuracy of matches, see https://bugs.eclipse.org/bugs/show_bug.cgi?id=81140
+						boolean useDoubleQuotedKey= useDoubleQuotedKey();
+						if (useDoubleQuotedKey) {
+							SearchPattern pattern= SearchPattern.createPattern(key, IJavaSearchConstants.FIELD, IJavaSearchConstants.REFERENCES, SearchPattern.R_PATTERN_MATCH
+									| SearchPattern.R_CASE_SENSITIVE);
+							if (pattern == null)
+								return;
 							try {
-								// XXX: This is a hack to improve the accuracy of matches, see https://bugs.eclipse.org/bugs/show_bug.cgi?id=81140
-								boolean useDoubleQuotedKey= useDoubleQuotedKey();
-								if (useDoubleQuotedKey) {
-									SearchPattern pattern= SearchPattern.createPattern(key, IJavaSearchConstants.FIELD, IJavaSearchConstants.REFERENCES, SearchPattern.R_PATTERN_MATCH
-											| SearchPattern.R_CASE_SENSITIVE);
-									if (pattern == null)
-										return;
-									try {
-										new SearchEngine().search(pattern, SearchUtils.getDefaultSearchParticipants(), SearchEngine.createWorkspaceScope(), new SearchRequestor() {
-											@Override
-											public void acceptSearchMatch(SearchMatch match) throws CoreException {
-												IResource resource= match.getResource();
-												if (resource != null)
-													result.add(new KeyReference(resource, (IJavaElement) match.getElement(), match.getOffset(), match.getLength(), fIsFileEditorInput));
-											}
-										}, new SubProgressMonitor(monitor, 1));
-									} catch (CoreException e) {
-										throw new InvocationTargetException(e);
+								new SearchEngine().search(pattern, SearchUtils.getDefaultSearchParticipants(), SearchEngine.createWorkspaceScope(), new SearchRequestor() {
+									@Override
+									public void acceptSearchMatch(SearchMatch match) throws CoreException {
+										IResource resource= match.getResource();
+										if (resource != null)
+											result.add(new KeyReference(resource, (IJavaElement) match.getElement(), match.getOffset(), match.getLength(), fIsFileEditorInput));
 									}
-								}
-								if (result.size() == 0) {
-									//maybe not an eclipse style NLS string
-									String searchString;
-									if (useDoubleQuotedKey) {
-										StringBuffer buf= new StringBuffer("\""); //$NON-NLS-1$
-										buf.append(key);
-										buf.append('"');
-										searchString= buf.toString();
-									} else
-										searchString= key;
-									ResultCollector collector= new ResultCollector(result, useDoubleQuotedKey);
-									TextSearchEngine engine= TextSearchEngine.create();
-									Pattern searchPattern= PatternConstructor.createPattern(searchString, true, false);
-
-									/* <p>
-									 * XXX: This does not work for properties files coming from a JAR.
-									 * For details see https://bugs.eclipse.org/bugs/show_bug.cgi?id=23341
-									 * </p>
-									*/
-									if (fStorage instanceof IResource) {
-										engine.search(createScope(((IResource)fStorage).getProject()), collector, searchPattern, new SubProgressMonitor(monitor, 4));
-									}
-								} else {
-									monitor.worked(1);
-								}
-							} finally {
-								monitor.done();
+								}, Progress.subMonitor(monitor, 1));
+							} catch (CoreException e) {
+								throw new InvocationTargetException(e);
 							}
 						}
+						if (result.isEmpty()) {
+							//maybe not an eclipse style NLS string
+							String searchString;
+							if (useDoubleQuotedKey) {
+								StringBuilder buf= new StringBuilder("\""); //$NON-NLS-1$
+								buf.append(key);
+								buf.append('"');
+								searchString= buf.toString();
+							} else
+								searchString= key;
+							ResultCollector collector= new ResultCollector(result, useDoubleQuotedKey);
+							TextSearchEngine engine= TextSearchEngine.create();
+							Pattern searchPattern= PatternConstructor.createPattern(searchString, true, false);
+
+							/* <p>
+							 * XXX: This does not work for properties files coming from a JAR.
+							 * For details see https://bugs.eclipse.org/bugs/show_bug.cgi?id=23341
+							 * </p>
+							*/
+							if (fStorage instanceof IResource) {
+								engine.search(createScope(((IResource)fStorage).getProject()), collector, searchPattern, Progress.subMonitor(monitor, 4));
+							}
+						} else {
+							monitor.worked(1);
+						}
+					} finally {
+						monitor.done();
+					}
 				}
 			);
 		} catch (InvocationTargetException ex) {
@@ -515,9 +499,9 @@ public class PropertyKeyHyperlink implements IHyperlink {
 		ArrayList<String> fileNamePatternStrings= new ArrayList<>();
 
 		// XXX: Should be configurable via preference, see https://bugs.eclipse.org/bugs/show_bug.cgi?id=81117
-		String[] javaExtensions= JavaCore.getJavaLikeExtensions();
-		for (int i= 0; i < javaExtensions.length; i++)
-			fileNamePatternStrings.add("*." + javaExtensions[i]); //$NON-NLS-1$
+		for (String javaExtension : JavaCore.getJavaLikeExtensions()) {
+			fileNamePatternStrings.add("*." + javaExtension); //$NON-NLS-1$
+		}
 		fileNamePatternStrings.add("*.xml"); //$NON-NLS-1$
 		fileNamePatternStrings.add("*.ini"); //$NON-NLS-1$
 

@@ -1,12 +1,16 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
+ *     Red Hat Inc. - Bug 522218 - add raw paste support
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.javaeditor;
 
@@ -26,6 +30,7 @@ import org.eclipse.swt.custom.BusyIndicator;
 import org.eclipse.swt.dnd.ByteArrayTransfer;
 import org.eclipse.swt.dnd.Clipboard;
 import org.eclipse.swt.dnd.DND;
+import org.eclipse.swt.dnd.HTMLTransfer;
 import org.eclipse.swt.dnd.RTFTransfer;
 import org.eclipse.swt.dnd.TextTransfer;
 import org.eclipse.swt.dnd.Transfer;
@@ -35,16 +40,19 @@ import org.eclipse.swt.widgets.Shell;
 
 import org.eclipse.core.runtime.Assert;
 import org.eclipse.core.runtime.CoreException;
-import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.Status;
 
-import org.eclipse.jface.operation.IRunnableWithProgress;
 import org.eclipse.jface.viewers.ISelection;
 
+import org.eclipse.jface.text.BadLocationException;
+import org.eclipse.jface.text.BadPartitioningException;
+import org.eclipse.jface.text.IDocument;
+import org.eclipse.jface.text.IDocumentExtension3;
 import org.eclipse.jface.text.IRewriteTarget;
 import org.eclipse.jface.text.ITextOperationTarget;
 import org.eclipse.jface.text.ITextSelection;
+import org.eclipse.jface.text.ITypedRegion;
 import org.eclipse.jface.text.Region;
 
 import org.eclipse.ui.IEditorPart;
@@ -52,36 +60,37 @@ import org.eclipse.ui.IWorkbenchCommandConstants;
 import org.eclipse.ui.IWorkbenchPage;
 import org.eclipse.ui.IWorkbenchPartSite;
 import org.eclipse.ui.PlatformUI;
+import org.eclipse.ui.commands.ICommandImageService;
 import org.eclipse.ui.progress.IProgressService;
 import org.eclipse.ui.progress.IWorkbenchSiteProgressService;
 
 import org.eclipse.ui.texteditor.IAbstractTextEditorHelpContextIds;
 import org.eclipse.ui.texteditor.ITextEditor;
 import org.eclipse.ui.texteditor.ITextEditorExtension3;
+import org.eclipse.ui.texteditor.ITextEditorExtension3.InsertMode;
 import org.eclipse.ui.texteditor.TextEditorAction;
 
 import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.ITypeRoot;
-import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.Signature;
-import org.eclipse.jdt.core.dom.ASTNode;
 import org.eclipse.jdt.core.dom.CompilationUnit;
 import org.eclipse.jdt.core.dom.IBinding;
 import org.eclipse.jdt.core.dom.ITypeBinding;
 import org.eclipse.jdt.core.dom.ImportDeclaration;
-import org.eclipse.jdt.core.dom.Name;
 import org.eclipse.jdt.core.dom.SimpleName;
 import org.eclipse.jdt.core.dom.rewrite.ImportRewrite;
+import org.eclipse.jdt.core.manipulation.ImportReferencesCollector;
+import org.eclipse.jdt.core.manipulation.SharedASTProviderCore;
 
-import org.eclipse.jdt.internal.corext.codemanipulation.ImportReferencesCollector;
-import org.eclipse.jdt.internal.corext.codemanipulation.StubUtility;
+import org.eclipse.jdt.internal.core.manipulation.StubUtility;
 import org.eclipse.jdt.internal.corext.dom.Bindings;
 import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 
 import org.eclipse.jdt.ui.JavaUI;
 import org.eclipse.jdt.ui.PreferenceConstants;
-import org.eclipse.jdt.ui.SharedASTProvider;
+import org.eclipse.jdt.ui.actions.IJavaEditorActionDefinitionIds;
+import org.eclipse.jdt.ui.text.IJavaPartitions;
 
 import org.eclipse.jdt.internal.ui.IJavaStatusConstants;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
@@ -92,6 +101,8 @@ import org.eclipse.jdt.internal.ui.JavaUIMessages;
  * Action for cut/copy and paste with support for adding imports on paste.
  */
 public final class ClipboardOperationAction extends TextEditorAction {
+
+	static final int RAW_PASTE= ITextOperationTarget.PASTE + 100; // raw paste
 
 	public static class ClipboardData {
 		private String fOriginHandle;
@@ -109,13 +120,10 @@ public final class ClipboardOperationAction extends TextEditorAction {
 		}
 
 		public ClipboardData(byte[] bytes) throws IOException {
-			DataInputStream dataIn = new DataInputStream(new ByteArrayInputStream(bytes));
-			try {
+			try (DataInputStream dataIn = new DataInputStream(new ByteArrayInputStream(bytes))) {
 				fOriginHandle= dataIn.readUTF();
 				fTypeImports= readArray(dataIn);
 				fStaticImports= readArray(dataIn);
-			} finally {
-				dataIn.close();
 			}
 		}
 
@@ -131,8 +139,8 @@ public final class ClipboardOperationAction extends TextEditorAction {
 
 		private static void writeArray(DataOutputStream dataOut, String[] array) throws IOException {
 			dataOut.writeInt(array.length);
-			for (int i = 0; i < array.length; i++) {
-				dataOut.writeUTF(array[i]);
+			for (String a : array) {
+				dataOut.writeUTF(a);
 			}
 		}
 
@@ -149,18 +157,13 @@ public final class ClipboardOperationAction extends TextEditorAction {
 		}
 
 		public byte[] serialize() throws IOException {
-			ByteArrayOutputStream out = new ByteArrayOutputStream();
-			DataOutputStream dataOut = new DataOutputStream(out);
-			try {
+			try (ByteArrayOutputStream out= new ByteArrayOutputStream();
+					DataOutputStream dataOut= new DataOutputStream(out)) {
 				dataOut.writeUTF(fOriginHandle);
 				writeArray(dataOut, fTypeImports);
 				writeArray(dataOut, fStaticImports);
-			} finally {
-				dataOut.close();
-				out.close();
+				return out.toByteArray();
 			}
-
-			return out.toByteArray();
 		}
 	}
 
@@ -227,19 +230,42 @@ public final class ClipboardOperationAction extends TextEditorAction {
 		super(bundle, prefix, editor);
 		fOperationCode= operationCode;
 
-		if (operationCode == ITextOperationTarget.CUT) {
-			setHelpContextId(IAbstractTextEditorHelpContextIds.CUT_ACTION);
-			setActionDefinitionId(IWorkbenchCommandConstants.EDIT_CUT);
-		} else if (operationCode == ITextOperationTarget.COPY) {
-			setHelpContextId(IAbstractTextEditorHelpContextIds.COPY_ACTION);
-			setActionDefinitionId(IWorkbenchCommandConstants.EDIT_COPY);
-		} else if (operationCode == ITextOperationTarget.PASTE) {
-			setHelpContextId(IAbstractTextEditorHelpContextIds.PASTE_ACTION);
-			setActionDefinitionId(IWorkbenchCommandConstants.EDIT_PASTE);
-		} else {
-			Assert.isTrue(false, "Invalid operation code"); //$NON-NLS-1$
+		switch (operationCode) {
+			case ITextOperationTarget.CUT:
+				setHelpContextId(IAbstractTextEditorHelpContextIds.CUT_ACTION);
+				setActionDefinitionId(IWorkbenchCommandConstants.EDIT_CUT);
+				updateImages(IWorkbenchCommandConstants.EDIT_CUT);
+				break;
+			case ITextOperationTarget.COPY:
+				setHelpContextId(IAbstractTextEditorHelpContextIds.COPY_ACTION);
+				setActionDefinitionId(IWorkbenchCommandConstants.EDIT_COPY);
+				updateImages(IWorkbenchCommandConstants.EDIT_COPY);
+				break;
+			case ITextOperationTarget.PASTE:
+				setHelpContextId(IAbstractTextEditorHelpContextIds.PASTE_ACTION);
+				setActionDefinitionId(IWorkbenchCommandConstants.EDIT_PASTE);
+				updateImages(IWorkbenchCommandConstants.EDIT_PASTE);
+				break;
+			case RAW_PASTE:
+				setHelpContextId(IAbstractTextEditorHelpContextIds.PASTE_ACTION);
+				setActionDefinitionId(IJavaEditorActionDefinitionIds.RAW_PASTE);
+				updateImages(IWorkbenchCommandConstants.EDIT_PASTE);
+				break;
+			default:
+				Assert.isTrue(false, "Invalid operation code"); //$NON-NLS-1$
+				break;
 		}
 		update();
+	}
+
+	private void updateImages(String commandId) {
+		ICommandImageService imgService= getTextEditor().getSite().getService(ICommandImageService.class);
+		if (imgService == null) {
+			return;
+		}
+		setImageDescriptor(imgService.getImageDescriptor(commandId));
+		setDisabledImageDescriptor(imgService.getImageDescriptor(commandId, ICommandImageService.TYPE_DISABLED));
+		setHoverImageDescriptor(imgService.getImageDescriptor(commandId, ICommandImageService.TYPE_HOVER));
 	}
 
 	private boolean isReadOnlyOperation() {
@@ -259,12 +285,7 @@ public final class ClipboardOperationAction extends TextEditorAction {
 		if (!isReadOnlyOperation() && !validateEditorInputState())
 			return;
 
-		BusyIndicator.showWhile(getDisplay(), new Runnable() {
-			@Override
-			public void run() {
-				internalDoOperation();
-			}
-		});
+		BusyIndicator.showWhile(getDisplay(), this::internalDoOperation);
 	}
 
 	private Shell getShell() {
@@ -289,7 +310,7 @@ public final class ClipboardOperationAction extends TextEditorAction {
 
 	/**
 	 * Returns whether the Smart Insert Mode is selected.
-	 * 
+	 *
 	 * @return <code>true</code> if the Smart Insert Mode is selected
 	 * @since 3.7
 	 */
@@ -309,8 +330,37 @@ public final class ClipboardOperationAction extends TextEditorAction {
 		return false;
 	}
 
-	protected final void internalDoOperation() {
-		if (PreferenceConstants.getPreferenceStore().getBoolean(PreferenceConstants.EDITOR_IMPORTS_ON_PASTE) && isSmartInsertMode()) {
+	/**
+	 * Sets the Insert Mode.
+	 *
+	 * @param insertMode to set
+	 * @since 4.21
+	 */
+	private void setInsertMode(InsertMode insertMode) {
+		IWorkbenchPage page= JavaPlugin.getActivePage();
+		if (page != null) {
+			IEditorPart part= page.getActiveEditor();
+			if (part instanceof ITextEditorExtension3) {
+				ITextEditorExtension3 extension= (ITextEditorExtension3)part;
+				extension.setInsertMode(insertMode);
+			} else if (part != null && EditorUtility.isCompareEditorInput(part.getEditorInput())) {
+				ITextEditorExtension3 extension= part.getAdapter(ITextEditorExtension3.class);
+				if (extension != null)
+					extension.setInsertMode(insertMode);
+			}
+		}
+	}
+
+	protected void internalDoOperation() {
+		if (fOperationCode == RAW_PASTE) {
+			if (isSmartInsertMode()) {
+				setInsertMode(ITextEditorExtension3.INSERT);
+				fOperationTarget.doOperation(ITextOperationTarget.PASTE);
+				setInsertMode(ITextEditorExtension3.SMART_INSERT);
+			} else {
+				fOperationTarget.doOperation(ITextOperationTarget.PASTE);
+			}
+		} else if (PreferenceConstants.getPreferenceStore().getBoolean(PreferenceConstants.EDITOR_IMPORTS_ON_PASTE) && isSmartInsertMode()) {
 			if (fOperationCode == ITextOperationTarget.PASTE) {
 				doPasteWithImportsOperation();
 			} else {
@@ -334,7 +384,8 @@ public final class ClipboardOperationAction extends TextEditorAction {
 		if (fOperationTarget == null && editor!= null && fOperationCode != -1)
 			fOperationTarget= editor.getAdapter(ITextOperationTarget.class);
 
-		boolean isEnabled= (fOperationTarget != null && fOperationTarget.canDoOperation(fOperationCode));
+		boolean isEnabled= (fOperationTarget != null &&
+				(fOperationCode == RAW_PASTE ? fOperationTarget.canDoOperation(ITextOperationTarget.PASTE) : fOperationTarget.canDoOperation(fOperationCode)));
 		setEnabled(isEnabled);
 	}
 
@@ -376,8 +427,8 @@ public final class ClipboardOperationAction extends TextEditorAction {
 				if (textData == null)
 					return;
 
-				ArrayList<Object> datas= new ArrayList<>(3);
-				ArrayList<ByteArrayTransfer> transfers= new ArrayList<>(3);
+				ArrayList<Object> datas= new ArrayList<>(4);
+				ArrayList<ByteArrayTransfer> transfers= new ArrayList<>(4);
 				datas.add(textData);
 				transfers.add(TextTransfer.getInstance());
 
@@ -385,6 +436,12 @@ public final class ClipboardOperationAction extends TextEditorAction {
 				if (rtfData != null) {
 					datas.add(rtfData);
 					transfers.add(RTFTransfer.getInstance());
+				}
+
+				Object htmlData= clipboard.getContents(HTMLTransfer.getInstance());
+				if (htmlData != null) {
+					datas.add(htmlData);
+					transfers.add(HTMLTransfer.getInstance());
 				}
 
 				datas.add(clipboardData);
@@ -414,8 +471,8 @@ public final class ClipboardOperationAction extends TextEditorAction {
 		if (selection.getLength() < 30) {
 			String text= selection.getText();
 			if (text != null) {
-				for (int i= 0; i < text.length(); i++) {
-					if (!Character.isJavaIdentifierPart(text.charAt(i))) {
+				for (char c : text.toCharArray()) {
+					if (!Character.isJavaIdentifierPart(c)) {
 						return true;
 					}
 				}
@@ -427,7 +484,7 @@ public final class ClipboardOperationAction extends TextEditorAction {
 
 
 	private ClipboardData getClipboardData(ITypeRoot inputElement, int offset, int length) {
-		CompilationUnit astRoot= SharedASTProvider.getAST(inputElement, SharedASTProvider.WAIT_ACTIVE_ONLY, null);
+		CompilationUnit astRoot= SharedASTProviderCore.getAST(inputElement, SharedASTProviderCore.WAIT_ACTIVE_ONLY, null);
 		if (astRoot == null) {
 			return null;
 		}
@@ -435,11 +492,11 @@ public final class ClipboardOperationAction extends TextEditorAction {
 		// do process import if selection spans over import declaration or package
 		List<ImportDeclaration> list= astRoot.imports();
 		if (!list.isEmpty()) {
-			if (offset < ((ASTNode) list.get(list.size() - 1)).getStartPosition()) {
+			if (offset < list.get(list.size() - 1).getStartPosition()) {
 				return null;
 			}
 		} else if (astRoot.getPackage() != null) {
-			if (offset < ((ASTNode) astRoot.getPackage()).getStartPosition()) {
+			if (offset < astRoot.getPackage().getStartPosition()) {
 				return null;
 			}
 		}
@@ -454,8 +511,7 @@ public final class ClipboardOperationAction extends TextEditorAction {
 		}
 
 		HashSet<String> namesToImport= new HashSet<>(typeImportsRefs.size());
-		for (int i= 0; i < typeImportsRefs.size(); i++) {
-			Name curr= typeImportsRefs.get(i);
+		for (SimpleName curr : typeImportsRefs) {
 			IBinding binding= curr.resolveBinding();
 			if (binding != null && binding.getKind() == IBinding.TYPE) {
 				ITypeBinding typeBinding= (ITypeBinding) binding;
@@ -476,11 +532,10 @@ public final class ClipboardOperationAction extends TextEditorAction {
 		}
 
 		HashSet<String> staticsToImport= new HashSet<>(staticImportsRefs.size());
-		for (int i= 0; i < staticImportsRefs.size(); i++) {
-			Name curr= staticImportsRefs.get(i);
+		for (SimpleName curr : staticImportsRefs) {
 			IBinding binding= curr.resolveBinding();
 			if (binding != null) {
-				StringBuffer buf= new StringBuffer(Bindings.getImportName(binding));
+				StringBuilder buf= new StringBuilder(Bindings.getImportName(binding));
 				if (binding.getKind() == IBinding.METHOD) {
 					buf.append("()"); //$NON-NLS-1$
 				}
@@ -513,7 +568,9 @@ public final class ClipboardOperationAction extends TextEditorAction {
 				}
 				try {
 					fOperationTarget.doOperation(fOperationCode);
-					addImports((ICompilationUnit)inputElement, importsData);
+					if (!targetIsInString()) {
+						addImports((ICompilationUnit)inputElement, importsData);
+					}
 				} catch (CoreException e) {
 					JavaPlugin.log(e);
 				} finally {
@@ -529,35 +586,48 @@ public final class ClipboardOperationAction extends TextEditorAction {
 		}
 	}
 
+	private boolean targetIsInString() {
+		ITextEditor editor= getTextEditor();
+		IDocument document= editor.getDocumentProvider().getDocument(editor.getEditorInput());
+		if (document != null) {
+			int offset= ((ITextSelection)editor.getSelectionProvider().getSelection()).getOffset();
+			try {
+				IDocumentExtension3 extension= (IDocumentExtension3) document;
+			    ITypedRegion region= extension.getPartition(IJavaPartitions.JAVA_PARTITIONING, offset, false);
+				String partitionType= region.getType();
+				if (partitionType.equals(IJavaPartitions.JAVA_STRING) ||
+						partitionType.equals(IJavaPartitions.JAVA_MULTI_LINE_STRING)) {
+					return true;
+				}
+			} catch (BadLocationException | BadPartitioningException e) {
+			}
+		}
+		return false;
+	}
+
 	private void addImports(final ICompilationUnit unit, ClipboardData data) throws CoreException {
 		final ImportRewrite rewrite= StubUtility.createImportRewrite(unit, true);
-		String[] imports= data.getTypeImports();
-		for (int i= 0; i < imports.length; i++) {
-			String type= imports[i];
-			if (type.indexOf('.') != -1 || JavaModelUtil.isVersionLessThan(unit.getJavaProject().getOption(JavaCore.COMPILER_COMPLIANCE, true), JavaCore.VERSION_1_4)) {
+		for (String type : data.getTypeImports()) {
+			if (type.indexOf('.') != -1) {
 				rewrite.addImport(type);
 			}
 		}
-		String[] staticImports= data.getStaticImports();
-		for (int i= 0; i < staticImports.length; i++) {
-			String name= Signature.getSimpleName(staticImports[i]);
+		for (String staticImport : data.getStaticImports()) {
+			String name= Signature.getSimpleName(staticImport);
 			boolean isField= !name.endsWith("()"); //$NON-NLS-1$
 			if (!isField) {
 				name= name.substring(0, name.length() - 2);
 			}
-			String qualifier= Signature.getQualifier(staticImports[i]);
+			String qualifier= Signature.getQualifier(staticImport);
 			rewrite.addStaticImport(qualifier, name, isField);
 		}
 
 		try {
-			getProgressService().busyCursorWhile(new IRunnableWithProgress() {
-				@Override
-				public void run(IProgressMonitor monitor) throws InvocationTargetException, InterruptedException {
-					try {
-						JavaModelUtil.applyEdit(unit, rewrite.rewriteImports(monitor), false, null);
-					} catch (CoreException e) {
-						throw new InvocationTargetException(e);
-					}
+			getProgressService().busyCursorWhile(monitor -> {
+				try {
+					JavaModelUtil.applyEdit(unit, rewrite.rewriteImports(monitor), false, null);
+				} catch (CoreException e) {
+					throw new InvocationTargetException(e);
 				}
 			});
 		} catch (InvocationTargetException e) {

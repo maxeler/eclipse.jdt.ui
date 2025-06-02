@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -22,9 +25,6 @@ import org.eclipse.jdt.ui.text.java.IQuickFixProcessor;
 
 import org.eclipse.jdt.internal.ui.text.correction.proposals.ReplaceCorrectionProposal;
 
-/**
- *
- */
 public class MyQuickFixProcessor implements IQuickFixProcessor {
 /* Active on files with the name A.java
 
@@ -50,9 +50,9 @@ public class MyQuickFixProcessor implements IQuickFixProcessor {
 
 	@Override
 	public IJavaCompletionProposal[] getCorrections(IInvocationContext context, IProblemLocation[] locations) throws CoreException {
-		for (int i= 0; i < locations.length; i++) {
-			if (locations[i].getProblemId() == IProblem.NumericValueOutOfRange) {
-				return getNumericValueOutOfRangeCorrection(context, locations[i]);
+		for (IProblemLocation location : locations) {
+			if (location.getProblemId() == IProblem.NumericValueOutOfRange) {
+				return getNumericValueOutOfRangeCorrection(context, location);
 			}
 		}
 		return null;

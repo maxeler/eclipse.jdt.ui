@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,6 +14,7 @@
  *     Brock Janiczak <brockj@tpg.com.au> - [implementation] Streams not being closed in Javadoc views - https://bugs.eclipse.org/bugs/show_bug.cgi?id=214854
  *     Benjamin Muskalla <bmuskalla@innoopract.com> - [javadoc view] NPE on enumerations - https://bugs.eclipse.org/bugs/show_bug.cgi?id=223586
  *     Stephan Herrmann - Contribution for Bug 403917 - [1.8] Render TYPE_USE annotations in Javadoc hover/view
+ *     Jozef Tomek - add styling enhancements (issue 1073)
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.infoviews;
 
@@ -21,8 +25,6 @@ import java.net.URL;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.SWTError;
 import org.eclipse.swt.browser.Browser;
-import org.eclipse.swt.browser.OpenWindowListener;
-import org.eclipse.swt.browser.WindowEvent;
 import org.eclipse.swt.custom.StyledText;
 import org.eclipse.swt.events.ControlAdapter;
 import org.eclipse.swt.events.ControlEvent;
@@ -49,6 +51,7 @@ import org.eclipse.jface.action.IAction;
 import org.eclipse.jface.action.IMenuManager;
 import org.eclipse.jface.action.IToolBarManager;
 import org.eclipse.jface.action.Separator;
+import org.eclipse.jface.action.ToolBarManager;
 import org.eclipse.jface.dialogs.MessageDialogWithToggle;
 import org.eclipse.jface.internal.text.html.BrowserInput;
 import org.eclipse.jface.internal.text.html.HTMLPrinter;
@@ -56,7 +59,6 @@ import org.eclipse.jface.internal.text.html.HTMLTextPresenter;
 import org.eclipse.jface.preference.IPreferenceStore;
 import org.eclipse.jface.resource.JFaceResources;
 import org.eclipse.jface.util.IPropertyChangeListener;
-import org.eclipse.jface.util.PropertyChangeEvent;
 import org.eclipse.jface.viewers.ISelection;
 import org.eclipse.jface.viewers.ISelectionChangedListener;
 import org.eclipse.jface.viewers.ISelectionProvider;
@@ -70,6 +72,7 @@ import org.eclipse.jface.text.BadPartitioningException;
 import org.eclipse.jface.text.Document;
 import org.eclipse.jface.text.IDocument;
 import org.eclipse.jface.text.IDocumentExtension3;
+import org.eclipse.jface.text.IInputChangedListener;
 import org.eclipse.jface.text.ITextSelection;
 import org.eclipse.jface.text.ITypedRegion;
 import org.eclipse.jface.text.Region;
@@ -79,7 +82,6 @@ import org.eclipse.jface.text.TextUtilities;
 
 import org.eclipse.ui.IActionBars;
 import org.eclipse.ui.IEditorInput;
-import org.eclipse.ui.IEditorPart;
 import org.eclipse.ui.IFileEditorInput;
 import org.eclipse.ui.ISharedImages;
 import org.eclipse.ui.IWorkbenchCommandConstants;
@@ -97,13 +99,15 @@ import org.eclipse.ui.texteditor.IAbstractTextEditorHelpContextIds;
 import org.eclipse.ui.texteditor.IDocumentProvider;
 import org.eclipse.ui.texteditor.ITextEditor;
 
-import org.eclipse.jdt.core.IClassFile;
 import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IField;
 import org.eclipse.jdt.core.IJarEntryResource;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.ILocalVariable;
 import org.eclipse.jdt.core.IMember;
+import org.eclipse.jdt.core.IMethod;
+import org.eclipse.jdt.core.IModularClassFile;
+import org.eclipse.jdt.core.IOrdinaryClassFile;
 import org.eclipse.jdt.core.IPackageDeclaration;
 import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.jdt.core.IPackageFragmentRoot;
@@ -123,7 +127,10 @@ import org.eclipse.jdt.core.dom.IBinding;
 import org.eclipse.jdt.core.dom.IVariableBinding;
 import org.eclipse.jdt.core.dom.NodeFinder;
 import org.eclipse.jdt.core.dom.VariableDeclarationFragment;
+import org.eclipse.jdt.core.manipulation.SharedASTProviderCore;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
+import org.eclipse.jdt.internal.corext.dom.IASTSharedValues;
 import org.eclipse.jdt.internal.corext.javadoc.JavaDocLocations;
 import org.eclipse.jdt.internal.corext.refactoring.structure.ASTNodeSearchUtil;
 import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
@@ -133,7 +140,6 @@ import org.eclipse.jdt.ui.IContextMenuConstants;
 import org.eclipse.jdt.ui.JavaElementLabels;
 import org.eclipse.jdt.ui.JavaUI;
 import org.eclipse.jdt.ui.PreferenceConstants;
-import org.eclipse.jdt.ui.SharedASTProvider;
 import org.eclipse.jdt.ui.actions.IJavaEditorActionDefinitionIds;
 import org.eclipse.jdt.ui.actions.JdtActionConstants;
 import org.eclipse.jdt.ui.actions.OpenAttachedJavadocAction;
@@ -144,14 +150,13 @@ import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.JavaPluginImages;
 import org.eclipse.jdt.internal.ui.actions.ActionMessages;
 import org.eclipse.jdt.internal.ui.actions.SimpleSelectionProvider;
-import org.eclipse.jdt.internal.ui.javaeditor.ASTProvider;
 import org.eclipse.jdt.internal.ui.javaeditor.JavaEditor;
 import org.eclipse.jdt.internal.ui.text.java.hover.JavadocHover;
 import org.eclipse.jdt.internal.ui.text.java.hover.JavadocHover.FallbackInformationPresenter;
 import org.eclipse.jdt.internal.ui.text.javadoc.JavadocContentAccess2;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 import org.eclipse.jdt.internal.ui.viewsupport.BindingLinkedLabelComposer;
 import org.eclipse.jdt.internal.ui.viewsupport.JavaElementLinks;
+import org.eclipse.jdt.internal.ui.viewsupport.javadoc.SignatureStylingMenuToolbarAction;
 
 
 /**
@@ -227,7 +232,7 @@ public class JavadocView extends AbstractInfoView {
 
 		public ForthAction() {
 			setText(InfoViewMessages.JavadocView_action_forward_name);
-			ISharedImages images= PlatformUI.getWorkbench().getSharedImages();
+			ISharedImages images= ISharedImages.get();
 			setImageDescriptor(images.getImageDescriptor(ISharedImages.IMG_TOOL_FORWARD));
 			setDisabledImageDescriptor(images.getImageDescriptor(ISharedImages.IMG_TOOL_FORWARD_DISABLED));
 
@@ -261,7 +266,7 @@ public class JavadocView extends AbstractInfoView {
 
 		public BackAction() {
 			setText(InfoViewMessages.JavadocView_action_back_name);
-			ISharedImages images= PlatformUI.getWorkbench().getSharedImages();
+			ISharedImages images= ISharedImages.get();
 			setImageDescriptor(images.getImageDescriptor(ISharedImages.IMG_TOOL_BACK));
 			setDisabledImageDescriptor(images.getImageDescriptor(ISharedImages.IMG_TOOL_BACK_DISABLED));
 
@@ -288,16 +293,16 @@ public class JavadocView extends AbstractInfoView {
 	/**
 	 * Action to open the selection in an external browser. If the selection is a java element its
 	 * corresponding javadoc is shown if possible. If it is an URL the URL's content is shown.
-	 * 
+	 *
 	 * The action is disabled if the selection cannot be opened.
-	 * 
+	 *
 	 * @since 3.6
 	 */
 	private static class OpenInBrowserAction extends OpenAttachedJavadocAction {
 
 		/**
 		 * Create a new ShowExternalJavadocAction
-		 * 
+		 *
 		 * @param site the site
 		 */
 		public OpenInBrowserAction(IWorkbenchSite site) {
@@ -330,9 +335,6 @@ public class JavadocView extends AbstractInfoView {
 
 		}
 
-		/*
-		 * @see org.eclipse.jdt.ui.actions.OpenAttachedJavadocAction#canEnableFor(org.eclipse.jface.viewers.IStructuredSelection)
-		 */
 		@Override
 		protected boolean canEnableFor(IStructuredSelection selection) {
 			if (selection.size() != 1)
@@ -377,6 +379,7 @@ public class JavadocView extends AbstractInfoView {
 	private boolean fIsUsingBrowserWidget;
 
 	private RGB fBackgroundColorRGB;
+	private RGB fForegroundColorRGB;
 	/**
 	 * The font listener.
 	 * @since 3.3
@@ -421,6 +424,17 @@ public class JavadocView extends AbstractInfoView {
 	private ISelectionProvider fInputSelectionProvider;
 
 	/**
+	 * Flag to force isIgnoringNewInput() to return <code>false</code> on next execution.
+	 */
+	private volatile boolean fIgnoringNewInputOverride;
+
+	/**
+	 * The listeners to be notified when the input changed.
+	 * @since 3.35
+	 */
+	private ListenerList<IInputChangedListener> fInputChangeListeners= new ListenerList<>(ListenerList.IDENTITY);
+
+	/**
 	 * The Javadoc view's select all action.
 	 */
 	private class SelectAllAction extends Action {
@@ -460,7 +474,7 @@ public class JavadocView extends AbstractInfoView {
 		@Override
 		public void run() {
 			if (fControl instanceof StyledText)
-		        ((StyledText)fControl).selectAll();
+				((StyledText)fControl).selectAll();
 			else {
 				// FIXME: see https://bugs.eclipse.org/bugs/show_bug.cgi?id=63022
 //				((Browser)fControl).selectAll();
@@ -486,15 +500,15 @@ public class JavadocView extends AbstractInfoView {
 		 * @param control	the widget
 		 */
 		public SelectionProvider(Control control) {
-		    Assert.isNotNull(control);
+			Assert.isNotNull(control);
 			fControl= control;
-			if (fControl instanceof StyledText) {
-			    ((StyledText)fControl).addSelectionListener(new SelectionAdapter() {
+			if (fControl instanceof StyledText styledText) {
+				styledText.addSelectionListener(new SelectionAdapter() {
 					@Override
 					public void widgetSelected(SelectionEvent e) {
-					    fireSelectionChanged();
+						fireSelectionChanged();
 					}
-			    });
+				});
 			} else {
 				// FIXME: see https://bugs.eclipse.org/bugs/show_bug.cgi?id=63022
 //				((Browser)fControl).addSelectionListener(new SelectionAdapter() {
@@ -516,21 +530,15 @@ public class JavadocView extends AbstractInfoView {
 			}
 		}
 
-		/*
-		 * @see org.eclipse.jface.viewers.ISelectionProvider#addSelectionChangedListener(org.eclipse.jface.viewers.ISelectionChangedListener)
-		 */
 		@Override
 		public void addSelectionChangedListener(ISelectionChangedListener listener) {
 			fListeners.add(listener);
 		}
 
-		/*
-		 * @see org.eclipse.jface.viewers.ISelectionProvider#getSelection()
-		 */
 		@Override
 		public ISelection getSelection() {
-			if (fControl instanceof StyledText) {
-				IDocument document= new Document(((StyledText)fControl).getSelectionText());
+			if (fControl instanceof StyledText styledText) {
+				IDocument document= new Document(styledText.getSelectionText());
 				return new TextSelection(document, 0, document.getLength());
 			} else {
 				// FIXME: see https://bugs.eclipse.org/bugs/show_bug.cgi?id=63022
@@ -538,26 +546,17 @@ public class JavadocView extends AbstractInfoView {
 			}
 		}
 
-		/*
-		 * @see org.eclipse.jface.viewers.ISelectionProvider#removeSelectionChangedListener(org.eclipse.jface.viewers.ISelectionChangedListener)
-		 */
 		@Override
 		public void removeSelectionChangedListener(ISelectionChangedListener listener) {
 			fListeners.remove(listener);
 		}
 
-		/*
-		 * @see org.eclipse.jface.viewers.ISelectionProvider#setSelection(org.eclipse.jface.viewers.ISelection)
-		 */
 		@Override
 		public void setSelection(ISelection selection) {
 			// not supported
 		}
 	}
 
-	/*
-	 * @see AbstractInfoView#internalCreatePartControl(Composite)
-	 */
 	@Override
 	protected void internalCreatePartControl(Composite parent) {
 		try {
@@ -565,12 +564,7 @@ public class JavadocView extends AbstractInfoView {
 			fBrowser.setJavascriptEnabled(false);
 			fIsUsingBrowserWidget= true;
 			addLinkListener(fBrowser);
-			fBrowser.addOpenWindowListener(new OpenWindowListener() {
-				@Override
-				public void open(WindowEvent event) {
-					event.required= true; // Cancel opening of new windows
-				}
-			});
+			fBrowser.addOpenWindowListener(event -> event.required= true);
 
 		} catch (SWTError er) {
 
@@ -604,9 +598,6 @@ public class JavadocView extends AbstractInfoView {
 			fPresenter= new FallbackInformationPresenter();
 
 			fText.addControlListener(new ControlAdapter() {
-				/*
-				 * @see org.eclipse.swt.events.ControlAdapter#controlResized(org.eclipse.swt.events.ControlEvent)
-				 */
 				@Override
 				public void controlResized(ControlEvent e) {
 					doSetInput(fOriginalInput);
@@ -625,25 +616,19 @@ public class JavadocView extends AbstractInfoView {
 	 * @since 3.3
 	 */
 	private void listenForFontChanges() {
-		fFontListener= new IPropertyChangeListener() {
-			@Override
-			public void propertyChange(PropertyChangeEvent event) {
-				if (PreferenceConstants.APPEARANCE_JAVADOC_FONT.equals(event.getProperty())) {
-					fgStyleSheetLoaded= false;
-					// trigger reloading, but make sure other listeners have already run, so that
-					// the style sheet gets reloaded only once.
-					final Display display= getSite().getPage().getWorkbenchWindow().getWorkbench().getDisplay();
-					if (!display.isDisposed()) {
-						display.asyncExec(new Runnable() {
-							@Override
-							public void run() {
-								if (!display.isDisposed()) {
-									initStyleSheet();
-									refresh();
-								}
-							}
-						});
-					}
+		fFontListener= event -> {
+			if (PreferenceConstants.APPEARANCE_JAVADOC_FONT.equals(event.getProperty())) {
+				fgStyleSheetLoaded= false;
+				// trigger reloading, but make sure other listeners have already run, so that
+				// the style sheet gets reloaded only once.
+				final Display display= getSite().getPage().getWorkbenchWindow().getWorkbench().getDisplay();
+				if (!display.isDisposed()) {
+					display.asyncExec(() -> {
+						if (!display.isDisposed()) {
+							initStyleSheet();
+							refresh();
+						}
+					});
 				}
 			}
 		};
@@ -657,10 +642,6 @@ public class JavadocView extends AbstractInfoView {
 		fgStyleSheet= JavadocHover.loadStyleSheet("/JavadocViewStyleSheet.css"); //$NON-NLS-1$
 	}
 
-
-	/*
-	 * @see AbstractInfoView#createActions()
-	 */
 	@Override
 	protected void createActions() {
 		super.createActions();
@@ -675,7 +656,6 @@ public class JavadocView extends AbstractInfoView {
 		fOpenBrowserAction= new OpenInBrowserAction(getSite());
 		fOpenBrowserAction.setSpecialSelectionProvider(fInputSelectionProvider);
 		fOpenBrowserAction.setImageDescriptor(JavaPluginImages.DESC_ELCL_OPEN_BROWSER);
-		fOpenBrowserAction.setDisabledImageDescriptor(JavaPluginImages.DESC_DLCL_OPEN_BROWSER);
 		fOpenBrowserAction.setActionDefinitionId(IJavaEditorActionDefinitionIds.OPEN_ATTACHED_JAVADOC);
 		fInputSelectionProvider.addSelectionChangedListener(fOpenBrowserAction);
 
@@ -696,12 +676,7 @@ public class JavadocView extends AbstractInfoView {
 		actionBars.setGlobalActionHandler(ActionFactory.BACK.getId(), fBackAction);
 		actionBars.setGlobalActionHandler(ActionFactory.FORWARD.getId(), fForthAction);
 
-		fInputSelectionProvider.addSelectionChangedListener(new ISelectionChangedListener() {
-			@Override
-			public void selectionChanged(SelectionChangedEvent event) {
-				actionBars.setGlobalActionHandler(JdtActionConstants.OPEN_ATTACHED_JAVA_DOC, fOpenBrowserAction);
-			}
-		});
+		fInputSelectionProvider.addSelectionChangedListener(event -> actionBars.setGlobalActionHandler(JdtActionConstants.OPEN_ATTACHED_JAVA_DOC, fOpenBrowserAction));
 
 	}
 
@@ -710,6 +685,26 @@ public class JavadocView extends AbstractInfoView {
 		tbm.add(fBackAction);
 		tbm.add(fForthAction);
 		tbm.add(new Separator());
+
+		if (fIsUsingBrowserWidget) {
+			Runnable viewRefreshTask= () -> {
+				fIgnoringNewInputOverride= true;
+				setLinkingEnabled(isLinkingEnabled()); // triggers refresh of the view using last set selection
+			};
+			// toolbar widget is being re-created later so we need to do our setup then
+			var stylingMenuAction= new SignatureStylingMenuToolbarAction(fBrowser.getParent().getShell(),
+					fInputChangeListeners::add, viewRefreshTask) {
+				// we take advantage of this method being called after toolbar item creation (in ActionContributionItem.fill()) which happens when whole toolbar is being re-created to be displayed
+				@Override
+				public void addPropertyChangeListener(IPropertyChangeListener listener) {
+					super.addPropertyChangeListener(listener);
+					setup(((ToolBarManager) tbm).getControl());
+				}
+			};
+			stylingMenuAction.setId("JavadocView.SignatureStylingMenuToolbarAction"); //$NON-NLS-1$
+			tbm.add(stylingMenuAction);
+			tbm.add(new Separator());
+		}
 
 		super.fillToolBar(tbm);
 		tbm.add(fOpenBrowserAction);
@@ -725,10 +720,6 @@ public class JavadocView extends AbstractInfoView {
 		menu.appendToGroup(IContextMenuConstants.GROUP_OPEN, fOpenBrowserAction);
 	}
 
-	/*
-	 * @see org.eclipse.jdt.internal.ui.infoviews.AbstractInfoView#getSelectAllAction()
-	 * @since 3.0
-	 */
 	@Override
 	protected IAction getSelectAllAction() {
 		// FIXME: see https://bugs.eclipse.org/bugs/show_bug.cgi?id=63022
@@ -738,10 +729,6 @@ public class JavadocView extends AbstractInfoView {
 		return fSelectAllAction;
 	}
 
-	/*
-	 * @see org.eclipse.jdt.internal.ui.infoviews.AbstractInfoView#getCopyToClipboardAction()
-	 * @since 3.0
-	 */
 	@Override
 	protected IAction getCopyToClipboardAction() {
 		// FIXME: see https://bugs.eclipse.org/bugs/show_bug.cgi?id=63022
@@ -751,17 +738,13 @@ public class JavadocView extends AbstractInfoView {
 		return super.getCopyToClipboardAction();
 	}
 
-	/*
- 	 * @see AbstractInfoView#setForeground(Color)
- 	 */
 	@Override
 	protected void setForeground(Color color) {
 		getControl().setForeground(color);
+		fForegroundColorRGB= color.getRGB();
+		refresh();
 	}
 
-	/*
-	 * @see AbstractInfoView#setBackground(Color)
-	 */
 	@Override
 	protected void setBackground(Color color) {
 		getControl().setBackground(color);
@@ -778,18 +761,16 @@ public class JavadocView extends AbstractInfoView {
 		doSetInput(computeInput(getOrignalInput()));
 	}
 
-	/*
-	 * @see org.eclipse.jdt.internal.ui.infoviews.AbstractInfoView#getBackgroundColorKey()
-	 * @since 3.2
-	 */
 	@Override
 	protected String getBackgroundColorKey() {
-		return "org.eclipse.jdt.ui.JavadocView.backgroundColor";		 //$NON-NLS-1$
+		return "org.eclipse.jdt.ui.Javadoc.backgroundColor";		 //$NON-NLS-1$
 	}
 
-	/*
-	 * @see AbstractInfoView#internalDispose()
-	 */
+	@Override
+	protected String getForegroundColorKey() {
+		return "org.eclipse.jdt.ui.Javadoc.foregroundColor";		 //$NON-NLS-1$
+	}
+
 	@Override
 	protected void internalDispose() {
 		fText= null;
@@ -805,24 +786,18 @@ public class JavadocView extends AbstractInfoView {
 		}
 	}
 
-	/*
-	 * @see org.eclipse.ui.part.WorkbenchPart#setFocus()
-	 */
 	@Override
 	public void setFocus() {
 		getControl().setFocus();
 	}
 
-	/*
-	 * @see AbstractInfoView#computeInput(Object)
-	 */
 	@Override
 	protected Object computeInput(Object input) {
 		if (getControl() == null || ! (input instanceof IJavaElement))
 			return null;
 
 		IWorkbenchPart part= null;
-		IWorkbenchWindow window= PlatformUI.getWorkbench().getActiveWorkbenchWindow();
+		IWorkbenchWindow window= JavaPlugin.getActiveWorkbenchWindow();
 		if (window != null) {
 			IWorkbenchPage page= window.getActivePage();
 			if (page != null) {
@@ -865,10 +840,17 @@ public class JavadocView extends AbstractInfoView {
 				}
 				break;
 			case IJavaElement.CLASS_FILE:
-				if (JavaModelUtil.PACKAGE_INFO_CLASS.equals(input.getElementName()))
+				if (JavaModelUtil.PACKAGE_INFO_CLASS.equals(input.getElementName())) {
 					javadocHtml= getJavadocHtml(new IJavaElement[] { input.getParent() }, part, selection, monitor);
-				else
-					javadocHtml= getJavadocHtml(new IJavaElement[] { ((IClassFile) input).getType() }, part, selection, monitor);
+				} else if (input instanceof IModularClassFile modularClassFile) {
+					try {
+						javadocHtml= getJavadocHtml(new IJavaElement[] { modularClassFile.getModule() }, part, selection, monitor);
+					} catch (JavaModelException e) {
+						return null;
+					}
+				} else {
+					javadocHtml= getJavadocHtml(new IJavaElement[] { ((IOrdinaryClassFile) input).getType() }, part, selection, monitor);
+				}
 				break;
 			default:
 				javadocHtml= getJavadocHtml(new IJavaElement[] { input }, part, selection, monitor);
@@ -877,10 +859,6 @@ public class JavadocView extends AbstractInfoView {
 		return javadocHtml;
 	}
 
-	/*
-	 * @see AbstractInfoView#computeDescription(org.eclipse.ui.IWorkbenchPart, org.eclipse.jface.viewers.ISelection, org.eclipse.jdt.core.IJavaElement, org.eclipse.core.runtime.IProgressMonitor)
-	 * @since 3.4
-	 */
 	@Override
 	protected String computeDescription(IWorkbenchPart part, ISelection selection, IJavaElement inputElement, IProgressMonitor monitor) {
 		return ""; //$NON-NLS-1$
@@ -896,10 +874,10 @@ public class JavadocView extends AbstractInfoView {
 		fCurrent= input;
 
 		Object inputElement= input.getInputElement();
-		if (inputElement instanceof IJavaElement) {
-			setInput((IJavaElement) inputElement);
-		} else if (inputElement instanceof URL) {
-			fBrowser.setUrl(((URL) inputElement).toExternalForm());
+		if (inputElement instanceof IJavaElement javaElement) {
+			setInput(javaElement);
+		} else if (inputElement instanceof URL url) {
+			fBrowser.setUrl(url.toExternalForm());
 
 			if (fInputSelectionProvider != null)
 				fInputSelectionProvider.setSelection(new StructuredSelection(inputElement));
@@ -911,17 +889,17 @@ public class JavadocView extends AbstractInfoView {
 
 	/**
 	 * {@inheritDoc}
-	 * 
+	 *
 	 * @param input a String containing the HTML to be shown in the view, or <code>null</code>
 	 */
 	@Override
 	protected void doSetInput(Object input) {
 		String javadocHtml;
-		if (input instanceof String) {
-			javadocHtml= (String) input;
+		if (input instanceof String s) {
+			javadocHtml= s;
 		} else {
-			StringBuffer buffer= new StringBuffer();
-			HTMLPrinter.insertPageProlog(buffer, 0, null, fBackgroundColorRGB, fgStyleSheet);
+			StringBuilder buffer= new StringBuilder();
+			HTMLPrinter.insertPageProlog(buffer, 0, fForegroundColorRGB, fBackgroundColorRGB, fgStyleSheet);
 			HTMLPrinter.addPageEpilog(buffer);
 			javadocHtml= buffer.toString();
 		}
@@ -940,7 +918,7 @@ public class JavadocView extends AbstractInfoView {
 			if (javadocHtml != null && javadocHtml.length() > 0) {
 				boolean RTL= (getSite().getShell().getStyle() & SWT.RIGHT_TO_LEFT) != 0;
 				if (RTL) {
-					StringBuffer buffer= new StringBuffer(javadocHtml);
+					StringBuilder buffer= new StringBuilder(javadocHtml);
 					HTMLPrinter.insertStyles(buffer, new String[] { "direction:rtl" } ); //$NON-NLS-1$
 					javadocHtml= buffer.toString();
 				}
@@ -959,11 +937,14 @@ public class JavadocView extends AbstractInfoView {
 			fText.setText(javadocHtml);
 			TextPresentation.applyTextPresentation(fPresentation, fText);
 		}
+		for (IInputChangedListener listener : fInputChangeListeners) {
+			listener.inputChanged(javadocHtml);
+		}
 	}
 
 	/**
 	 * Returns the Javadoc of the Java element in HTML format.
-	 * 
+	 *
 	 * @param result the Java elements for which to get the Javadoc
 	 * @param activePart the active part if any
 	 * @param selection the selection of the active site if any
@@ -971,7 +952,7 @@ public class JavadocView extends AbstractInfoView {
 	 * @return a string with the Javadoc in HTML format, or <code>null</code> if none
 	 */
 	private String getJavadocHtml(IJavaElement[] result, IWorkbenchPart activePart, ISelection selection, IProgressMonitor monitor) {
-		StringBuffer buffer= new StringBuffer();
+		StringBuilder buffer= new StringBuilder();
 		int nResults= result.length;
 
 		if (nResults == 0)
@@ -979,27 +960,27 @@ public class JavadocView extends AbstractInfoView {
 
 		String base= null;
 		if (nResults > 1) {
-			for (int i= 0; i < result.length; i++) {
+			for (IJavaElement r : result) {
 				HTMLPrinter.startBulletList(buffer);
-				IJavaElement curr= result[i];
+				IJavaElement curr= r;
 				if (curr instanceof IMember || curr instanceof IPackageFragment || curr instanceof IPackageDeclaration || curr.getElementType() == IJavaElement.LOCAL_VARIABLE) {
-					HTMLPrinter.addBullet(buffer, getInfoText(curr, null, false));
+					HTMLPrinter.addBullet(buffer, getInfoText(curr, null, null, false));
 					HTMLPrinter.endBulletList(buffer);
 				}
 			}
 		} else {
 			IJavaElement curr= result[0];
 			if (curr instanceof IPackageDeclaration || curr instanceof IPackageFragment) {
-				HTMLPrinter.addSmallHeader(buffer, getInfoText(curr, null, true));
+				HTMLPrinter.addSmallHeader(buffer, getInfoText(curr, null, null, true));
 				buffer.append("<br>"); //$NON-NLS-1$
 				Reader reader= null;
 				String content= null;
 				try {
-					if (curr instanceof IPackageDeclaration) {
+					if (curr instanceof IPackageDeclaration packageDecl) {
 						try {
-							ISourceRange nameRange= ((IPackageDeclaration) curr).getNameRange();
+							ISourceRange nameRange= packageDecl.getNameRange();
 							if (SourceRange.isAvailable(nameRange)) {
-								ITypeRoot typeRoot= (ITypeRoot) ((IPackageDeclaration) curr).getParent();
+								ITypeRoot typeRoot= (ITypeRoot) packageDecl.getParent();
 								Region hoverRegion= new Region(nameRange.getOffset(), nameRange.getLength());
 								JavadocHover.addAnnotations(buffer, typeRoot.getParent(), typeRoot, hoverRegion);
 							}
@@ -1008,9 +989,9 @@ public class JavadocView extends AbstractInfoView {
 						}
 
 						content= JavadocContentAccess2.getHTMLContent((IPackageDeclaration) curr);
-					} else if (curr instanceof IPackageFragment) {
+					} else if (curr instanceof IPackageFragment packageFragm) {
 						JavadocHover.addAnnotations(buffer, curr, null, null);
-						content= JavadocContentAccess2.getHTMLContent((IPackageFragment) curr);
+						content= JavadocContentAccess2.getHTMLContent(packageFragm);
 					}
 				} catch (CoreException e) {
 					reader= new StringReader(JavaDocLocations.handleFailedJavadocFetch(e));
@@ -1040,32 +1021,48 @@ public class JavadocView extends AbstractInfoView {
 			} else if (curr instanceof IMember || curr instanceof ILocalVariable || curr instanceof ITypeParameter) {
 				final IJavaElement element= curr;
 
+				ITypeRoot typeRoot= null;
+				Region hoverRegion= null;
+				try {
+					ISourceRange nameRange= ((ISourceReference) curr).getNameRange();
+					if (SourceRange.isAvailable(nameRange)) {
+						if (element instanceof ILocalVariable localVar) {
+							typeRoot= localVar.getTypeRoot();
+						} else if (element instanceof ITypeParameter typeParam) {
+							typeRoot= typeParam.getTypeRoot();
+						} else {
+							typeRoot= ((IMember) curr).getTypeRoot();
+						}
+						hoverRegion= new Region(nameRange.getOffset(), nameRange.getLength());
+					}
+				} catch (JavaModelException e) {
+					// no annotations this time...
+				}
+
 				String constantValue= null;
-				if (element instanceof IField) {
-					constantValue= computeFieldConstant(activePart, selection, (IField) element, monitor);
+				if (element instanceof IField field) {
+					constantValue= computeFieldConstant(activePart, selection, field, monitor);
 					if (constantValue != null)
 						constantValue= HTMLPrinter.convertToHTMLContentWithWhitespace(constantValue);
 				}
 
-				HTMLPrinter.addSmallHeader(buffer, getInfoText(element, constantValue, true));
-
-				try {
-					ISourceRange nameRange= ((ISourceReference) curr).getNameRange();
-					if (SourceRange.isAvailable(nameRange)) {
-						ITypeRoot typeRoot;
-						if (element instanceof ILocalVariable) {
-							typeRoot= ((ILocalVariable) curr).getTypeRoot();
-						} else if (element instanceof ITypeParameter) {
-							typeRoot= ((ITypeParameter) curr).getTypeRoot();
-						} else {
-							typeRoot= ((IMember) curr).getTypeRoot();
+				String defaultValue= null;
+				if (element instanceof IMethod method) {
+					try {
+						defaultValue= JavadocHover.getAnnotationMemberDefaultValue(method, typeRoot, hoverRegion);
+						if (defaultValue != null) {
+							defaultValue= HTMLPrinter.convertToHTMLContentWithWhitespace(defaultValue);
 						}
-						Region hoverRegion= new Region(nameRange.getOffset(), nameRange.getLength());
-						buffer.append("<br>"); //$NON-NLS-1$
-						JavadocHover.addAnnotations(buffer, curr, typeRoot, hoverRegion);
+					} catch (JavaModelException e) {
+						// no default value
 					}
-				} catch (JavaModelException e) {
-					// no annotations this time...
+				}
+
+				HTMLPrinter.addSmallHeader(buffer, getInfoText(element, constantValue, defaultValue, true));
+
+				if (typeRoot != null && hoverRegion != null) {
+					buffer.append("<br>"); //$NON-NLS-1$
+					JavadocHover.addAnnotations(buffer, curr, typeRoot, hoverRegion);
 				}
 
 				Reader reader= null;
@@ -1074,10 +1071,10 @@ public class JavadocView extends AbstractInfoView {
 					IPackageFragmentRoot root= (IPackageFragmentRoot) element.getAncestor(IJavaElement.PACKAGE_FRAGMENT_ROOT);
 					if (content != null) {
 						IMember member;
-						if (element instanceof ILocalVariable) {
-							member= ((ILocalVariable) element).getDeclaringMember();
-						} else if (element instanceof ITypeParameter) {
-							member= ((ITypeParameter) element).getDeclaringMember();
+						if (element instanceof ILocalVariable localVar) {
+							member= localVar.getDeclaringMember();
+						} else if (element instanceof ITypeParameter typeParam) {
+							member= typeParam.getDeclaringMember();
 						} else {
 							member= (IMember) element;
 						}
@@ -1105,7 +1102,7 @@ public class JavadocView extends AbstractInfoView {
 		if (buffer.length() == 0)
 			return null;
 
-		HTMLPrinter.insertPageProlog(buffer, 0, null, fBackgroundColorRGB, fgStyleSheet);
+		HTMLPrinter.insertPageProlog(buffer, 0, fForegroundColorRGB, fBackgroundColorRGB, JavaElementLinks.modifyCssStyleSheet(fgStyleSheet, buffer));
 		if (base != null) {
 			int endHeadIdx= buffer.indexOf("</head>"); //$NON-NLS-1$
 			buffer.insert(endHeadIdx, "\n<base href='" + base + "'>\n"); //$NON-NLS-1$ //$NON-NLS-2$
@@ -1117,13 +1114,14 @@ public class JavadocView extends AbstractInfoView {
 
 	/**
 	 * Gets the label for the given member.
-	 * 
+	 *
 	 * @param member the Java member
 	 * @param constantValue the constant value if any
+	 * @param defaultValue the default value of the annotation type member, if any
 	 * @param allowImage <code>true</code> if the Java element image should be shown
 	 * @return a string containing the member's label
 	 */
-	private String getInfoText(IJavaElement member, String constantValue, boolean allowImage) {
+	private String getInfoText(IJavaElement member, String constantValue, String defaultValue, boolean allowImage) {
 		long flags= JavadocHover.getHeaderFlags(member);
 		IBinding binding= JavadocHover.getHoverBinding(member, null);
 		StringBuffer label;
@@ -1132,30 +1130,32 @@ public class JavadocView extends AbstractInfoView {
 			// setting haveSource to false lets the JavadocView *always* show qualified type names,
 			// would need to track the source of our input to distinguish classfile/compilationUnit:
 			boolean haveSource= false;
-			new BindingLinkedLabelComposer(member, label, haveSource).appendBindingLabel(binding, flags);
+			new BindingLinkedLabelComposer(member, label, haveSource, true).appendBindingLabel(binding, flags);
 		} else {
-			label= new StringBuffer(JavaElementLinks.getElementLabel(member, flags));
+			label= new StringBuffer(JavaElementLinks.getElementLabel(member, flags, false, true));
 		}
 		if (member.getElementType() == IJavaElement.FIELD && constantValue != null) {
 			label.append(constantValue);
+		} else if (member.getElementType() == IJavaElement.METHOD && defaultValue != null) {
+			label.append(JavadocHover.CONSTANT_VALUE_SEPARATOR);
+			label.append(defaultValue);
 		}
 		return JavadocHover.getImageAndLabel(member, allowImage, label.toString());
 	}
 
-	/*
-	 * @see org.eclipse.jdt.internal.ui.infoviews.AbstractInfoView#isIgnoringNewInput(org.eclipse.jdt.core.IJavaElement, org.eclipse.jface.viewers.ISelection)
-	 * @since 3.2
-	 */
 	@Override
 	protected boolean isIgnoringNewInput(IJavaElement je, IWorkbenchPart part, ISelection selection) {
 		if (fCurrent != null && fCurrent.getInputElement() instanceof URL)
 			return false;
 
+		if (fIgnoringNewInputOverride) {
+			fIgnoringNewInputOverride= false;
+			return false;
+		}
 		if (super.isIgnoringNewInput(je, part, selection)
-				&& part instanceof ITextEditor
-				&& selection instanceof ITextSelection) {
+				&& part instanceof ITextEditor editor
+				&& selection instanceof ITextSelection textSel) {
 
-			ITextEditor editor= (ITextEditor)part;
 			IDocumentProvider docProvider= editor.getDocumentProvider();
 			if (docProvider == null)
 				return false;
@@ -1165,12 +1165,10 @@ public class JavadocView extends AbstractInfoView {
 				return false;
 
 			try {
-				int offset= ((ITextSelection)selection).getOffset();
+				int offset= textSel.getOffset();
 				String partition= ((IDocumentExtension3)document).getContentType(IJavaPartitions.JAVA_PARTITIONING, offset, false);
-				return  partition != IJavaPartitions.JAVA_DOC;
-			} catch (BadPartitioningException ex) {
-				return false;
-			} catch (BadLocationException ex) {
+				return !IJavaPartitions.JAVA_DOC.equals(partition) && !IJavaPartitions.JAVA_MARKDOWN_COMMENT.equals(partition);
+			} catch (BadPartitioningException | BadLocationException ex) {
 				return false;
 			}
 
@@ -1178,37 +1176,30 @@ public class JavadocView extends AbstractInfoView {
 		return false;
 	}
 
-	/*
-	 * @see AbstractInfoView#findSelectedJavaElement(IWorkbenchPart)
-	 */
 	@Override
 	protected IJavaElement findSelectedJavaElement(IWorkbenchPart part, ISelection selection) {
 		IJavaElement element= super.findSelectedJavaElement(part, selection);
 		try {
 			//update the Javadoc view when package.html is selected in project explorer view
-			if (element == null && selection instanceof IStructuredSelection) {
-				Object selectedElement= ((IStructuredSelection) selection).getFirstElement();
-				if (selectedElement instanceof IFile) {
-					IFile selectedFile= (IFile) selectedElement;
+			if (element == null && selection instanceof IStructuredSelection sSel) {
+				Object selectedElement= sSel.getFirstElement();
+				if (selectedElement instanceof IFile selectedFile) {
 					if (JavaModelUtil.PACKAGE_HTML.equals(selectedFile.getName())) {
 						element= JavaCore.create(selectedFile.getParent());
 					}
-				} else if (selectedElement instanceof IJarEntryResource) {
-					IJarEntryResource jarEntryResource= (IJarEntryResource) selectedElement;
+				} else if (selectedElement instanceof IJarEntryResource jarEntryResource) {
 					if (JavaModelUtil.PACKAGE_HTML.equals(jarEntryResource.getName())) {
 						Object parent= jarEntryResource.getParent();
-						if (parent instanceof IJavaElement) {
-							element= (IJavaElement) parent;
+						if (parent instanceof IJavaElement javaEl) {
+							element= javaEl;
 						}
 					}
 
 				}
 			}
-			
-			if (element == null && selection instanceof ITextSelection) {
-				ITextSelection textSelection= (ITextSelection) selection;
-				if (part instanceof AbstractDecoratedTextEditor) {
-					AbstractDecoratedTextEditor editor= (AbstractDecoratedTextEditor) part;
+
+			if (element == null && selection instanceof ITextSelection textSelection) {
+				if (part instanceof AbstractDecoratedTextEditor editor) {
 					IDocumentProvider documentProvider= editor.getDocumentProvider();
 					if (documentProvider != null) {
 						IEditorInput editorInput= editor.getEditorInput();
@@ -1216,11 +1207,12 @@ public class JavadocView extends AbstractInfoView {
 
 						if (document != null) {
 							ITypedRegion typedRegion= TextUtilities.getPartition(document, IJavaPartitions.JAVA_PARTITIONING, textSelection.getOffset(), false);
-							if (IJavaPartitions.JAVA_DOC.equals(typedRegion.getType())){
+							if (IJavaPartitions.JAVA_DOC.equals(typedRegion.getType())
+									|| IJavaPartitions.JAVA_MARKDOWN_COMMENT.equals(typedRegion.getType())){
 								element= TextSelectionConverter.getElementAtOffset((JavaEditor) part, textSelection);
 							}
-							else if (editorInput instanceof IFileEditorInput) {
-								IFile file= ((IFileEditorInput) editorInput).getFile();
+							else if (editorInput instanceof IFileEditorInput fei) {
+								IFile file= fei.getFile();
 								//update the Javadoc view when the content of the package.html is modified in the editor
 								if (JavaModelUtil.PACKAGE_HTML.equals(file.getName())) {
 									element= JavaCore.create(file.getParent());
@@ -1231,17 +1223,12 @@ public class JavadocView extends AbstractInfoView {
 				}
 			}
 
-		} catch (JavaModelException e) {
-			return null;
-		} catch (BadLocationException e) {
+		} catch (JavaModelException | BadLocationException e) {
 			return null;
 		}
 		return element;
 	}
 
-	/*
-	 * @see AbstractInfoView#getControl()
-	 */
 	@Override
 	protected Control getControl() {
 		if (fIsUsingBrowserWidget)
@@ -1250,10 +1237,6 @@ public class JavadocView extends AbstractInfoView {
 			return fText;
 	}
 
-	/*
-	 * @see org.eclipse.jdt.internal.ui.infoviews.AbstractInfoView#getHelpContextId()
-	 * @since 3.1
-	 */
 	@Override
 	protected String getHelpContextId() {
 		return IJavaHelpContextIds.JAVADOC_VIEW;
@@ -1264,7 +1247,7 @@ public class JavadocView extends AbstractInfoView {
 	 *
 	 * @param activePart the part that triggered the computation, or <code>null</code>
 	 * @param selection the selection that references the field, or <code>null</code>
-	 * @param resolvedField the filed whose constant value will be computed
+	 * @param resolvedField the field whose constant value will be computed
 	 * @param monitor the progress monitor
 	 *
 	 * @return the textual representation of the constant, or <code>null</code> if the
@@ -1279,10 +1262,9 @@ public class JavadocView extends AbstractInfoView {
 
 		Object constantValue;
 
-		if (selection instanceof ITextSelection && activePart instanceof JavaEditor) {
-			IEditorPart editor= (IEditorPart) activePart;
+		if (selection instanceof ITextSelection textSel && activePart instanceof JavaEditor editor) {
 			ITypeRoot activeType= JavaUI.getEditorInputTypeRoot(editor.getEditorInput());
-			constantValue= getConstantValueFromActiveEditor(activeType, resolvedField, (ITextSelection) selection, monitor);
+			constantValue= getConstantValueFromActiveEditor(activeType, resolvedField, textSel, monitor);
 			if (constantValue == null) // fall back - e.g. when selection is inside Javadoc of the element
 				constantValue= computeFieldConstantFromTypeAST(resolvedField, monitor);
 		} else {
@@ -1308,7 +1290,7 @@ public class JavadocView extends AbstractInfoView {
 		if (monitor != null && monitor.isCanceled())
 			return null;
 
-		CompilationUnit ast= SharedASTProvider.getAST(constantField.getTypeRoot(), SharedASTProvider.WAIT_NO, monitor);
+		CompilationUnit ast= SharedASTProviderCore.getAST(constantField.getTypeRoot(), SharedASTProviderCore.WAIT_NO, monitor);
 		if (ast != null) {
 			try {
 				if (constantField.isEnumConstant())
@@ -1329,7 +1311,7 @@ public class JavadocView extends AbstractInfoView {
 		if (monitor != null && monitor.isCanceled())
 			return null;
 
-		ASTParser p= ASTParser.newParser(ASTProvider.SHARED_AST_LEVEL);
+		ASTParser p= ASTParser.newParser(IASTSharedValues.SHARED_AST_LEVEL);
 		p.setProject(constantField.getJavaProject());
 		IBinding[] createBindings;
 		try {
@@ -1338,8 +1320,7 @@ public class JavadocView extends AbstractInfoView {
 			return null;
 		}
 
-		IVariableBinding variableBinding= (IVariableBinding) createBindings[0];
-		if (variableBinding != null)
+		if (createBindings[0] instanceof IVariableBinding variableBinding)
 			return variableBinding.getConstantValue();
 
 		return null;
@@ -1348,18 +1329,18 @@ public class JavadocView extends AbstractInfoView {
 	/**
 	 * Returns the constant value for a field that is referenced by the currently active type. This
 	 * method does may not run in the main UI thread.
-	 * 
+	 *
 	 * @param activeType the type that is currently active
 	 * @param field the field that is being referenced (usually not declared in
 	 *            <code>activeType</code>)
 	 * @param selection the region in <code>activeType</code> that contains the field reference
 	 * @param monitor a progress monitor
-	 * 
+	 *
 	 * @return the constant value for the given field or <code>null</code> if none
 	 * @since 3.4
 	 */
 	private static Object getConstantValueFromActiveEditor(ITypeRoot activeType, IField field, ITextSelection selection, IProgressMonitor monitor) {
-		CompilationUnit unit= SharedASTProvider.getAST(activeType, SharedASTProvider.WAIT_ACTIVE_ONLY, monitor);
+		CompilationUnit unit= SharedASTProviderCore.getAST(activeType, SharedASTProviderCore.WAIT_ACTIVE_ONLY, monitor);
 		if (unit == null)
 			return null;
 
@@ -1375,10 +1356,9 @@ public class JavadocView extends AbstractInfoView {
 	 * @since 3.4
 	 */
 	private static String formatCompilerConstantValue(Object constantValue) {
-		if (constantValue instanceof String) {
-			StringBuffer result= new StringBuffer();
+		if (constantValue instanceof String stringConstant) {
+			StringBuilder result= new StringBuilder();
 			result.append('"');
-			String stringConstant= (String)constantValue;
 			if (stringConstant.length() > 80) {
 				result.append(stringConstant.substring(0, 80));
 				result.append(JavaElementLabels.ELLIPSIS_STRING);
@@ -1408,9 +1388,7 @@ public class JavadocView extends AbstractInfoView {
 			public void handleDeclarationLink(IJavaElement target) {
 				try {
 					JavadocHover.openDeclaration(target);
-				} catch (PartInitException e) {
-					JavaPlugin.log(e);
-				} catch (JavaModelException e) {
+				} catch (PartInitException | JavaModelException e) {
 					JavaPlugin.log(e);
 				}
 			}
@@ -1418,8 +1396,8 @@ public class JavadocView extends AbstractInfoView {
 			@Override
 			public boolean handleExternalLink(final URL url, Display display) {
 				if (fCurrent == null ||
-						!(fCurrent.getInputElement() instanceof URL
-								&& url.toExternalForm().equals(((URL) fCurrent.getInputElement()).toExternalForm()))) {
+						!(fCurrent.getInputElement() instanceof URL)
+						|| !url.toExternalForm().equals(((URL) fCurrent.getInputElement()).toExternalForm())) {
 					fCurrent= new URLBrowserInput(fCurrent, url);
 
 					if (fBackAction != null) {

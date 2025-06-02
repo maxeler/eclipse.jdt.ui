@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2004, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2004, 2025 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -41,13 +44,12 @@ import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.core.JavaModelException;
 
-import org.eclipse.jdt.internal.corext.codemanipulation.StubUtility;
-import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
+import org.eclipse.jdt.internal.core.manipulation.StubUtility;
 
 import org.eclipse.jdt.internal.ui.IJavaHelpContextIds;
+import org.eclipse.jdt.internal.ui.dialogs.StatusInfo;
 import org.eclipse.jdt.internal.ui.wizards.NewWizardMessages;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.DialogField;
-import org.eclipse.jdt.internal.ui.wizards.dialogfields.IDialogFieldListener;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.SelectionButtonDialogField;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.SelectionButtonDialogFieldGroup;
 
@@ -164,12 +166,36 @@ public class NewAnnotationWizardPage extends NewTypeWizardPage {
 		doStatusUpdate();
 	}
 
+	private String getTypeNameWithoutParameters(String typeNameWithParameters) {
+		int angleBracketOffset= typeNameWithParameters.indexOf('<');
+		if (angleBracketOffset == -1) {
+			return typeNameWithParameters;
+		} else {
+			return typeNameWithParameters.substring(0, angleBracketOffset);
+		}
+	}
+
+	/**
+	 * @since 3.26
+	 */
+	@Override
+	protected IStatus typeNameChanged() {
+		StatusInfo status= new StatusInfo();
+
+		String typeName= getTypeName();
+
+		if (!typeName.isEmpty() && typeName != getTypeNameWithoutParameters(typeName)) {
+			status.setError(NewWizardMessages.NewAnnotationWizardPage_error_invalidTypeParameters);
+			return status;
+		}
+		return super.typeNameChanged();
+	}
 
 	// ------ UI --------
 
 	/**
 	 * Control for adding an annotation with enum-based values to the generated source code.
-	 * 
+	 *
 	 * @param <A> the class to add as an annotation
 	 * @param <E> the enum class that supplies values for the annotation
 	 */
@@ -216,12 +242,7 @@ public class NewAnnotationWizardPage extends NewTypeWizardPage {
 
 			fEnumButtons= new SelectionButtonDialogFieldGroup(style, enumLabels, nColumns);
 
-			fEnableButton.setDialogFieldListener(new IDialogFieldListener() {
-				@Override
-				public void dialogFieldChanged(DialogField field) {
-					fEnumButtons.setEnabled(fEnableButton.isSelected());
-				}
-			});
+			fEnableButton.setDialogFieldListener(field -> fEnumButtons.setEnabled(fEnableButton.isSelected()));
 		}
 
 		private String[] toStringArray(Class<E> enumClass) {
@@ -319,7 +340,7 @@ public class NewAnnotationWizardPage extends NewTypeWizardPage {
 		/**
 		 * Sets or changes the target <code>IJavaProject</code>. The availability of enum constants
 		 * may depend on the project, e.g. its source level.
-		 * 
+		 *
 		 * @param javaProject the new Java project in which the annotation will be created.
 		 */
 		public void setProject(IJavaProject javaProject) {
@@ -376,32 +397,32 @@ public class NewAnnotationWizardPage extends NewTypeWizardPage {
 		}
 
 		private String createAnnotationAndImports(List<E> selectedEnums, ImportsManager imports, String lineDelimiter) {
-			StringBuffer buffer= new StringBuffer();
-		
+			StringBuilder buffer= new StringBuilder();
+
 			String annotationTypeName= imports.addImport(fAnnotationClass.getName());
 			buffer.append("@"); //$NON-NLS-1$
 			buffer.append(annotationTypeName);
 			buffer.append("("); //$NON-NLS-1$
-		
+
 			if (selectedEnums.size() > 1) {
 				buffer.append("{"); //$NON-NLS-1$
 			}
-		
+
 			for (Enum<?> en : selectedEnums) {
 				String enumTypeName= imports.addStaticImport(en.getClass().getName(), en.name(), true);
 				buffer.append(enumTypeName);
 				buffer.append(", "); //$NON-NLS-1$
 			}
-		
+
 			buffer.delete(buffer.length() - 2, buffer.length());
-		
+
 			if (selectedEnums.size() > 1) {
 				buffer.append("}"); //$NON-NLS-1$
 			}
-		
+
 			buffer.append(")"); //$NON-NLS-1$
 			buffer.append(lineDelimiter);
-		
+
 			return buffer.toString();
 		}
 	}
@@ -454,9 +475,8 @@ public class NewAnnotationWizardPage extends NewTypeWizardPage {
 
 		@Override
 		protected void updateAvailableButtons() {
-			boolean isJava8orHigher= JavaModelUtil.is18OrHigher(fJavaProject);
 			for (int index : fEnumValuesSinceJava8) {
-				fEnumButtons.enableSelectionButton(index, isJava8orHigher);
+				fEnumButtons.enableSelectionButton(index, true);
 			}
 		}
 

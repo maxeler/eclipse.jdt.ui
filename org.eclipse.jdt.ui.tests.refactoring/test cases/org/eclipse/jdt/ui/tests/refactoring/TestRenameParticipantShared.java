@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -60,12 +63,11 @@ public class TestRenameParticipantShared extends RenameParticipant implements IS
 		if ((updating != null) && getArguments() instanceof RenameTypeArguments) {
 			RenameTypeArguments arguments= (RenameTypeArguments)getArguments();
 			if (arguments.getUpdateSimilarDeclarations()) {
-				IJavaElement[] elements= arguments.getSimilarDeclarations();
-				for (int i= 0; i < elements.length; i++) {
-					IJavaElement updated= updating.getRefactoredJavaElement(elements[i]);
+				for (IJavaElement e : arguments.getSimilarDeclarations()) {
+					IJavaElement updated= updating.getRefactoredJavaElement(e);
 					if (updated!=null) {
-						fSimilarToHandle.put(elements[i].getHandleIdentifier(), getKey(updated));
-						fSimilarToNewName.put(elements[i].getHandleIdentifier(), updated.getElementName());
+						fSimilarToHandle.put(e.getHandleIdentifier(), getKey(updated));
+						fSimilarToNewName.put(e.getHandleIdentifier(), updated.getElementName());
 					}
 				}
 			}
@@ -111,7 +113,7 @@ public class TestRenameParticipantShared extends RenameParticipant implements IS
 
 	public static void testNumberOfElements(int expected) {
 		if (expected == 0) {
-			Assert.assertTrue(fgInstance == null);
+			Assert.assertNull(fgInstance);
 		} else {
 			Assert.assertEquals(expected, fgInstance.fElements.size());
 			Assert.assertEquals(expected, fgInstance.fArguments.size());
@@ -134,7 +136,7 @@ public class TestRenameParticipantShared extends RenameParticipant implements IS
 
 	public static void testNumberOfSimilarElements(int expected) {
 		if (expected == 0)
-			Assert.assertTrue(fgInstance == null);
+			Assert.assertNull(fgInstance);
 		else
 			Assert.assertEquals(expected, fgInstance.fSimilarToHandle.size());
 	}

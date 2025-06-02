@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -17,10 +20,10 @@ import org.eclipse.core.runtime.IAdaptable;
 
 import org.eclipse.core.resources.IResource;
 
-import org.eclipse.jdt.core.IClassFile;
 import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IMember;
+import org.eclipse.jdt.core.IOrdinaryClassFile;
 import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.core.JavaCore;
@@ -78,14 +81,16 @@ public class JUnitPropertyTester extends PropertyTester {
 				case IJavaElement.PACKAGE_FRAGMENT_ROOT:
 					return true; // can run, let test runner detect if there are tests
 				case IJavaElement.PACKAGE_FRAGMENT:
-					return ((IPackageFragment) element).hasChildren();
+					return ((IPackageFragment) element).hasChildren() || ((IPackageFragment) element).hasSubpackages();
 				case IJavaElement.COMPILATION_UNIT:
 					IType[] types= ((ICompilationUnit) element).getAllTypes();
-					for (int i= 0; i < types.length; i++) {
-						if (isJUnitTest(types[i]))
+					for (IType type : types) {
+						if (isJUnitTest(type)) {
 							return true;
+						}
 					}
 					return false;
+
 				case IJavaElement.CLASS_FILE:
 				case IJavaElement.TYPE:
 				case IJavaElement.METHOD:
@@ -106,8 +111,8 @@ public class JUnitPropertyTester extends PropertyTester {
 			IType testType= null;
 			if (element instanceof ICompilationUnit) {
 				testType= (((ICompilationUnit) element)).findPrimaryType();
-			} else if (element instanceof IClassFile) {
-				testType= (((IClassFile) element)).getType();
+			} else if (element instanceof IOrdinaryClassFile) {
+				testType= (((IOrdinaryClassFile) element)).getType();
 			} else if (element instanceof IType) {
 				testType= (IType) element;
 			} else if (element instanceof IMember) {

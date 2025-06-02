@@ -1,12 +1,16 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2014 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
+ *     Karsten Thoms - Bug#451777
  *******************************************************************************/
 package org.eclipse.jdt.ui.wizards;
 
@@ -15,17 +19,20 @@ import java.io.IOException;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
+import java.util.Collections;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Observable;
 import java.util.Observer;
+import java.util.concurrent.CompletableFuture;
 
 import org.eclipse.equinox.bidi.StructuredTextTypeHandlerFactory;
 
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.custom.ScrolledComposite;
+import org.eclipse.swt.events.ControlAdapter;
+import org.eclipse.swt.events.ControlEvent;
 import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.events.SelectionListener;
 import org.eclipse.swt.layout.GridData;
@@ -34,12 +41,14 @@ import org.eclipse.swt.widgets.Combo;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.DirectoryDialog;
+import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Group;
 import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Link;
 
 import org.eclipse.core.filesystem.URIUtil;
 
+import org.eclipse.core.runtime.AssertionFailedException;
 import org.eclipse.core.runtime.IPath;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.Path;
@@ -66,9 +75,12 @@ import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.dialogs.PreferencesUtil;
 import org.eclipse.ui.dialogs.WorkingSetConfigurationBlock;
 
+import org.eclipse.jdt.core.IClasspathAttribute;
 import org.eclipse.jdt.core.IClasspathEntry;
+import org.eclipse.jdt.core.JavaConventions;
 import org.eclipse.jdt.core.JavaCore;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
@@ -84,11 +96,11 @@ import org.eclipse.jdt.ui.PreferenceConstants;
 
 import org.eclipse.jdt.internal.ui.IJavaHelpContextIds;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
+import org.eclipse.jdt.internal.ui.dialogs.StatusInfo;
 import org.eclipse.jdt.internal.ui.packageview.PackageExplorerPart;
 import org.eclipse.jdt.internal.ui.preferences.CompliancePreferencePage;
 import org.eclipse.jdt.internal.ui.preferences.NewJavaProjectPreferencePage;
 import org.eclipse.jdt.internal.ui.preferences.PropertyAndPreferencePage;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 import org.eclipse.jdt.internal.ui.wizards.NewWizardMessages;
 import org.eclipse.jdt.internal.ui.wizards.buildpaths.BuildPathSupport;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.ComboDialogField;
@@ -112,7 +124,10 @@ import org.eclipse.jdt.internal.ui.workingsets.IWorkingSetIDs;
  *
  * @since 3.4
  */
+@SuppressWarnings("deprecation") // java.util.Observable since 9;
 public class NewJavaProjectWizardPageOne extends WizardPage {
+
+	private static String EMPTY_STR= ""; //$NON-NLS-1$
 
 	/**
 	 * Request a project name. Fires an event whenever the text field is
@@ -160,6 +175,7 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 		@Override
 		public void dialogFieldChanged(DialogField field) {
 			fireEvent();
+			fModuleGroup.updateModuleNameHintTextVisibility();
 		}
 	}
 
@@ -175,7 +191,7 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 
 		private String fPreviousExternalLocation;
 
-		private static final String DIALOGSTORE_LAST_EXTERNAL_LOC= JavaUI.ID_PLUGIN + ".last.external.project"; //$NON-NLS-1$
+		private final String DIALOGSTORE_LAST_EXTERNAL_LOC= JavaUI.ID_PLUGIN + ".last.external.project"; //$NON-NLS-1$
 
 		public LocationGroup() {
 			fUseDefaults= new SelectionButtonDialogField(SWT.CHECK);
@@ -247,7 +263,8 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 
 		@Override
 		public void changeControlPressed(DialogField field) {
-			final DirectoryDialog dialog= new DirectoryDialog(getShell());
+			final DirectoryDialog dialog= new DirectoryDialog(getShell(), SWT.SHEET);
+			dialog.setText(NewWizardMessages.NewJavaProjectWizardPageOne_dialog_title);
 			dialog.setMessage(NewWizardMessages.NewJavaProjectWizardPageOne_directory_message);
 			String directoryName = fLocation.getText().trim();
 			if (directoryName.length() == 0) {
@@ -342,7 +359,7 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 		private void updateEnableState() {
 			if (fDetectGroup == null)
 				return;
-			
+
 			final boolean detect= fDetectGroup.mustDetect();
 			fStdRadio.setEnabled(!detect);
 			fSrcBinRadio.setEnabled(!detect);
@@ -377,12 +394,12 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 		}
 	}
 
-	private final class JREGroup implements Observer, SelectionListener, IDialogFieldListener {
+	private final class JREGroup extends Observable implements Observer, SelectionListener, IDialogFieldListener {
 
-		private static final String LAST_SELECTED_EE_SETTINGS_KEY= JavaUI.ID_PLUGIN + ".last.selected.execution.enviroment"; //$NON-NLS-1$
-		private static final String LAST_SELECTED_JRE_SETTINGS_KEY= JavaUI.ID_PLUGIN + ".last.selected.project.jre"; //$NON-NLS-1$
+		private final String LAST_SELECTED_EE_SETTINGS_KEY= JavaUI.ID_PLUGIN + ".last.selected.execution.enviroment"; //$NON-NLS-1$
+		private final String LAST_SELECTED_JRE_SETTINGS_KEY= JavaUI.ID_PLUGIN + ".last.selected.project.jre"; //$NON-NLS-1$
 //		private static final String LAST_SELECTED_JRE_KIND= JavaUI.ID_PLUGIN + ".last.selected.jre.kind"; // used before EE became default
-		private static final String LAST_SELECTED_JRE_KIND2= JavaUI.ID_PLUGIN + ".last.selected.jre.kind2"; //$NON-NLS-1$
+		private final String LAST_SELECTED_JRE_KIND2= JavaUI.ID_PLUGIN + ".last.selected.jre.kind2"; //$NON-NLS-1$
 
 		private static final int DEFAULT_JRE= 0;
 		private static final int PROJECT_JRE= 1;
@@ -397,65 +414,107 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 		private String[] fJRECompliance;
 		private IExecutionEnvironment[] fInstalledEEs;
 		private String[] fEECompliance;
+		private String fDefaultJVMLabel;
 
 		public JREGroup() {
 			fUseDefaultJRE= new SelectionButtonDialogField(SWT.RADIO);
-			fUseDefaultJRE.setLabelText(getDefaultJVMLabel());
+			fUseDefaultJRE.setLabelText(NewWizardMessages.NewJavaProjectWizardPageOne_JREGroup_unspecified_compliance);
 
 			fUseProjectJRE= new SelectionButtonDialogField(SWT.RADIO);
 			fUseProjectJRE.setLabelText(NewWizardMessages.NewJavaProjectWizardPageOne_JREGroup_specific_compliance);
 
 			fJRECombo= new ComboDialogField(SWT.READ_ONLY);
-			fillInstalledJREs(fJRECombo);
 			fJRECombo.setDialogFieldListener(this);
 
 			fUseEEJRE= new SelectionButtonDialogField(SWT.RADIO);
 			fUseEEJRE.setLabelText(NewWizardMessages.NewJavaProjectWizardPageOne_JREGroup_specific_EE);
 
 			fEECombo= new ComboDialogField(SWT.READ_ONLY);
-			fillExecutionEnvironments(fEECombo);
 			fEECombo.setDialogFieldListener(this);
-
-			switch (getLastSelectedJREKind()) {
-				case DEFAULT_JRE:
-					fUseDefaultJRE.setSelection(true);
-					break;
-				case PROJECT_JRE:
-					fUseProjectJRE.setSelection(true);
-					break;
-				case EE_JRE:
-					fUseEEJRE.setSelection(true);
-					break;
-			}
-
-			fJRECombo.setEnabled(fUseProjectJRE.isSelected());
-			fEECombo.setEnabled(fUseEEJRE.isSelected());
 
 			fUseDefaultJRE.setDialogFieldListener(this);
 			fUseProjectJRE.setDialogFieldListener(this);
 			fUseEEJRE.setDialogFieldListener(this);
+
+			CompletableFuture.supplyAsync(this::getLastSelectedJREKind)
+				.thenAcceptAsync(kind -> {
+					switch (kind) {
+						case DEFAULT_JRE:
+							fUseDefaultJRE.setSelection(true);
+							break;
+						case PROJECT_JRE:
+							fUseProjectJRE.setSelection(true);
+							break;
+						case EE_JRE:
+							fUseEEJRE.setSelection(true);
+							break;
+						default:
+							break;
+					}
+				}, Display.getDefault()::asyncExec);
+
+			CompletableFuture.runAsync(this::initializeJvmFields)
+				.thenAcceptAsync(VOID -> {
+					if (fGroup.isDisposed()) {
+						return;
+					}
+					fUseDefaultJRE.setLabelText(fDefaultJVMLabel);
+					fillInstalledJREs(fJRECombo);
+					fillExecutionEnvironments(fEECombo);
+					updateEnableState();
+					fGroup.requestLayout();
+					setChanged();
+					notifyObservers();
+				}, Display.getDefault()::asyncExec);
+		}
+
+
+		private void initializeJvmFields () {
+			fDefaultJVMLabel= getDefaultJVMLabel();
+
+			fInstalledJVMs= getWorkspaceJREs();
+			Arrays.sort(fInstalledJVMs, (i0, i1) -> {
+				if (i1 instanceof IVMInstall2 && i0 instanceof IVMInstall2) {
+					String cc0= JavaModelUtil.getCompilerCompliance((IVMInstall2) i0, JavaCore.getAllJavaSourceVersionsSupportedByCompiler().first());
+					String cc1= JavaModelUtil.getCompilerCompliance((IVMInstall2) i1, JavaCore.getAllJavaSourceVersionsSupportedByCompiler().first());
+					int result= JavaCore.compareJavaVersions(cc1, cc0);
+					if (result != 0)
+						return result;
+				}
+				return Policy.getComparator().compare(i0.getName(), i1.getName());
+			});
+
+			IExecutionEnvironment[] environments= JavaRuntime.getExecutionEnvironmentsManager().getSupportedExecutionEnvironments().toArray(IExecutionEnvironment[]::new);
+			Collections.reverse(Arrays.asList(environments));
+			fInstalledEEs= environments;
 		}
 
 		public Control createControl(Composite composite) {
 			fGroup= new Group(composite, SWT.NONE);
 			fGroup.setFont(composite.getFont());
-			fGroup.setLayout(initGridLayout(new GridLayout(2, false), true));
+			fGroup.setLayout(initGridLayout(new GridLayout(3, false), true));
 			fGroup.setText(NewWizardMessages.NewJavaProjectWizardPageOne_JREGroup_title);
 
 			fUseEEJRE.doFillIntoGrid(fGroup, 1);
 			Combo eeComboControl= fEECombo.getComboControl(fGroup);
-			eeComboControl.setLayoutData(new GridData(GridData.FILL, GridData.CENTER, true, false));
-			
+			GridData gd= new GridData(GridData.FILL, GridData.CENTER, true, false);
+			gd.horizontalSpan= 2;
+			eeComboControl.setLayoutData(gd);
+
 			fUseProjectJRE.doFillIntoGrid(fGroup, 1);
 			Combo comboControl= fJRECombo.getComboControl(fGroup);
-			comboControl.setLayoutData(new GridData(GridData.FILL, GridData.CENTER, true, false));
+			GridData gd2= new GridData(GridData.FILL, GridData.CENTER, true, false);
+			gd2.horizontalSpan= 2;
+			comboControl.setLayoutData(gd2);
 
-			fUseDefaultJRE.doFillIntoGrid(fGroup, 1);
+			fUseDefaultJRE.doFillIntoGrid(fGroup, 2);
 
 			fPreferenceLink= new Link(fGroup, SWT.NONE);
 			fPreferenceLink.setFont(fGroup.getFont());
 			fPreferenceLink.setText(NewWizardMessages.NewJavaProjectWizardPageOne_JREGroup_link_description);
-			fPreferenceLink.setLayoutData(new GridData(GridData.END, GridData.CENTER, false, false));
+			GridData gd3= new GridData(GridData.END, GridData.CENTER, false, false);
+			gd3.horizontalSpan= 1;
+			fPreferenceLink.setLayoutData(gd3);
 			fPreferenceLink.addSelectionListener(this);
 
 			updateEnableState();
@@ -464,6 +523,9 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 
 
 		private void fillInstalledJREs(ComboDialogField comboField) {
+			if (fGroup.isDisposed()) {
+				return;
+			}
 			String selectedItem= getLastSelectedJRE();
 			int selectionIndex= -1;
 			if (fUseProjectJRE.isSelected()) {
@@ -473,22 +535,6 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 				}
 			}
 
-			fInstalledJVMs= getWorkspaceJREs();
-			Arrays.sort(fInstalledJVMs, new Comparator<IVMInstall>() {
-
-				@Override
-				public int compare(IVMInstall i0, IVMInstall i1) {
-					if (i1 instanceof IVMInstall2 && i0 instanceof IVMInstall2) {
-						String cc0= JavaModelUtil.getCompilerCompliance((IVMInstall2) i0, JavaCore.VERSION_1_4);
-						String cc1= JavaModelUtil.getCompilerCompliance((IVMInstall2) i1, JavaCore.VERSION_1_4);
-						int result= cc1.compareTo(cc0);
-						if (result != 0)
-							return result;
-					}
-					return Policy.getComparator().compare(i0.getName(), i1.getName());
-				}
-
-			});
 			selectionIndex= -1;//find new index
 			String[] jreLabels= new String[fInstalledJVMs.length];
 			fJRECompliance= new String[fInstalledJVMs.length];
@@ -498,9 +544,9 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 					selectionIndex= i;
 				}
 				if (fInstalledJVMs[i] instanceof IVMInstall2) {
-					fJRECompliance[i]= JavaModelUtil.getCompilerCompliance((IVMInstall2) fInstalledJVMs[i], JavaCore.VERSION_1_4);
+					fJRECompliance[i]= JavaModelUtil.getCompilerCompliance((IVMInstall2) fInstalledJVMs[i], JavaCore.VERSION_1_8);
 				} else {
-					fJRECompliance[i]= JavaCore.VERSION_1_4;
+					fJRECompliance[i]= JavaCore.VERSION_1_8;
 				}
 			}
 			comboField.setItems(jreLabels);
@@ -521,13 +567,6 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 				}
 			}
 
-			fInstalledEEs= JavaRuntime.getExecutionEnvironmentsManager().getExecutionEnvironments();
-			Arrays.sort(fInstalledEEs, new Comparator<IExecutionEnvironment>() {
-				@Override
-				public int compare(IExecutionEnvironment arg0, IExecutionEnvironment arg1) {
-					return Policy.getComparator().compare(arg0.getId(), arg1.getId());
-				}
-			});
 			selectionIndex= -1;//find new index
 			String[] eeLabels= new String[fInstalledEEs.length];
 			fEECompliance= new String[fInstalledEEs.length];
@@ -548,12 +587,8 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 
 		private IVMInstall[] getWorkspaceJREs() {
 			List<VMStandin> standins = new ArrayList<>();
-			IVMInstallType[] types = JavaRuntime.getVMInstallTypes();
-			for (int i = 0; i < types.length; i++) {
-				IVMInstallType type = types[i];
-				IVMInstall[] installs = type.getVMInstalls();
-				for (int j = 0; j < installs.length; j++) {
-					IVMInstall install = installs[j];
+			for (IVMInstallType type : JavaRuntime.getVMInstallTypes()) {
+				for (IVMInstall install : type.getVMInstalls()) {
 					standins.add(new VMStandin(install));
 				}
 			}
@@ -572,12 +607,14 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 		private String getDefaultEEName() {
 			IVMInstall defaultVM= JavaRuntime.getDefaultVMInstall();
 
-			IExecutionEnvironment[] environments= JavaRuntime.getExecutionEnvironmentsManager().getExecutionEnvironments();
+			List<IExecutionEnvironment> environments= new ArrayList<>(JavaRuntime.getExecutionEnvironmentsManager().getSupportedExecutionEnvironments());
+			Collections.reverse(environments);
 			if (defaultVM != null) {
-				for (int i= 0; i < environments.length; i++) {
-					IVMInstall eeDefaultVM= environments[i].getDefaultVM();
-					if (eeDefaultVM != null && defaultVM.getId().equals(eeDefaultVM.getId()))
-						return environments[i].getId();
+				for (IExecutionEnvironment environment : environments) {
+					IVMInstall eeDefaultVM= environment.getDefaultVM();
+					if (eeDefaultVM != null && defaultVM.getId().equals(eeDefaultVM.getId())) {
+						return environment.getId();
+					}
 				}
 			}
 
@@ -585,13 +622,14 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 			if (defaultVM instanceof IVMInstall2)
 				defaultCC= JavaModelUtil.getCompilerCompliance((IVMInstall2)defaultVM, defaultCC);
 
-			for (int i= 0; i < environments.length; i++) {
-				String eeCompliance= JavaModelUtil.getExecutionEnvironmentCompliance(environments[i]);
-				if (defaultCC.endsWith(eeCompliance))
-					return environments[i].getId();
+			for (IExecutionEnvironment environment : environments) {
+				String eeCompliance= JavaModelUtil.getExecutionEnvironmentCompliance(environment);
+				if (defaultCC.equals(eeCompliance)) {
+					return environment.getId();
+				}
 			}
 
-			return "JavaSE-1.7"; //$NON-NLS-1$
+			return "JavaSE-11"; //$NON-NLS-1$
 		}
 
 		private String getDefaultJVMLabel() {
@@ -604,12 +642,15 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 		}
 
 		private void updateEnableState() {
-			final boolean detect= fDetectGroup.mustDetect();
+			if (fGroup.isDisposed()) {
+				return;
+			}
+			final boolean detect= fDetectGroup != null ? fDetectGroup.mustDetect() : false;
 			fUseDefaultJRE.setEnabled(!detect);
 			fUseProjectJRE.setEnabled(!detect);
 			fUseEEJRE.setEnabled(!detect);
-			fJRECombo.setEnabled(!detect && fUseProjectJRE.isSelected());
-			fEECombo.setEnabled(!detect && fUseEEJRE.isSelected());
+			fJRECombo.setEnabled(!detect && fUseProjectJRE.isSelected() && fJRECombo.getItems().length > 0);
+			fEECombo.setEnabled(!detect && fUseEEJRE.isSelected() && fEECombo.getItems().length > 0);
 			if (fPreferenceLink != null) {
 				fPreferenceLink.setEnabled(!detect);
 			}
@@ -644,8 +685,12 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 
 		@Override
 		public void dialogFieldChanged(DialogField field) {
+			if (fGroup.isDisposed()) {
+				return;
+			}
 			updateEnableState();
 			fDetectGroup.handlePossibleJVMChange();
+			fModuleGroup.handlePossibleJVMChange();
 			if (field == fJRECombo) {
 				if (fUseProjectJRE.isSelected()) {
 					storeSelectionValue(fJRECombo, LAST_SELECTED_JRE_SETTINGS_KEY);
@@ -745,7 +790,7 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 		}
 	}
 
-	private final class WorkingSetGroup {
+	private final static class WorkingSetGroup {
 
 		private WorkingSetConfigurationBlock fWorkingSetBlock;
 
@@ -776,6 +821,186 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 		}
 	}
 
+	private final class ModuleGroup extends Observable implements IDialogFieldListener{
+
+		private static final String LAST_SELECTED_CREATE_MODULEINFO_SETTINGS_KEY= JavaUI.ID_PLUGIN + ".last.selected.create.moduleinfo"; //$NON-NLS-1$
+		private static final String LAST_SELECTED_CREATE_MODULEINFO_COMMENT_SETTINGS_KEY= JavaUI.ID_PLUGIN + ".last.selected.create.moduleinfo.comments"; //$NON-NLS-1$
+		private final SelectionButtonDialogField fCreateModuleInfo;
+		private final SelectionButtonDialogField fAddCommentButton;
+		private final StringDialogField fModuleNameDialogField;
+		private final DialogField fModuleNameHintText;
+		private boolean savePreference;
+
+		public ModuleGroup() {
+			fCreateModuleInfo= new SelectionButtonDialogField(SWT.CHECK);
+			fCreateModuleInfo.setLabelText(NewWizardMessages.NewJavaProjectWizardPageOne_Create_ModuleInfoFile_name);
+			fCreateModuleInfo.setDialogFieldListener(this);
+			fCreateModuleInfo.setEnabled(false);
+			fAddCommentButton= new SelectionButtonDialogField(SWT.CHECK);
+			fAddCommentButton.setLabelText(NewWizardMessages.NewTypeWizardPage_addcomment_label);
+			fAddCommentButton.setDialogFieldListener(this);
+			fAddCommentButton.setEnabled(false);
+			fModuleNameDialogField= new StringDialogField();
+			fModuleNameDialogField.setDialogFieldListener(this);
+			fModuleNameDialogField.setLabelText(NewWizardMessages.NewModuleInfoWizardPage_module_label);
+			fModuleNameDialogField.setEnabled(false);
+			fModuleNameHintText= new DialogField();
+			fModuleNameHintText.setLabelText(NewWizardMessages.NewJavaProjectWizardPageOne_Module_group_empty_name);
+			savePreference= false;
+		}
+
+		public String getCompliance() {
+			String compilerCompliance= fJREGroup.getSelectedCompilerCompliance();
+			if (compilerCompliance == null) {
+				compilerCompliance= JavaModelUtil.getCompilerCompliance((IVMInstall2) JavaRuntime.getDefaultVMInstall(), JavaCore.VERSION_1_8);
+			}
+			return compilerCompliance;
+		}
+
+		public Control createControl(Composite composite) {
+			GridLayout layout= new GridLayout();
+			layout.numColumns= 2;
+			Group moduleGroup= new Group(composite, SWT.NONE);
+			moduleGroup.setFont(composite.getFont());
+			moduleGroup.setText(NewWizardMessages.NewJavaProjectWizardPageOne_Module_group);
+			moduleGroup.setLayout(layout);
+
+			fCreateModuleInfo.doFillIntoGrid(moduleGroup, 2);
+			fModuleNameDialogField.doFillIntoGrid(moduleGroup, 2);
+			fAddCommentButton.doFillIntoGrid(moduleGroup, 2);
+			fModuleNameHintText.doFillIntoGrid(moduleGroup, 2);
+			fModuleNameHintText.getLabelControl(moduleGroup).setVisible(false);
+			LayoutUtil.setHorizontalGrabbing(fModuleNameDialogField.getTextControl(null));
+
+			return moduleGroup;
+		}
+
+		public void handlePossibleJVMChange() {
+			boolean enable= false;
+			boolean oldValEnabled= fCreateModuleInfo.isEnabled();
+			String compliance= getCompliance();
+			if (compliance != null && JavaModelUtil.is9OrHigher(compliance)) {
+				enable= true;
+			}
+			fCreateModuleInfo.setEnabled(enable);
+			fModuleNameDialogField.setEnabled(enable);
+			fAddCommentButton.setEnabled(enable);
+			fModuleNameHintText.getLabelControl(null).setVisible(false);
+			savePreference= false;
+			if (!enable) {
+				fCreateModuleInfo.setSelection(false);
+			} else if(oldValEnabled != enable) {
+				String setting=JavaPlugin.getDefault().getDialogSettings().get(LAST_SELECTED_CREATE_MODULEINFO_SETTINGS_KEY);
+				boolean val= (setting == null) ? true : Boolean.parseBoolean(setting);
+				fCreateModuleInfo.setSelection(val);
+			}
+			updateModuleFields();
+			savePreference= true;
+			setChanged();
+			notifyObservers();
+		}
+
+		public boolean getCreateModuleInfoFile() {
+			return fCreateModuleInfo.isSelected();
+		}
+
+		public String getModuleName() {
+			return fModuleNameDialogField.getText().trim();
+		}
+
+		public boolean getGenerateCommentsInModuleInfoFile() {
+			return fAddCommentButton.isSelected();
+		}
+
+		public String getModuleNameOrProjectName() {
+			String moduleName = getModuleName();
+			if (moduleName == null || moduleName.length() == 0) {
+				moduleName= fNameGroup.getName();
+			}
+			return  moduleName;
+		}
+
+		public void updateModuleNameHintTextVisibility() {
+			boolean visible= false;
+			String moduleName= getModuleNameOrProjectName();
+			if (moduleName != null && moduleName.length() != 0 && fCreateModuleInfo.isEnabled() && fCreateModuleInfo.isSelected() &&fModuleNameDialogField.isEnabled()) {
+				visible= true;
+				fModuleNameHintText.setLabelText(Messages.format(NewWizardMessages.NewJavaProjectWizardPageOne_Module_group_empty_name, moduleName));
+			}
+			try {
+				fModuleNameHintText.getLabelControl(null).setVisible(visible);
+			} catch (AssertionFailedException e) {
+				//do nothing , the label has not yet been created.
+			}
+			setChanged();
+			notifyObservers();
+		}
+
+		private void updateModuleFields() {
+			boolean enable= false;
+			boolean commentOldVal = fAddCommentButton.isEnabled() && fAddCommentButton.isSelected();
+			boolean moduleNameDlgFieldOldVal= fModuleNameDialogField.isEnabled();
+			if (fCreateModuleInfo.isEnabled()) {
+				if (fCreateModuleInfo.isSelected()) {
+					enable= true;
+				}
+			}
+			fModuleNameDialogField.setEnabled(enable);
+			fAddCommentButton.setEnabled(enable);
+			if (moduleNameDlgFieldOldVal != enable) {
+				fModuleNameDialogField.setText(EMPTY_STR);
+			}
+			if (commentOldVal != enable) {
+				if (enable) {
+					String setting=JavaPlugin.getDefault().getDialogSettings().get(LAST_SELECTED_CREATE_MODULEINFO_COMMENT_SETTINGS_KEY);
+					boolean val= (setting == null) ? true : Boolean.parseBoolean(setting);
+					fAddCommentButton.setSelection(val);
+				} else {
+					fAddCommentButton.setSelection(enable);
+				}
+			}
+			updateModuleNameHintTextVisibility();
+		}
+
+		@Override
+		public void dialogFieldChanged(DialogField field) {
+			if (field == fCreateModuleInfo) {
+				updateModuleFields();
+				if (savePreference) {
+					JavaPlugin.getDefault().getDialogSettings().put(LAST_SELECTED_CREATE_MODULEINFO_SETTINGS_KEY, fCreateModuleInfo.isSelected());
+					JavaPlugin.getDefault().getDialogSettings().put(LAST_SELECTED_CREATE_MODULEINFO_COMMENT_SETTINGS_KEY, fCreateModuleInfo.isSelected() && fAddCommentButton.isEnabled() && fAddCommentButton.isSelected());
+				}
+			} else if (field == fAddCommentButton && savePreference){
+				JavaPlugin.getDefault().getDialogSettings().put(LAST_SELECTED_CREATE_MODULEINFO_COMMENT_SETTINGS_KEY, fCreateModuleInfo.isSelected() && fAddCommentButton.isEnabled() && fAddCommentButton.isSelected());
+			} else if (field == fModuleNameDialogField) {
+				updateModuleFields();
+			}
+		}
+
+		private IStatus validateModuleName(String name) {
+			String compliance= getCompliance();
+			return JavaConventions.validateModuleName(name, compliance, compliance);
+		}
+
+		public IStatus getModuleStatus() {
+			StatusInfo status= new StatusInfo();
+			if (fCreateModuleInfo.isEnabled() && fCreateModuleInfo.isSelected()) {
+				String moduleName= getModuleNameOrProjectName();
+				if (moduleName != null && moduleName.length() > 0) {
+					IStatus val= validateModuleName(moduleName);
+					if (val.getSeverity() == IStatus.ERROR) {
+						status.setError(Messages.format(NewWizardMessages.NewModuleInfoWizardPage_error_InvalidModuleName, val.getMessage()));
+					} else if (val.getSeverity() == IStatus.WARNING) {
+						status.setWarning(Messages.format(NewWizardMessages.NewModuleInfoWizardPage_warning_DiscouragedModuleName, val.getMessage()));
+					}
+				} else {
+					status.setError(NewWizardMessages.NewModuleInfoWizardPage_error_EnterName);
+				}
+			}
+			return status;
+		}
+	}
+
 	/**
 	 * Show a warning when the project location contains files.
 	 */
@@ -792,20 +1017,22 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 		public Control createControl(Composite parent) {
 
 			Composite composite= new Composite(parent, SWT.NONE);
-			composite.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
+			GridData gridData= new GridData(SWT.FILL, SWT.TOP, true, false);
+			gridData.exclude= true;
+			composite.setLayoutData(gridData);
 			GridLayout layout= new GridLayout(2, false);
 			layout.horizontalSpacing= 10;
 			composite.setLayout(layout);
 
-			fIcon= new Label(composite, SWT.LEFT);
+			fIcon= new Label(composite, SWT.LEAD);
 			fIcon.setImage(Dialog.getImage(Dialog.DLG_IMG_MESSAGE_WARNING));
-			GridData gridData= new GridData(SWT.LEFT, SWT.TOP, false, false);
+			gridData= new GridData(SWT.LEAD, SWT.TOP, false, false);
 			fIcon.setLayoutData(gridData);
 
 			fHintText= new Link(composite, SWT.WRAP);
 			fHintText.setFont(composite.getFont());
 			fHintText.addSelectionListener(this);
-			gridData= new GridData(GridData.FILL, SWT.FILL, true, true);
+			gridData= new GridData(GridData.FILL, SWT.FILL, true, false);
 			gridData.widthHint= convertWidthInCharsToPixels(50);
 			gridData.heightHint= convertHeightInCharsToPixels(3);
 			fHintText.setLayoutData(gridData);
@@ -818,9 +1045,8 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 
 			if (JavaRuntime.getDefaultVMInstall() == null) {
 				fHintText.setText(NewWizardMessages.NewJavaProjectWizardPageOne_NoJREFound_link);
-				fHintText.setVisible(true);
 				fIcon.setImage(Dialog.getImage(Dialog.DLG_IMG_MESSAGE_WARNING));
-				fIcon.setVisible(true);
+				setInfoControlVisible(true);
 				return;
 			}
 
@@ -828,13 +1054,11 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 			if (selectedCompliance != null) {
 				String defaultCompliance= JavaCore.getOption(JavaCore.COMPILER_COMPLIANCE);
 				if (selectedCompliance.equals(defaultCompliance)) {
-					fHintText.setVisible(false);
-					fIcon.setVisible(false);
+					setInfoControlVisible(false);
 				} else {
 					fHintText.setText(Messages.format(NewWizardMessages.NewJavaProjectWizardPageOne_DetectGroup_differendWorkspaceCC_message, new String[] {  BasicElementLabels.getVersionName(defaultCompliance), BasicElementLabels.getVersionName(selectedCompliance)}));
-					fHintText.setVisible(true);
 					fIcon.setImage(Dialog.getImage(Dialog.DLG_IMG_MESSAGE_INFO));
-					fIcon.setVisible(true);
+					setInfoControlVisible(true);
 				}
 				return;
 			}
@@ -844,20 +1068,25 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 			if (selectedJVM == null) {
 				selectedJVM= JavaRuntime.getDefaultVMInstall();
 			}
-			String jvmCompliance= JavaCore.VERSION_1_4;
+			String jvmCompliance= JavaCore.VERSION_1_8;
 			if (selectedJVM instanceof IVMInstall2) {
-				jvmCompliance= JavaModelUtil.getCompilerCompliance((IVMInstall2) selectedJVM, JavaCore.VERSION_1_4);
+				jvmCompliance= JavaModelUtil.getCompilerCompliance((IVMInstall2) selectedJVM, JavaCore.VERSION_1_8);
 			}
-			if (!selectedCompliance.equals(jvmCompliance) && (JavaModelUtil.is50OrHigher(selectedCompliance) || JavaModelUtil.is50OrHigher(jvmCompliance))) {
+			if (!selectedCompliance.equals(jvmCompliance)) {
 				fHintText.setText(Messages.format(NewWizardMessages.NewJavaProjectWizardPageOne_DetectGroup_jre_message, new String[] {BasicElementLabels.getVersionName(selectedCompliance), BasicElementLabels.getVersionName(jvmCompliance)}));
-				fHintText.setVisible(true);
 				fIcon.setImage(Dialog.getImage(Dialog.DLG_IMG_MESSAGE_WARNING));
-				fIcon.setVisible(true);
+				setInfoControlVisible(true);
 			} else {
-				fHintText.setVisible(false);
-				fIcon.setVisible(false);
+				setInfoControlVisible(false);
 			}
 
+		}
+
+		private void setInfoControlVisible(boolean visible) {
+			Composite composite= fHintText.getParent();
+			composite.setVisible(visible);
+			((GridData) composite.getLayoutData()).exclude= !visible;
+			updateSize();
 		}
 
 		private boolean computeDetectState() {
@@ -1005,12 +1234,34 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 					}
 				}
 			}
-			
+
 			// validate the location
 			final IStatus locationStatus= workspace.validateProjectLocation(handle, projectPath);
 			if (!locationStatus.isOK()) {
 				setErrorMessage(locationStatus.getMessage());
 				setPageComplete(false);
+				return;
+			}
+
+			if (fJREGroup.fUseEEJRE.isSelected() && fJREGroup.fEECombo.getItems().length == 0) {
+				setPageComplete(false);
+				return;
+			}
+			if (fJREGroup.fUseProjectJRE.isSelected() && fJREGroup.fJRECombo.getItems().length == 0) {
+				setPageComplete(false);
+				return;
+			}
+			final IStatus moduleNameStatus= fModuleGroup.getModuleStatus();
+			if (!moduleNameStatus.isOK()) {
+				if (moduleNameStatus.getSeverity() == IStatus.WARNING
+						|| moduleNameStatus.getSeverity() == IStatus.INFO) {
+					setMessage(moduleNameStatus.getMessage());
+					setErrorMessage(null);
+					setPageComplete(true);
+				} else {
+					setErrorMessage(moduleNameStatus.getMessage());
+					setPageComplete(false);
+				}
 				return;
 			}
 
@@ -1040,6 +1291,8 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 	private final DetectGroup fDetectGroup;
 	private final Validator fValidator;
 	private final WorkingSetGroup fWorkingSetGroup;
+	private final ModuleGroup fModuleGroup;
+	private Runnable sizeUpdater;
 
 	/**
 	 * Creates a new {@link NewJavaProjectWizardPageOne}.
@@ -1056,6 +1309,7 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 		fLayoutGroup= new LayoutGroup();
 		fWorkingSetGroup= new WorkingSetGroup();
 		fDetectGroup= new DetectGroup();
+		fModuleGroup= new ModuleGroup();
 
 		// establish connections
 		fNameGroup.addObserver(fLocationGroup);
@@ -1070,6 +1324,8 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 		fValidator= new Validator();
 		fNameGroup.addObserver(fValidator);
 		fLocationGroup.addObserver(fValidator);
+		fJREGroup.addObserver(fValidator);
+		fModuleGroup.addObserver(fValidator);
 
 		// initialize defaults
 		setProjectName(""); //$NON-NLS-1$
@@ -1098,9 +1354,13 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 	public void createControl(Composite parent) {
 		initializeDialogUnits(parent);
 
-		final Composite composite= new Composite(parent, SWT.NULL);
+		final ScrolledComposite scroll= new ScrolledComposite(parent, SWT.V_SCROLL | SWT.H_SCROLL);
+		scroll.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+
+		final Composite composite= new Composite(scroll, SWT.NULL);
 		composite.setFont(parent.getFont());
-		composite.setLayout(initGridLayout(new GridLayout(1, false), true));
+		final GridLayout compositeLayout= initGridLayout(new GridLayout(1, false), true);
+		composite.setLayout(compositeLayout);
 		composite.setLayoutData(new GridData(GridData.HORIZONTAL_ALIGN_FILL));
 
 		// create UI elements
@@ -1119,10 +1379,66 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 		Control workingSetControl= createWorkingSetControl(composite);
 		workingSetControl.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
 
-		Control infoControl= createInfoControl(composite);
-		infoControl.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
+		Control moduleControl= createModuleControl(composite);
+		moduleControl.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
 
-		setControl(composite);
+		createInfoControl(composite);
+
+		scroll.setContent(composite);
+		scroll.setExpandHorizontal(true);
+		scroll.setExpandVertical(true);
+		scroll.setShowFocusedControl(true);
+		sizeUpdater= new Runnable() {
+
+			@Override
+			public void run() {
+
+				// show/hide horizontal scrollbar
+				scroll.setMinWidth(composite.computeSize(SWT.DEFAULT, SWT.DEFAULT).x);
+
+				// show/hide vertical scrollbar
+				final int availableWidthBefore = scroll.getClientArea().width;
+				scroll.setMinHeight(computeHeight(availableWidthBefore));
+
+				// showing/hiding vertical scrollbar can change available width and therefore the height
+				final int availableWidthAfter = scroll.getClientArea().width;
+				if (availableWidthBefore != availableWidthAfter) {
+					scroll.setMinHeight(computeHeight(availableWidthAfter));
+				}
+
+			}
+
+			private int computeHeight(int width) {
+				final int availableWidth= width - 2 * compositeLayout.marginWidth;
+				int height= 0;
+				for (Control child : composite.getChildren()) {
+					if (child.getLayoutData() instanceof GridData && ((GridData) child.getLayoutData()).exclude) {
+						continue;
+					}
+					if (height > 0) {
+						height+= compositeLayout.verticalSpacing;
+					}
+					height+= child.computeSize(availableWidth, SWT.DEFAULT).y;
+				}
+				height+= 2 * compositeLayout.marginHeight;
+				return height;
+			}
+
+		};
+		scroll.addControlListener(new ControlAdapter() {
+			@Override
+			public void controlResized(ControlEvent e) {
+				updateSize();
+			}
+		});
+
+		setControl(scroll);
+	}
+
+	private void updateSize() {
+		if (sizeUpdater != null) {
+			sizeUpdater.run();
+		}
 	}
 
 	@Override
@@ -1196,6 +1512,17 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 	}
 
 	/**
+	 * Creates the controls for the module section.
+	 *
+	 * @param composite the parent composite
+	 * @return the created control
+	 * @since 3.23
+	 */
+	protected Control createModuleControl(Composite composite) {
+		return fModuleGroup.createControl(composite);
+	}
+
+	/**
 	 * Gets a project name for the new project.
 	 *
 	 * @return the new project resource handle
@@ -1251,17 +1578,101 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 	}
 
 	/**
-	 * Returns the default class path entries to be added on new projects. By default this is the JRE container as
-	 * selected by the user.
+	 * Returns if the module-info creation dialog needs to be shown or not.
+	 *
+	 * @return 'create module-info.java file' has been checked or not.
+	 * @since 3.23
+	 */
+	public boolean getCreateModuleInfoFile() {
+		return fModuleGroup.getCreateModuleInfoFile();
+	}
+
+	/**
+	 * Returns the module name given.
+	 *
+	 * @return 'Module name:' text field value, trimming the String. If empty , returns
+	 * the project name, trimming the String.
+	 * @since 3.27
+	 */
+	public String getModuleName() {
+		String moduleName = fModuleGroup.getModuleName();
+		if (moduleName == null || moduleName.length() == 0) {
+			moduleName= fNameGroup.getName().trim();
+		}
+		return  moduleName;
+	}
+
+	/**
+	 * Returns if the module-info file should have comments.
+	 *
+	 * @return 'Generate comments' has been checked or not.
+	 * @since 3.27
+	 */
+	public boolean getGenerateCommentsInModuleInfoFile() {
+		return fModuleGroup.getGenerateCommentsInModuleInfoFile();
+	}
+
+	/**
+	 * Returns the default class path entries to be added on new projects. By default this is the JRE
+	 * container as selected by the user.
 	 *
 	 * @return returns the default class path entries
 	 */
 	public IClasspathEntry[] getDefaultClasspathEntries() {
 		IPath newPath= fJREGroup.getJREContainerPath();
 		if (newPath != null) {
-			return new IClasspathEntry[] { JavaCore.newContainerEntry(newPath) };
+			return updateWithModuleAttribute(new IClasspathEntry[] { JavaCore.newContainerEntry(newPath) }, newPath);
 		}
-		return PreferenceConstants.getDefaultJRELibrary();
+		return updateWithModuleAttribute(PreferenceConstants.getDefaultJRELibrary(), new Path("org.eclipse.jdt.launching.JRE_CONTAINER")); //$NON-NLS-1$
+	}
+
+	/**
+	 * Updates the JRE container with module info
+	 *
+	 * @param cpEntries array containing jre container without module attribute
+	 * @param newPath JRE path
+	 * @return array containing JRE container with module attribute if modular
+	 */
+	private IClasspathEntry[] updateWithModuleAttribute(IClasspathEntry[] cpEntries, IPath newPath) {
+		try {
+			if (cpEntries.length == 1) {
+				IVMInstall vmInstall= JavaRuntime.getVMInstall(newPath);
+				if (vmInstall != null) {
+					boolean modularJava= JavaRuntime.isModularJava(vmInstall);
+					if (modularJava) {
+						IClasspathEntry jre= cpEntries[0];
+						IClasspathAttribute[] newAttributes= addModuleAttributeIfNeeded(jre.getExtraAttributes());
+						if (newAttributes != null) {
+							IClasspathEntry jreModular= JavaCore.newContainerEntry(jre.getPath(), jre.getAccessRules(),
+									newAttributes, jre.isExported());
+							if (jreModular != null) {
+								return new IClasspathEntry[] { jreModular };
+							}
+						}
+					}
+				}
+			}
+		} catch (Exception e) {
+			JavaPlugin.log(e);
+		}
+		return cpEntries;
+	}
+
+	private IClasspathAttribute[] addModuleAttributeIfNeeded(IClasspathAttribute[] extraAttributes) {
+		String TRUE = "true"; //$NON-NLS-1$
+		for (int j= 0; j < extraAttributes.length; j++) {
+			IClasspathAttribute classpathAttribute= extraAttributes[j];
+			if (IClasspathAttribute.MODULE.equals(classpathAttribute.getName())) {
+				if (TRUE.equals(classpathAttribute.getValue())) {
+					return null; // no change required
+				}
+				extraAttributes[j]= JavaCore.newClasspathAttribute(IClasspathAttribute.MODULE, TRUE);
+				return extraAttributes;
+			}
+		}
+		extraAttributes= Arrays.copyOf(extraAttributes, extraAttributes.length+1);
+		extraAttributes[extraAttributes.length-1]= JavaCore.newClasspathAttribute(IClasspathAttribute.MODULE, TRUE);
+		return extraAttributes;
 	}
 
 	/**
@@ -1326,6 +1737,7 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 		super.setVisible(visible);
 		if (visible) {
 			fNameGroup.postSetFocus();
+			updateSize();
 		}
 	}
 
@@ -1347,9 +1759,10 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 	private IWorkingSet[] getSelectedWorkingSet(IStructuredSelection selection, IWorkbenchPart activePart) {
 		IWorkingSet[] selected= getSelectedWorkingSet(selection);
 		if (selected != null && selected.length > 0) {
-			for (int i= 0; i < selected.length; i++) {
-				if (!isValidWorkingSet(selected[i]))
+			for (IWorkingSet s : selected) {
+				if (!isValidWorkingSet(s)) {
 					return EMPTY_WORKING_SET_ARRAY;
+				}
 			}
 			return selected;
 		}
@@ -1413,8 +1826,7 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 		}
 
 		ArrayList<IWorkingSet> result= new ArrayList<>();
-		for (Iterator<?> iterator= elements.iterator(); iterator.hasNext();) {
-			Object element= iterator.next();
+		for (Object element : elements) {
 			if (element instanceof IWorkingSet && isValidWorkingSet((IWorkingSet) element)) {
 				result.add((IWorkingSet) element);
 			}
@@ -1433,6 +1845,4 @@ public class NewJavaProjectWizardPageOne extends WizardPage {
 
 		return true;
 	}
-
-
 }

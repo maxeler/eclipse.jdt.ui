@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -78,9 +81,7 @@ class PackageViewerWrapper extends StructuredViewer {
 	private void transferFilters(StructuredViewer oldViewer) {
 		//set filters
 		if (oldViewer != null) {
-			ViewerFilter[] filters= oldViewer.getFilters();
-			for (int i= 0; i < filters.length; i++) {
-				ViewerFilter filter= filters[i];
+			for (ViewerFilter filter : oldViewer.getFilters()) {
 				fViewer.addFilter(filter);
 			}
 		}
@@ -88,25 +89,18 @@ class PackageViewerWrapper extends StructuredViewer {
 
 	private void transferListeners() {
 
-		Object[] listeners= fPostSelectionChangedListenerList.getListeners();
-		for (int i= 0; i < listeners.length; i++) {
-			Object object= listeners[i];
+		for (Object object : fPostSelectionChangedListenerList.getListeners()) {
 			ISelectionChangedListener listener= (ISelectionChangedListener)object;
 			fViewer.addPostSelectionChangedListener(listener);
 		}
 
-		listeners= fSelectionChangedListenerList.getListeners();
-		for (int i= 0; i < listeners.length; i++) {
-			Object object= listeners[i];
+		for (Object object : fSelectionChangedListenerList.getListeners()) {
 			ISelectionChangedListener listener= (ISelectionChangedListener)object;
 			fViewer.addSelectionChangedListener(listener);
 		}
 
 		// Add all other listeners
-		listeners= fListenerList.getListeners();
-		for (int i= 0; i < listeners.length; i++) {
-			Object object= listeners[i];
-
+		for (Object object : fListenerList.getListeners()) {
 			if (object instanceof IOpenListener) {
 				IOpenListener listener= (IOpenListener) object;
 				addOpenListener(listener);

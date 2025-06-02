@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2007, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2007, 2019 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -21,6 +24,7 @@ import org.eclipse.jdt.core.CompletionContext;
 
 import org.eclipse.jdt.internal.corext.template.java.JavaContextType;
 import org.eclipse.jdt.internal.corext.template.java.JavaDocContextType;
+import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 
 import org.eclipse.jdt.ui.text.IJavaPartitions;
 import org.eclipse.jdt.ui.text.java.JavaContentAssistInvocationContext;
@@ -39,6 +43,8 @@ public class TemplateCompletionProposalComputer extends AbstractTemplateCompleti
 	private final TemplateEngine fJavaTemplateEngine;
 	private final TemplateEngine fJavaStatementsTemplateEngine;
 	private final TemplateEngine fJavaMembersTemplateEngine;
+	private final TemplateEngine fJavaModuleTemplateEngine;
+	private final TemplateEngine fJavaEmptyTemplateEngine;
 
 	private final TemplateEngine fJavadocTemplateEngine;
 
@@ -48,6 +54,8 @@ public class TemplateCompletionProposalComputer extends AbstractTemplateCompleti
 		fJavaMembersTemplateEngine= createTemplateEngine(templateContextRegistry, JavaContextType.ID_MEMBERS);
 		fJavaStatementsTemplateEngine= createTemplateEngine(templateContextRegistry, JavaContextType.ID_STATEMENTS);
 		fJavadocTemplateEngine= createTemplateEngine(templateContextRegistry, JavaDocContextType.ID);
+		fJavaModuleTemplateEngine= createTemplateEngine(templateContextRegistry, JavaContextType.ID_MODULE);
+		fJavaEmptyTemplateEngine= createTemplateEngine(templateContextRegistry, JavaContextType.ID_EMPTY);
 	}
 
 	private static TemplateEngine createTemplateEngine(ContextTypeRegistry templateContextRegistry, String contextTypeId) {
@@ -60,7 +68,7 @@ public class TemplateCompletionProposalComputer extends AbstractTemplateCompleti
 	protected TemplateEngine computeCompletionEngine(JavaContentAssistInvocationContext context) {
 		try {
 			String partition= TextUtilities.getContentType(context.getDocument(), IJavaPartitions.JAVA_PARTITIONING, context.getInvocationOffset(), true);
-			if (partition.equals(IJavaPartitions.JAVA_DOC))
+			if (IJavaPartitions.JAVA_DOC.equals(partition))
 				return fJavadocTemplateEngine;
 			else {
 				CompletionContext coreContext= context.getCoreContext();
@@ -73,7 +81,13 @@ public class TemplateCompletionProposalComputer extends AbstractTemplateCompleti
 						return fJavaStatementsTemplateEngine;
 					}
 				}
-				return fJavaTemplateEngine;
+				if (JavaModelUtil.MODULE_INFO_JAVA.equals(context.getCompilationUnit().getElementName())) {
+					return fJavaModuleTemplateEngine;
+				} else if (context.getDocument().get().trim().length() == 0) {
+					return fJavaEmptyTemplateEngine;
+				} else {
+					return fJavaTemplateEngine;
+				}
 			}
 		} catch (BadLocationException x) {
 			return null;

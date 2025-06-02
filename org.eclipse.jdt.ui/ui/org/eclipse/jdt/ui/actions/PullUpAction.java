@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,7 +15,6 @@ package org.eclipse.jdt.ui.actions;
 
 import java.util.Arrays;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.Set;
 
 import org.eclipse.jface.dialogs.MessageDialog;
@@ -70,12 +72,11 @@ public class PullUpAction extends SelectionDispatchAction {
 				JavaPlugin.log(exception);
 			}
 		}
-		for (Iterator<?> iter= selection.iterator(); iter.hasNext();) {
-			if (!(iter.next() instanceof IMember))
+		for (Object name : selection) {
+			if (!(name instanceof IMember))
 				return null;
 		}
-		Set<Object> memberSet= new HashSet<>();
-		memberSet.addAll(Arrays.asList(selection.toArray()));
+		Set<Object> memberSet= new HashSet<>(Arrays.asList(selection.toArray()));
 		return memberSet.toArray(new IMember[memberSet.size()]);
 	}
 
@@ -164,7 +165,7 @@ public class PullUpAction extends SelectionDispatchAction {
 
 	/**
 	 * Note: This method is for internal use only. Clients should not call this method.
-	 * 
+	 *
 	 * @param selection the Java text selection
 	 * @noreference This method is not intended to be referenced by clients.
 	 */

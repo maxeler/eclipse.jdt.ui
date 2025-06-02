@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2022 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -28,6 +31,7 @@ import org.eclipse.jface.operation.IRunnableContext;
 import org.eclipse.ui.IEditorInput;
 import org.eclipse.ui.IEditorPart;
 import org.eclipse.ui.PartInitException;
+import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.dialogs.SelectionDialog;
 
 import org.eclipse.ui.texteditor.IDocumentProvider;
@@ -39,6 +43,7 @@ import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.ISourceReference;
 import org.eclipse.jdt.core.ITypeRoot;
+import org.eclipse.jdt.core.IWorkingCopy;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
 import org.eclipse.jdt.core.search.IJavaSearchConstants;
@@ -158,6 +163,30 @@ public final class JavaUI {
 	public static final String ID_SNIPPET_EDITOR= 		"org.eclipse.jdt.ui.SnippetEditor"; //$NON-NLS-1$
 
 	/**
+	 * The editor part id of the module-info.java editor (value
+	 * <code>"org.eclipse.jdt.ui.ModuleInfoEditor"</code>).
+	 *
+	 * @since 3.14
+	 */
+	public static final String ID_MODULE_INFO_EDITOR= 	"org.eclipse.jdt.ui.ModuleInfoEditor"; //$NON-NLS-1$
+
+	/**
+	 * The editor part id of the module-info.class editor (value
+	 * <code>"org.eclipse.jdt.ui.ModuleInfoClassFileEditor"</code>).
+	 *
+	 * @since 3.14
+	 */
+	public static final String ID_MODULE_INFO_CF_EDITOR= "org.eclipse.jdt.ui.ModuleInfoClassFileEditor"; //$NON-NLS-1$
+
+	/**
+	 * The editor part id of the module-info.class editor with no source (value
+	 * <code>"org.eclipse.jdt.ui.ModuleInfoClassFileEditorNoSource"</code>).
+	 *
+	 * @since 3.14
+	 */
+	public static final String ID_MODULE_INFO_CF_EDITOR_NO_SOURCE= "org.eclipse.jdt.ui.ModuleInfoClassFileEditorNoSource"; //$NON-NLS-1$
+
+	/**
 	 * The view part id of the Packages view
 	 * (value <code>"org.eclipse.jdt.ui.PackageExplorer"</code>).
 	 * <p>
@@ -215,7 +244,7 @@ public final class JavaUI {
 	 *
 	 * @since 2.0
 	 */
-	public static String ID_BROWSING_PERSPECTIVE= "org.eclipse.jdt.ui.JavaBrowsingPerspective"; //$NON-NLS-1$
+	public static final String ID_BROWSING_PERSPECTIVE= "org.eclipse.jdt.ui.JavaBrowsingPerspective"; //$NON-NLS-1$
 
 	/**
 	 * The view part id of the Java Browsing Projects view
@@ -223,7 +252,7 @@ public final class JavaUI {
 	 *
 	 * @since 2.0
 	 */
-	public static String ID_PROJECTS_VIEW= "org.eclipse.jdt.ui.ProjectsView"; //$NON-NLS-1$
+	public static final String ID_PROJECTS_VIEW= "org.eclipse.jdt.ui.ProjectsView"; //$NON-NLS-1$
 
 	/**
 	 * The view part id of the Java Browsing Packages view
@@ -231,7 +260,7 @@ public final class JavaUI {
 	 *
 	 * @since 2.0
 	 */
-	public static String ID_PACKAGES_VIEW= "org.eclipse.jdt.ui.PackagesView"; //$NON-NLS-1$
+	public static final String ID_PACKAGES_VIEW= "org.eclipse.jdt.ui.PackagesView"; //$NON-NLS-1$
 
 	/**
 	 * The view part id of the Java Browsing Types view
@@ -239,7 +268,7 @@ public final class JavaUI {
 	 *
 	 * @since 2.0
 	 */
-	public static String ID_TYPES_VIEW= "org.eclipse.jdt.ui.TypesView"; //$NON-NLS-1$
+	public static final String ID_TYPES_VIEW= "org.eclipse.jdt.ui.TypesView"; //$NON-NLS-1$
 
 	/**
 	 * The view part id of the Java Browsing Members view
@@ -247,7 +276,7 @@ public final class JavaUI {
 	 *
 	 * @since 2.0
 	 */
-	public static String ID_MEMBERS_VIEW= "org.eclipse.jdt.ui.MembersView"; //$NON-NLS-1$
+	public static final String ID_MEMBERS_VIEW= "org.eclipse.jdt.ui.MembersView"; //$NON-NLS-1$
 
 
 	/**
@@ -268,11 +297,21 @@ public final class JavaUI {
 
 
 	/**
+	 * @since 3.15
+	 */
+	public static final String ID_COMPILER_COMPLIANCE_PROPERTY_PAGE= "org.eclipse.jdt.ui.propertyPages.CompliancePreferencePage"; //$NON-NLS-1$
+
+	/**
+	 * @since 3.15
+	 */
+	public static final String ID_JAVA_BUILD_PREFERENCE_PROPERTY_PAGE= "org.eclipse.jdt.ui.propertyPages.JavaBuildPreferencePage"; //$NON-NLS-1$
+
+	/**
 	 * The class org.eclipse.debug.core.model.IProcess allows attaching String properties to
 	 * processes. The Java UI contributes a property page for IProcess that will show the contents
 	 * of the property with this key. The intent of this property is to show the command line a
 	 * process was launched with.
-	 * 
+	 *
 	 * @deprecated As of 1.0
 	 */
 	@Deprecated
@@ -336,11 +375,9 @@ public final class JavaUI {
 			consideredRoots= Arrays.asList(roots);
 		} else {
 			consideredRoots= new ArrayList<>(roots.length);
-			for (int i= 0; i < roots.length; i++) {
-				IPackageFragmentRoot root= roots[i];
+			for (IPackageFragmentRoot root : roots) {
 				if (root.getKind() != IPackageFragmentRoot.K_BINARY)
 					consideredRoots.add(root);
-
 			}
 		}
 
@@ -376,11 +413,53 @@ public final class JavaUI {
 			boolean multipleSelection, boolean removeDuplicates, String filter) {
 
 		int flag= removeDuplicates ? PackageSelectionDialog.F_REMOVE_DUPLICATES : 0;
-		PackageSelectionDialog dialog= new PackageSelectionDialog(parent, context, flag, scope);
+		return createPackageDialog(parent, context, scope, multipleSelection, flag, filter);
+	}
+
+	/**
+	 * Creates a selection dialog that lists all packages of the given Java search scope.
+	 * The caller is responsible for opening the dialog with <code>Window.open</code>,
+	 * and subsequently extracting the selected package (of type
+	 * <code>IPackageFragment</code>) via <code>SelectionDialog.getResult</code>.
+	 *
+	 * @param parent the parent shell of the dialog to be created
+	 * @param context the runnable context to run the search in
+	 * @param scope the scope defining the available packages.
+	 * @param multipleSelection true if multiple selection is allowed
+	 * @param flags a combination of <code>PackageSelectionDialog.F_REMOVE_DUPLICATES</code>, <code>PackageSelectionDialog.F_SHOW_PARENTS</code>,
+	 *  <code>PackageSelectionDialog.F_HIDE_DEFAULT_PACKAGE</code> and  <code>PackageSelectionDialog.F_HIDE_EMPTY_INNER</code>
+	 * @param filter the initial pattern to filter the set of packages. For example "com" shows
+	 * all packages starting with "com". The meta character '?' representing any character and
+	 * '*' representing any string are supported. Clients can pass an empty string if no filtering
+	 * is required.
+	 * @return a new selection dialog
+	 *
+	 * @since 3.26
+	 */
+	public static SelectionDialog createPackageDialog(Shell parent, IRunnableContext context, IJavaSearchScope scope, boolean multipleSelection, int flags, String filter) {
+		PackageSelectionDialog dialog= new PackageSelectionDialog(parent, context, flags, scope);
 		dialog.setFilter(filter);
 		dialog.setIgnoreCase(false);
 		dialog.setMultipleSelection(multipleSelection);
 		return dialog;
+	}
+
+	/**
+	 * Creates a selection dialog that lists all packages of all the Java projects.
+	 *
+	 * @since 3.26
+	 * @param shell the parent shell of the dialog to be created
+	 * @param multipleSelection true if multiple selection is allowed
+	 * @param flags a combination of <code>PackageSelectionDialog.F_REMOVE_DUPLICATES</code>, <code>PackageSelectionDialog.F_SHOW_PARENTS</code>,
+	 *  <code>PackageSelectionDialog.F_HIDE_DEFAULT_PACKAGE</code> and  <code>PackageSelectionDialog.F_HIDE_EMPTY_INNER</code>
+	 * @param filter the initial pattern to filter the set of packages. For example "com" shows
+	 * all packages starting with "com". The meta character '?' representing any character and
+	 * '*' representing any string are supported. Clients can pass an empty string if no filtering
+	 * is required.
+	 * @return a new selection dialog
+	 */
+	public static SelectionDialog createPackageDialog(Shell shell, boolean multipleSelection, int flags, String filter) {
+		return createPackageDialog(shell, PlatformUI.getWorkbench().getProgressService(), SearchEngine.createWorkspaceScope(), multipleSelection, flags, filter);
 	}
 
 	/**
@@ -578,25 +657,33 @@ public final class JavaUI {
 	public static SelectionDialog createTypeDialog(Shell parent, IRunnableContext context, IJavaSearchScope scope, int style,
 			boolean multipleSelection, String filter, TypeSelectionExtension extension) throws JavaModelException {
 		int elementKinds= 0;
-		if (style == IJavaElementSearchConstants.CONSIDER_ALL_TYPES) {
+		switch (style) {
+		case IJavaElementSearchConstants.CONSIDER_ALL_TYPES:
 			elementKinds= IJavaSearchConstants.TYPE;
-		} else if (style == IJavaElementSearchConstants.CONSIDER_INTERFACES) {
+			break;
+		case IJavaElementSearchConstants.CONSIDER_INTERFACES:
 			elementKinds= IJavaSearchConstants.INTERFACE;
-		} else if (style == IJavaElementSearchConstants.CONSIDER_CLASSES) {
+			break;
+		case IJavaElementSearchConstants.CONSIDER_CLASSES:
 			elementKinds= IJavaSearchConstants.CLASS;
-		} else if (style == IJavaElementSearchConstants.CONSIDER_ANNOTATION_TYPES) {
+			break;
+		case IJavaElementSearchConstants.CONSIDER_ANNOTATION_TYPES:
 			elementKinds= IJavaSearchConstants.ANNOTATION_TYPE;
-		} else if (style == IJavaElementSearchConstants.CONSIDER_ENUMS) {
+			break;
+		case IJavaElementSearchConstants.CONSIDER_ENUMS:
 			elementKinds= IJavaSearchConstants.ENUM;
-		} else if (style == IJavaElementSearchConstants.CONSIDER_CLASSES_AND_INTERFACES) {
+			break;
+		case IJavaElementSearchConstants.CONSIDER_CLASSES_AND_INTERFACES:
+		case DEPRECATED_CONSIDER_TYPES:
 			elementKinds= IJavaSearchConstants.CLASS_AND_INTERFACE;
-		} else if (style == IJavaElementSearchConstants.CONSIDER_CLASSES_AND_ENUMS) {
+			break;
+		case IJavaElementSearchConstants.CONSIDER_CLASSES_AND_ENUMS:
 			elementKinds= IJavaSearchConstants.CLASS_AND_ENUM;
-		} else if (style == DEPRECATED_CONSIDER_TYPES) {
-			elementKinds= IJavaSearchConstants.CLASS_AND_INTERFACE;
-		} else if (style == IJavaElementSearchConstants.CONSIDER_INTERFACES_AND_ANNOTATIONS) {
+			break;
+		case IJavaElementSearchConstants.CONSIDER_INTERFACES_AND_ANNOTATIONS:
 			elementKinds= IJavaSearchConstants.INTERFACE_AND_ANNOTATION;
-		} else {
+			break;
+		default:
 			throw new IllegalArgumentException("Invalid style constant."); //$NON-NLS-1$
 		}
 		FilteredTypesSelectionDialog dialog= new FilteredTypesSelectionDialog(parent, multipleSelection,
@@ -817,8 +904,7 @@ public final class JavaUI {
 	public static org.eclipse.jdt.core.IWorkingCopy[] getSharedWorkingCopiesOnClasspath() {
 		org.eclipse.jdt.core.IWorkingCopy[] wcs= getSharedWorkingCopies();
 		List<org.eclipse.jdt.core.IWorkingCopy> result= new ArrayList<>(wcs.length);
-		for (int i = 0; i < wcs.length; i++) {
-			org.eclipse.jdt.core.IWorkingCopy wc= wcs[i];
+		for (IWorkingCopy wc : wcs) {
 			if (wc instanceof IJavaElement) {
 				IJavaElement je= (IJavaElement)wc;
 				if (je.getJavaProject().isOnClasspath(je)) {

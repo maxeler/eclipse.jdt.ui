@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,9 +14,12 @@
 
 package org.eclipse.jdt.ui.tests.search;
 
-import junit.framework.Test;
-import junit.framework.TestCase;
-import junit.framework.TestSuite;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
+
+import org.eclipse.jdt.ui.tests.core.rules.JUnitSourceSetup;
 
 /**
  * This class is a wrapper for {@link org.eclipse.jdt.ui.tests.search.TreeContentProviderTest}
@@ -22,54 +28,41 @@ import junit.framework.TestSuite;
  *
  * @since 3.1
  */
-public class TreeContentProviderTestWrapper extends TestCase {
-
-	private static final Class<TreeContentProviderTestWrapper> THIS= TreeContentProviderTestWrapper.class;
+public class TreeContentProviderTestWrapper {
 
 	TreeContentProviderTest fTest;
-	private String fName;
 
-	public static Test suite() {
-		return setUpTest(new TestSuite(THIS));
-	}
+	@Rule
+	public JUnitSourceSetup projectSetup = new JUnitSourceSetup();
 
-	public static Test setUpTest(Test test) {
-		return new JUnitSourceSetup(test);
-	}
-
-	public TreeContentProviderTestWrapper(String name) {
-		super(name);
-		fName= name;
-	}
-
-	@Override
-	protected void setUp() throws Exception {
-		fTest= new TreeContentProviderTest(fName);
+	@Before
+	public void setUp() throws Exception {
+		fTest= new TreeContentProviderTest();
 		fTest.setUp();
 	}
 
-
-	/*
-	 * @see junit.framework.TestCase#tearDown()
-	 * @since 3.1
-	 */
-	@Override
-	protected void tearDown() throws Exception {
+	@After
+	public void tearDown() throws Exception {
 		fTest.tearDown();
 		fTest= null;
 	}
+
+	@Test
 	public void testSimpleAdd() throws Exception {
 		fTest.testSimpleAdd();
 	}
 
+	@Test
 	public void testRemove() throws Exception {
 		fTest.testRemove();
 	}
 
+	@Test
 	public void testRemoveParentFirst() throws Exception {
 		fTest.testRemoveParentFirst();
 	}
 
+	@Test
 	public void testRemoveParentLast() throws Exception {
 		fTest.testRemoveParentLast();
 	}

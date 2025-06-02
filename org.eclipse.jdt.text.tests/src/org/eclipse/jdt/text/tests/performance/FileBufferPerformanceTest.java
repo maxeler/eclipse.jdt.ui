@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2007, 2010 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,8 +14,6 @@
 package org.eclipse.jdt.text.tests.performance;
 
 import java.io.File;
-
-import junit.framework.Test;
 
 import org.eclipse.test.performance.PerformanceMeter;
 
@@ -30,12 +31,15 @@ import org.eclipse.core.filebuffers.ITextFileBufferManager;
 import org.eclipse.core.filebuffers.LocationKind;
 import org.eclipse.core.filebuffers.tests.ResourceHelper;
 
+import junit.framework.Test;
+
 
 /**
  * Performance tests for file buffers.
  *
  * @since 3.3
  */
+@SuppressWarnings("restriction") // org.eclipse.core.filebuffers.tests
 public class FileBufferPerformanceTest extends TextPerformanceTestCase2 {
 
 	private static final int LONG_REPEAT_COUNT= 1000000;
@@ -65,7 +69,7 @@ public class FileBufferPerformanceTest extends TextPerformanceTestCase2 {
 		ITextFileBuffer buffer= fManager.getTextFileBuffer(fPath, LocationKind.NORMALIZE);
 		fTempFile= File.createTempFile("measureGetOldExternal", "txt");
 		fTempFilePath= new Path(fTempFile.getAbsolutePath());
-		assertTrue(buffer == null);
+		assertNull(buffer);
 	}
 
 	@Override

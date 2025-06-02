@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2018 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -19,6 +22,7 @@ import org.eclipse.core.runtime.preferences.DefaultScope;
 import org.eclipse.core.runtime.preferences.IEclipsePreferences;
 import org.eclipse.core.runtime.preferences.IScopeContext;
 
+import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.formatter.DefaultCodeFormatterConstants;
 
@@ -36,15 +40,14 @@ public class FormatterProfileManager extends ProfileManager {
 	public final static String DEFAULT_PROFILE= ECLIPSE_PROFILE;
 
 	private final static KeySet[] KEY_SETS= new KeySet[] {
-		new KeySet(JavaCore.PLUGIN_ID, new ArrayList<String>(DefaultCodeFormatterConstants.getJavaConventionsSettings().keySet())),
+		new KeySet(JavaCore.PLUGIN_ID, new ArrayList<>(DefaultCodeFormatterConstants.getJavaConventionsSettings().keySet())),
 		new KeySet(JavaUI.ID_PLUGIN, Collections.<String>emptyList())
 	};
 
 	private final static String PROFILE_KEY= PreferenceConstants.FORMATTER_PROFILE;
-	private final static String FORMATTER_SETTINGS_VERSION= "formatter_settings_version";  //$NON-NLS-1$
 
 	public FormatterProfileManager(List<Profile> profiles, IScopeContext context, PreferencesAccess preferencesAccess, IProfileVersioner profileVersioner) {
-	    super(addBuiltinProfiles(profiles, profileVersioner), context, preferencesAccess, profileVersioner, KEY_SETS, PROFILE_KEY, FORMATTER_SETTINGS_VERSION);
+	    super(addBuiltinProfiles(profiles, profileVersioner), context, preferencesAccess, profileVersioner, KEY_SETS, PROFILE_KEY, FormatterProfileManagerCore.FORMATTER_SETTINGS_VERSION);
     }
 
 	private static List<Profile> addBuiltinProfiles(List<Profile> profiles, IProfileVersioner profileVersioner) {
@@ -64,30 +67,21 @@ public class FormatterProfileManager extends ProfileManager {
 	 * @return Returns the settings for the default profile.
 	 */
 	public static Map<String, String> getEclipse21Settings() {
-		final Map<String, String> options= DefaultCodeFormatterConstants.getEclipse21Settings();
-
-		ProfileVersioner.setLatestCompliance(options);
-		return options;
+		return DefaultCodeFormatterConstants.getEclipse21Settings();
 	}
 
 	/**
 	 * @return Returns the settings for the new eclipse profile.
 	 */
 	public static Map<String, String> getEclipseSettings() {
-		final Map<String, String> options= DefaultCodeFormatterConstants.getEclipseDefaultSettings();
-
-		ProfileVersioner.setLatestCompliance(options);
-		return options;
+		return DefaultCodeFormatterConstants.getEclipseDefaultSettings();
 	}
 
 	/**
 	 * @return Returns the settings for the Java Conventions profile.
 	 */
 	public static Map<String, String> getJavaSettings() {
-		final Map<String, String> options= DefaultCodeFormatterConstants.getJavaConventionsSettings();
-
-		ProfileVersioner.setLatestCompliance(options);
-		return options;
+		return DefaultCodeFormatterConstants.getJavaConventionsSettings();
 	}
 
 	/**
@@ -97,6 +91,9 @@ public class FormatterProfileManager extends ProfileManager {
 		return getEclipseSettings();
 	}
 
+	public static Map<String, String> getProjectSettings(IJavaProject javaProject) {
+		return FormatterProfileManagerCore.getProjectSettings(javaProject);
+	}
 
 	@Override
 	protected String getSelectedProfileId(IScopeContext instanceScope) {

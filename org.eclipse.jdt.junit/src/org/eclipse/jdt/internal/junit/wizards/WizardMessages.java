@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2010 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2025 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -22,10 +25,10 @@ public final class WizardMessages extends NLS {
 	}
 
 	public static String NewTestCaseWizardPageOne__error_junit4NotOnbuildpath;
-	public static String NewTestCaseWizardPageOne_error_java5required;
+	public static String NewTestCaseWizardPageOne__error_junit5NotOnbuildpath;
 	public static String NewTestCaseWizardPageOne_junit3_radio_label;
 	public static String NewTestCaseWizardPageOne_junit4_radio_label;
-	public static String NewTestCaseWizardPageOne_linkedtext_java5required;
+	public static String NewTestCaseWizardPageOne_junit5_radio_label;
 	public static String NewTestCaseWizardPageOne_methodStub_setUpBeforeClass;
 	public static String NewTestCaseWizardPageOne_methodStub_tearDownAfterClass;
 	public static String NewTestCaseWizardPageOne_not_yet_implemented_string;
@@ -53,6 +56,7 @@ public final class WizardMessages extends NLS {
 	public static String NewTestCaseWizardPageOne_warning_class_to_test_is_interface;
 	public static String NewTestCaseCreationWizard_fix_selection_junit3_description;
 	public static String NewTestCaseCreationWizard_fix_selection_junit4_description;
+	public static String NewTestCaseCreationWizard_fix_selection_junit5_description;
 	public static String NewTestCaseCreationWizard_fix_selection_open_build_path_dialog;
 	public static String NewTestCaseCreationWizard_fix_selection_invoke_fix;
 	public static String NewTestCaseCreationWizard_create_progress;
@@ -87,11 +91,13 @@ public final class WizardMessages extends NLS {
 	public static String NewTestSuiteWizPage_typeName_error_name_name_discouraged;
 	public static String NewTestSuiteWizPage_typeName_warning_already_exists;
 	public static String NewTestSuiteWizPage_typeName_warning_already_exists_junit4;
+	public static String NewTestSuiteWizPage_typeName_warning_already_exists_junit5;
 	public static String NewTestSuiteWizPage_typeName_error_filtered;
 	public static String NewTestSuiteWizPage_cannotUpdateDialog_title;
 	public static String NewTestSuiteWizPage_cannotUpdateDialog_message;
 	public static String NewTestClassWizPage_junit3_radio_label;
 	public static String NewTestClassWizPage_junit4_radio_label;
+	public static String NewTestClassWizPage_junit5_radio_label;
 	public static String NewTestClassWizPage_treeCaption_classSelected;
 	public static String NewTestClassWizPage_treeCaption_classesSelected;
 	public static String NewTestSuiteCreationWizardPage_infinite_recursion;
@@ -104,6 +110,8 @@ public final class WizardMessages extends NLS {
 	public static String UpdateAllTests_cannotUpdate_errorDialog_message;
 	public static String UpdateAllTests_cannotFind_annotation_errorDialog_message;
 	public static String UpdateAllTests_cannotFind_annotation_errorDialog_title;
+	public static String UpdateAllTests_cannotFind_annotation5_errorDialog_message;
+	public static String UpdateAllTests_cannotFind_annotation5_errorDialog_title;
 	public static String UpdateAllTests_cannotFind_errorDialog_title;
 	public static String UpdateAllTests_cannotFind_errorDialog_message;
 	public static String NewJUnitWizard_op_error_title;
@@ -113,6 +121,14 @@ public final class WizardMessages extends NLS {
 	public static String UpdateTestSuite_error;
 	public static String UpdateTestSuite_update;
 	public static String UpdateTestSuite_could_not_update;
+	public static String NewJ4TestCaseWizardPageOne_methodStub_setUpBeforeClass;
+	public static String NewJ4TestCaseWizardPageOne_methodStub_tearDownAfterClass;
+	public static String NewJ4TestCaseWizardPageOne_methodStub_setUp;
+	public static String NewJ4TestCaseWizardPageOne_methodStub_tearDown;
+	public static String NewJ5TestCaseWizardPageOne_methodStub_setUpBeforeClass;
+	public static String NewJ5TestCaseWizardPageOne_methodStub_tearDownAfterClass;
+	public static String NewJ5TestCaseWizardPageOne_methodStub_setUp;
+	public static String NewJ5TestCaseWizardPageOne_methodStub_tearDown;
 
 	static {
 		NLS.initializeMessages(BUNDLE_NAME, WizardMessages.class);

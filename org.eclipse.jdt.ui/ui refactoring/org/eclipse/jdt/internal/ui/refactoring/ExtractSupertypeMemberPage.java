@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2006, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -18,8 +21,6 @@ import java.util.LinkedList;
 import java.util.Set;
 
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.events.ModifyEvent;
-import org.eclipse.swt.events.ModifyListener;
 import org.eclipse.swt.events.SelectionAdapter;
 import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.graphics.Image;
@@ -33,19 +34,13 @@ import org.eclipse.swt.widgets.Shell;
 import org.eclipse.swt.widgets.Text;
 
 import org.eclipse.core.runtime.Assert;
-import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.OperationCanceledException;
 
 import org.eclipse.jface.dialogs.Dialog;
-import org.eclipse.jface.operation.IRunnableWithProgress;
 import org.eclipse.jface.viewers.ArrayContentProvider;
-import org.eclipse.jface.viewers.DoubleClickEvent;
-import org.eclipse.jface.viewers.IDoubleClickListener;
 import org.eclipse.jface.viewers.ILabelProvider;
-import org.eclipse.jface.viewers.ISelectionChangedListener;
 import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.jface.viewers.ITableLabelProvider;
-import org.eclipse.jface.viewers.SelectionChangedEvent;
 import org.eclipse.jface.viewers.StructuredSelection;
 import org.eclipse.jface.viewers.TableViewer;
 import org.eclipse.jface.viewers.Viewer;
@@ -58,7 +53,6 @@ import org.eclipse.ui.dialogs.SelectionDialog;
 import org.eclipse.ltk.core.refactoring.RefactoringStatus;
 
 import org.eclipse.jdt.core.IType;
-import org.eclipse.jdt.core.JavaModelException;
 
 import org.eclipse.jdt.internal.corext.refactoring.structure.ExtractSupertypeProcessor;
 
@@ -111,20 +105,12 @@ public final class ExtractSupertypeMemberPage extends PullUpMemberPage {
 			createMessageArea(control);
 			fViewer= new TableViewer(control, SWT.MULTI | SWT.H_SCROLL | SWT.V_SCROLL | SWT.BORDER);
 			fViewer.setLabelProvider(createLabelProvider());
-			fViewer.setContentProvider(new ArrayContentProvider());
+			fViewer.setContentProvider(ArrayContentProvider.getInstance());
 			fViewer.setComparator(new SupertypeSelectionViewerSorter());
-			fViewer.addSelectionChangedListener(new ISelectionChangedListener() {
-				@Override
-				public void selectionChanged(final SelectionChangedEvent event) {
-					performSelectionChanged(((IStructuredSelection) fViewer.getSelection()).toArray());
-				}
-			});
-			fViewer.addDoubleClickListener(new IDoubleClickListener() {
-				@Override
-				public void doubleClick(final DoubleClickEvent event) {
-					performSelectionChanged(((IStructuredSelection) fViewer.getSelection()).toArray());
-					close();
-				}
+			fViewer.addSelectionChangedListener(event -> performSelectionChanged(((IStructuredSelection) fViewer.getSelection()).toArray()));
+			fViewer.addDoubleClickListener(event -> {
+				performSelectionChanged(((IStructuredSelection) fViewer.getSelection()).toArray());
+				close();
 			});
 			final GridData data= new GridData(GridData.FILL_BOTH);
 			data.heightHint= convertHeightInCharsToPixels(15);
@@ -249,15 +235,11 @@ public final class ExtractSupertypeMemberPage extends PullUpMemberPage {
 		if (fCandidateTypes != null && fCandidateTypes.length > 0)
 			return;
 		try {
-			getWizard().getContainer().run(true, true, new IRunnableWithProgress() {
-
-				@Override
-				public void run(final IProgressMonitor monitor) throws InvocationTargetException {
-					try {
-						fCandidateTypes= getProcessor().getCandidateTypes(new RefactoringStatus(), monitor);
-					} finally {
-						monitor.done();
-					}
+			getWizard().getContainer().run(true, true, monitor -> {
+				try {
+					fCandidateTypes= getProcessor().getCandidateTypes(new RefactoringStatus(), monitor);
+				} finally {
+					monitor.done();
 				}
 			});
 		} catch (InvocationTargetException exception) {
@@ -300,8 +282,7 @@ public final class ExtractSupertypeMemberPage extends PullUpMemberPage {
 				final LinkedList<IType> list= new LinkedList<>(Arrays.asList(fCandidateTypes));
 				for (final Iterator<IType> outer= list.iterator(); outer.hasNext();) {
 					final IType first= outer.next();
-					for (final Iterator<IType> inner= fTypesToExtract.iterator(); inner.hasNext();) {
-						final IType second= inner.next();
+					for (IType second : fTypesToExtract) {
 						if (second.getFullyQualifiedName().equals(first.getFullyQualifiedName()))
 							outer.remove();
 					}
@@ -313,8 +294,8 @@ public final class ExtractSupertypeMemberPage extends PullUpMemberPage {
 				if (result == Window.OK) {
 					final Object[] objects= dialog.getResult();
 					if (objects != null && objects.length > 0) {
-						for (int index= 0; index < objects.length; index++) {
-							fTypesToExtract.add((IType) objects[index]);
+						for (Object object : objects) {
+							fTypesToExtract.add((IType) object);
 						}
 						fTableViewer.setInput(fTypesToExtract.toArray());
 						handleTypesChanged();
@@ -335,8 +316,7 @@ public final class ExtractSupertypeMemberPage extends PullUpMemberPage {
 				final IStructuredSelection selection= (IStructuredSelection) fTableViewer.getSelection();
 				if (!selection.isEmpty()) {
 					final IType declaring= getDeclaringType();
-					for (final Iterator<?> iterator= selection.iterator(); iterator.hasNext();) {
-						final Object element= iterator.next();
+					for (Object element : selection) {
 						if (!declaring.equals(element))
 							fTypesToExtract.remove(element);
 					}
@@ -345,23 +325,19 @@ public final class ExtractSupertypeMemberPage extends PullUpMemberPage {
 				}
 			}
 		});
-		fTableViewer.addSelectionChangedListener(new ISelectionChangedListener() {
-
-			@Override
-			public void selectionChanged(final SelectionChangedEvent event) {
-				final IStructuredSelection selection= (IStructuredSelection) fTableViewer.getSelection();
-				if (selection.isEmpty()) {
+		fTableViewer.addSelectionChangedListener(event -> {
+			final IStructuredSelection selection= (IStructuredSelection) fTableViewer.getSelection();
+			if (selection.isEmpty()) {
+				removeButton.setEnabled(false);
+				return;
+			} else {
+				final Object[] elements= selection.toArray();
+				if (elements.length == 1 && elements[0].equals(getDeclaringType())) {
 					removeButton.setEnabled(false);
 					return;
-				} else {
-					final Object[] elements= selection.toArray();
-					if (elements.length == 1 && elements[0].equals(getDeclaringType())) {
-						removeButton.setEnabled(false);
-						return;
-					}
 				}
-				removeButton.setEnabled(true);
 			}
+			removeButton.setEnabled(true);
 		});
 	}
 
@@ -391,11 +367,7 @@ public final class ExtractSupertypeMemberPage extends PullUpMemberPage {
 
 	@Override
 	protected void createSuperTypeControl(final Composite parent) {
-		try {
-			createSuperTypeList(parent);
-		} catch (JavaModelException exception) {
-			ExceptionHandler.handle(exception, getShell(), RefactoringMessages.ExtractSupertypeMemberPage_extract_supertype, RefactoringMessages.PullUpInputPage_exception);
-		}
+		createSuperTypeList(parent);
 	}
 
 	/**
@@ -410,13 +382,7 @@ public final class ExtractSupertypeMemberPage extends PullUpMemberPage {
 		label.setLayoutData(new GridData());
 
 		fNameField= new Text(parent, SWT.BORDER);
-		fNameField.addModifyListener(new ModifyListener() {
-
-			@Override
-			public void modifyText(ModifyEvent e) {
-				handleNameChanged(fNameField.getText());
-			}
-		});
+		fNameField.addModifyListener(e -> handleNameChanged(fNameField.getText()));
 		fNameField.setLayoutData(new GridData(GridData.FILL, GridData.CENTER, true, false));
 		TextFieldNavigationHandler.install(fNameField);
 	}
@@ -426,9 +392,8 @@ public final class ExtractSupertypeMemberPage extends PullUpMemberPage {
 	 *
 	 * @param parent
 	 *            the parent control
-	 * @throws JavaModelException
 	 */
-	protected void createSuperTypeList(final Composite parent) throws JavaModelException {
+	protected void createSuperTypeList(final Composite parent) {
 		createSpacer(parent);
 
 		final Label label= new Label(parent, SWT.NONE);
@@ -452,7 +417,7 @@ public final class ExtractSupertypeMemberPage extends PullUpMemberPage {
 		data.heightHint= SWTUtil.getTableHeightHint(fTableViewer.getTable(), 3);
 		fTableViewer.getTable().setLayoutData(data);
 		fTableViewer.setLabelProvider(createLabelProvider());
-		fTableViewer.setContentProvider(new ArrayContentProvider());
+		fTableViewer.setContentProvider(ArrayContentProvider.getInstance());
 		fTableViewer.setComparator(new JavaElementComparator());
 		fTypesToExtract.add(getDeclaringType());
 		fTableViewer.setInput(fTypesToExtract.toArray());

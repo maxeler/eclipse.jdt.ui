@@ -1,20 +1,33 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2018 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.text.tests.spelling;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import java.net.MalformedURLException;
 import java.net.URL;
+import java.nio.charset.Charset;
 import java.util.Iterator;
 import java.util.Locale;
 import java.util.Set;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import org.eclipse.jface.preference.IPreferenceStore;
 
@@ -27,26 +40,17 @@ import org.eclipse.jdt.internal.ui.text.spelling.engine.ISpellCheckEngine;
 import org.eclipse.jdt.internal.ui.text.spelling.engine.ISpellChecker;
 import org.eclipse.jdt.internal.ui.text.spelling.engine.RankedWordProposal;
 
-import junit.framework.Test;
-import junit.framework.TestCase;
-import junit.framework.TestSuite;
 
 
-public class SpellCheckEngineTestCase extends TestCase {
+public class SpellCheckEngineTestCase {
 
 	protected static class TestDictionary extends AbstractSpellDictionary {
 
-		/*
-		 * @see org.eclipse.jdt.ui.text.spelling.engine.ISpellDictionary#addWord(java.lang.String)
-		 */
 		@Override
 		public void addWord(String word) {
 			hashWord(word);
 		}
 
-		/*
-		 * @see org.eclipse.jdt.ui.text.spelling.engine.AbstractSpellDictionary#getURL()
-		 */
 		@Override
 		protected URL getURL() throws MalformedURLException {
 			return getClass().getResource("Dictionary"); //$NON-NLS-1$
@@ -60,10 +64,6 @@ public class SpellCheckEngineTestCase extends TestCase {
 	public static final String SENTENCESTART= "Sentence"; //$NON-NLS-1$
 	public static final String TRUCK= "Truck"; //$NON-NLS-1$
 
-	public static Test suite() {
-		return new TestSuite(SpellCheckEngineTestCase.class);
-	}
-
 	private final TestDictionary fDEDictionary= new TestDictionary();
 	private final ISpellCheckEngine fEngine= SpellCheckEngine.getInstance();
 	private final TestDictionary fGlobalDictionary= new TestDictionary();
@@ -71,9 +71,6 @@ public class SpellCheckEngineTestCase extends TestCase {
 	private final TestDictionary fUKDictionary= new TestDictionary();
 	private final TestDictionary fUSDictionary= new TestDictionary();
 
-	public SpellCheckEngineTestCase(String name) {
-		super(name);
-	}
 
 	protected final boolean contains(Set<RankedWordProposal> words, String word) {
 
@@ -86,12 +83,8 @@ public class SpellCheckEngineTestCase extends TestCase {
 		return false;
 	}
 
-	/*
-	 * @see junit.framework.TestCase#setUp()
-	 */
-	@Override
-	protected void setUp() throws Exception {
-		super.setUp();
+	@BeforeEach
+	public void setUp() throws Exception {
 
 		fUSDictionary.addWord(TRUCK);
 		fUKDictionary.addWord(LORRY);
@@ -104,12 +97,8 @@ public class SpellCheckEngineTestCase extends TestCase {
 		fEngine.registerGlobalDictionary(fGlobalDictionary);
 	}
 
-	/*
-	 * @see junit.framework.TestCase#tearDown()
-	 */
-	@Override
-	protected void tearDown() throws Exception {
-		super.tearDown();
+	@AfterEach
+	public void tearDown() throws Exception {
 
 		fUSDictionary.unload();
 		fUKDictionary.unload();
@@ -122,15 +111,18 @@ public class SpellCheckEngineTestCase extends TestCase {
 		fEngine.unregisterDictionary(fGlobalDictionary);
 	}
 
+	@Test
 	public void testAvailableLocales() {
 		final Set<Locale> result= SpellCheckEngine.getLocalesWithInstalledDictionaries();
 		assertTrue(result.size() >= 0);
 	}
 
+	@Test
 	public void testDefaultLocale() {
-		assertTrue(SpellCheckEngine.getDefaultLocale().equals(Locale.getDefault()));
+		assertEquals(SpellCheckEngine.getDefaultLocale(), Locale.getDefault());
 	}
 
+	@Test
 	public void testDefaultSpellChecker() {
 		fPreferences.setValue(PreferenceConstants.SPELLING_LOCALE, Locale.US.toString());
 		fEngine.unregisterDictionary(fUSDictionary);
@@ -152,6 +144,7 @@ public class SpellCheckEngineTestCase extends TestCase {
 		assertTrue(checker.isCorrect(GLOBAL));
 	}
 
+	@Test
 	public void testDESpellChecker() {
 		fPreferences.setValue(PreferenceConstants.SPELLING_LOCALE, Locale.GERMANY.toString());
 		final ISpellChecker checker= fEngine.getSpellChecker();
@@ -166,6 +159,7 @@ public class SpellCheckEngineTestCase extends TestCase {
 		assertTrue(fGlobalDictionary.isLoaded());
 	}
 
+	@Test
 	public void testIgnoredWord() {
 		fPreferences.setValue(PreferenceConstants.SPELLING_LOCALE, Locale.US.toString());
 		final ISpellChecker checker= fEngine.getSpellChecker();
@@ -178,6 +172,7 @@ public class SpellCheckEngineTestCase extends TestCase {
 		assertFalse(checker.isCorrect(LORRY));
 	}
 
+	@Test
 	public void testUKSpellChecker() {
 		fPreferences.setValue(PreferenceConstants.SPELLING_LOCALE, Locale.UK.toString());
 		final ISpellChecker checker= fEngine.getSpellChecker();
@@ -192,6 +187,7 @@ public class SpellCheckEngineTestCase extends TestCase {
 		assertTrue(fGlobalDictionary.isLoaded());
 	}
 
+	@Test
 	public void testUnknownSpellChecker() {
 		fPreferences.setValue(PreferenceConstants.SPELLING_LOCALE, Locale.CHINA.toString());
 		final ISpellChecker checker= fEngine.getSpellChecker();
@@ -199,14 +195,15 @@ public class SpellCheckEngineTestCase extends TestCase {
 		assertEquals(Locale.CHINA, checker.getLocale());
 	}
 
+	@Test
 	public void testUSSpellChecker() {
 		fPreferences.setValue(PreferenceConstants.SPELLING_LOCALE, Locale.US.toString());
 		final ISpellChecker checker= fEngine.getSpellChecker();
 		assertNotNull(checker);
 
-		System.out.println(System.getProperty("file.encoding"));
+		System.out.println(Charset.defaultCharset().displayName());
 
-		assertTrue(Locale.US.equals(checker.getLocale()));
+		assertEquals(Locale.US, checker.getLocale());
 
 		assertTrue(fUSDictionary.isLoaded());
 		assertTrue(fGlobalDictionary.isLoaded());
@@ -218,6 +215,7 @@ public class SpellCheckEngineTestCase extends TestCase {
 
 	}
 
+	@Test
 	public void testWordProposals() {
 		fPreferences.setValue(PreferenceConstants.SPELLING_LOCALE, Locale.US.toString());
 		final ISpellChecker checker= fEngine.getSpellChecker();
@@ -242,24 +240,24 @@ public class SpellCheckEngineTestCase extends TestCase {
 
 		assertTrue(contains(proposals, SENTENCESTART));
 		assertFalse(contains(proposals, SENTENCECONTENT));
-		assertTrue(proposals.iterator().next().getRank() == - DefaultPhoneticDistanceAlgorithm.COST_CASE);
+		assertEquals(- DefaultPhoneticDistanceAlgorithm.COST_CASE, proposals.iterator().next().getRank());
 
 		fDEDictionary.addWord(SENTENCESTART);
 
 		proposals= checker.getProposals(SENTENCESTART, false);
 		assertTrue(proposals.size() >= 1);
-		assertTrue(proposals.iterator().next().getRank() == 0);
+		assertEquals(0, proposals.iterator().next().getRank());
 
 		proposals= checker.getProposals(SENTENCESTART, true);
 		assertTrue(proposals.size() >= 1);
-		assertTrue(proposals.iterator().next().getRank() == 0);
+		assertEquals(0, proposals.iterator().next().getRank());
 
 		proposals= checker.getProposals(SENTENCECONTENT, true);
 		assertTrue(proposals.size() >= 1);
-		assertTrue(proposals.iterator().next().getRank() == - DefaultPhoneticDistanceAlgorithm.COST_CASE);
+		assertEquals(- DefaultPhoneticDistanceAlgorithm.COST_CASE, proposals.iterator().next().getRank());
 
 		proposals= checker.getProposals(SENTENCECONTENT, false);
 		assertTrue(proposals.size() >= 1);
-		assertTrue(proposals.iterator().next().getRank() == - DefaultPhoneticDistanceAlgorithm.COST_CASE);
+		assertEquals(- DefaultPhoneticDistanceAlgorithm.COST_CASE, proposals.iterator().next().getRank());
 	}
 }

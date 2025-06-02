@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -31,8 +34,8 @@ public final class DebugUtils {
 
 	public static void dumpCharCharArray(String msg, char[][] o){
 		dump("DUMPING char[][]:" + msg); //$NON-NLS-1$
-		for (int i= 0; i < o.length; i++){
-			dump(new String(o[i]));
+		for (char[] o1 : o) {
+			dump(new String(o1));
 		}
 	}
 
@@ -42,13 +45,14 @@ public final class DebugUtils {
 			System.out.println("null"); //$NON-NLS-1$
 			return;
 		}
-		for (int i= 0; i < refs.length; i++)
-			System.out.println(refs[i].toString());
+		for (Object ref : refs) {
+			System.out.println(ref.toString());
+		}
 	}
 
 	public static void dumpCollectionCollection(Collection<?> c) {
-		for (Iterator<?> iter= c.iterator(); iter.hasNext(); ){
-			dumpCollection("", (List<?>) iter.next()); //$NON-NLS-1$
+		for (Object name : c) {
+			dumpCollection("", (List<?>) name); //$NON-NLS-1$
 		}
 	}
 
@@ -58,8 +62,8 @@ public final class DebugUtils {
 			System.out.println("null"); //$NON-NLS-1$
 			return;
 		}
-		for (Iterator<?> iter= c.iterator(); iter.hasNext(); ){
-			System.out.println(iter.next().toString());
+		for (Object name : c) {
+			System.out.println(name.toString());
 		}
 	}
 
@@ -127,8 +131,8 @@ public final class DebugUtils {
 		if (imports == null)
 			return;
 		DebugUtils.dump("Compilation Unit: " + cu.getElementName());	 //$NON-NLS-1$
-		for (int k= 0; k < imports.length; k ++){
-			DebugUtils.dump("import " + imports[k].getElementName() + " on demand: " + imports[k].isOnDemand()); //$NON-NLS-2$ //$NON-NLS-1$
+		for (IImportDeclaration i : imports) {
+			DebugUtils.dump("import " + i.getElementName() + " on demand: " + i.isOnDemand()); //$NON-NLS-2$ //$NON-NLS-1$
 		}
 	}
 
@@ -137,8 +141,8 @@ public final class DebugUtils {
 		if (cus == null)
 			return;
 		//DebugUtils.dump("Package " + pack.getElementName());
-		for (int j= 0; j < cus.length; j++){
-			dumpImports(cus[j]);
+		for (ICompilationUnit cu : cus) {
+			dumpImports(cu);
 		}
 	}
 
@@ -147,8 +151,8 @@ public final class DebugUtils {
 		if (packages == null)
 			return;
 		//DebugUtils.dump("Project " + project.getElementName());
-		for (int i= 0; i < packages.length; i++){
-			dumpImports(packages[i]);
+		for (IPackageFragment p : packages) {
+			dumpImports(p);
 		}
 	}
 }

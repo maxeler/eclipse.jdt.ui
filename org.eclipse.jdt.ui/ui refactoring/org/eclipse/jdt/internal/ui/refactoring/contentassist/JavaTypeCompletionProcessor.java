@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -24,7 +27,6 @@ import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.core.Signature;
 import org.eclipse.jdt.core.compiler.CharOperation;
 
-import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 import org.eclipse.jdt.internal.corext.util.TypeFilter;
 
 import org.eclipse.jdt.ui.JavaElementLabels;
@@ -34,13 +36,13 @@ import org.eclipse.jdt.internal.ui.viewsupport.JavaElementImageProvider;
 
 public class JavaTypeCompletionProcessor extends CUPositionCompletionProcessor {
 
-	public static final String DUMMY_CLASS_NAME= "$$__$$"; //$NON-NLS-1$
+	public static final String DUMMY_CLASS_NAME= JavaTypeCompletionProcessorCore.DUMMY_CLASS_NAME;
 
 	/**
 	 * The CU name to be used if no parent ICompilationUnit is available.
 	 * The main type of this class will be filtered out from the proposals list.
 	 */
-	public static final String DUMMY_CU_NAME= DUMMY_CLASS_NAME + JavaModelUtil.DEFAULT_CU_SUFFIX;
+	public static final String DUMMY_CU_NAME= JavaTypeCompletionProcessorCore.DUMMY_CU_NAME;
 
 	/**
 	 * Creates a <code>JavaTypeCompletionProcessor</code>.
@@ -94,17 +96,17 @@ public class JavaTypeCompletionProcessor extends CUPositionCompletionProcessor {
 		} else if (javaElement instanceof IType) {
 			// pattern: public class OuterType { public class Type extends /*caret*/  {} }
 			IType type= (IType) javaElement;
-			String before= "public class " + type.getElementName() + " extends "; //$NON-NLS-1$ //$NON-NLS-2$
-			String after= " {}"; //$NON-NLS-1$
+			StringBuilder before= new StringBuilder("public class ").append(type.getElementName()).append(" extends "); //$NON-NLS-1$ //$NON-NLS-2$
+			StringBuilder after= new StringBuilder(" {}"); //$NON-NLS-1$
 			IJavaElement parent= type.getParent();
 			while (parent instanceof IType) {
 				type= (IType) parent;
-				before+= "public class " + type.getElementName() + " {"; //$NON-NLS-1$ //$NON-NLS-2$
-				after+= "}"; //$NON-NLS-1$
+				before.append("public class ").append(type.getElementName()).append(" {"); //$NON-NLS-1$ //$NON-NLS-2$
+				after.append("}"); //$NON-NLS-1$
 				parent= type.getParent();
 			}
 			ICompilationUnit cu= type.getCompilationUnit();
-			setCompletionContext(cu, before, after);
+			setCompletionContext(cu, before.toString(), after.toString());
 		} else {
 			setCompletionContext(null, null, null);
 		}
@@ -117,8 +119,7 @@ public class JavaTypeCompletionProcessor extends CUPositionCompletionProcessor {
 
 	protected static class TypeCompletionRequestor extends CUPositionCompletionRequestor {
 		private static final String VOID= "void"; //$NON-NLS-1$
-		private static final List<String> BASE_TYPES= Arrays.asList(
-			new String[] {"boolean", "byte", "char", "double", "float", "int", "long", "short"});  //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$ //$NON-NLS-5$ //$NON-NLS-6$ //$NON-NLS-7$ //$NON-NLS-8$
+		private static final List<String> BASE_TYPES= Arrays.asList("boolean", "byte", "char", "double", "float", "int", "long", "short");  //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$ //$NON-NLS-5$ //$NON-NLS-6$ //$NON-NLS-7$ //$NON-NLS-8$
 
 		private boolean fEnableBaseTypes;
 		private boolean fEnableVoid;
@@ -164,7 +165,7 @@ public class JavaTypeCompletionProcessor extends CUPositionCompletionProcessor {
 					char[] fullName= Signature.toCharArray(signature);
 					if (TypeFilter.isFiltered(fullName))
 						return;
-					StringBuffer buf= new StringBuffer();
+					StringBuilder buf= new StringBuilder();
 					buf.append(Signature.getSimpleName(fullName));
 					if (buf.length() == 0)
 						return; // this is the dummy class, whose $ have been converted to dots

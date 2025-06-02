@@ -1,20 +1,25 @@
 /*******************************************************************************
- * Copyright (c) 2006, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2006, 2025 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.ui.text.folding;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -26,6 +31,7 @@ import java.util.Set;
 import org.eclipse.core.runtime.Assert;
 
 import org.eclipse.jface.preference.IPreferenceStore;
+import org.eclipse.jface.util.IPropertyChangeListener;
 
 import org.eclipse.jface.text.BadLocationException;
 import org.eclipse.jface.text.IDocument;
@@ -51,6 +57,7 @@ import org.eclipse.jdt.core.IImportContainer;
 import org.eclipse.jdt.core.IImportDeclaration;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IJavaElementDelta;
+import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.IMember;
 import org.eclipse.jdt.core.IParent;
 import org.eclipse.jdt.core.ISourceRange;
@@ -64,7 +71,34 @@ import org.eclipse.jdt.core.compiler.IProblem;
 import org.eclipse.jdt.core.compiler.IScanner;
 import org.eclipse.jdt.core.compiler.ITerminalSymbols;
 import org.eclipse.jdt.core.compiler.InvalidInputException;
+import org.eclipse.jdt.core.dom.AST;
+import org.eclipse.jdt.core.dom.ASTNode;
+import org.eclipse.jdt.core.dom.ASTParser;
+import org.eclipse.jdt.core.dom.ASTVisitor;
+import org.eclipse.jdt.core.dom.AnonymousClassDeclaration;
+import org.eclipse.jdt.core.dom.Block;
+import org.eclipse.jdt.core.dom.BreakStatement;
+import org.eclipse.jdt.core.dom.CatchClause;
+import org.eclipse.jdt.core.dom.Comment;
 import org.eclipse.jdt.core.dom.CompilationUnit;
+import org.eclipse.jdt.core.dom.DoStatement;
+import org.eclipse.jdt.core.dom.EnhancedForStatement;
+import org.eclipse.jdt.core.dom.EnumDeclaration;
+import org.eclipse.jdt.core.dom.ForStatement;
+import org.eclipse.jdt.core.dom.IfStatement;
+import org.eclipse.jdt.core.dom.ImportDeclaration;
+import org.eclipse.jdt.core.dom.Initializer;
+import org.eclipse.jdt.core.dom.LambdaExpression;
+import org.eclipse.jdt.core.dom.MethodDeclaration;
+import org.eclipse.jdt.core.dom.Statement;
+import org.eclipse.jdt.core.dom.SwitchCase;
+import org.eclipse.jdt.core.dom.SwitchExpression;
+import org.eclipse.jdt.core.dom.SwitchStatement;
+import org.eclipse.jdt.core.dom.SynchronizedStatement;
+import org.eclipse.jdt.core.dom.TryStatement;
+import org.eclipse.jdt.core.dom.TypeDeclaration;
+import org.eclipse.jdt.core.dom.WhileStatement;
+import org.eclipse.jdt.core.dom.YieldStatement;
 
 import org.eclipse.jdt.ui.PreferenceConstants;
 
@@ -72,6 +106,7 @@ import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.actions.SelectionConverter;
 import org.eclipse.jdt.internal.ui.javaeditor.EditorUtility;
 import org.eclipse.jdt.internal.ui.javaeditor.JavaEditor;
+import org.eclipse.jdt.internal.ui.preferences.FoldingPreferencePage;
 import org.eclipse.jdt.internal.ui.text.DocumentCharacterIterator;
 
 /**
@@ -100,7 +135,12 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 		private IType fFirstType;
 		private boolean fHasHeaderComment;
 		private LinkedHashMap<JavaProjectionAnnotation, Position> fMap= new LinkedHashMap<>();
-		private IScanner fScanner;
+		private IScanner fDefaultScanner; // this one may or not be the shared DefaultJavaFoldingStructureProvider.fSharedScanner
+		private IScanner fScannerForProject;
+
+		private Deque<Integer> fOpenCustomRegionStartPositions = new ArrayDeque<>();
+		private Set<IRegion> fCurrentCustomRegions = new HashSet<>();
+		private int fLastScannedIndex;
 
 		private FoldingStructureComputationContext(IDocument document, ProjectionAnnotationModel model, boolean allowCollapsing, IScanner scanner) {
 			Assert.isNotNull(document);
@@ -108,7 +148,7 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 			fDocument= document;
 			fModel= model;
 			fAllowCollapsing= allowCollapsing;
-			fScanner= scanner;
+			fDefaultScanner= scanner;
 		}
 
 		private void setFirstType(IType type) {
@@ -160,9 +200,28 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 		}
 
 		private IScanner getScanner() {
-			if (fScanner == null)
-				fScanner= ToolFactory.createScanner(true, false, false, false);
-			return fScanner;
+			if (fScannerForProject != null) {
+				return fScannerForProject;
+			}
+			IJavaProject javaProject= fInput != null ? fInput.getJavaProject(): null;
+			if (javaProject != null) {
+				String projectSource= javaProject.getOption(JavaCore.COMPILER_SOURCE, true);
+				String projectCompliance= javaProject.getOption(JavaCore.COMPILER_COMPLIANCE, true);
+				if (!JavaCore.getOption(JavaCore.COMPILER_COMPLIANCE).equals(projectCompliance)
+						|| !JavaCore.getOption(JavaCore.COMPILER_SOURCE).equals(projectSource)) {
+					return fScannerForProject= ToolFactory.createScanner(true, false, false, projectSource, projectCompliance);
+				}
+			}
+			if (fDefaultScanner == null)
+				fDefaultScanner= ToolFactory.createScanner(true, false, false, false);
+			return fDefaultScanner;
+		}
+
+		private void setSource(char[] source) {
+			if (fDefaultScanner != null)
+				fDefaultScanner.setSource(source);
+			if (fScannerForProject != null)
+				fScannerForProject.setSource(source);
 		}
 
 		/**
@@ -221,6 +280,17 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 		public boolean collapseMembers() {
 			return fAllowCollapsing && fCollapseMembers;
 		}
+
+		/**
+		 * Returns <code>true</code> if custom regions should be collapsed.
+		 *
+		 * @return <code>true</code> if custom regions should be collapsed
+		 * @since 3.35
+		 */
+		public boolean collapseCustomRegions() {
+			return fAllowCollapsing && fCollapseCustomRegions;
+		}
+
 	}
 
 	/**
@@ -274,7 +344,6 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 		}
 	}
 
-
 	private static final class Tuple {
 		JavaProjectionAnnotation annotation;
 		Position position;
@@ -284,10 +353,345 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 		}
 	}
 
+	private class FoldingVisitor extends ASTVisitor {
+
+		private FoldingStructureComputationContext ctx;
+
+		public FoldingVisitor(FoldingStructureComputationContext ctx) {
+			this.ctx= ctx;
+		}
+
+		@Override
+		public boolean visit(CompilationUnit node) {
+			List<ImportDeclaration> imports= node.imports();
+			if (imports.size() > 1) {
+				int start= imports.get(0).getStartPosition();
+				ImportDeclaration lastImport= imports.get(imports.size() - 1);
+				int end= lastImport.getStartPosition() + lastImport.getLength();
+				includelastLine = true;
+				createFoldingRegion(start, end - start, ctx.collapseMembers());
+			}
+			return super.visit(node);
+		}
+
+		@Override
+		public boolean visit(TypeDeclaration node) {
+			if (node.isMemberTypeDeclaration() || node.isLocalTypeDeclaration()) {
+				int start= node.getName().getStartPosition();
+				int end= node.getStartPosition() + node.getLength();
+				createFoldingRegion(start, end - start, ctx.collapseMembers());
+			}
+			return true;
+		}
+
+		@Override
+		public boolean visit(MethodDeclaration node) {
+			int start= node.getName().getStartPosition();
+			int end= node.getStartPosition() + node.getLength();
+			createFoldingRegion(start, end - start, ctx.collapseMembers());
+			return true;
+		}
+
+		@Override
+		public boolean visit(IfStatement node) {
+			int start= node.getStartPosition();
+			int end= getEndPosition(node.getThenStatement());
+			createFoldingRegion(start, end - start, ctx.collapseMembers());
+			node.getThenStatement().accept(this);
+			if (node.getElseStatement() != null) {
+				if (node.getElseStatement() instanceof IfStatement) {
+					Statement elseIfStatement= node.getElseStatement();
+					start= findElseKeywordStart(elseIfStatement);
+					end= getEndPosition(((IfStatement) elseIfStatement).getThenStatement());
+					createFoldingRegion(start, end - start, ctx.collapseMembers());
+					node.getElseStatement().accept(this);
+				} else {
+					start= findElseKeywordStart(node.getElseStatement());
+					end= getEndPosition(node.getElseStatement());
+					createFoldingRegion(start, end - start, ctx.collapseMembers());
+					node.getElseStatement().accept(this);
+				}
+			}
+			return false;
+		}
+
+		@Override
+		public boolean visit(TryStatement node) {
+			createFoldingRegionForTryBlock(node);
+			node.getBody().accept(this);
+			for (Object obj : node.catchClauses()) {
+				CatchClause catchClause= (CatchClause) obj;
+				createFoldingRegionForCatchClause(catchClause);
+				catchClause.accept(this);
+			}
+			if (node.getFinally() != null) {
+				createFoldingRegionForFinallyBlock(node);
+				node.getFinally().accept(this);
+			}
+			return false;
+		}
+
+		@Override
+		public boolean visit(WhileStatement node) {
+			createFoldingRegionForStatement(node);
+			node.getBody().accept(this);
+			return false;
+		}
+
+		@Override
+		public boolean visit(ForStatement node) {
+			createFoldingRegionForStatement(node);
+			node.getBody().accept(this);
+			return false;
+		}
+
+		@Override
+		public boolean visit(EnhancedForStatement node) {
+			createFoldingRegionForStatement(node);
+			node.getBody().accept(this);
+			return false;
+		}
+
+		@Override
+		public boolean visit(DoStatement node) {
+			createFoldingRegionForStatement(node);
+			node.getBody().accept(this);
+			return false;
+		}
+
+		@Override
+		public boolean visit(SynchronizedStatement node) {
+			createFoldingRegion(node, ctx.collapseMembers());
+			node.getBody().accept(this);
+			return false;
+		}
+
+		@Override
+		public boolean visit(LambdaExpression node) {
+			if (node.getBody() instanceof Block) {
+				createFoldingRegion(node.getBody(), ctx.collapseMembers());
+				node.getBody().accept(this);
+			}
+			return false;
+		}
+
+		@Override
+		public boolean visit(AnonymousClassDeclaration node) {
+			createFoldingRegion(node, ctx.collapseMembers());
+			return true;
+		}
+
+		@Override
+		public boolean visit(EnumDeclaration node) {
+			createFoldingRegion(node, ctx.collapseMembers());
+			return true;
+		}
+
+		@Override
+		public boolean visit(Initializer node) {
+			createFoldingRegion(node, ctx.collapseMembers());
+			return true;
+		}
+
+		@Override
+		public boolean visit(SwitchStatement node) {
+			createFoldingRegionForStatement(node);
+			createFoldingRegionForSwitch(node, node.statements());
+			return false;
+		}
+
+		@Override
+		public boolean visit(SwitchExpression node) {
+			createFoldingRegionForStatement(node);
+			createFoldingRegionForSwitch(node, node.statements());
+			return false;
+		}
+
+		private void createFoldingRegionForSwitch(ASTNode switchNode, List<?> statements) {
+			SwitchCase previousCase= null;
+
+			for (Object obj : statements) {
+				Statement stmt= (Statement) obj;
+
+				if (stmt instanceof SwitchCase currentCase) {
+					if (previousCase != null) {
+						int start= previousCase.getStartPosition();
+						int end= currentCase.getStartPosition();
+						createFoldingRegion(start, end - start, ctx.collapseMembers());
+					}
+					previousCase= currentCase;
+
+				} else if (stmt instanceof BreakStatement || stmt instanceof YieldStatement) {
+					if (previousCase != null) {
+						int start= previousCase.getStartPosition();
+						int end= stmt.getStartPosition();
+						createFoldingRegion(start, end - start, ctx.collapseMembers());
+						previousCase= null;
+					}
+				} else if (stmt instanceof Block block) {
+					List<?> innerStatements= block.statements();
+					for (Object innerObj : innerStatements) {
+						Statement innerStmt= (Statement) innerObj;
+
+						if (innerStmt instanceof BreakStatement || innerStmt instanceof YieldStatement) {
+							if (previousCase != null) {
+								int start= previousCase.getStartPosition();
+								int end= innerStmt.getStartPosition();
+								createFoldingRegion(start, end - start, ctx.collapseMembers());
+								previousCase= null;
+							}
+						}
+					}
+				}
+			}
+
+			if (previousCase != null) {
+				int start= previousCase.getStartPosition();
+				int end= switchNode.getStartPosition() + switchNode.getLength();
+				createFoldingRegion(start, end - start, ctx.collapseMembers());
+			}
+		}
+
+		private void createFoldingRegion(ASTNode node, boolean collapse) {
+			createFoldingRegion(node.getStartPosition(), node.getLength(), collapse);
+		}
+
+		private void createFoldingRegion(int start, int length, boolean collapse) {
+			if (length > 0) {
+				IRegion region= new Region(start, length);
+				IRegion aligned= alignRegion(region, ctx);
+
+				if (aligned != null && isMultiline(aligned)) {
+					Position position= new Position(aligned.getOffset(), aligned.getLength());
+					JavaProjectionAnnotation annotation= new JavaProjectionAnnotation(collapse, null, false);
+					ctx.addProjectionRange(annotation, position);
+				}
+			}
+		}
+
+		private boolean isMultiline(IRegion region) {
+			try {
+				IDocument document= ctx.getDocument();
+				int startLine= document.getLineOfOffset(region.getOffset());
+				int endLine= document.getLineOfOffset(region.getOffset() + region.getLength());
+				return endLine > startLine + 1;
+			} catch (BadLocationException e) {
+				return false;
+			}
+		}
+
+		private int findElseKeywordStart(ASTNode node) {
+			try {
+				IDocument document= ctx.getDocument();
+				int startSearch= node.getParent().getStartPosition();
+				int endSearch= node.getStartPosition();
+
+				String text= document.get(startSearch, endSearch - startSearch);
+				int index= text.lastIndexOf("else"); //$NON-NLS-1$
+				if (index >= 0) {
+					return startSearch + index;
+				}
+			} catch (BadLocationException e) {
+			}
+			return node.getStartPosition();
+		}
+
+		private int getEndPosition(Statement statement) {
+			if (statement instanceof Block) {
+				return statement.getStartPosition() + statement.getLength();
+			} else {
+				try {
+					IDocument document= ctx.getDocument();
+					int start= statement.getStartPosition();
+					int line= document.getLineOfOffset(start);
+					return document.getLineOffset(line + 1);
+				} catch (BadLocationException e) {
+					return statement.getStartPosition() + statement.getLength();
+				}
+			}
+		}
+
+		private void createFoldingRegionForStatement(ASTNode node) {
+			int start= node.getStartPosition();
+			int length= node.getLength();
+			if (!(node instanceof Block)) {
+				try {
+					IDocument document= ctx.getDocument();
+					int endLine= document.getLineOfOffset(start + length - 1);
+					if (endLine + 1 < document.getNumberOfLines()) {
+						String currentIndent= getIndentOfLine(document, endLine);
+						String nextIndent= getIndentOfLine(document, endLine + 1);
+						if (nextIndent.length() > currentIndent.length()) {
+							int nextLineEndOffset= document.getLineOffset(endLine + 2) - 1;
+							length= nextLineEndOffset - start;
+						} else {
+							length= document.getLineOffset(endLine + 1) - start;
+						}
+					} else {
+						length= document.getLength() - start;
+					}
+				} catch (BadLocationException e) {
+				}
+			}
+			createFoldingRegion(start, length, ctx.collapseMembers());
+		}
+
+		private String getIndentOfLine(IDocument document, int line) throws BadLocationException {
+			IRegion region= document.getLineInformation(line);
+			int lineStart= region.getOffset();
+			int lineLength= region.getLength();
+
+			int whiteSpaceEnd= lineStart;
+			while (whiteSpaceEnd < lineStart + lineLength) {
+				char c= document.getChar(whiteSpaceEnd);
+				if (!Character.isWhitespace(c)) {
+					break;
+				}
+				whiteSpaceEnd++;
+			}
+			return document.get(lineStart, whiteSpaceEnd - lineStart);
+		}
+
+		private void createFoldingRegionForTryBlock(TryStatement node) {
+			int start= node.getStartPosition();
+			int end= getEndPosition(node.getBody());
+			createFoldingRegion(start, end - start, ctx.collapseMembers());
+		}
+
+		private void createFoldingRegionForCatchClause(CatchClause catchClause) {
+			int start= catchClause.getStartPosition();
+			int end= getEndPosition(catchClause.getBody());
+			createFoldingRegion(start, end - start, ctx.collapseMembers());
+		}
+
+		private void createFoldingRegionForFinallyBlock(TryStatement node) {
+			Block finallyBlock= node.getFinally();
+			int start= findFinallyKeywordStart(node);
+			int end= getEndPosition(finallyBlock);
+			createFoldingRegion(start, end - start, ctx.collapseMembers());
+		}
+
+		private int findFinallyKeywordStart(TryStatement node) {
+			try {
+				IDocument document= ctx.getDocument();
+				int startSearch= node.getStartPosition();
+				int endSearch= node.getFinally().getStartPosition();
+				String text= document.get(startSearch, endSearch - startSearch);
+				int index= text.lastIndexOf("finally"); //$NON-NLS-1$
+
+				if (index >= 0) {
+					return startSearch + index;
+				}
+			} catch (BadLocationException e) {
+			}
+			return node.getFinally().getStartPosition();
+		}
+	}
+
 	/**
 	 * Filter for annotations.
 	 */
-	private static interface Filter {
+	private interface Filter {
 		boolean match(JavaProjectionAnnotation annotation);
 	}
 
@@ -398,7 +802,6 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 					IJavaElement elem= SelectionConverter.getElementAtOffset(ast.getTypeRoot(), new TextSelection(editor.getCachedSelectedRange().x, editor.getCachedSelectedRange().y));
 					if (!(elem instanceof IImportDeclaration))
 						return false;
-
 				}
 			} catch (JavaModelException e) {
 				return false; // can't compute
@@ -412,10 +815,10 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 			}
 
 			if (caretLine > 0) {
-				IProblem[] problems= ast.getProblems();
-				for (int i= 0; i < problems.length; i++) {
-					if (problems[i].isError() && caretLine == problems[i].getSourceLineNumber())
+				for (IProblem problem : ast.getProblems()) {
+					if (problem.isError() && caretLine == problem.getSourceLineNumber()) {
 						return true;
+					}
 				}
 			}
 
@@ -435,10 +838,8 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 			if (target.equals(element))
 				return delta;
 
-			IJavaElementDelta[] children= delta.getAffectedChildren();
-
-			for (int i= 0; i < children.length; i++) {
-				IJavaElementDelta d= findElement(target, children[i]);
+			for (IJavaElementDelta child : delta.getAffectedChildren()) {
+				IJavaElementDelta d= findElement(target, child);
 				if (d != null)
 					return d;
 			}
@@ -447,10 +848,11 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 		}
 	}
 
+
 	/**
-	 * Projection position that will return two foldable regions: one folding away
-	 * the region from after the '/**' to the beginning of the content, the other
-	 * from after the first content line until after the comment.
+	 * Projection position that will return two foldable regions: one folding away the region from
+	 * after the '/**' to the beginning of the content, the other from after the first content line
+	 * until after the comment.
 	 */
 	private static final class CommentPosition extends Position implements IProjectionPosition {
 		CommentPosition(int offset, int length) {
@@ -475,7 +877,6 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 
 			IRegion preRegion;
 			if (firstLine < captionLine) {
-//				preRegion= new Region(offset + prefixEnd, contentStart - prefixEnd);
 				int preOffset= document.getLineOffset(firstLine);
 				IRegion preEndLineInfo= document.getLineInformation(captionLine);
 				int preEnd= preEndLineInfo.getOffset();
@@ -502,13 +903,12 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 		}
 
 		/**
-		 * Finds the offset of the first identifier part within <code>content</code>.
-		 * Returns 0 if none is found.
+		 * Finds the offset of the first identifier part within <code>content</code>. Returns 0 if
+		 * none is found.
 		 *
 		 * @param content the content to search
 		 * @param prefixEnd the end of the prefix
-		 * @return the first index of a unicode identifier part, or zero if none can
-		 *         be found
+		 * @return the first index of a unicode identifier part, or zero if none can be found
 		 */
 		private int findFirstContent(final CharSequence content, int prefixEnd) {
 			int lenght= content.length();
@@ -518,33 +918,6 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 			}
 			return 0;
 		}
-
-//		/**
-//		 * Finds the offset of the first identifier part within <code>content</code>.
-//		 * Returns 0 if none is found.
-//		 *
-//		 * @param content the content to search
-//		 * @return the first index of a unicode identifier part, or zero if none can
-//		 *         be found
-//		 */
-//		private int findPrefixEnd(final CharSequence content) {
-//			// return the index after the leading '/*' or '/**'
-//			int len= content.length();
-//			int i= 0;
-//			while (i < len && isWhiteSpace(content.charAt(i)))
-//				i++;
-//			if (len >= i + 2 && content.charAt(i) == '/' && content.charAt(i + 1) == '*')
-//				if (len >= i + 3 && content.charAt(i + 2) == '*')
-//					return i + 3;
-//				else
-//					return i + 2;
-//			else
-//				return i;
-//		}
-//
-//		private boolean isWhiteSpace(char c) {
-//			return c == ' ' || c == '\t';
-//		}
 
 		/*
 		 * @see org.eclipse.jface.text.source.projection.IProjectionPosition#computeCaptionOffset(org.eclipse.jface.text.IDocument)
@@ -628,10 +1001,8 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 					return new IRegion[] { preRegion, postRegion };
 				}
 			}
-
 			if (preRegion != null)
 				return new IRegion[] { preRegion };
-
 			return null;
 		}
 
@@ -649,7 +1020,6 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 			} catch (JavaModelException e) {
 				// ignore and use default
 			}
-
 			return nameStart - offset;
 		}
 
@@ -699,11 +1069,17 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 		}
 	}
 
+	boolean includelastLine = false;
+
 	/* context and listeners */
 	private JavaEditor fEditor;
 	private ProjectionListener fProjectionListener;
 	private IJavaElement fInput;
 	private IElementChangedListener fElementListener;
+	private final IPropertyChangeListener fPropertyChangeListener = event -> {
+	    initializePreferences();
+	    initialize();
+	};
 
 	/* preferences */
 	private boolean fCollapseJavadoc= false;
@@ -711,6 +1087,12 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 	private boolean fCollapseInnerTypes= true;
 	private boolean fCollapseMembers= false;
 	private boolean fCollapseHeaderComments= true;
+	private boolean fCollapseCustomRegions= false;
+	private boolean fNewFolding;
+
+	private boolean fCustomFoldingRegionsEnabled;
+	private char[] fCustomFoldingRegionBegin;
+	private char[] fCustomFoldingRegionEnd;
 
 	/* filters */
 	/** Member filter, matches nested members (but not top-level types). */
@@ -756,6 +1138,9 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 		if (editor instanceof JavaEditor) {
 			fProjectionListener= new ProjectionListener(viewer);
 			fEditor= (JavaEditor)editor;
+			for (IPreferenceStore store : FoldingPreferencePage.getAllFoldingPreferenceStores(fEditor)) {
+				store.addPropertyChangeListener(fPropertyChangeListener);
+			}
 		}
 	}
 
@@ -779,6 +1164,9 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 			fProjectionListener.dispose();
 			fProjectionListener= null;
 			fEditor= null;
+			for (IPreferenceStore store : FoldingPreferencePage.getAllFoldingPreferenceStores(fEditor)) {
+				store.removePropertyChangeListener(fPropertyChangeListener);
+			}
 		}
 	}
 
@@ -850,7 +1238,6 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 		fInput= getInputElement();
 		if (fInput == null)
 			return null;
-
 		return createContext(true);
 	}
 
@@ -867,7 +1254,6 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 		IScanner scanner= null;
 		if (fUpdatingCount == 1)
 			scanner= fSharedScanner; // reuse scanner
-
 		return new FoldingStructureComputationContext(doc, model, allowCollapse, scanner);
 	}
 
@@ -878,12 +1264,21 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 	}
 
 	private void initializePreferences() {
-		IPreferenceStore store= JavaPlugin.getDefault().getPreferenceStore();
-		fCollapseInnerTypes= store.getBoolean(PreferenceConstants.EDITOR_FOLDING_INNERTYPES);
-		fCollapseImportContainer= store.getBoolean(PreferenceConstants.EDITOR_FOLDING_IMPORTS);
-		fCollapseJavadoc= store.getBoolean(PreferenceConstants.EDITOR_FOLDING_JAVADOC);
-		fCollapseMembers= store.getBoolean(PreferenceConstants.EDITOR_FOLDING_METHODS);
-		fCollapseHeaderComments= store.getBoolean(PreferenceConstants.EDITOR_FOLDING_HEADERS);
+		IPreferenceStore store= FoldingPreferencePage.getFoldingPreferenceStore(fEditor);
+	    fCollapseInnerTypes = store.getBoolean(PreferenceConstants.EDITOR_FOLDING_INNERTYPES);
+	    fCollapseImportContainer = store.getBoolean(PreferenceConstants.EDITOR_FOLDING_IMPORTS);
+	    fCollapseJavadoc = store.getBoolean(PreferenceConstants.EDITOR_FOLDING_JAVADOC);
+	    fCollapseMembers = store.getBoolean(PreferenceConstants.EDITOR_FOLDING_METHODS);
+	    fCollapseHeaderComments = store.getBoolean(PreferenceConstants.EDITOR_FOLDING_HEADERS);
+
+		String customFoldingRegionBegin= store.getString(PreferenceConstants.EDITOR_FOLDING_CUSTOM_REGION_START);
+		String customFoldingRegionEnd= store.getString(PreferenceConstants.EDITOR_FOLDING_CUSTOM_REGION_END);
+		fCustomFoldingRegionBegin=customFoldingRegionBegin.toCharArray();
+		fCustomFoldingRegionEnd=customFoldingRegionEnd.toCharArray();
+		fCustomFoldingRegionsEnabled = store.getBoolean(PreferenceConstants.EDITOR_FOLDING_CUSTOM_REGIONS_ENABLED) &&
+				!customFoldingRegionBegin.isEmpty() && !customFoldingRegionEnd.isEmpty() &&
+				!customFoldingRegionBegin.startsWith(customFoldingRegionEnd) && !customFoldingRegionEnd.startsWith(customFoldingRegionBegin);
+		fNewFolding = store.getBoolean(PreferenceConstants.EDITOR_NEW_FOLDING_ENABLED);
 	}
 
 	private void update(FoldingStructureComputationContext ctx) {
@@ -913,7 +1308,7 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 			 * position update and keep the old range, in order to keep the folding structure
 			 * stable.
 			 */
-			boolean isMalformedAnonymousType= newPosition.getOffset() == 0 && element.getElementType() == IJavaElement.TYPE && isInnerType((IType) element);
+			boolean isMalformedAnonymousType= newPosition.getOffset() == 0 && element != null && element.getElementType() == IJavaElement.TYPE && isInnerType((IType) element);
 			List<Tuple> annotations= oldStructure.get(element);
 			if (annotations == null) {
 				if (!isMalformedAnonymousType)
@@ -964,10 +1359,237 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 		Annotation[] changedArray= updates.toArray(new Annotation[updates.size()]);
 		ctx.getModel().modifyAnnotations(deletedArray, additions, changedArray);
 
-		ctx.fScanner.setSource(null);
-    }
+		ctx.setSource(null);
+	}
 
 	private void computeFoldingStructure(FoldingStructureComputationContext ctx) {
+	    if (fNewFolding && fInput instanceof ICompilationUnit) {
+	        processCompilationUnit((ICompilationUnit) fInput, ctx);
+	        processComments(ctx);
+	    } else {
+	        processSourceReference(ctx);
+	    }
+	}
+
+	private void processCompilationUnit(ICompilationUnit unit, FoldingStructureComputationContext ctx) {
+	    try {
+	        String source = unit.getSource();
+	        if (source == null) return;
+
+	        char[] sourceArray= source.toCharArray();
+			ctx.getScanner().setSource(sourceArray);
+	        ASTParser parser = ASTParser.newParser(AST.getJLSLatest());
+	        parser.setBindingsRecovery(true);
+	        parser.setStatementsRecovery(true);
+	        parser.setKind(ASTParser.K_COMPILATION_UNIT);
+	        parser.setResolveBindings(true);
+	        parser.setUnitName(unit.getElementName());
+	        parser.setProject(unit.getJavaProject());
+	        parser.setSource(unit);
+	        Map<String, String> options = unit.getJavaProject().getOptions(true);
+		    options.put(JavaCore.COMPILER_SOURCE, JavaCore.latestSupportedJavaVersion());
+		    options.put(JavaCore.COMPILER_COMPLIANCE, JavaCore.latestSupportedJavaVersion());
+		    options.put(JavaCore.COMPILER_CODEGEN_TARGET_PLATFORM, JavaCore.latestSupportedJavaVersion());
+		    options.put(JavaCore.COMPILER_DOC_COMMENT_SUPPORT, JavaCore.ENABLED);
+	        parser.setCompilerOptions(options);
+
+	        CompilationUnit ast = (CompilationUnit) parser.createAST(null);
+	        FoldingVisitor visitor= new FoldingVisitor(ctx);
+			ast.accept(visitor);
+
+			if (fCustomFoldingRegionsEnabled) {
+				List<Comment> comments= ast.getCommentList();
+				int currentCommentIndex= 0;
+
+				// Go through all already discovered folding regions in order to compute custom regions
+				// Disjoint folding regions are processed sequentially.
+				// Nested folding regions are processed depth-first.
+
+				// stack containing the "current" nested folding regions
+				// the top of the stack is the innermost region
+				Deque<Position> currentFoldingPositions= new ArrayDeque<>();
+				// stack containing the position of "open" regions for each element in currentFoldingPositions
+				// i.e. regions where the start position has been found but no end position
+				// Whenever an element is added/removed from currentFoldingPositions, the same is done with openCustomRegionStartPositions
+				Deque<Deque<Integer>> openCustomRegionStartPositions= new ArrayDeque<>();
+				openCustomRegionStartPositions.add(new ArrayDeque<>());
+
+				for (Position nonCommentFoldingRegion : List.copyOf(ctx.fMap.values())) {
+
+					// process regions depth-first until reaching the current region
+					currentCommentIndex= processFoldingRegionsForCustomCommentFolding(
+							sourceArray, visitor, comments, currentCommentIndex,
+							currentFoldingPositions, openCustomRegionStartPositions, nonCommentFoldingRegion.getOffset()
+					);
+					if (currentCommentIndex >= comments.size()) {
+						return;
+					}
+
+					// process comments before current region starts
+					currentCommentIndex= checkCustomFoldingCommitsBeforePosition(sourceArray, visitor, comments, currentCommentIndex, openCustomRegionStartPositions.peekLast(), nonCommentFoldingRegion.getOffset());
+
+					currentFoldingPositions.addLast(nonCommentFoldingRegion);
+					openCustomRegionStartPositions.addLast(new ArrayDeque<>());
+				}
+				// process all leftover comments at the end
+				currentCommentIndex= processFoldingRegionsForCustomCommentFolding(sourceArray, visitor, comments, currentCommentIndex, currentFoldingPositions, openCustomRegionStartPositions, Integer.MAX_VALUE);
+				checkCustomFoldingCommitsBeforePosition(sourceArray, visitor, comments, currentCommentIndex, openCustomRegionStartPositions.peek(), Integer.MAX_VALUE);
+			}
+		} catch (JavaModelException | IllegalStateException e) {
+		}
+	}
+
+	/**
+	 * Pops regions before limit and checks for custom folding comments.
+	 *
+	 * @param sourceArray the content of the processed source file
+	 * @param visitor the {@link FoldingVisitor} used for adding folding regions
+	 * @param comments all comments in the source file
+	 * @param currentCommentIndex the index of the next comment to process
+	 * @param currentFoldingPositions stack of current nested folding regions
+	 * @param openCustomRegionStartPositions start positions of custom folding regions with the
+	 *            start position being found but the end positions still missing
+	 * @param limit only regions before this position are scanned
+	 * @return the new index of the next comment
+	 */
+	private int processFoldingRegionsForCustomCommentFolding(char[] sourceArray, FoldingVisitor visitor, List<Comment> comments, int currentCommentIndex,
+			Deque<Position> currentFoldingPositions, Deque<Deque<Integer>> openCustomRegionStartPositions, int limit) {
+		Position currentFoldingPosition= currentFoldingPositions.peekLast();
+		while (currentFoldingPosition != null && currentFoldingPosition.getOffset() + currentFoldingPosition.getLength() < limit) {
+			currentFoldingPositions.removeLast();
+			Deque<Integer> innerOpenStartPositions= openCustomRegionStartPositions.removeLast();
+
+			currentCommentIndex= checkCustomFoldingCommitsBeforePosition(sourceArray, visitor, comments, currentCommentIndex, innerOpenStartPositions, currentFoldingPosition.getOffset() + currentFoldingPosition.getLength());
+
+			if (currentCommentIndex >= comments.size()) {
+				return currentCommentIndex;
+			}
+
+			currentFoldingPosition= currentFoldingPositions.peekLast();
+		}
+		return currentCommentIndex;
+	}
+
+
+	/**
+	 * Searches for custom folding comments before a specified position and adds corresponding folding annotations.
+	 *
+	 * @param sourceArray the content of the processed source file
+	 * @param visitor the {@link FoldingVisitor} used for adding folding annotations
+	 * @param comments all comments in the source file
+	 * @param currentCommentIndex the index of the first comment to process
+	 * @param innerOpenStartPositions start positions of custom folding regions with the start position being found but the end positions still missing
+	 * @param limit only regions before this position are scanned
+	 * @return the new index of the next comment to process (after limit)
+	 */
+	private int checkCustomFoldingCommitsBeforePosition(char[] sourceArray, FoldingVisitor visitor, List<Comment> comments, int currentCommentIndex,
+			Deque<Integer> innerOpenStartPositions, int limit) {
+		while (currentCommentIndex < comments.size() && comments.get(currentCommentIndex).getStartPosition() < limit) {
+			Comment comment= comments.get(currentCommentIndex);
+			checkCustomFolding(innerOpenStartPositions, sourceArray, visitor, comment);
+			currentCommentIndex++;
+		}
+		return currentCommentIndex;
+	}
+
+	private void checkCustomFolding(Deque<Integer> openCustomRegionStartPositions, char[] sourceArray, FoldingVisitor visitor, Comment comment) {
+		int skip= 2;
+		if (comment.isDocComment()) {
+			skip= 3;
+		}
+		int commentTextStart= skipLeadingWhitespace(sourceArray, comment.getStartPosition() + skip);
+		IRegion customFoldingRegion= checkCustomFolding(
+				openCustomRegionStartPositions, commentTextStart, sourceArray,
+				comment.getStartPosition(), comment.getStartPosition() + comment.getLength()
+		);
+		if (customFoldingRegion != null) {
+			if (includeLastLineInCustomFoldingRegion(sourceArray, customFoldingRegion.getOffset() + customFoldingRegion.getLength())) {
+				includelastLine= true;
+			}
+			visitor.createFoldingRegion(customFoldingRegion.getOffset(), customFoldingRegion.getLength(), fCollapseCustomRegions);
+		}
+	}
+
+	private boolean includeLastLineInCustomFoldingRegion(char[] sourceArray, int regionEnd) {
+		char firstCharacter = sourceArray[regionEnd];
+		if (firstCharacter == '\n' || firstCharacter == '\r') {
+			return true;
+		}
+		for (int i= regionEnd + 1; i < sourceArray.length; i++) {
+			char c= sourceArray[i];
+			if (c == '\n' || c == '\r') {
+				return true;
+			}
+			// allow custom regions comments defined in {/* ... */} without that causing the end to be shown
+			if (!Character.isWhitespace(c) && c != '}') {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private void processComments(FoldingStructureComputationContext ctx) {
+	    try {
+	        IDocument document = ctx.getDocument();
+	        String source = document.get();
+	        IScanner scanner = ctx.getScanner();
+	        scanner.setSource(source.toCharArray());
+	        scanner.resetTo(0, source.length() - 1);
+
+	        int token;
+	        while ((token = scanner.getNextToken()) != ITerminalSymbols.TokenNameEOF) {
+	            if (token == ITerminalSymbols.TokenNameCOMMENT_BLOCK || token == ITerminalSymbols.TokenNameCOMMENT_JAVADOC) {
+	                int start = scanner.getCurrentTokenStartPosition();
+	                int end = scanner.getCurrentTokenEndPosition() + 1;
+	                try {
+	                    int endLine = document.getLineOfOffset(end);
+	                    int lineOffset = document.getLineOffset(endLine);
+	                    int lineLength = document.getLineLength(endLine);
+	                    String lineText = document.get(lineOffset, lineLength);
+	                    int commentEndInLine = end - lineOffset;
+	                    String afterComment = lineText.substring(commentEndInLine);
+
+	                    if (afterComment.trim().length() > 0) {
+	                        end = lineOffset;
+	                    } else {
+	                        if (endLine + 1 < document.getNumberOfLines()) {
+	                            end = document.getLineOffset(endLine + 1);
+	                        } else {
+	                            end = document.getLength();
+	                        }
+	                    }
+	                } catch (BadLocationException e) {
+	                }
+
+	                IRegion region = new Region(start, end - start);
+	                includelastLine = true;
+	                IRegion aligned = alignRegion(region, ctx);
+
+	                if (aligned != null && isMultiline(aligned, ctx)) {
+	                    Position position = createCommentPosition(aligned);
+	                    JavaProjectionAnnotation annotation = new JavaProjectionAnnotation(ctx.collapseJavadoc(), null, true);
+	                    ctx.addProjectionRange(annotation, position);
+	                }
+	            }
+	        }
+	    } catch (InvalidInputException e) {
+	    }
+	}
+
+
+	private boolean isMultiline(IRegion region, FoldingStructureComputationContext ctx) {
+	    try {
+	        IDocument document = ctx.getDocument();
+	        int startLine = document.getLineOfOffset(region.getOffset());
+	        int endLine = document.getLineOfOffset(region.getOffset() + region.getLength() - 1);
+	        return endLine > startLine;
+	    } catch (BadLocationException e) {
+	        return false;
+	    }
+	}
+
+
+	private void processSourceReference(FoldingStructureComputationContext ctx) {
 		IParent parent= (IParent) fInput;
 		try {
 			if (!(fInput instanceof ISourceReference))
@@ -982,15 +1604,73 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 		}
 	}
 
-	private void computeFoldingStructure(IJavaElement[] elements, FoldingStructureComputationContext ctx) throws JavaModelException {
-		for (int i= 0; i < elements.length; i++) {
-			IJavaElement element= elements[i];
+	/**
+	 * Aligns <code>region</code> to start and end at a line offset. The region's start is
+	 * decreased to the next line offset, and the end offset increased to the next line start or the
+	 * end of the document. <code>null</code> is returned if <code>region</code> is
+	 * <code>null</code> itself or does not comprise at least one line delimiter, as a single line
+	 * cannot be folded.
+	 *
+	 * @param region the region to align, may be <code>null</code>
+	 * @param ctx the folding context
+	 * @return a region equal or greater than <code>region</code> that is aligned with line
+	 *         offsets, <code>null</code> if the region is too small to be foldable (e.g. covers
+	 *         only one line)
+	 */
+	protected final IRegion alignRegion(IRegion region, FoldingStructureComputationContext ctx) {
+		if (region == null)
+			return null;
 
+		IDocument document= ctx.getDocument();
+
+		try {
+			int start= document.getLineOfOffset(region.getOffset());
+			int end= document.getLineOfOffset(region.getOffset() - 1 + region.getLength());
+			if (start >= end)
+				return null;
+			int offset= document.getLineOffset(start);
+			int endOffset;
+			if (includelastLine) {
+				endOffset= document.getLineOffset(end + 1);
+				includelastLine = false;
+			}
+			else {
+				endOffset= document.getLineOffset(end);
+			}
+
+			return new Region(offset, endOffset - offset);
+		} catch (BadLocationException x) {
+			return null;
+		}
+	}
+
+	/**
+	 * Creates a comment folding position from an
+	 * {@link #alignRegion(IRegion, DefaultJavaFoldingStructureProvider.FoldingStructureComputationContext) aligned}
+	 * region.
+	 *
+	 * @param aligned an aligned region
+	 * @return a folding position corresponding to <code>aligned</code>
+	 */
+	protected Position createCommentPosition(IRegion aligned) {
+		return new CommentPosition(aligned.getOffset(), aligned.getLength());
+	}
+
+	private void computeFoldingStructure(IJavaElement[] elements, FoldingStructureComputationContext ctx) throws JavaModelException {
+		for (IJavaElement element : elements) {
 			computeFoldingStructure(element, ctx);
 
 			if (element instanceof IParent) {
 				IParent parent= (IParent) element;
+				Deque<Integer> outerOpenRegions = ctx.fOpenCustomRegionStartPositions;
+				ctx.fOpenCustomRegionStartPositions = new ArrayDeque<>();
 				computeFoldingStructure(parent.getChildren(), ctx);
+				ctx.fOpenCustomRegionStartPositions = outerOpenRegions;
+			}
+			if (fCustomFoldingRegionsEnabled && element instanceof ISourceReference sourceRef) {
+				// mark as scanned until end after scanning all children
+				ISourceRange sourceRange= sourceRef.getSourceRange();
+				ctx.fLastScannedIndex = sourceRange.getLength()+sourceRange.getOffset();
 			}
 		}
 	}
@@ -998,37 +1678,41 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 	/**
 	 * Computes the folding structure for a given {@link IJavaElement java element}. Computed
 	 * projection annotations are
-	 * {@link DefaultJavaFoldingStructureProvider.FoldingStructureComputationContext#addProjectionRange(DefaultJavaFoldingStructureProvider.JavaProjectionAnnotation, Position) added}
-	 * to the computation context.
+	 * {@link DefaultJavaFoldingStructureProvider.FoldingStructureComputationContext#addProjectionRange(DefaultJavaFoldingStructureProvider.JavaProjectionAnnotation, Position)
+	 * added} to the computation context.
 	 * <p>
 	 * Subclasses may extend or replace. The default implementation creates projection annotations
 	 * for the following elements:
+	 * </p>
 	 * <ul>
 	 * <li>true members (not for top-level types)</li>
 	 * <li>the javadoc comments of any member</li>
-	 * <li>header comments (javadoc or multi-line comments appearing before the first type's
-	 * javadoc or before the package or import declarations).</li>
+	 * <li>header comments (javadoc or multi-line comments appearing before the first type's javadoc
+	 * or before the package or import declarations).</li>
 	 * </ul>
-	 * </p>
 	 *
 	 * @param element the java element to compute the folding structure for
 	 * @param ctx the computation context
 	 */
 	protected void computeFoldingStructure(IJavaElement element, FoldingStructureComputationContext ctx) {
-
 		boolean collapse= false;
 		boolean collapseCode= true;
 		switch (element.getElementType()) {
-
 			case IJavaElement.IMPORT_CONTAINER:
 				collapse= ctx.collapseImportContainer();
+				includelastLine= true;
 				break;
 			case IJavaElement.TYPE:
 				collapseCode= isInnerType((IType) element) && !isAnonymousEnum((IType) element);
 				collapse= ctx.collapseInnerTypes() && collapseCode;
 				break;
-			case IJavaElement.METHOD:
 			case IJavaElement.FIELD:
+				if (containsAnonymousChild(element)) {
+					return;
+				}
+				collapse= ctx.collapseMembers();
+				break;
+			case IJavaElement.METHOD:
 			case IJavaElement.INITIALIZER:
 				collapse= ctx.collapseMembers();
 				break;
@@ -1040,13 +1724,17 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 		if (regions.length > 0) {
 			// comments
 			for (int i= 0; i < regions.length - 1; i++) {
-				IRegion normalized= alignRegion(regions[i], ctx);
+				includelastLine= true;
+				IRegion region= regions[i];
+				IRegion normalized= alignRegion(region, ctx);
 				if (normalized != null) {
 					Position position= createCommentPosition(normalized);
 					if (position != null) {
 						boolean commentCollapse;
 						if (i == 0 && (regions.length > 2 || ctx.hasHeaderComment()) && element == ctx.getFirstType()) {
 							commentCollapse= ctx.collapseHeaderComments();
+						} else if(ctx.fCurrentCustomRegions.contains(region)) {
+							commentCollapse= ctx.collapseCustomRegions();
 						} else {
 							commentCollapse= ctx.collapseJavadoc();
 						}
@@ -1058,12 +1746,36 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 			if (collapseCode) {
 				IRegion normalized= alignRegion(regions[regions.length - 1], ctx);
 				if (normalized != null) {
-					Position position= element instanceof IMember ? createMemberPosition(normalized, (IMember) element) : createCommentPosition(normalized);
+					Position position;
+					if (element instanceof IMember) {
+						position= createMemberPosition(normalized, (IMember) element);
+					} else {
+						includelastLine= true;
+						position= createCommentPosition(normalized);
+					}
+
 					if (position != null)
 						ctx.addProjectionRange(new JavaProjectionAnnotation(collapse, element, false), position);
 				}
 			}
 		}
+	}
+
+	private boolean containsAnonymousChild(IJavaElement element) {
+		if (!(element instanceof IParent parent)) {
+			return false;
+		}
+
+		try {
+			for (IJavaElement child : parent.getChildren()) {
+				if (child instanceof IType t && t.isAnonymous()) {
+					return true;
+				}
+			}
+		} catch (JavaModelException e) {
+			JavaPlugin.log(e);
+		}
+		return false;
 	}
 
 	/**
@@ -1128,23 +1840,40 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 
 				final int shift= range.getOffset();
 				IScanner scanner= ctx.getScanner();
+
+				if (fCustomFoldingRegionsEnabled &&
+						reference instanceof IJavaElement javaElement && javaElement.getParent() != null &&
+							javaElement.getParent() instanceof IParent parent && parent instanceof ISourceReference parentSourceReference) {
+						// check tokens between the last sibling (or the parent) and start of current sibling
+						ISourceRange parentSourceRange= parentSourceReference.getSourceRange();
+						if (ctx.fLastScannedIndex >= parentSourceRange.getOffset() && ctx.fLastScannedIndex < parentSourceRange.getOffset() + parentSourceRange.getLength()
+								&& ctx.fLastScannedIndex < range.getOffset()) {
+							scanner.resetTo(ctx.fLastScannedIndex, range.getOffset());
+							checkCustomFoldingUntilScannerEnd(ctx, regions, ctx.fOpenCustomRegionStartPositions, scanner);
+						}
+					}
+
+
 				scanner.resetTo(shift, shift + range.getLength());
 
 				int start= shift;
+
 				while (true) {
 
 					int token= scanner.getNextToken();
 					start= scanner.getCurrentTokenStartPosition();
 
 					switch (token) {
-						case ITerminalSymbols.TokenNameCOMMENT_JAVADOC:
-						case ITerminalSymbols.TokenNameCOMMENT_BLOCK: {
+						case ITerminalSymbols.TokenNameCOMMENT_JAVADOC, ITerminalSymbols.TokenNameCOMMENT_MARKDOWN, ITerminalSymbols.TokenNameCOMMENT_BLOCK: {
 							int end= scanner.getCurrentTokenEndPosition() + 1;
 							regions.add(new Region(start, end - start));
+							checkCustomFolding(ctx, regions, ctx.fOpenCustomRegionStartPositions, scanner, token, regions.size());
 							continue;
 						}
-						case ITerminalSymbols.TokenNameCOMMENT_LINE:
+						case ITerminalSymbols.TokenNameCOMMENT_LINE: {
+							checkCustomFolding(ctx, regions, ctx.fOpenCustomRegionStartPositions, scanner, token, regions.size());
 							continue;
+						}
 					}
 
 					break;
@@ -1152,14 +1881,113 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 
 				regions.add(new Region(start, shift + range.getLength() - start));
 
+				if (fCustomFoldingRegionsEnabled) {
+					if (reference instanceof IParent parent && !parent.hasChildren()) {
+						// if the element has no children, check content for custom folding region markers
+						checkCustomFoldingUntilScannerEnd(ctx, regions, new ArrayDeque<>(), scanner);
+					}
+					ctx.fLastScannedIndex= scanner.getCurrentTokenEndPosition();
+					if (reference instanceof IJavaElement javaElement && javaElement.getParent() != null &&
+							javaElement.getParent() instanceof IParent parent && parent instanceof ISourceReference parentSourceReference) {
+						IJavaElement[] siblings= parent.getChildren();
+						if (javaElement == siblings[siblings.length - 1]) {
+							// if the current element is the last sibling
+							// tokens after the current element and before the end of the parent are checked for custom folding region markers
+							int regionStart= range.getOffset() + range.getLength();
+							ISourceRange parentRange= parentSourceReference.getSourceRange();
+							int regionEnd= parentRange.getOffset() + parentRange.getLength();
+							scanner.resetTo(regionStart, regionEnd);
+							checkCustomFoldingUntilScannerEnd(ctx, regions, ctx.fOpenCustomRegionStartPositions, scanner);
+						}
+					}
+				}
+
 				IRegion[] result= new IRegion[regions.size()];
 				regions.toArray(result);
 				return result;
-		} catch (JavaModelException e) {
-		} catch (InvalidInputException e) {
+		} catch (JavaModelException | InvalidInputException e) {
+		}
+		return new IRegion[0];
+	}
+
+	private void checkCustomFoldingUntilScannerEnd(FoldingStructureComputationContext ctx, List<IRegion> regions, Deque<Integer> openCustomRegionStartPositions, IScanner scanner) throws InvalidInputException {
+		for(int token = scanner.getNextToken(); token != ITerminalSymbols.TokenNameEOF; token=scanner.getNextToken()) {
+			if(isCommentToken(token)) {
+				checkCustomFolding(ctx, regions, openCustomRegionStartPositions, scanner, token, Math.max(regions.size() - 1, 0));
+			}
+		}
+	}
+
+	private boolean isCommentToken(int token) {
+		return token == ITerminalSymbols.TokenNameCOMMENT_BLOCK || token == ITerminalSymbols.TokenNameCOMMENT_JAVADOC || token == ITerminalSymbols.TokenNameCOMMENT_MARKDOWN || token == ITerminalSymbols.TokenNameCOMMENT_LINE;
+	}
+
+	private void checkCustomFolding(FoldingStructureComputationContext ctx, List<IRegion> regions, Deque<Integer> openCustomRegionStartPositions, IScanner scanner, int token, int regionArrayIndex) {
+		if (!fCustomFoldingRegionsEnabled) {
+			return;
+		}
+		int commentTextStart = findPossibleRegionCommentStart(scanner, token);
+
+		char[] source= scanner.getSource();
+		int currentTokenStartPosition= scanner.getCurrentTokenStartPosition();
+		int currentTokenEndPosition= scanner.getCurrentTokenEndPosition();
+
+		IRegion region= checkCustomFolding(openCustomRegionStartPositions, commentTextStart, source, currentTokenStartPosition, currentTokenEndPosition);
+		if (region != null) {
+			if (!includeLastLineInCustomFoldingRegion(source, currentTokenEndPosition)) {
+				includelastLine= false;
+				region= alignRegion(region, ctx);
+			}
+			regions.add(regionArrayIndex, region);
+			ctx.fCurrentCustomRegions.add(region);
+		}
+	}
+
+	private Region checkCustomFolding(Deque<Integer> openCustomRegionStartPositions, int commentTextStart, char[] source, int currentTokenStartPosition, int currentTokenEndPosition) {
+		int currentTokenLengthStartingAtCommentTextStart= currentTokenEndPosition - commentTextStart;
+
+		if (startsWith(source, commentTextStart, currentTokenLengthStartingAtCommentTextStart, fCustomFoldingRegionBegin)) {
+			openCustomRegionStartPositions.add(currentTokenStartPosition);
 		}
 
-		return new IRegion[0];
+		if (startsWith(source, commentTextStart, currentTokenLengthStartingAtCommentTextStart, fCustomFoldingRegionEnd) && !openCustomRegionStartPositions.isEmpty()) {
+			int end= currentTokenEndPosition;
+			Integer regionStart= openCustomRegionStartPositions.removeLast();
+			return new Region(regionStart, end - regionStart);
+
+		}
+		return null;
+	}
+
+	private int findPossibleRegionCommentStart(IScanner scanner, int token) {
+		char[] source= scanner.getSource();
+		int start= scanner.getCurrentTokenStartPosition();
+		int skip= switch (token) {
+			case ITerminalSymbols.TokenNameCOMMENT_LINE, ITerminalSymbols.TokenNameCOMMENT_BLOCK -> 2;
+			case ITerminalSymbols.TokenNameCOMMENT_JAVADOC, ITerminalSymbols.TokenNameCOMMENT_MARKDOWN -> 3;
+			default -> 0;
+		};
+		int newStart= start + skip;
+		return skipLeadingWhitespace(source, newStart);
+	}
+
+	private int skipLeadingWhitespace(char[] source, int start) {
+		while (Character.isWhitespace(source[start])) {
+			start++;
+		}
+		return start;
+	}
+
+	private boolean startsWith(char[] source, int offset, int length, char[] prefix) {
+		if (length < prefix.length) {
+			return false;
+		}
+		for(int i=0;i<prefix.length;i++) {
+			if (source[offset+i] != prefix[i]) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	private IRegion computeHeaderComment(FoldingStructureComputationContext ctx) throws JavaModelException {
@@ -1185,9 +2013,16 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 		try {
 			boolean foundComment= false;
 			int terminal= scanner.getNextToken();
-			while (terminal != ITerminalSymbols.TokenNameEOF && !(terminal == ITerminalSymbols.TokenNameclass || terminal == ITerminalSymbols.TokenNameinterface || terminal == ITerminalSymbols.TokenNameenum || (foundComment && (terminal == ITerminalSymbols.TokenNameimport || terminal == ITerminalSymbols.TokenNamepackage)))) {
+			while (terminal != ITerminalSymbols.TokenNameEOF
+					&& (terminal != ITerminalSymbols.TokenNameclass)
+					&& (terminal != ITerminalSymbols.TokenNameinterface)
+					&& (terminal != ITerminalSymbols.TokenNameenum)
+					&& (!foundComment || ((terminal != ITerminalSymbols.TokenNameimport) && (terminal != ITerminalSymbols.TokenNamepackage)))) {
 
-				if (terminal == ITerminalSymbols.TokenNameCOMMENT_JAVADOC || terminal == ITerminalSymbols.TokenNameCOMMENT_BLOCK || terminal == ITerminalSymbols.TokenNameCOMMENT_LINE) {
+				if (terminal == ITerminalSymbols.TokenNameCOMMENT_JAVADOC
+						|| terminal == ITerminalSymbols.TokenNameCOMMENT_BLOCK
+						|| terminal == ITerminalSymbols.TokenNameCOMMENT_LINE
+						|| terminal == ITerminalSymbols.TokenNameCOMMENT_MARKDOWN) {
 					if (!foundComment)
 						headerStart= scanner.getCurrentTokenStartPosition();
 					headerEnd= scanner.getCurrentTokenEndPosition();
@@ -1208,18 +2043,6 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 	}
 
 	/**
-	 * Creates a comment folding position from an
-	 * {@link #alignRegion(IRegion, DefaultJavaFoldingStructureProvider.FoldingStructureComputationContext) aligned}
-	 * region.
-	 *
-	 * @param aligned an aligned region
-	 * @return a folding position corresponding to <code>aligned</code>
-	 */
-	protected final Position createCommentPosition(IRegion aligned) {
-		return new CommentPosition(aligned.getOffset(), aligned.getLength());
-	}
-
-	/**
 	 * Creates a folding position that remembers its member from an
 	 * {@link #alignRegion(IRegion, DefaultJavaFoldingStructureProvider.FoldingStructureComputationContext) aligned}
 	 * region.
@@ -1230,47 +2053,6 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 	 */
 	protected final Position createMemberPosition(IRegion aligned, IMember member) {
 		return new JavaElementPosition(aligned.getOffset(), aligned.getLength(), member);
-	}
-
-	/**
-	 * Aligns <code>region</code> to start and end at a line offset. The region's start is
-	 * decreased to the next line offset, and the end offset increased to the next line start or the
-	 * end of the document. <code>null</code> is returned if <code>region</code> is
-	 * <code>null</code> itself or does not comprise at least one line delimiter, as a single line
-	 * cannot be folded.
-	 *
-	 * @param region the region to align, may be <code>null</code>
-	 * @param ctx the folding context
-	 * @return a region equal or greater than <code>region</code> that is aligned with line
-	 *         offsets, <code>null</code> if the region is too small to be foldable (e.g. covers
-	 *         only one line)
-	 */
-	protected final IRegion alignRegion(IRegion region, FoldingStructureComputationContext ctx) {
-		if (region == null)
-			return null;
-
-		IDocument document= ctx.getDocument();
-
-		try {
-
-			int start= document.getLineOfOffset(region.getOffset());
-			int end= document.getLineOfOffset(region.getOffset() + region.getLength());
-			if (start >= end)
-				return null;
-
-			int offset= document.getLineOffset(start);
-			int endOffset;
-			if (document.getNumberOfLines() > end + 1)
-				endOffset= document.getLineOffset(end + 1);
-			else
-				endOffset= document.getLineOffset(end) + document.getLineLength(end);
-
-			return new Region(offset, endOffset - offset);
-
-		} catch (BadLocationException x) {
-			// concurrent modification
-			return null;
-		}
 	}
 
 	private ProjectionAnnotationModel getModel() {
@@ -1408,14 +2190,8 @@ public class DefaultJavaFoldingStructureProvider implements IJavaFoldingStructur
 			}
 		}
 
-		Comparator<Tuple> comparator= new Comparator<Tuple>() {
-			@Override
-			public int compare(Tuple o1, Tuple o2) {
-				return o1.position.getOffset() - o2.position.getOffset();
-			}
-		};
-		for (Iterator<List<Tuple>> it= map.values().iterator(); it.hasNext();) {
-			List<Tuple> list= it.next();
+		Comparator<Tuple> comparator= (o1, o2) -> o1.position.getOffset() - o2.position.getOffset();
+		for (List<Tuple> list : map.values()) {
 			Collections.sort(list, comparator);
 		}
 		return map;

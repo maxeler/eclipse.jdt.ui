@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -25,7 +28,6 @@ import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.ProgressMonitorWrapper;
 import org.eclipse.core.runtime.Status;
-import org.eclipse.core.runtime.SubProgressMonitor;
 
 import org.eclipse.core.resources.IWorkspaceRunnable;
 import org.eclipse.core.resources.ResourcesPlugin;
@@ -43,10 +45,10 @@ import org.eclipse.jdt.internal.corext.util.Messages;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.actions.WorkbenchRunnableAdapter;
 import org.eclipse.jdt.internal.ui.util.ExceptionHandler;
+import org.eclipse.jdt.internal.ui.util.Progress;
 
 /**
  * Copy of org.eclipse.ltk.internal.ui.refactoring.ChangeExceptionHandler
- *
  */
 public class ChangeExceptionHandler {
 
@@ -139,20 +141,17 @@ public class ChangeExceptionHandler {
 	}
 
 	private void performUndo(final Change undo) {
-		IWorkspaceRunnable runnable= new IWorkspaceRunnable() {
-			@Override
-			public void run(IProgressMonitor monitor) throws CoreException {
-				monitor.beginTask("", 11);  //$NON-NLS-1$
-				try {
-					undo.initializeValidationData(new NotCancelableProgressMonitor(new SubProgressMonitor(monitor, 1)));
-					if (undo.isValid(new SubProgressMonitor(monitor,1)).hasFatalError()) {
-						monitor.done();
-						return;
-					}
-					undo.perform(new SubProgressMonitor(monitor, 9));
-				} finally {
-					undo.dispose();
+		IWorkspaceRunnable runnable= monitor -> {
+			monitor.beginTask("", 11);  //$NON-NLS-1$
+			try {
+				undo.initializeValidationData(new NotCancelableProgressMonitor(Progress.subMonitor(monitor, 1)));
+				if (undo.isValid(Progress.subMonitor(monitor, 1)).hasFatalError()) {
+					monitor.done();
+					return;
 				}
+				undo.perform(Progress.subMonitor(monitor, 9));
+			} finally {
+				undo.dispose();
 			}
 		};
 		WorkbenchRunnableAdapter adapter= new WorkbenchRunnableAdapter(runnable,

@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2017 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,9 +14,13 @@
 package org.eclipse.jdt.ui;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.eclipse.core.runtime.CoreException;
+import org.eclipse.core.runtime.IPath;
 
 import org.eclipse.core.resources.IFile;
 import org.eclipse.core.resources.IFolder;
@@ -33,8 +40,11 @@ import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.IParent;
 import org.eclipse.jdt.core.ISourceReference;
+import org.eclipse.jdt.core.ITypeRoot;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
+
+import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 
 /**
  * A base content provider for Java elements. It provides access to the
@@ -45,7 +55,6 @@ import org.eclipse.jdt.core.JavaModelException;
  * own UI presentation.
  * <p>
  * The following Java element hierarchy is surfaced by this content provider:
- * <p>
  * <pre>
 Java model (<code>IJavaModel</code>)
    Java project (<code>IJavaProject</code>)
@@ -54,7 +63,6 @@ Java model (<code>IJavaModel</code>)
             compilation unit (<code>ICompilationUnit</code>)
             binary class file (<code>IClassFile</code>)
  * </pre>
- * </p>
  * <p>
  * Note that when the entire Java project is declared to be package fragment root,
  * the corresponding package fragment root element that normally appears between the
@@ -251,6 +259,27 @@ public class StandardJavaElementContentProvider implements ITreeContentProvider,
 	 */
 	protected Object[] getPackageFragmentRootContent(IPackageFragmentRoot root) throws JavaModelException {
 		IJavaElement[] fragments= root.getChildren();
+		if (JavaModelUtil.is9OrHigher(root.getJavaProject())) {
+			ITypeRoot moduleRoot= getModuleRoot(root);
+			if (moduleRoot != null) {
+				IJavaElement defaultPackage= moduleRoot.getParent();
+				if (!JavaModelUtil.containsOrdinaryCompilationUnit((IPackageFragment) defaultPackage)) {
+					// replace "empty" default package with module-info
+					for (int i= 0; i < fragments.length; i++) {
+						if (fragments[i].equals(defaultPackage)) {
+							fragments= Arrays.copyOf(fragments, fragments.length);
+							fragments[i]= moduleRoot;
+							break;
+						}
+					}
+				} else {
+					// add module-info
+					int length= fragments.length;
+					fragments= Arrays.copyOf(fragments, length+1);
+					fragments[length]= moduleRoot;
+				}
+			}
+		}
 		if (isProjectPackageFragmentRoot(root)) {
 			return fragments;
 		}
@@ -258,6 +287,26 @@ public class StandardJavaElementContentProvider implements ITreeContentProvider,
 		if (nonJavaResources == null)
 			return fragments;
 		return concatenate(fragments, nonJavaResources);
+	}
+
+	ITypeRoot getModuleRoot(IPackageFragmentRoot root) throws JavaModelException {
+		IJavaElement module= root.getModuleDescription();
+		if (module == null) {
+			// may still need to show an empty module-info.java, which otherwise would remain invisible
+			IPackageFragment dfltPack= root.getPackageFragment(""); //$NON-NLS-1$
+			if (dfltPack.exists()) {
+				for (IJavaElement child : dfltPack.getChildren()) {
+					if (child instanceof ITypeRoot
+							&& JavaModelUtil.isModuleInfo((ITypeRoot) child)
+							&& ((ITypeRoot) child).getChildren().length == 0) {
+						return (ITypeRoot) child;
+					}
+				}
+			}
+			return null;
+		} else {
+			return (ITypeRoot) module.getParent();
+		}
 	}
 
 	/**
@@ -275,21 +324,16 @@ public class StandardJavaElementContentProvider implements ITreeContentProvider,
 		List<Object> list= new ArrayList<>(roots.length);
 		// filter out package fragments that correspond to projects and
 		// replace them with the package fragments directly
-		for (int i= 0; i < roots.length; i++) {
-			IPackageFragmentRoot root= roots[i];
+		for (IPackageFragmentRoot root : roots) {
 			if (isProjectPackageFragmentRoot(root)) {
 				Object[] fragments= getPackageFragmentRootContent(root);
-				for (int j= 0; j < fragments.length; j++) {
-					list.add(fragments[j]);
-				}
+				list.addAll(Arrays.asList(fragments));
 			} else {
 				list.add(root);
 			}
 		}
 		Object[] resources= project.getNonJavaResources();
-		for (int i= 0; i < resources.length; i++) {
-			list.add(resources[i]);
-		}
+		list.addAll(Arrays.asList(resources));
 		return list.toArray();
 	}
 
@@ -315,9 +359,26 @@ public class StandardJavaElementContentProvider implements ITreeContentProvider,
 	 */
 	protected Object[] getPackageContent(IPackageFragment fragment) throws JavaModelException {
 		if (fragment.getKind() == IPackageFragmentRoot.K_SOURCE) {
-			return concatenate(fragment.getCompilationUnits(), fragment.getNonJavaResources());
+			ITypeRoot[] compilationUnits= filterModuleInfo(fragment, fragment.getCompilationUnits());
+			return concatenate(compilationUnits, fragment.getNonJavaResources());
 		}
-		return concatenate(fragment.getClassFiles(), fragment.getNonJavaResources());
+		ITypeRoot[] classFiles= fragment.getOrdinaryClassFiles();
+		return concatenate(classFiles, fragment.getNonJavaResources());
+	}
+
+	private ITypeRoot[] filterModuleInfo(IPackageFragment fragment, ITypeRoot[] units) {
+		if (fragment.isDefaultPackage() && JavaModelUtil.is9OrHigher(fragment.getJavaProject())) {
+			int count= 0;
+			ITypeRoot[] newUnits= new ITypeRoot[units.length];
+			for (ITypeRoot unit : units) {
+				if (!JavaModelUtil.isModuleInfo(unit)) {
+					newUnits[count++]= unit;
+				}
+			}
+			if (count < units.length)
+				return Arrays.copyOf(newUnits, count);
+		}
+		return units;
 	}
 
 	/**
@@ -335,15 +396,21 @@ public class StandardJavaElementContentProvider implements ITreeContentProvider,
 			return members;
 		boolean isFolderOnClasspath = javaProject.isOnClasspath(folder);
 		List<IResource> nonJavaResources= new ArrayList<>();
+		Set<IPath> classRootPaths= new HashSet<>();
+		for (IPackageFragmentRoot classpathRoot : javaProject.getAllPackageFragmentRoots()) {
+			IPath classRootPath= classpathRoot.getPath();
+			if (classRootPath != null) {
+				classRootPaths.add(classRootPath);
+			}
+		}
 		// Can be on classpath but as a member of non-java resource folder
-		for (int i= 0; i < members.length; i++) {
-			IResource member= members[i];
+		for (IResource member : members) {
 			// A resource can also be a java element
 			// in the case of exclusion and inclusion filters.
 			// We therefore exclude Java elements from the list
 			// of non-Java resources.
 			if (isFolderOnClasspath) {
-				if (javaProject.findPackageFragmentRoot(member.getFullPath()) == null) {
+				if (!classRootPaths.contains(member.getFullPath())) {
 					nonJavaResources.add(member);
 				}
 			} else if (!javaProject.isOnClasspath(member)) {
@@ -351,8 +418,8 @@ public class StandardJavaElementContentProvider implements ITreeContentProvider,
 			} else {
 				IJavaElement element= JavaCore.create(member, javaProject);
 				if (element instanceof IPackageFragmentRoot
-						&& javaProject.equals(element.getJavaProject())
-						&& ((IPackageFragmentRoot)element).getKind() != IPackageFragmentRoot.K_SOURCE) {
+					&& javaProject.equals(element.getJavaProject())
+					&& ((IPackageFragmentRoot)element).getKind() != IPackageFragmentRoot.K_SOURCE) {
 					// don't skip libs and class folders on the classpath of their project
 					nonJavaResources.add(member);
 				}
@@ -360,7 +427,6 @@ public class StandardJavaElementContentProvider implements ITreeContentProvider,
 		}
 		return nonJavaResources.toArray();
 	}
-
 	/**
 	 * Tests if the a Java element delta contains a class path change
 	 *
@@ -404,7 +470,10 @@ public class StandardJavaElementContentProvider implements ITreeContentProvider,
 	protected boolean isPackageFragmentEmpty(IJavaElement element) throws JavaModelException {
 		if (element instanceof IPackageFragment) {
 			IPackageFragment fragment= (IPackageFragment)element;
-			if (fragment.exists() && !(fragment.hasChildren() || fragment.getNonJavaResources().length > 0) && fragment.hasSubpackages())
+			if (fragment.exists()
+					&& !fragment.hasChildren()
+					&& (fragment.getNonJavaResources().length <= 0)
+					&& fragment.hasSubpackages())
 				return true;
 		}
 		return false;
@@ -466,6 +535,10 @@ public class StandardJavaElementContentProvider implements ITreeContentProvider,
 			// we have to skip the package fragment root as the parent.
 			if (element instanceof IPackageFragment) {
 				return skipProjectPackageFragmentRoot((IPackageFragmentRoot) parent);
+			}
+			if (element instanceof ITypeRoot && JavaModelUtil.isModuleInfo((ITypeRoot) element)
+					&& parent instanceof IPackageFragment && ((IPackageFragment) parent).isDefaultPackage()) {
+				return parent.getParent(); // module-info in default package: skip the default package
 			}
 			return parent;
 		} else if (element instanceof IJarEntryResource) {

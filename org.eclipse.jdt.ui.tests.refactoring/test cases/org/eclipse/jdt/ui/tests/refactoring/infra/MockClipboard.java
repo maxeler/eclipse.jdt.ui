@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -13,7 +16,6 @@ package org.eclipse.jdt.ui.tests.refactoring.infra;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
 
@@ -28,7 +30,7 @@ import org.eclipse.swt.widgets.Display;
 //have to create this class because of bug 40095
 public class MockClipboard extends Clipboard{
 
-	private Map<Transfer, Object> fContents; //Transfer -> Object
+	private final Map<Transfer, Object> fContents; //Transfer -> Object
 
 	public MockClipboard(Display display) {
 		super(display);
@@ -43,8 +45,7 @@ public class MockClipboard extends Clipboard{
 	@Override
 	public TransferData[] getAvailableTypes() {
 		Set<TransferData> result= new HashSet<>();
-		for (Iterator<Transfer> iter= fContents.keySet().iterator(); iter.hasNext();) {
-			Transfer transfer= iter.next();
+		for (Transfer transfer : fContents.keySet()) {
 			result.addAll(Arrays.asList(transfer.getSupportedTypes()));
 		}
 		return result.toArray(new TransferData[result.size()]);

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -50,9 +53,6 @@ import org.eclipse.jdt.ui.text.java.correction.ChangeCorrectionProposal;
 
 import org.eclipse.jdt.internal.ui.JavaPluginImages;
 
-/**
- *
- */
 public class MyQuickAssistProcessor implements IQuickAssistProcessor {
 
 	private boolean getConvertProposal(IInvocationContext context, List<ChangeCorrectionProposal> result) {
@@ -79,7 +79,7 @@ public class MyQuickAssistProcessor implements IQuickAssistProcessor {
 
 	private String toUpperCase(String escapedValue) {
 		int length= escapedValue.length();
-		StringBuffer buf= new StringBuffer(length);
+		StringBuilder buf= new StringBuilder(length);
 		boolean inEscape= false;
 		for (int i= 0; i < length; i++) {
 			char ch= escapedValue.charAt(i);
@@ -168,7 +168,7 @@ public class MyQuickAssistProcessor implements IQuickAssistProcessor {
 	}
 
 	protected void wrapAndCopyToClipboard(IInvocationContext context, IDocument document) {
-		StringBuffer buf= new StringBuffer();
+		StringBuilder buf= new StringBuilder();
 		try {
 			int selectionOffset= context.getSelectionOffset();
 			int selectionLength= context.getSelectionLength();
@@ -181,12 +181,17 @@ public class MyQuickAssistProcessor implements IQuickAssistProcessor {
 				buf.append("buf.append(\"");
 				for (int k= 0; k < lineContent.length(); k++) {
 					char ch= lineContent.charAt(k);
-					if (ch == '\t') {
+					switch (ch) {
+					case '\t':
 						buf.append("    "); // 4 spaces
-					} else if (ch == '"' || ch == '\\') {
+						break;
+					case '"':
+					case '\\':
 						buf.append('\\').append(ch);
-					} else {
+						break;
+					default:
 						buf.append(ch);
+						break;
 					}
 				}
 				buf.append("\\n\");");

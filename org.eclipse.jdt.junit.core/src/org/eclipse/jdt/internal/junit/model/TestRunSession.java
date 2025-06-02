@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2018 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -90,12 +93,26 @@ public class TestRunSession implements ITestRunSession {
 	 */
 	private List<IncompleteTestSuite> fIncompleteTestSuites;
 
+	private List<IncompleteTestSuite> fFactoryTestSuites;
+
 	/**
 	 * Suite for unrooted test case elements, or <code>null</code>.
 	 */
 	private TestSuiteElement fUnrootedSuite;
 
- 	/**
+	private static final String EMPTY_STRING= ""; //$NON-NLS-1$
+
+	/**
+	 * Tags included in this test run.
+	 */
+	private String fIncludeTags;
+
+	/**
+	 * Tags excluded from this test run.
+	 */
+	private String fExcludeTags;
+
+	/**
  	 * Number of tests started during this test run.
  	 */
 	volatile int fStartedCount;
@@ -359,11 +376,10 @@ public class TestRunSession implements ITestRunSession {
 			fTestRunnerClient= null;
 			fIdToTest= new HashMap<>();
 			fIncompleteTestSuites= null;
+			fFactoryTestSuites= null;
 			fUnrootedSuite= null;
 
-		} catch (IllegalStateException e) {
-			JUnitCorePlugin.log(e);
-		} catch (CoreException e) {
+		} catch (IllegalStateException | CoreException e) {
 			JUnitCorePlugin.log(e);
 		}
 	}
@@ -393,11 +409,7 @@ public class TestRunSession implements ITestRunSession {
 
 		try {
 			JUnitModel.importIntoTestRunSession(getSwapFile(), this);
-		} catch (IllegalStateException e) {
-			JUnitCorePlugin.log(e);
-			fTestRoot= new TestRoot(this);
-			fTestResult= null;
-		} catch (CoreException e) {
+		} catch (IllegalStateException | CoreException e) {
 			JUnitCorePlugin.log(e);
 			fTestRoot= new TestRoot(this);
 			fTestResult= null;
@@ -449,7 +461,7 @@ public class TestRunSession implements ITestRunSession {
 	 */
 	public boolean rerunTest(String testId, String className, String testName) {
 		if (isKeptAlive()) {
-			Status status= ((TestCaseElement) getTestElement(testId)).getStatus();
+			Status status= getTestElement(testId).getStatus();
 			if (status == Status.ERROR) {
 				fErrorCount--;
 			} else if (status == Status.FAILURE) {
@@ -466,40 +478,106 @@ public class TestRunSession implements ITestRunSession {
 	}
 
 	private TestElement addTreeEntry(String treeEntry) {
-		// format: testId","testName","isSuite","testcount
+		// format: testId","testName","isSuite","testcount","isDynamicTest","parentId","displayName","parameterTypes","uniqueId
 		int index0= treeEntry.indexOf(',');
 		String id= treeEntry.substring(0, index0);
 
-		StringBuffer testNameBuffer= new StringBuffer(100);
+		StringBuilder testNameBuffer= new StringBuilder(100);
 		int index1= scanTestName(treeEntry, index0 + 1, testNameBuffer);
 		String testName= testNameBuffer.toString().trim();
 
 		int index2= treeEntry.indexOf(',', index1 + 1);
-		boolean isSuite= treeEntry.substring(index1 + 1, index2).equals("true"); //$NON-NLS-1$
+		boolean isSuite= "true".equals(treeEntry.substring(index1 + 1, index2)); //$NON-NLS-1$
 
-		int testCount= Integer.parseInt(treeEntry.substring(index2 + 1));
-
-		if (fIncompleteTestSuites.isEmpty()) {
-			return createTestElement(fTestRoot, id, testName, isSuite, testCount);
+		int testCount;
+		boolean isDynamicTest;
+		String parentId;
+		String displayName;
+		StringBuilder displayNameBuffer= new StringBuilder(100);
+		String[] parameterTypes;
+		StringBuilder parameterTypesBuffer= new StringBuilder(200);
+		String uniqueId;
+		StringBuilder uniqueIdBuffer= new StringBuilder(200);
+		int index3= treeEntry.indexOf(',', index2 + 1);
+		if (index3 == -1) {
+			testCount= Integer.parseInt(treeEntry.substring(index2 + 1));
+			isDynamicTest= false;
+			parentId= null;
+			displayName= null;
+			parameterTypes= null;
+			uniqueId= null;
 		} else {
-			int suiteIndex= fIncompleteTestSuites.size() - 1;
-			IncompleteTestSuite openSuite= fIncompleteTestSuites.get(suiteIndex);
-			openSuite.fOutstandingChildren--;
-			if (openSuite.fOutstandingChildren <= 0)
-				fIncompleteTestSuites.remove(suiteIndex);
-			return createTestElement(openSuite.fTestSuiteElement, id, testName, isSuite, testCount);
+			testCount= Integer.parseInt(treeEntry.substring(index2 + 1, index3));
+
+			int index4= treeEntry.indexOf(',', index3 + 1);
+			isDynamicTest= "true".equals(treeEntry.substring(index3 + 1, index4)); //$NON-NLS-1$
+
+			int index5= treeEntry.indexOf(',', index4 + 1);
+			parentId= treeEntry.substring(index4 + 1, index5);
+			if ("-1".equals(parentId)) { //$NON-NLS-1$
+				parentId= null;
+			}
+
+			int index6= scanTestName(treeEntry, index5 + 1, displayNameBuffer);
+			displayName= displayNameBuffer.toString().replace('\0', ' ').trim();
+			if (displayName.equals(testName)) {
+				displayName= null;
+			}
+
+			int index7= scanTestName(treeEntry, index6 + 1, parameterTypesBuffer);
+			String parameterTypesString= parameterTypesBuffer.toString().trim();
+			if (parameterTypesString.isEmpty()) {
+				parameterTypes= null;
+			} else {
+				parameterTypes= parameterTypesString.split(","); //$NON-NLS-1$
+				Arrays.parallelSetAll(parameterTypes, i -> parameterTypes[i].trim());
+			}
+
+			scanTestName(treeEntry, index7 + 1, uniqueIdBuffer);
+			uniqueId= uniqueIdBuffer.toString().trim();
+			if (uniqueId.isEmpty()) {
+				uniqueId= null;
+			}
+		}
+
+		if (isDynamicTest) {
+			if (parentId != null) {
+				for (IncompleteTestSuite suite : fFactoryTestSuites) {
+					if (parentId.equals(suite.fTestSuiteElement.getId())) {
+						return createTestElement(suite.fTestSuiteElement, id, testName, isSuite, testCount, isDynamicTest, displayName, parameterTypes, uniqueId);
+					}
+				}
+			}
+			return createTestElement(getUnrootedSuite(), id, testName, isSuite, testCount, isDynamicTest, displayName, parameterTypes, uniqueId); // should not reach here
+		} else {
+			if (fIncompleteTestSuites.isEmpty()) {
+				return createTestElement(fTestRoot, id, testName, isSuite, testCount, isDynamicTest, displayName, parameterTypes, uniqueId);
+			} else {
+				int suiteIndex= fIncompleteTestSuites.size() - 1;
+				IncompleteTestSuite openSuite= fIncompleteTestSuites.get(suiteIndex);
+				openSuite.fOutstandingChildren--;
+				if (openSuite.fOutstandingChildren <= 0)
+					fIncompleteTestSuites.remove(suiteIndex);
+				return createTestElement(openSuite.fTestSuiteElement, id, testName, isSuite, testCount, isDynamicTest, displayName, parameterTypes, uniqueId);
+			}
 		}
 	}
 
-	public TestElement createTestElement(TestSuiteElement parent, String id, String testName, boolean isSuite, int testCount) {
+	public TestElement createTestElement(TestSuiteElement parent, String id, String testName, boolean isSuite, int testCount, boolean isDynamicTest, String displayName, String[] parameterTypes, String uniqueId) {
 		TestElement testElement;
+		if (parameterTypes != null && parameterTypes.length > 1) {
+			parameterTypes= Arrays.stream(parameterTypes).map(String::trim).toArray(String[]::new);
+		}
 		if (isSuite) {
-			TestSuiteElement testSuiteElement= new TestSuiteElement(parent, id, testName, testCount);
+			TestSuiteElement testSuiteElement= new TestSuiteElement(parent, id, testName, testCount, displayName, parameterTypes, uniqueId);
 			testElement= testSuiteElement;
-			if (testCount > 0)
+			if (testCount > 0) {
 				fIncompleteTestSuites.add(new IncompleteTestSuite(testSuiteElement, testCount));
+			} else if (fFactoryTestSuites != null) {
+				fFactoryTestSuites.add(new IncompleteTestSuite(testSuiteElement, testCount));
+			}
 		} else {
-			testElement= new TestCaseElement(parent, id, testName);
+			testElement= new TestCaseElement(parent, id, testName, displayName, isDynamicTest, parameterTypes, uniqueId);
 		}
 		fIdToTest.put(id, testElement);
 		return testElement;
@@ -514,7 +592,7 @@ public class TestRunSession implements ITestRunSession {
 	 *
 	 * @return the index of the next ','
 	 */
-	private int scanTestName(String s, int start, StringBuffer testName) {
+	private int scanTestName(String s, int start, StringBuilder testName) {
 		boolean inQuote= false;
 		int i= start;
 		for (; i < s.length(); i++) {
@@ -533,6 +611,13 @@ public class TestRunSession implements ITestRunSession {
 		return i;
 	}
 
+	private TestSuiteElement getUnrootedSuite() {
+		if (fUnrootedSuite == null) {
+			fUnrootedSuite= (TestSuiteElement) createTestElement(fTestRoot, "-2", JUnitMessages.TestRunSession_unrootedTests, true, 0, false, JUnitMessages.TestRunSession_unrootedTests, null, null); //$NON-NLS-1$
+		}
+		return fUnrootedSuite;
+	}
+
 	/**
 	 * An {@link ITestRunListener2} that listens to events from the
 	 * {@link RemoteTestRunnerClient} and translates them into high-level model
@@ -543,6 +628,7 @@ public class TestRunSession implements ITestRunSession {
 		@Override
 		public void testRunStarted(int testCount) {
 			fIncompleteTestSuites= new ArrayList<>();
+			fFactoryTestSuites= new ArrayList<>();
 
 			fStartedCount= 0;
 			fIgnoredCount= 0;
@@ -599,20 +685,13 @@ public class TestRunSession implements ITestRunSession {
 
 		private TestElement createUnrootedTestElement(String testId, String testName) {
 			TestSuiteElement unrootedSuite= getUnrootedSuite();
-			TestElement testElement= createTestElement(unrootedSuite, testId, testName, false, 1);
+			TestElement testElement= createTestElement(unrootedSuite, testId, testName, false, 1, false, testName, null, null);
 
 			for (ITestSessionListener listener : fSessionListeners) {
 				listener.testAdded(testElement);
 			}
 
 			return testElement;
-		}
-
-		private TestSuiteElement getUnrootedSuite() {
-			if (fUnrootedSuite == null) {
-				fUnrootedSuite= (TestSuiteElement) createTestElement(fTestRoot, "-2", JUnitMessages.TestRunSession_unrootedTests, true, 0);  //$NON-NLS-1$
-			}
-			return fUnrootedSuite;
 		}
 
 		@Override
@@ -632,6 +711,10 @@ public class TestRunSession implements ITestRunSession {
 			TestCaseElement testCaseElement= (TestCaseElement) testElement;
 			setStatus(testCaseElement, Status.RUNNING);
 
+			if (testCaseElement.isDynamicTest()) {
+				fTotalCount++;
+			}
+
 			fStartedCount++;
 
 			for (ITestSessionListener listener : fSessionListeners) {
@@ -642,7 +725,7 @@ public class TestRunSession implements ITestRunSession {
 		@Override
 		public void testEnded(String testId, String testName) {
 			boolean isIgnored= testName.startsWith(MessageIds.IGNORED_TEST_PREFIX);
-			
+
 			TestElement testElement= getTestElement(testId);
 			if (testElement == null) {
 				testElement= createUnrootedTestElement(testId, testName);
@@ -777,8 +860,8 @@ public class TestRunSession implements ITestRunSession {
 		if (testElement instanceof TestSuiteElement) {
 			TestSuiteElement testSuiteElement= (TestSuiteElement) testElement;
 			ITestElement[] children= testSuiteElement.getChildren();
-			for (int i= 0; i < children.length; i++) {
-				addFailures(failures, children[i]);
+			for (ITestElement child : children) {
+				addFailures(failures, child);
 			}
 		}
 	}
@@ -789,6 +872,51 @@ public class TestRunSession implements ITestRunSession {
 			return Double.NaN;
 
 		return fTestRoot.getElapsedTimeInSeconds();
+	}
+
+	public String getIncludeTags() {
+		if (fLaunch != null) {
+			try {
+				ILaunchConfiguration launchConfig= fLaunch.getLaunchConfiguration();
+				if (launchConfig != null) {
+					boolean hasIncludeTags= launchConfig.getAttribute(JUnitLaunchConfigurationConstants.ATTR_TEST_HAS_INCLUDE_TAGS, false);
+					if (hasIncludeTags) {
+						return launchConfig.getAttribute(JUnitLaunchConfigurationConstants.ATTR_TEST_INCLUDE_TAGS, EMPTY_STRING);
+					}
+				}
+			} catch (CoreException e) {
+				//ignore
+			}
+			return EMPTY_STRING;
+		}
+		return fIncludeTags;
+	}
+
+	public String getExcludeTags() {
+		if (fLaunch != null) {
+			try {
+				ILaunchConfiguration launchConfig= fLaunch.getLaunchConfiguration();
+				if (launchConfig != null) {
+					boolean hasExcludeTags= launchConfig.getAttribute(JUnitLaunchConfigurationConstants.ATTR_TEST_HAS_EXCLUDE_TAGS, false);
+					if (hasExcludeTags) {
+						return launchConfig.getAttribute(JUnitLaunchConfigurationConstants.ATTR_TEST_EXCLUDE_TAGS, EMPTY_STRING);
+					}
+				}
+			} catch (CoreException e) {
+				//ignore
+			}
+			return EMPTY_STRING;
+		}
+		return fExcludeTags;
+	}
+
+	public void setIncludeTags(String includeTags) {
+		fIncludeTags= includeTags;
+	}
+
+
+	public void setExcludeTags(String excludeTags) {
+		fExcludeTags= excludeTags;
 	}
 
 	@Override

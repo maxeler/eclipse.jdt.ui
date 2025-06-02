@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2008, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -28,7 +31,7 @@ public abstract class AbstractCleanUpTabPage extends CleanUpTabPage {
 
 	protected abstract AbstractCleanUp[] createPreviewCleanUps(Map<String, String> values);
 
-	/* 
+	/*
 	 * @see org.eclipse.jdt.internal.ui.preferences.cleanup.CleanUpTabPage#setWorkingValues(java.util.Map)
 	 */
 	@Override
@@ -38,14 +41,14 @@ public abstract class AbstractCleanUpTabPage extends CleanUpTabPage {
 		setOptions(new MapCleanUpOptions(workingValues));
 	}
 
-	/* 
+	/*
 	 * @see org.eclipse.jdt.internal.ui.preferences.cleanup.ICleanUpTabPage#setOptions(org.eclipse.jdt.internal.ui.fix.CleanUpOptions)
 	 */
 	@Override
 	public void setOptions(CleanUpOptions options) {
 	}
 
-	/* 
+	/*
 	 * @see org.eclipse.jdt.internal.ui.preferences.cleanup.ICleanUpTabPage#getPreview()
 	 */
 	@Override
@@ -53,11 +56,12 @@ public abstract class AbstractCleanUpTabPage extends CleanUpTabPage {
 		if (fPreviewCleanUps == null) {
 			fPreviewCleanUps= createPreviewCleanUps(fValues);
 		}
-	
-		StringBuffer buf= new StringBuffer();
-		for (int i= 0; i < fPreviewCleanUps.length; i++) {
-			buf.append(fPreviewCleanUps[i].getPreview());
-			buf.append("\n"); //$NON-NLS-1$
+
+		StringBuilder buf= new StringBuilder();
+		for (AbstractCleanUp fPreviewCleanUp : fPreviewCleanUps) {
+			buf.append(fPreviewCleanUp.getPreview());
+			buf.append("\n"); //$NON-NLS-1$ One free line between each code sample,
+			// in most cases the preview variants should always have the same number of lines
 		}
 		return buf.toString();
 	}

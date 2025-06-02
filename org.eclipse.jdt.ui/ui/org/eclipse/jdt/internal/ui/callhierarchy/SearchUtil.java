@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *   Jesper Kamstrup Linnet (eclipse@kamstrup-linnet.dk) - initial API and implementation
@@ -31,7 +34,7 @@ import org.eclipse.jdt.internal.ui.workingsets.WorkingSetComparator;
 public class SearchUtil {
 
 	// LRU working sets
-	public static int LRU_WORKINGSET_LIST_SIZE= 3;
+	public static final int LRU_WORKINGSET_LIST_SIZE= 3;
 	private static LRUWorkingSetsList fgLRUWorkingSets;
 	// Settings store
 	private static final String DIALOG_SETTINGS_KEY= "CallHierarchySearchScope"; //$NON-NLS-1$
@@ -83,8 +86,8 @@ public class SearchUtil {
 			String[] lruWorkingSetNames= SearchUtil.fgSettingsStore.getArray(SearchUtil.STORE_LRU_WORKING_SET_NAMES + i);
 			if (lruWorkingSetNames != null) {
 				Set<IWorkingSet> workingSets= new HashSet<>(2);
-				for (int j= 0; j < lruWorkingSetNames.length; j++) {
-					IWorkingSet workingSet= PlatformUI.getWorkbench().getWorkingSetManager().getWorkingSet(lruWorkingSetNames[j]);
+				for (String lruWorkingSetName : lruWorkingSetNames) {
+					IWorkingSet workingSet= PlatformUI.getWorkbench().getWorkingSetManager().getWorkingSet(lruWorkingSetName);
 					if (workingSet != null) {
 						workingSets.add(workingSet);
 					}
@@ -126,8 +129,8 @@ public class SearchUtil {
 		String result= ""; //$NON-NLS-1$
 		if (workingSets != null && workingSets.length > 0) {
 			boolean firstFound= false;
-			for (int i= 0; i < workingSets.length; i++) {
-				String workingSetName= BasicElementLabels.getWorkingSetLabel(workingSets[i]);
+			for (IWorkingSet workingSet : workingSets) {
+				String workingSetName= BasicElementLabels.getWorkingSetLabel(workingSet);
 				if (firstFound)
 					result= Messages.format(CallHierarchyMessages.SearchUtil_workingSetConcatenation, new String[] {result, workingSetName});
 				else {
@@ -137,5 +140,8 @@ public class SearchUtil {
 			}
 		}
 		return result;
+	}
+
+	private SearchUtil() {
 	}
 }

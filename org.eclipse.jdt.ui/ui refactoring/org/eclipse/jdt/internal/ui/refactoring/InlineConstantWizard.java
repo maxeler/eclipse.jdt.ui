@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -85,7 +88,6 @@ public class InlineConstantWizard extends RefactoringWizard {
 			setControl(result);
 			GridLayout layout= new GridLayout();
 			result.setLayout(layout);
-			GridData gd= null;
 
 			Label label= new Label(result, SWT.NONE);
 			String constantLabel= JavaElementLabels.getElementLabel(fRefactoring.getField(), JavaElementLabels.ALL_DEFAULT | JavaElementLabels.ALL_FULLY_QUALIFIED);
@@ -108,7 +110,7 @@ public class InlineConstantWizard extends RefactoringWizard {
 			});
 
 			fRemove= new Button(result, SWT.CHECK);
-			gd= new GridData(GridData.FILL_HORIZONTAL);
+			GridData gd= new GridData(GridData.FILL_HORIZONTAL);
 			gd.horizontalIndent= LayoutUtil.getIndent();
 			fRemove.setLayoutData(gd);
 			fRemove.setText(RefactoringMessages.InlineConstantInputPage_Delete_constant);

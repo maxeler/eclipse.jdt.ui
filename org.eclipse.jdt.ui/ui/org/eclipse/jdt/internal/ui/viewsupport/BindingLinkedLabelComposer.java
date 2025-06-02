@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2015 GK Software AG and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2015, 2019 GK Software AG and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     Stephan Herrmann - initial API and implementation
@@ -27,6 +30,7 @@ import org.eclipse.jdt.core.dom.IAnnotationBinding;
 import org.eclipse.jdt.core.dom.IBinding;
 import org.eclipse.jdt.core.dom.IMemberValuePairBinding;
 import org.eclipse.jdt.core.dom.IMethodBinding;
+import org.eclipse.jdt.core.dom.IModuleBinding;
 import org.eclipse.jdt.core.dom.IPackageBinding;
 import org.eclipse.jdt.core.dom.ITypeBinding;
 import org.eclipse.jdt.core.dom.IVariableBinding;
@@ -51,7 +55,7 @@ public class BindingLinkedLabelComposer extends JavaElementLinkedLabelComposer {
 	private static final String INIT_NAME= ""; //$NON-NLS-1$
 
 	private static final long M_ALL_QUALIFIED= JavaElementLabels.M_PARAMETER_TYPES | JavaElementLabels.M_FULLY_QUALIFIED;
-	
+
 	private static final long IS_POST_QUALIFICATION= 1L << 63;
 	private static final long TP_BOUNDS= 1L << 62;
 
@@ -59,7 +63,11 @@ public class BindingLinkedLabelComposer extends JavaElementLinkedLabelComposer {
 	private boolean fIsFromSource;
 
 	public BindingLinkedLabelComposer(IJavaElement enclosingElement, StringBuffer buffer, boolean isFromSource) {
-		super(enclosingElement, buffer);
+		this(enclosingElement, buffer, isFromSource, false);
+	}
+
+	public BindingLinkedLabelComposer(IJavaElement enclosingElement, StringBuffer buffer, boolean isFromSource, boolean useEnhancements) {
+		super(enclosingElement, buffer, useEnhancements);
 		fEnclosingElement= enclosingElement;
 		fIsFromSource= isFromSource;
 	}
@@ -99,6 +107,9 @@ public class BindingLinkedLabelComposer extends JavaElementLinkedLabelComposer {
 			case IBinding.PACKAGE:
 				appendPackageLabel((IPackageBinding) binding, flags);
 				break;
+			case IBinding.MODULE:
+				appendModuleLabel((IModuleBinding) binding, flags);
+				break;
 			case IBinding.ANNOTATION:
 			case IBinding.MEMBER_VALUE_PAIR:
 				// not used for hovers
@@ -129,7 +140,7 @@ public class BindingLinkedLabelComposer extends JavaElementLinkedLabelComposer {
 		if (fIsFromSource) {
 			flags &= ~JavaElementLabels.T_FULLY_QUALIFIED;
 		}
-		boolean isInitializer= method.getName().equals(INIT_NAME);
+		boolean isInitializer= INIT_NAME.equals(method.getName());
 
 		// type parameters
 		if (getFlag(flags, JavaElementLabels.M_PRE_TYPE_PARAMETERS)) {
@@ -139,13 +150,13 @@ public class BindingLinkedLabelComposer extends JavaElementLinkedLabelComposer {
 				fBuffer.append(' ');
 			}
 		}
-		
+
 		// return type
 		if (getFlag(flags, JavaElementLabels.M_PRE_RETURNTYPE) && !method.isConstructor() && !isInitializer) {
 			appendTypeBindingLabel(method.getReturnType(), flags);
 			fBuffer.append(' ');
 		}
-		
+
 		// qualification
 		if (getFlag(flags, JavaElementLabels.M_FULLY_QUALIFIED | JavaElementLabels.T_CONTAINER_QUALIFIED)) {
 			appendTypeBindingLabel(method.getDeclaringClass(), qualificationFlags);
@@ -157,13 +168,13 @@ public class BindingLinkedLabelComposer extends JavaElementLinkedLabelComposer {
 		} else {
 			appendNameLink(method, origMethod);
 		}
-		
+
 		if (!isInitializer) {
 			// constructor type arguments
 			if (getFlag(flags, JavaElementLabels.T_TYPE_PARAMETERS) && method.isConstructor()) {
 				appendTypeArgumentsBindingLabel(method.getTypeArguments(), null, flags);
 			}
-			
+
 			// parameters
 			fBuffer.append('(');
 			if (getFlag(flags, JavaElementLabels.M_PARAMETER_TYPES | JavaElementLabels.M_PARAMETER_NAMES)) {
@@ -259,8 +270,8 @@ public class BindingLinkedLabelComposer extends JavaElementLinkedLabelComposer {
 				}
 			}
 			fBuffer.append(')');
-	
-	
+
+
 			if (getFlag(flags, JavaElementLabels.M_EXCEPTIONS)) {
 				ITypeBinding[] types= method.getExceptionTypes();
 				if (types.length > 0) {
@@ -272,7 +283,7 @@ public class BindingLinkedLabelComposer extends JavaElementLinkedLabelComposer {
 					}
 				}
 			}
-	
+
 			if (getFlag(flags, JavaElementLabels.M_APP_TYPE_PARAMETERS)) {
 				int offset= fBuffer.length();
 				if (method.isParameterizedMethod()) {
@@ -281,11 +292,12 @@ public class BindingLinkedLabelComposer extends JavaElementLinkedLabelComposer {
 					appendTypeArgumentsBindingLabel(method.getTypeParameters(), String.valueOf(' '), flags|TP_BOUNDS);
 				}
 				if (getFlag(flags, JavaElementLabels.COLORIZE) && offset != fBuffer.length()) {
-					fBuffer.setStyle(offset, fBuffer.length() - offset, StyledString.DECORATIONS_STYLER);
+					if (fBuffer instanceof FlexibleBuffer)
+						((FlexibleBuffer)fBuffer).setStyle(offset, fBuffer.length() - offset, StyledString.DECORATIONS_STYLER);
 				}
 			}
 		}
-		
+
 		// post qualification
 		if (getFlag(flags, JavaElementLabels.M_POST_QUALIFIED)) {
 			fBuffer.append(JavaElementLabels.CONCAT_STRING);
@@ -325,7 +337,7 @@ public class BindingLinkedLabelComposer extends JavaElementLinkedLabelComposer {
 		} else {
 			fBuffer.append(variable.getName());
 		}
-		
+
 		if (getFlag(flags, JavaElementLabels.F_POST_QUALIFIED)) {
 			fBuffer.append(JavaElementLabels.CONCAT_STRING);
 			appendVariableQualification(variable, getPostQualificationFlags(qualificationFlags));
@@ -412,7 +424,7 @@ public class BindingLinkedLabelComposer extends JavaElementLinkedLabelComposer {
 				IAnnotationBinding[] typeAnnotations= typeAtDimension.getTypeAnnotations();
 				if (typeAnnotations.length > 0) {
 					appendAnnotationLabels(typeAnnotations, typeRefFlags, true, false);
-				}				
+				}
 				fBuffer.append('[').append(']');
 				typeAtDimension = typeAtDimension.getComponentType();
 			}
@@ -429,14 +441,14 @@ public class BindingLinkedLabelComposer extends JavaElementLinkedLabelComposer {
 			}
 		} else if (typeBinding.isParameterizedType()) {
 			fBuffer.append(getTypeLink(typeBinding.getTypeDeclaration(), flags));
-			fBuffer.append(getLT());
+			appendLT();
 			ITypeBinding[] typeArguments= typeBinding.getTypeArguments();
 			for (int i= 0; i < typeArguments.length; i++) {
 				if (i > 0)
 					fBuffer.append(JavaElementLabels.COMMA_STRING);
 				appendTypeBindingLabel(typeArguments[i], typeRefFlags);
 			}
-			fBuffer.append(getGT());
+			appendGT();
 		} else if (typeBinding.isTypeVariable()) {
 			appendNameLink(typeBinding, typeBinding);
 			if (getFlag(flags, TP_BOUNDS)) {
@@ -498,13 +510,13 @@ public class BindingLinkedLabelComposer extends JavaElementLinkedLabelComposer {
 		if (parameters.length > 0) {
 			if (separator != null)
 				fBuffer.append(separator);
-			fBuffer.append(getLT());
+			appendLT();
 			for (int i = 0; i < parameters.length; i++) {
 				if (i > 0)
 					fBuffer.append(JavaElementLabels.COMMA_STRING);
 				appendTypeBindingLabel(parameters[i], flags);
 			}
-			fBuffer.append(getGT());
+			appendGT();
 		}
 	}
 
@@ -565,7 +577,7 @@ public class BindingLinkedLabelComposer extends JavaElementLinkedLabelComposer {
 			} else if (value instanceof IAnnotationBinding) {
 				appendAnnotationLabel((IAnnotationBinding) value, flags);
 			} else if (value instanceof Character) {
-				fBuffer.append(ASTNodes.getEscapedCharacterLiteral(((Character) value).charValue()));
+				fBuffer.append(ASTNodes.getEscapedCharacterLiteral(((Character) value)));
 			} else { // other primitive literals
 				fBuffer.append(String.valueOf(value));
 			}
@@ -578,8 +590,12 @@ public class BindingLinkedLabelComposer extends JavaElementLinkedLabelComposer {
 		if (qualifiedName.length() > 0) {
 			IJavaElement packageElement= binding.getJavaElement();
 			try {
-				String uri= createURI(JAVADOC_SCHEME, packageElement);
-				fBuffer.append(createHeaderLink(uri, qualifiedName));
+				if (packageElement != null) {
+					String uri= createURI(JAVADOC_SCHEME, packageElement);
+					fBuffer.append(createHeaderLink(uri, qualifiedName));
+				} else {
+					fBuffer.append(qualifiedName);
+				}
 			} catch (URISyntaxException e) {
 				JavaPlugin.log(e);
 				fBuffer.append(qualifiedName);
@@ -589,12 +605,19 @@ public class BindingLinkedLabelComposer extends JavaElementLinkedLabelComposer {
 		}
 	}
 
+	protected void appendModuleLabel(IModuleBinding binding, long flags) {
+		appendAnnotationLabels(binding.getAnnotations(), flags, false, true);
+		fBuffer.append(binding.getName());
+	}
+
 	// consider only relevant bounds / ignore j.l.Object
 	private boolean hasRelevantBound(ITypeBinding[] bounds) {
 		if (bounds != null) {
-			for (int i= 0; i < bounds.length; i++)
-				if (bounds[i].isInterface() || bounds[i].getSuperclass() != null)
+			for (ITypeBinding bound : bounds) {
+				if (bound.isInterface() || bound.getSuperclass() != null) {
 					return true;
+				}
+			}
 		}
 		return false;
 	}
@@ -671,7 +694,7 @@ public class BindingLinkedLabelComposer extends JavaElementLinkedLabelComposer {
 				title= qualifiedName; // Not expected. Just show the whole qualifiedName.
 			}
 		}
-		
+
 		try {
 			String uri= createURI(JAVADOC_SCHEME, fEnclosingElement, qualifiedName, null, null);
 			return createHeaderLink(uri, typeName, title);
@@ -704,7 +727,7 @@ public class BindingLinkedLabelComposer extends JavaElementLinkedLabelComposer {
 							buf.append(getTypeName((ITypeBinding) declaringMember, flags));
 						} else { // field or method
 							String name= declaringMember.getName();
-							if (name.equals(INIT_NAME))
+							if (INIT_NAME.equals(name))
 								buf.append(JavaUIMessages.JavaElementLabels_initializer);
 							else
 								buf.append(name);

@@ -1,14 +1,19 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.util;
+
+import java.util.function.Supplier;
 
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.accessibility.ACC;
@@ -22,6 +27,7 @@ import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Caret;
 import org.eclipse.swt.widgets.Combo;
 import org.eclipse.swt.widgets.Control;
+import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Menu;
 import org.eclipse.swt.widgets.ScrollBar;
 import org.eclipse.swt.widgets.Shell;
@@ -34,6 +40,8 @@ import org.eclipse.core.runtime.Assert;
 import org.eclipse.jface.dialogs.IDialogConstants;
 import org.eclipse.jface.layout.PixelConverter;
 import org.eclipse.jface.resource.JFaceResources;
+
+import org.eclipse.ui.PlatformUI;
 
 
 /**
@@ -158,11 +166,40 @@ public class SWTUtil {
 	 * <p>
 	 * Should be applied to all SWT.READ_ONLY Texts in dialogs (or at least those which don't have an SWT.BORDER).
 	 * Search regex: {@code new Text\([^,]+,[^\)]+SWT\.READ_ONLY}
-	 * 
+	 *
 	 * @param textField the text field
 	 */
 	public static void fixReadonlyTextBackground(Text textField) {
 		textField.setBackground(textField.getDisplay().getSystemColor(SWT.COLOR_WIDGET_BACKGROUND));
+	}
+
+	/**
+	 * Executes a given runnable directly if this thread is the UI thread or submits the runnable
+	 * to {@link Display#asyncExec(Runnable)} of the provided control otherwise.
+	 * <p>
+	 * The control will be checked for {@link Control#isDisposed()} before executing the runnable.
+	 *
+	 * @param supplier supplier for a {@link Control} to use
+	 * @param r the runnable
+	 */
+	public static void execDirectOrAsyncIfNecessary(Supplier<Control> supplier, Runnable r) {
+		if(Display.getCurrent() != null) {
+			Control ctrl = supplier.get();
+			if (ctrl != null && !ctrl.isDisposed()) {
+				r.run();
+			}
+		} else {
+			PlatformUI.getWorkbench().getDisplay().asyncExec(() -> {
+				Control ctrl = supplier.get();
+				if (ctrl != null && !ctrl.isDisposed()) {
+					r.run();
+				}
+			});
+		}
+
+	}
+
+	private SWTUtil() {
 	}
 
 

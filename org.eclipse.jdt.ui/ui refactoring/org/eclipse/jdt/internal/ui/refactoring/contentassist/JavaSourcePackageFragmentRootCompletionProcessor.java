@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -26,7 +29,6 @@ import org.eclipse.jface.preference.IPreferenceStore;
 
 import org.eclipse.jface.text.ITextViewer;
 import org.eclipse.jface.text.contentassist.ICompletionProposal;
-import org.eclipse.jface.text.contentassist.IContentAssistProcessor;
 import org.eclipse.jface.text.contentassist.IContextInformation;
 import org.eclipse.jface.text.contentassist.IContextInformationValidator;
 
@@ -47,7 +49,7 @@ import org.eclipse.jdt.internal.ui.text.java.JavaCompletionProposal;
  * Simple completion processor that completes package fragment roots that are source
  * folders.
  */
-public class JavaSourcePackageFragmentRootCompletionProcessor implements IContentAssistProcessor, ISubjectControlContentAssistProcessor {
+public class JavaSourcePackageFragmentRootCompletionProcessor implements ISubjectControlContentAssistProcessor {
 
 	private char[] fProposalAutoActivationSet;
 	private IJavaModel fRoot;
@@ -117,12 +119,8 @@ public class JavaSourcePackageFragmentRootCompletionProcessor implements IConten
 	private ICompletionProposal[] createSourcePackageFragmentRootProposals(String prefix, int replacementLength) {
 		List<JavaCompletionProposal> proposals= new ArrayList<>();
 		try {
-			IJavaProject[] projects= fRoot.getJavaProjects();
-			for (int i= 0; i < projects.length; i++) {
-				IJavaProject project= projects[i];
-				IPackageFragmentRoot[] roots= project.getPackageFragmentRoots();
-				for (int j= 0; j < roots.length; j++) {
-					IPackageFragmentRoot root= roots[j];
+			for (IJavaProject project : fRoot.getJavaProjects()) {
+				for (IPackageFragmentRoot root : project.getPackageFragmentRoots()) {
 					if (root.exists() && (root.getKind() == IPackageFragmentRoot.K_SOURCE)) {
 						String name= root.getPath().toString();
 						if (name.length() > 1) {

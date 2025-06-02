@@ -1,14 +1,19 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  ******************************************************************************/
 package org.eclipse.jdt.internal.ui.commands;
+
+import java.util.Objects;
 
 import org.eclipse.core.commands.AbstractParameterValueConverter;
 import org.eclipse.core.commands.ParameterValueConversionException;
@@ -47,7 +52,6 @@ import org.eclipse.jdt.core.Signature;
  *
  * where <code>parameterSignatures</code> uses the signature format documented
  * in the {@link org.eclipse.jdt.core.Signature Signature} class.
- * </p>
  *
  * @since 3.2
  */
@@ -64,10 +68,14 @@ public class JavaElementReferenceConverter extends AbstractParameterValueConvert
 	@Override
 	public Object convertToObject(String parameterValue) throws ParameterValueConversionException {
 
-		assertWellFormed(parameterValue != null);
+		if (parameterValue == null) {
+			throw new ParameterValueConversionException("Malformed parameterValue"); //$NON-NLS-1$
+		}
 
 		final int projectEndPosition= parameterValue.indexOf(PROJECT_END_CHAR);
-		assertWellFormed(projectEndPosition != -1);
+		if (!(projectEndPosition != -1)) {
+			throw new ParameterValueConversionException("Malformed parameterValue"); //$NON-NLS-1$
+		}
 
 		String projectName= parameterValue.substring(0, projectEndPosition);
 		String javaElementRef= parameterValue.substring(projectEndPosition + 1);
@@ -93,6 +101,7 @@ public class JavaElementReferenceConverter extends AbstractParameterValueConvert
 			// type == null
 		}
 		assertExists(type);
+		Objects.requireNonNull(type);
 
 		if (typeEndPosition == -1) {
 			return type;
@@ -114,24 +123,12 @@ public class JavaElementReferenceConverter extends AbstractParameterValueConvert
 		} catch (IllegalArgumentException ex) {
 			// parameterTypes == null
 		}
-		assertWellFormed(parameterTypes != null);
+		if (!(parameterTypes != null)) {
+			throw new ParameterValueConversionException("Malformed parameterValue"); //$NON-NLS-1$
+		}
 		IMethod method= type.getMethod(methodName, parameterTypes);
 		assertExists(method);
 		return method;
-	}
-
-	/**
-	 * Throws a <code>ParameterValueConversionException</code> if the java
-	 * element reference string does not meet some well-formedness condition.
-	 *
-	 * @param assertion
-	 *            a boolean check for well-formedness
-	 * @throws ParameterValueConversionException
-	 */
-	private void assertWellFormed(boolean assertion) throws ParameterValueConversionException {
-		if (!assertion) {
-			throw new ParameterValueConversionException("Malformed parameterValue"); //$NON-NLS-1$
-		}
 	}
 
 	/**
@@ -140,7 +137,6 @@ public class JavaElementReferenceConverter extends AbstractParameterValueConvert
 	 *
 	 * @param javaElement
 	 *            an element to check for existence
-	 * @throws ParameterValueConversionException
 	 */
 	private void assertExists(IJavaElement javaElement) throws ParameterValueConversionException {
 		if ((javaElement == null) || (!javaElement.exists())) {
@@ -162,7 +158,7 @@ public class JavaElementReferenceConverter extends AbstractParameterValueConvert
 			throw new ParameterValueConversionException("Could not get IJavaProject for element"); //$NON-NLS-1$
 		}
 
-		StringBuffer buffer;
+		StringBuilder buffer;
 
 		if (javaElement instanceof IType) {
 			IType type= (IType) javaElement;
@@ -173,10 +169,9 @@ public class JavaElementReferenceConverter extends AbstractParameterValueConvert
 				buffer= composeTypeReference(method.getDeclaringType());
 				buffer.append(TYPE_END_CHAR);
 				buffer.append(method.getElementName());
-				String[] parameterTypes= method.getParameterTypes();
 				buffer.append(PARAM_START_CHAR);
-				for (int i= 0; i < parameterTypes.length; i++) {
-					buffer.append(parameterTypes[i]);
+				for (String parameterType : method.getParameterTypes()) {
+					buffer.append(parameterType);
 				}
 				buffer.append(PARAM_END_CHAR);
 			} else
@@ -192,8 +187,8 @@ public class JavaElementReferenceConverter extends AbstractParameterValueConvert
 		return buffer.toString();
 	}
 
-	private StringBuffer composeTypeReference(IType type) {
-		StringBuffer buffer= new StringBuffer();
+	private StringBuilder composeTypeReference(IType type) {
+		StringBuilder buffer= new StringBuilder();
 		buffer.append(type.getJavaProject().getElementName());
 		buffer.append(PROJECT_END_CHAR);
 		buffer.append(type.getFullyQualifiedName());

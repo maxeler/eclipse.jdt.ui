@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2023 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -24,7 +27,7 @@ import org.eclipse.jdt.core.compiler.IProblem;
 import org.eclipse.jdt.core.dom.CompilationUnit;
 
 import org.eclipse.jdt.internal.corext.fix.CleanUpConstants;
-import org.eclipse.jdt.internal.corext.fix.StringFix;
+import org.eclipse.jdt.internal.corext.fix.StringFixCore;
 
 import org.eclipse.jdt.ui.cleanup.CleanUpRequirements;
 import org.eclipse.jdt.ui.cleanup.ICleanUpFix;
@@ -32,8 +35,7 @@ import org.eclipse.jdt.ui.text.java.IProblemLocation;
 
 /**
  * Create fixes which can solve problems in connection with Strings
- * @see org.eclipse.jdt.internal.corext.fix.StringFix
- *
+ * @see org.eclipse.jdt.internal.corext.fix.StringFixCore
  */
 public class StringCleanUp extends AbstractMultiFix {
 
@@ -44,6 +46,8 @@ public class StringCleanUp extends AbstractMultiFix {
 	public StringCleanUp() {
 		super();
 	}
+
+	private CompilationUnit fSavedCompilationUnit= null;
 
 	@Override
 	public CleanUpRequirements getRequirements() {
@@ -62,9 +66,10 @@ public class StringCleanUp extends AbstractMultiFix {
 		if (compilationUnit == null)
 			return null;
 
-		return StringFix.createCleanUp(compilationUnit,
+		ICleanUpFix coreFix= StringFixCore.createCleanUp(fSavedCompilationUnit == null ? compilationUnit : fSavedCompilationUnit,
 				isEnabled(CleanUpConstants.ADD_MISSING_NLS_TAGS),
 				isEnabled(CleanUpConstants.REMOVE_UNNECESSARY_NLS_TAGS));
+		return coreFix;
 	}
 
 	@Override
@@ -72,9 +77,14 @@ public class StringCleanUp extends AbstractMultiFix {
 		if (compilationUnit == null)
 			return null;
 
-		return StringFix.createCleanUp(compilationUnit, problems,
+		List<IProblemLocation> coreProblems= new ArrayList<>();
+		for (IProblemLocation problem : problems) {
+			coreProblems.add(problem);
+		}
+		ICleanUpFix coreFix= StringFixCore.createCleanUp(compilationUnit,
 				isEnabled(CleanUpConstants.ADD_MISSING_NLS_TAGS),
 				isEnabled(CleanUpConstants.REMOVE_UNNECESSARY_NLS_TAGS));
+		return coreFix;
 	}
 
 	private Map<String, String> getRequiredOptions() {
@@ -98,7 +108,7 @@ public class StringCleanUp extends AbstractMultiFix {
 
 	@Override
 	public String getPreview() {
-		StringBuffer buf= new StringBuffer();
+		StringBuilder buf= new StringBuilder();
 
 		if (isEnabled(CleanUpConstants.REMOVE_UNNECESSARY_NLS_TAGS)) {
 			buf.append("public String s;"); //$NON-NLS-1$
@@ -125,11 +135,12 @@ public class StringCleanUp extends AbstractMultiFix {
 		try {
 			ICompilationUnit cu= (ICompilationUnit)compilationUnit.getJavaElement();
 			if (!cu.isStructureKnown())
-				return 0; //[clean up] 'Remove unnecessary $NLS-TAGS$' removes necessary ones in case of syntax errors: https://bugs.eclipse.org/bugs/show_bug.cgi?id=285814 : 
+				return 0; //[clean up] 'Remove unnecessary $NLS-TAGS$' removes necessary ones in case of syntax errors: https://bugs.eclipse.org/bugs/show_bug.cgi?id=285814 :
 		} catch (JavaModelException e) {
 			return 0;
 		}
-		
+
+		fSavedCompilationUnit= compilationUnit;
 		int result= 0;
 		IProblem[] problems= compilationUnit.getProblems();
 		if (isEnabled(CleanUpConstants.ADD_MISSING_NLS_TAGS))

@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2021 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -13,11 +16,13 @@ package org.eclipse.jdt.internal.ui.typehierarchy;
 import java.util.Arrays;
 import java.util.List;
 
+import org.eclipse.swt.events.TreeEvent;
 import org.eclipse.swt.widgets.Composite;
 
 import org.eclipse.jdt.core.Flags;
 import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.core.ITypeHierarchy;
+import org.eclipse.jdt.core.JavaCore;
 
 /**
  * A TypeHierarchyViewer that looks like the type hierarchy view of VA/Java:
@@ -32,11 +37,8 @@ public class TraditionalHierarchyViewer extends TypeHierarchyViewer {
 		super(parent, new TraditionalHierarchyContentProvider(lifeCycle), lifeCycle);
 	}
 
-	/*
-	 * @see TypeHierarchyViewer#updateContent
-	 */
 	@Override
-	public void updateContent(boolean expand) {
+	protected void hookUpdateContent(boolean expand) {
 		getTree().setRedraw(false);
 		refresh();
 
@@ -76,10 +78,20 @@ public class TraditionalHierarchyViewer extends TypeHierarchyViewer {
 
 		private int getDepth(ITypeHierarchy hierarchy, IType input) {
 			int count= 0;
-			IType superType= hierarchy.getSuperclass(input);
-			while (superType != null) {
-				count++;
-				superType= hierarchy.getSuperclass(superType);
+			if (Flags.isInterface(hierarchy.getCachedFlags(input))) {
+				IType[] superInterfaces= hierarchy.getSuperInterfaces(input);
+				while (superInterfaces != null && superInterfaces.length > 0) {
+					count++;
+					IType superInterface= superInterfaces[0];
+					superInterfaces= hierarchy.getSuperInterfaces(superInterface);
+				}
+
+			} else {
+				IType superType= hierarchy.getSuperclass(input);
+				while (superType != null) {
+					count++;
+					superType= hierarchy.getSuperclass(superType);
+				}
 			}
 			return count;
 		}
@@ -91,23 +103,20 @@ public class TraditionalHierarchyViewer extends TypeHierarchyViewer {
 				IType input= hierarchy.getType();
 				if (input == null) {
 					IType[] classes= hierarchy.getRootClasses();
-					for (int i= 0; i < classes.length; i++) {
-						res.add(classes[i]);
-					}
+					res.addAll(Arrays.asList(classes));
 					IType[] interfaces= hierarchy.getRootInterfaces();
-					for (int i= 0; i < interfaces.length; i++) {
-						res.add(interfaces[i]);
-					}
+					res.addAll(Arrays.asList(interfaces));
 				} else {
 					if (Flags.isInterface(hierarchy.getCachedFlags(input))) {
-						res.add(input);
+						IType[] roots= hierarchy.getRootInterfaces();
+						res.addAll(Arrays.asList(roots));
 					} else if (isAnonymousFromInterface(input)) {
 						res.add(hierarchy.getSuperInterfaces(input)[0]);
 					} else {
 						IType[] roots= hierarchy.getRootClasses();
-						for (int i= 0; i < roots.length; i++) {
-							if (isObject(roots[i])) {
-								res.add(roots[i]);
+						for (IType t : roots) {
+							if (isObject(t)) {
+								res.add(t);
 								return;
 							}
 						}
@@ -126,25 +135,21 @@ public class TraditionalHierarchyViewer extends TypeHierarchyViewer {
 			if (hierarchy != null) {
 				IType[] types= hierarchy.getSubtypes(type);
 				if (isObject(type)) {
-					for (int i= 0; i < types.length; i++) {
-						IType curr= types[i];
-						if (!isAnonymousFromInterface(curr)) { // no anonymous classes on 'Object' -> will be children of interface
-							res.add(curr);
+					for (IType t : types) {
+						if (!isAnonymousFromInterface(t)) { // no anonymous classes on 'Object' -> will be children of interface
+							res.add(t);
 						}
 					}
 				} else {
 					boolean isHierarchyOnType= (hierarchy.getType() != null);
 					boolean isClass= !Flags.isInterface(hierarchy.getCachedFlags(type));
 					if (isClass || isHierarchyOnType) {
-						for (int i= 0; i < types.length; i++) {
-							res.add(types[i]);
-						}
+						res.addAll(Arrays.asList(types));
 					} else {
-						for (int i= 0; i < types.length; i++) {
-							IType curr= types[i];
+						for (IType t : types) {
 							// no classes implementing interfaces, only if anonymous
-							if (Flags.isInterface(hierarchy.getCachedFlags(curr)) || isAnonymous(curr)) {
-								res.add(curr);
+							if (Flags.isInterface(hierarchy.getCachedFlags(t)) || isAnonymous(t)) {
+								res.add(t);
 							}
 						}
 					}
@@ -156,11 +161,23 @@ public class TraditionalHierarchyViewer extends TypeHierarchyViewer {
 		protected IType getParentType(IType type) {
 			ITypeHierarchy hierarchy= getHierarchy();
 			if (hierarchy != null) {
+				if (Flags.isInterface(hierarchy.getCachedFlags(type))) {
+					IType[] superInterfaces= hierarchy.getSuperInterfaces(type);
+					if (superInterfaces != null && superInterfaces.length > 0) {
+						return hierarchy.getSuperInterfaces(type)[0];
+					}
+					return null;
+				}
 				return hierarchy.getSuperclass(type);
 				// don't handle interfaces
 			}
 			return null;
 		}
 
+	}
+
+	@Override
+	protected void handleTreeExpand(TreeEvent event) {
+		JavaCore.runReadOnly(()->super.handleTreeExpand(event));
 	}
 }

@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2007, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2007, 2019 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -15,11 +18,11 @@ package org.eclipse.jdt.internal.corext.template.java;
 /**
  * The context type for templates inside SWT code.
  * The same class is used for several context types:
- * <dl>
+ * <ul>
  * <li>templates for all Java code locations</li>
  * <li>templates for member locations</li>
  * <li>templates for statement locations</li>
- * </dl>
+ * </ul>
  * @since 3.4
  */
 public class SWTContextType extends AbstractJavaContextType {
@@ -41,8 +44,8 @@ public class SWTContextType extends AbstractJavaContextType {
 
 
 	@Override
-	protected void initializeContext(JavaContext context) {
-		if (!getId().equals(SWTContextType.ID_ALL)) { // a specific context must also allow the templates that work everywhere
+	protected void initializeContext(IJavaContext context) {
+		if (!SWTContextType.ID_ALL.equals(getId())) { // a specific context must also allow the templates that work everywhere
 			context.addCompatibleContextType(SWTContextType.ID_ALL);
 		}
 	}

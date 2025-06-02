@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *   Jesper Kamstrup Linnet (eclipse@kamstrup-linnet.dk) - initial API and implementation
@@ -40,7 +43,7 @@ class LocationLabelProvider extends LabelProvider implements ITableLabelProvider
     }
 
     private String removeWhitespaceOutsideStringLiterals(CallLocation callLocation) {
-        StringBuffer buf = new StringBuffer();
+    	StringBuilder buf = new StringBuilder();
         boolean withinString = false;
 
         String s= callLocation.getCallText();
@@ -51,19 +54,15 @@ class LocationLabelProvider extends LabelProvider implements ITableLabelProvider
                 withinString = !withinString;
             }
 
-            if (withinString) {
+            if (withinString || !Character.isWhitespace(ch)) {
                 buf.append(ch);
-            } else if (Character.isWhitespace(ch)) {
-                if ((buf.length() == 0) ||
-                            !Character.isWhitespace(buf.charAt(buf.length() - 1))) {
-                    if (ch != ' ') {
-                        ch = ' ';
-                    }
-
-                    buf.append(ch);
-                }
-            } else {
-                buf.append(ch);
+            } else if (buf.length() == 0
+                    || !Character.isWhitespace(buf.charAt(buf.length() - 1))) {
+            	if (ch != ' ') {
+            		ch = ' ';
+            	}
+            
+            	buf.append(ch);
             }
         }
 

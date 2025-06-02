@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -13,6 +16,7 @@ package org.eclipse.jdt.internal.ui.jarpackager;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 
 import org.eclipse.swt.widgets.Shell;
 
@@ -57,17 +61,14 @@ public class OpenJarExportWizardEditorLauncher implements IEditorLauncher {
 			}
 
 			jarPackage= new JarPackageData();
-			try {
-				reader= jarPackage.createJarDescriptionReader(new FileInputStream(file));
+			try (InputStream is= new FileInputStream(file)){
+				reader= jarPackage.createJarDescriptionReader(is);
 				reader.read(jarPackage);
 			} finally {
 				if (reader != null)
 					reader.close();
 			}
-		} catch (IOException ex) {
-			openErrorDialog(ex.getLocalizedMessage());
-			return;
-		} catch (CoreException ex) {
+		} catch (IOException | CoreException ex) {
 			openErrorDialog(ex.getLocalizedMessage());
 			return;
 		}

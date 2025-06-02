@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2006, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -32,12 +35,10 @@ public class JavaElementHistoryPageSource extends ElementLocalHistoryPageSource 
 	 * Returns true if the given IJavaElement maps to a JavaNode. The JavaHistoryAction uses this
 	 * function to determine whether a selected Java element can be replaced by some piece of code
 	 * from the local history.
-	 * 
+	 *
 	 * @param je the Java element
 	 * @return <code>true</code> if there are editions available for the given Java element,
 	 *         <code>false</code> otherwise
-	 * 
-	 * 
 	 */
 	public static boolean hasEdition(IJavaElement je) {
 

@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -30,8 +33,9 @@ import org.eclipse.jdt.core.dom.CompilationUnit;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
 import org.eclipse.jdt.internal.ui.dialogs.StatusInfo;
-import org.eclipse.jdt.internal.ui.search.IOccurrencesFinder.OccurrenceLocation;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
+import org.eclipse.jdt.internal.core.manipulation.search.IOccurrencesFinder;
+import org.eclipse.jdt.internal.core.manipulation.search.IOccurrencesFinder.OccurrenceLocation;
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 
 
 public class OccurrencesSearchQuery implements ISearchQuery {
@@ -74,9 +78,7 @@ public class OccurrencesSearchQuery implements ISearchQuery {
 				CompilationUnit astRoot= fFinder.getASTRoot();
 				ArrayList<OccurrenceMatch> resultingMatches= new ArrayList<>();
 
-				for (int i= 0; i < occurrences.length; i++) {
-					OccurrenceLocation loc= occurrences[i];
-
+				for (OccurrenceLocation loc : occurrences) {
 					JavaElementLine lineKey= getLineElement(astRoot, loc, lineMap);
 					if (lineKey != null) {
 						OccurrenceMatch match= new OccurrenceMatch(lineKey, loc.getOffset(), loc.getLength(), loc.getFlags());
@@ -106,7 +108,7 @@ public class OccurrencesSearchQuery implements ISearchQuery {
 		}
 		JavaElementLine lineElement= null;
 		try {
-			Integer key= new Integer(lineNumber);
+			Integer key= lineNumber;
 			lineElement= lineToGroup.get(key);
 			if (lineElement == null) {
 				int lineStartOffset= astRoot.getPosition(lineNumber, 0);
@@ -133,7 +135,7 @@ public class OccurrencesSearchQuery implements ISearchQuery {
 		if (nMatches == 1) {
 			return Messages.format(fSingularLabel, new Object[] { fName, BasicElementLabels.getFileName(fElement) });
 		} else {
-			return Messages.format(fPluralLabel, new Object[] { fName, new Integer(nMatches), BasicElementLabels.getFileName(fElement) });
+			return Messages.format(fPluralLabel, new Object[] { fName, Integer.valueOf(nMatches), BasicElementLabels.getFileName(fElement) });
 		}
 	}
 

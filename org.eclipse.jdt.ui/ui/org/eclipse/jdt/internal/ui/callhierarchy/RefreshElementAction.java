@@ -1,14 +1,16 @@
 /*******************************************************************************
  * Copyright (c) 2009, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.callhierarchy;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 
 import org.eclipse.jface.action.Action;
@@ -45,7 +47,7 @@ public class RefreshElementAction extends Action {
 		setText(CallHierarchyMessages.RefreshSingleElementAction_text);
 		setToolTipText(CallHierarchyMessages.RefreshSingleElementAction_tooltip);
 		setDescription(CallHierarchyMessages.RefreshSingleElementAction_description);
-		JavaPluginImages.setLocalImageDescriptors(this, "refresh.png");//$NON-NLS-1$
+		JavaPluginImages.setLocalImageDescriptors(this, "refresh.svg");//$NON-NLS-1$
 		setActionDefinitionId(IWorkbenchCommandConstants.FILE_REFRESH);
 		PlatformUI.getWorkbench().getHelpSystem().setHelp(this, IJavaHelpContextIds.CALL_HIERARCHY_REFRESH_SINGLE_ELEMENT_ACTION);
 		setEnabled(true);
@@ -62,8 +64,8 @@ public class RefreshElementAction extends Action {
 			return;
 		}
 		List<MethodWrapper> toExpand= new ArrayList<>();
-		for (Iterator<?> iter= selection.iterator(); iter.hasNext();) {
-			MethodWrapper element= (MethodWrapper)iter.next();
+		for (Object object : selection) {
+			MethodWrapper element= (MethodWrapper) object;
 			boolean isExpanded= fViewer.getExpandedState(element);
 			element.removeFromCache();
 			if (isExpanded) {
@@ -72,8 +74,7 @@ public class RefreshElementAction extends Action {
 			}
 			fViewer.refresh(element);
 		}
-		for (Iterator<MethodWrapper> iter= toExpand.iterator(); iter.hasNext();) {
-			MethodWrapper elem= iter.next();
+		for (MethodWrapper elem : toExpand) {
 			fViewer.setExpandedState(elem, true);
 		}
 	}

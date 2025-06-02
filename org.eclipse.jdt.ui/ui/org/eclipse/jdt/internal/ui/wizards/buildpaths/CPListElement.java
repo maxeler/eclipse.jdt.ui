@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2019 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -14,8 +17,9 @@ package org.eclipse.jdt.internal.ui.wizards.buildpaths;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Iterator;
+import java.util.Collections;
 import java.util.List;
+import java.util.stream.Stream;
 
 import org.eclipse.core.runtime.Assert;
 import org.eclipse.core.runtime.IPath;
@@ -33,6 +37,7 @@ import org.eclipse.jdt.core.IClasspathAttribute;
 import org.eclipse.jdt.core.IClasspathContainer;
 import org.eclipse.jdt.core.IClasspathEntry;
 import org.eclipse.jdt.core.IJavaProject;
+import org.eclipse.jdt.core.IModuleDescription;
 import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
@@ -44,6 +49,12 @@ import org.eclipse.jdt.launching.JavaRuntime;
 import org.eclipse.jdt.ui.JavaUI;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
+import org.eclipse.jdt.internal.ui.wizards.buildpaths.ModuleEncapsulationDetail.LimitModules;
+import org.eclipse.jdt.internal.ui.wizards.buildpaths.ModuleEncapsulationDetail.ModuleAddExport;
+import org.eclipse.jdt.internal.ui.wizards.buildpaths.ModuleEncapsulationDetail.ModuleAddExpose;
+import org.eclipse.jdt.internal.ui.wizards.buildpaths.ModuleEncapsulationDetail.ModuleAddOpens;
+import org.eclipse.jdt.internal.ui.wizards.buildpaths.ModuleEncapsulationDetail.ModuleAddReads;
+import org.eclipse.jdt.internal.ui.wizards.buildpaths.ModuleEncapsulationDetail.ModulePatch;
 
 public class CPListElement {
 
@@ -58,7 +69,10 @@ public class CPListElement {
 	public static final String JAVADOC= IClasspathAttribute.JAVADOC_LOCATION_ATTRIBUTE_NAME;
 	public static final String SOURCE_ATTACHMENT_ENCODING= IClasspathAttribute.SOURCE_ATTACHMENT_ENCODING;
 	public static final String IGNORE_OPTIONAL_PROBLEMS= IClasspathAttribute.IGNORE_OPTIONAL_PROBLEMS;
+	public static final String TEST= IClasspathAttribute.TEST;
+	public static final String WITHOUT_TEST_CODE= IClasspathAttribute.WITHOUT_TEST_CODE;
 	public static final String NATIVE_LIB_PATH= JavaRuntime.CLASSPATH_ATTR_LIBRARY_PATH_ENTRY;
+	public static final String MODULE= IClasspathAttribute.MODULE;
 
 	private IJavaProject fProject;
 
@@ -74,8 +88,9 @@ public class CPListElement {
 	/**
 	 * List of {@link CPListElement} and {@link CPListElementAttribute}.
 	 */
-	private ArrayList<Object> fChildren;
+	protected ArrayList<Object> fChildren;
 	private IPath fLinkTarget, fOrginalLinkTarget;
+	private IModuleDescription fModule;
 
 	private CPListElement() {}
 
@@ -94,8 +109,12 @@ public class CPListElement {
 	public CPListElement(Object parent, IJavaProject project, int entryKind, IPath path, IResource res, IPath linkTarget) {
 		this(parent, project, entryKind, path, false, res, linkTarget);
 	}
-	
+
 	public CPListElement(Object parent, IJavaProject project, int entryKind, IPath path, boolean newElement, IResource res, IPath linkTarget) {
+		this(parent, project, null, entryKind, path, null, newElement, res, linkTarget);
+	}
+
+	public CPListElement(Object parent, IJavaProject project, IClasspathEntry entry, int entryKind, IPath path, IModuleDescription module, boolean newElement, IResource res, IPath linkTarget) {
 		fProject= project;
 
 		fEntryKind= entryKind;
@@ -106,6 +125,7 @@ public class CPListElement {
 		fChildren= new ArrayList<>();
 		fResource= res;
 		fIsExported= false;
+		fModule= module;
 
 		fIsMissing= false;
 		fCachedEntry= null;
@@ -117,21 +137,28 @@ public class CPListElement {
 				createAttributeElement(INCLUSION, new Path[0], true);
 				createAttributeElement(EXCLUSION, new Path[0], true);
 				createAttributeElement(NATIVE_LIB_PATH, null, false);
+				createAttributeElement(IClasspathAttribute.EXTERNAL_ANNOTATION_PATH, null, false);
 				createAttributeElement(IGNORE_OPTIONAL_PROBLEMS, null, false);
+				createAttributeElement(TEST, null, false);
 				break;
 			case IClasspathEntry.CPE_LIBRARY:
 			case IClasspathEntry.CPE_VARIABLE:
 				createAttributeElement(SOURCEATTACHMENT, null, true);
 				createAttributeElement(JAVADOC, null, false);
 				createAttributeElement(IClasspathAttribute.EXTERNAL_ANNOTATION_PATH, null, false);
+				createAttributeElement(MODULE, (module != null ? new ModuleEncapsulationDetail[0] : null), true);
 				createAttributeElement(SOURCE_ATTACHMENT_ENCODING, null, false);
 				createAttributeElement(NATIVE_LIB_PATH, null, false);
 				createAttributeElement(ACCESSRULES, new IAccessRule[0], true);
+				createAttributeElement(TEST, null, false);
 				break;
 			case IClasspathEntry.CPE_PROJECT:
+				createAttributeElement(MODULE, null, true);
 				createAttributeElement(ACCESSRULES, new IAccessRule[0], true);
 				createAttributeElement(COMBINE_ACCESSRULES, Boolean.FALSE, true); // not rendered
 				createAttributeElement(NATIVE_LIB_PATH, null, false);
+				createAttributeElement(TEST, null, false);
+				createAttributeElement(WITHOUT_TEST_CODE, null, false);
 				break;
 			case IClasspathEntry.CPE_CONTAINER:
 				createAttributeElement(ACCESSRULES, new IAccessRule[0], true);
@@ -140,12 +167,23 @@ public class CPListElement {
 				try {
 					IClasspathContainer container= JavaCore.getClasspathContainer(fPath, fProject);
 					if (container != null) {
+						if (container.getKind() == IClasspathContainer.K_APPLICATION) {
+							createAttributeElement(TEST, null, false);
+						}
 						IClasspathEntry[] entries= container.getClasspathEntries();
 						if (entries != null) { // catch invalid container implementation
-							for (int i= 0; i < entries.length; i++) {
-								IClasspathEntry entry= entries[i];
-								if (entry != null) {
-									CPListElement curr= createFromExisting(this, entry, fProject);
+							if (entries.length == 1) {
+								// redirect the Java 9 JRT pseudo entry to the list of contained modules:
+								int beforeModules= fChildren.size();
+								boolean modulesAdded= addModuleNodes(entry, entries[0]);
+								if (modulesAdded) {
+									fChildren.add(beforeModules, new CPListElementAttribute(this, MODULE, new ModuleEncapsulationDetail[0], true));
+									return;
+								}
+							}
+							for (IClasspathEntry currEntry : entries) {
+								if (currEntry != null) {
+									CPListElement curr= createFromExisting(this, currEntry, fProject);
 									fChildren.add(curr);
 								} else {
 									JavaPlugin.logErrorMessage("Null entry in container '" + fPath + "'");  //$NON-NLS-1$//$NON-NLS-2$
@@ -156,10 +194,40 @@ public class CPListElement {
 						}
 					}
 				} catch (JavaModelException e) {
+					JavaPlugin.log(e);
 				}
 				break;
 			default:
 		}
+	}
+
+	private boolean addModuleNodes(IClasspathEntry containerEntry, IClasspathEntry pseudoEntry) {
+		boolean modulesAdded= false;
+		if (containerEntry != null) {
+			IPackageFragmentRoot[] fragmentRoots= fProject.findPackageFragmentRoots(containerEntry);
+			if (fragmentRoots != null) {
+				// detect if system library:
+				boolean addChildren= false;
+				if (fragmentRoots.length > 0) {
+					IModuleDescription module= fragmentRoots[0].getModuleDescription();
+					if (module != null && module.isSystemModule())
+						addChildren= true;
+				}
+				if (addChildren) {
+					for (IPackageFragmentRoot fragmentRoot : fragmentRoots) {
+						IModuleDescription currModule= fragmentRoot.getModuleDescription();
+						if (currModule != null) {
+							CPListElement curr= create(this, pseudoEntry, currModule, true, fProject);
+							fChildren.add(curr);
+							modulesAdded= true;
+						}
+					}
+				}
+			}
+		} else {
+			JavaPlugin.logErrorMessage("Null entry for container '" + fPath + "'");  //$NON-NLS-1$//$NON-NLS-2$
+		}
+		return modulesAdded;
 	}
 
 	public IClasspathEntry getClasspathEntry() {
@@ -172,18 +240,42 @@ public class CPListElement {
 
 	private IClasspathAttribute[] getClasspathAttributes() {
 		ArrayList<IClasspathAttribute> res= new ArrayList<>();
-		for (int i= 0; i < fChildren.size(); i++) {
-			Object curr= fChildren.get(i);
+		for (Object curr : fChildren) {
 			if (curr instanceof CPListElementAttribute) {
 				CPListElementAttribute elem= (CPListElementAttribute) curr;
-				if (!elem.isBuiltIn() && elem.getValue() != null) {
-					res.add(elem.getClasspathAttribute());
+				if (!elem.isBuiltIn()) {
+					if (elem.getValue() != null) {
+						res.add(elem.getClasspathAttribute());
+					}
+				} else if (elem.getValue() instanceof ModuleEncapsulationDetail[]) {
+					res.add(JavaCore.newClasspathAttribute(IClasspathAttribute.MODULE, "true")); //$NON-NLS-1$
+
+					ModuleEncapsulationDetail[] detailValue= (ModuleEncapsulationDetail[]) elem.getValue();
+					String encodedPatch= ModuleEncapsulationDetail.encodeFiltered(detailValue, ModulePatch.class);
+					if (!encodedPatch.isEmpty()) {
+						res.add(JavaCore.newClasspathAttribute(IClasspathAttribute.PATCH_MODULE, encodedPatch));
+					}
+					String encodedExports= ModuleEncapsulationDetail.encodeFiltered(detailValue, ModuleAddExport.class);
+					if (!encodedExports.isEmpty()) {
+						res.add(JavaCore.newClasspathAttribute(IClasspathAttribute.ADD_EXPORTS, encodedExports));
+					}
+					String encodedOpens= ModuleEncapsulationDetail.encodeFiltered(detailValue, ModuleAddOpens.class);
+					if (!encodedOpens.isEmpty()) {
+						res.add(JavaCore.newClasspathAttribute(IClasspathAttribute.ADD_OPENS, encodedOpens));
+					}
+					String encodedReads= ModuleEncapsulationDetail.encodeFiltered(detailValue, ModuleAddReads.class);
+					if (!encodedReads.isEmpty()) {
+						res.add(JavaCore.newClasspathAttribute(IClasspathAttribute.ADD_READS, encodedReads));
+					}
+					String encodedLimits= ModuleEncapsulationDetail.encodeFiltered(detailValue, LimitModules.class);
+					if (!encodedLimits.isEmpty()) {
+						res.add(JavaCore.newClasspathAttribute(IClasspathAttribute.LIMIT_MODULES, encodedLimits));
+					}
 				}
 			}
 		}
 		return res.toArray(new IClasspathAttribute[res.size()]);
 	}
-
 
 	private IClasspathEntry newClasspathEntry() {
 
@@ -201,7 +293,7 @@ public class CPListElement {
 			}
 			case IClasspathEntry.CPE_PROJECT: {
 				IAccessRule[] accesRules= (IAccessRule[]) getAttribute(ACCESSRULES);
-				boolean combineAccessRules= ((Boolean) getAttribute(COMBINE_ACCESSRULES)).booleanValue();
+				boolean combineAccessRules= ((Boolean) getAttribute(COMBINE_ACCESSRULES));
 				return JavaCore.newProjectEntry(fPath, accesRules, combineAccessRules, extraAttributes, isExported());
 			}
 			case IClasspathEntry.CPE_CONTAINER: {
@@ -245,19 +337,27 @@ public class CPListElement {
 		return fResource;
 	}
 
+	/**
+	 * Entries inside a JRT container represent one module each.
+	 * @return the module represented by this element.
+	 */
+	public IModuleDescription getModule() {
+		return fModule;
+	}
+
 	public CPListElementAttribute setAttribute(String key, Object value) {
 		CPListElementAttribute attribute= findAttributeElement(key);
 		if (attribute == null) {
 			return null;
 		}
-		if (key.equals(EXCLUSION) || key.equals(INCLUSION)) {
+		if (EXCLUSION.equals(key) || INCLUSION.equals(key)) {
 			Assert.isTrue(value != null || fEntryKind != IClasspathEntry.CPE_SOURCE);
 		}
 
-		if (key.equals(ACCESSRULES)) {
+		if (ACCESSRULES.equals(key)) {
 			Assert.isTrue(value != null || fEntryKind == IClasspathEntry.CPE_SOURCE);
 		}
-		if (key.equals(COMBINE_ACCESSRULES)) {
+		if (COMBINE_ACCESSRULES.equals(key)) {
 			Assert.isTrue(value instanceof Boolean);
 		}
 
@@ -318,8 +418,7 @@ public class CPListElement {
 	}
 
 	public CPListElementAttribute findAttributeElement(String key) {
-		for (int i= 0; i < fChildren.size(); i++) {
-			Object curr= fChildren.get(i);
+		for (Object curr : fChildren) {
 			if (curr instanceof CPListElementAttribute) {
 				CPListElementAttribute elem= (CPListElementAttribute) curr;
 				if (key.equals(elem.getKey())) {
@@ -341,8 +440,7 @@ public class CPListElement {
 
 	public CPListElementAttribute[] getAllAttributes() {
 		ArrayList<Object> res= new ArrayList<>();
-		for (int i= 0; i < fChildren.size(); i++) {
-			Object curr= fChildren.get(i);
+		for (Object curr : fChildren) {
 			if (curr instanceof CPListElementAttribute) {
 				res.add(curr);
 			}
@@ -350,24 +448,41 @@ public class CPListElement {
 		return res.toArray(new CPListElementAttribute[res.size()]);
 	}
 
+	public <T extends ModuleEncapsulationDetail> List<T> getModuleEncapsulationDetails(Class<T> clazz) {
+		Object moduleDetails= getAttribute(CPListElement.MODULE);
+		if (moduleDetails instanceof ModuleEncapsulationDetail[]) {
+			ModuleEncapsulationDetail[] details= (ModuleEncapsulationDetail[]) moduleDetails;
+			List<T> elements= new ArrayList<>(details.length);
+			for (ModuleEncapsulationDetail detail : details) {
+				if (clazz.isInstance(detail)) {
+					elements.add(clazz.cast(detail));
+				}
+			}
+			return elements;
+		} else {
+			return Collections.emptyList();
+		}
+	}
 
-	private void createAttributeElement(String key, Object value, boolean builtIn) {
-		fChildren.add(new CPListElementAttribute(this, key, value, builtIn));
+	public CPListElementAttribute createAttributeElement(String key, Object value, boolean builtIn) {
+		CPListElementAttribute attribute= new CPListElementAttribute(this, key, value, builtIn);
+		fChildren.add(attribute);
+		return attribute;
 	}
 
 	private static boolean isFiltered(Object entry, String[] filteredKeys) {
 		if (entry instanceof CPListElementAttribute) {
 			CPListElementAttribute curr= (CPListElementAttribute) entry;
 			String key= curr.getKey();
-			for (int i= 0; i < filteredKeys.length; i++) {
-				if (key.equals(filteredKeys[i])) {
+			for (String filteredKey : filteredKeys) {
+				if (key.equals(filteredKey)) {
 					return true;
 				}
 			}
 			if (curr.isNotSupported()) {
 				return true;
 			}
-			if (!curr.isBuiltIn() && !key.equals(CPListElement.JAVADOC) && !key.equals(CPListElement.NATIVE_LIB_PATH) && !key.equals(CPListElement.IGNORE_OPTIONAL_PROBLEMS)) {
+			if (!curr.isBuiltIn() && !CPListElement.JAVADOC.equals(key) && !key.equals(CPListElement.NATIVE_LIB_PATH) && !CPListElement.IGNORE_OPTIONAL_PROBLEMS.equals(key)) {
 				return !JavaPlugin.getDefault().getClasspathAttributeConfigurationDescriptors().containsKey(key);
 			}
 		}
@@ -378,8 +493,7 @@ public class CPListElement {
 		int nChildren= fChildren.size();
 		ArrayList<Object> res= new ArrayList<>(nChildren);
 
-		for (int i= 0; i < nChildren; i++) {
-			Object curr= fChildren.get(i);
+		for (Object curr : fChildren) {
 			if (!isFiltered(curr, filteredKeys)) {
 				res.add(curr);
 			}
@@ -406,7 +520,7 @@ public class CPListElement {
 
 	/**
 	 * Sets the parent container.
-	 * 
+	 *
 	 * @param parent the parent container
 	 * @since 3.7
 	 */
@@ -489,7 +603,15 @@ public class CPListElement {
 	public boolean equals(Object other) {
 		if (other != null && other.getClass().equals(getClass())) {
 			CPListElement elem= (CPListElement) other;
-			return getClasspathEntry().equals(elem.getClasspathEntry());
+			if (!getClasspathEntry().equals(elem.getClasspathEntry())) {
+				return false;
+			}
+			if (this.fModule != null && elem.fModule != null) {
+				if (!this.fModule.equals(elem.fModule)) {
+					return false;
+				}
+			}
+			return this.fModule == null && elem.fModule == null;
 		}
 		return false;
 	}
@@ -499,12 +621,22 @@ public class CPListElement {
 	 */
 	@Override
 	public int hashCode() {
-		return fPath.hashCode() + fEntryKind;
+		if(fPath==null)
+			return super.hashCode();
+		int code= fPath.hashCode() + fEntryKind;
+		if (this.fModule != null) {
+			code= 31 * code + this.fModule.hashCode();
+		}
+		return code;
 	}
 
 	@Override
 	public String toString() {
-		return getClasspathEntry().toString();
+		IClasspathEntry classpathEntry= getClasspathEntry();
+		if (classpathEntry != null) {
+			return classpathEntry.toString();
+		}
+		return "null"; //$NON-NLS-1$
 	}
 
 	/**
@@ -520,8 +652,7 @@ public class CPListElement {
 	 * @return Returns a boolean
 	 */
 	public boolean hasMissingChildren() {
-		for (int i= 0; i < fChildren.size(); i++) {
-			Object curr= fChildren.get(i);
+		for (Object curr : fChildren) {
 			if (curr instanceof CPListElement && ((CPListElement) curr).isMissing()) {
 				return true;
 			}
@@ -572,14 +703,14 @@ public class CPListElement {
 
 	public static CPListElement createFromExisting(Object parent, IClasspathEntry curr, IJavaProject project) {
 		//Note: Some old clients of this method could actually mean create(parent, curr, true, project)
-		return create(parent, curr, false, project);
+		return create(parent, curr, null, false, project);
 	}
-	
+
 	public static CPListElement create(IClasspathEntry curr, boolean newElement, IJavaProject project) {
-		return create(null, curr, newElement, project);
+		return create(null, curr, null, newElement, project);
 	}
-	
-	public static CPListElement create(Object parent, IClasspathEntry curr, boolean newElement, IJavaProject project) {
+
+	public static CPListElement create(Object parent, IClasspathEntry curr, IModuleDescription module, boolean newElement, IJavaProject project) {
 		IPath path= curr.getPath();
 		IWorkspaceRoot root= ResourcesPlugin.getWorkspace().getRoot();
 
@@ -638,7 +769,7 @@ public class CPListElement {
 				isMissing= (res == null);
 				break;
 		}
-		CPListElement elem= new CPListElement(parent, project, curr.getEntryKind(), path, newElement, res, linkTarget);
+		CPListElement elem= new CPListElement(parent, project, curr, curr.getEntryKind(), path, module, newElement, res, linkTarget);
 		elem.setExported(curr.isExported());
 		elem.setAttribute(SOURCEATTACHMENT, curr.getSourceAttachmentPath());
 		elem.setAttribute(OUTPUT, curr.getOutputLocation());
@@ -648,18 +779,55 @@ public class CPListElement {
 		elem.setAttribute(COMBINE_ACCESSRULES, Boolean.valueOf(curr.combineAccessRules()));
 
 		IClasspathAttribute[] extraAttributes= curr.getExtraAttributes();
-		for (int i= 0; i < extraAttributes.length; i++) {
-			IClasspathAttribute attrib= extraAttributes[i];
+		for (IClasspathAttribute attrib : extraAttributes) {
 			CPListElementAttribute attribElem= elem.findAttributeElement(attrib.getName());
 			if (attribElem == null) {
-				elem.createAttributeElement(attrib.getName(), attrib.getValue(), false);
+				if (!isModuleAttribute(attrib.getName())) {
+					elem.createAttributeElement(attrib.getName(), attrib.getValue(), false);
+				} else if (MODULE.equals(attrib.getName())) {
+					attribElem= new CPListElementAttribute(elem, MODULE, null, true);
+					attribElem.setValue(getModuleAttributeValue(attribElem, attrib, extraAttributes));
+					elem.fChildren.add(attribElem);
+				}
 			} else {
-				attribElem.setValue(attrib.getValue());
+				Object value= attrib.getValue();
+				if (MODULE.equals(attrib.getName())) {
+					value= getModuleAttributeValue(attribElem, attrib, extraAttributes);
+				}
+				attribElem.setValue(value);
 			}
 		}
 
 		elem.setIsMissing(isMissing);
 		return elem;
+	}
+
+	private static Object getModuleAttributeValue(CPListElementAttribute attribElem, IClasspathAttribute attrib, IClasspathAttribute[] extraAttributes) {
+		if (ModuleAttributeConfiguration.TRUE.equals(attrib.getValue())) {
+			List<ModuleEncapsulationDetail> details= new ArrayList<>();
+			for (IClasspathAttribute otherAttrib : extraAttributes) {
+				if (IClasspathAttribute.PATCH_MODULE.equals(otherAttrib.getName())) {
+					details.addAll(ModulePatch.fromMultiString(attribElem, otherAttrib.getValue()));
+				} else if (IClasspathAttribute.ADD_EXPORTS.equals(otherAttrib.getName())) {
+					details.addAll(ModuleAddExpose.fromMultiString(attribElem, otherAttrib.getValue(), true));
+				} else if (IClasspathAttribute.ADD_OPENS.equals(otherAttrib.getName())) {
+					details.addAll(ModuleAddExpose.fromMultiString(attribElem, otherAttrib.getValue(), false));
+				} else if (IClasspathAttribute.ADD_READS.equals(otherAttrib.getName())) {
+					details.addAll(ModuleAddReads.fromMultiString(attribElem, otherAttrib.getValue()));
+				} else if (IClasspathAttribute.LIMIT_MODULES.equals(otherAttrib.getName())) {
+					details.add(LimitModules.fromString(attribElem, otherAttrib.getValue()));
+				}
+			}
+			return details.toArray(new ModuleEncapsulationDetail[details.size()]);
+		} else {
+			return null;
+		}
+	}
+
+	private static boolean isModuleAttribute(String attributeName) {
+		return Stream.of(IClasspathAttribute.MODULE, IClasspathAttribute.LIMIT_MODULES,
+					IClasspathAttribute.PATCH_MODULE, IClasspathAttribute.ADD_EXPORTS, IClasspathAttribute.ADD_OPENS, IClasspathAttribute.ADD_READS)
+				.anyMatch(attributeName::equals);
 	}
 
 	public static StringBuffer appendEncodePath(IPath path, StringBuffer buf) {
@@ -684,8 +852,8 @@ public class CPListElement {
 	public static StringBuffer appendEncodedFilter(IPath[] filters, StringBuffer buf) {
 		if (filters != null) {
 			buf.append('[').append(filters.length).append(']');
-			for (int i= 0; i < filters.length; i++) {
-				appendEncodePath(filters[i], buf).append(';');
+			for (IPath filter : filters) {
+				appendEncodePath(filter, buf).append(';');
 			}
 		} else {
 			buf.append('[').append(']');
@@ -696,9 +864,9 @@ public class CPListElement {
 	public static StringBuffer appendEncodedAccessRules(IAccessRule[] rules, StringBuffer buf) {
 		if (rules != null) {
 			buf.append('[').append(rules.length).append(']');
-			for (int i= 0; i < rules.length; i++) {
-				appendEncodePath(rules[i].getPattern(), buf).append(';');
-				buf.append(rules[i].getKind()).append(';');
+			for (IAccessRule rule : rules) {
+				appendEncodePath(rule.getPattern(), buf).append(';');
+				buf.append(rule.getKind()).append(';');
 			}
 		} else {
 			buf.append('[').append(']');
@@ -716,20 +884,50 @@ public class CPListElement {
 			appendEncodePath(getLinkTarget(), buf).append(';');
 		}
 		buf.append(Boolean.valueOf(fIsExported)).append(';');
-		for (int i= 0; i < fChildren.size(); i++) {
-			Object curr= fChildren.get(i);
+		for (Object curr : fChildren) {
 			if (curr instanceof CPListElementAttribute) {
 				CPListElementAttribute elem= (CPListElementAttribute) curr;
 				if (elem.isBuiltIn()) {
 					String key= elem.getKey();
-					if (OUTPUT.equals(key) || SOURCEATTACHMENT.equals(key)) {
-						appendEncodePath((IPath) elem.getValue(), buf).append(';');
-					} else if (EXCLUSION.equals(key) || INCLUSION.equals(key)) {
-						appendEncodedFilter((IPath[]) elem.getValue(), buf).append(';');
-					} else if (ACCESSRULES.equals(key)) {
-						appendEncodedAccessRules((IAccessRule[]) elem.getValue(), buf).append(';');
-					} else if (COMBINE_ACCESSRULES.equals(key)) {
-						buf.append(((Boolean) elem.getValue()).booleanValue()).append(';');
+					if (key != null) {
+						switch (key) {
+							case OUTPUT:
+							case SOURCEATTACHMENT:
+								appendEncodePath((IPath) elem.getValue(), buf).append(';');
+								break;
+							case EXCLUSION:
+							case INCLUSION:
+								appendEncodedFilter((IPath[]) elem.getValue(), buf).append(';');
+								break;
+							case ACCESSRULES:
+								appendEncodedAccessRules((IAccessRule[]) elem.getValue(), buf).append(';');
+								break;
+							case COMBINE_ACCESSRULES:
+								buf.append(elem.getValue()).append(';');
+								break;
+							case MODULE:
+								Object value= elem.getValue();
+								if (value instanceof ModuleEncapsulationDetail[]) {
+									buf.append(MODULE+"=true;"); //$NON-NLS-1$
+									for (ModuleEncapsulationDetail detail : ((ModuleEncapsulationDetail[]) value)) {
+										if (detail instanceof ModulePatch)
+											buf.append(IClasspathAttribute.PATCH_MODULE+':'+detail.toString()).append(';');
+										if (detail instanceof ModuleAddExport)
+											buf.append(IClasspathAttribute.ADD_EXPORTS+':'+detail.toString()).append(';');
+										if (detail instanceof ModuleAddOpens)
+											buf.append(IClasspathAttribute.ADD_OPENS+':'+detail.toString()).append(';');
+										if (detail instanceof ModuleAddReads)
+											buf.append(IClasspathAttribute.ADD_READS+':'+detail.toString()).append(';');
+										if (detail instanceof LimitModules)
+											buf.append(IClasspathAttribute.LIMIT_MODULES+':'+detail.toString()).append(';');
+									}
+								} else {
+									buf.append(MODULE+"=false;"); //$NON-NLS-1$
+								}
+								break;
+							default:
+								break;
+						}
 					}
 				} else {
 					appendEncodedString((String) elem.getValue(), buf);
@@ -786,8 +984,7 @@ public class CPListElement {
 	public static IClasspathEntry[] convertToClasspathEntries(List<CPListElement> cpList) {
 		IClasspathEntry[] result= new IClasspathEntry[cpList.size()];
 		int i= 0;
-		for (Iterator<CPListElement> iter= cpList.iterator(); iter.hasNext();) {
-			CPListElement cur= iter.next();
+		for (CPListElement cur : cpList) {
 			result[i]= cur.getClasspathEntry();
 			i++;
 		}
@@ -805,8 +1002,8 @@ public class CPListElement {
 
 	public static boolean isProjectSourceFolder(CPListElement[] existing, IJavaProject project) {
 		IPath projPath= project.getProject().getFullPath();
-		for (int i= 0; i < existing.length; i++) {
-			IClasspathEntry curr= existing[i].getClasspathEntry();
+		for (CPListElement e : existing) {
+			IClasspathEntry curr= e.getClasspathEntry();
 			if (curr.getEntryKind() == IClasspathEntry.CPE_SOURCE) {
 				if (projPath.equals(curr.getPath())) {
 					return true;
@@ -837,14 +1034,13 @@ public class CPListElement {
     	result.fParentContainer= fParentContainer;
     	result.fCachedEntry= null;
     	result.fChildren= new ArrayList<>(fChildren.size());
-    	for (Iterator<Object> iterator= fChildren.iterator(); iterator.hasNext();) {
-    		Object child= iterator.next();
-    		if (child instanceof CPListElement) {
-    			result.fChildren.add(((CPListElement)child).copy());
-    		} else {
-	        	result.fChildren.add(((CPListElementAttribute)child).copy());
-    		}
-        }
+		for (Object child : fChildren) {
+			if (child instanceof CPListElement) {
+				result.fChildren.add(((CPListElement)child).copy());
+			} else {
+				result.fChildren.add(((CPListElementAttribute)child).copy());
+			}
+		}
     	result.fLinkTarget= fLinkTarget;
     	result.fOrginalLinkTarget= fOrginalLinkTarget;
 	    return result;
@@ -852,16 +1048,56 @@ public class CPListElement {
 
     public void setAttributesFromExisting(CPListElement existing) {
     	Assert.isTrue(existing.getEntryKind() == getEntryKind());
-		CPListElementAttribute[] attributes= existing.getAllAttributes();
-		for (int i= 0; i < attributes.length; i++) {
-			CPListElementAttribute curr= attributes[i];
+		for (CPListElementAttribute curr : existing.getAllAttributes()) {
 			CPListElementAttribute elem= findAttributeElement(curr.getKey());
 			if (elem == null) {
-				createAttributeElement(curr.getKey(), curr.getValue(), false);
+				createAttributeElement(curr.getKey(), curr.getValue(), curr.isBuiltIn());
 			} else {
 				elem.setValue(curr.getValue());
 			}
 		}
     }
+
+	void setModuleAttributeIf9OrHigher(IJavaProject project) {
+		if (!JavaModelUtil.is9OrHigher(project)) {
+			return;
+		}
+		CPListElementAttribute moduleAttribute= findAttributeElement(MODULE);
+		if (moduleAttribute == null) {
+			createAttributeElement(MODULE, new ModuleEncapsulationDetail[0], true);
+		} else {
+			moduleAttribute.setValue(new ModuleEncapsulationDetail[0]);
+		}
+	}
+
+	public void updateExtraAttributeOfClasspathEntry() {
+		if (fChildren != null) {
+			for (Object curr : fChildren) {
+				if (curr instanceof CPListElementAttribute) {
+					CPListElementAttribute elem= (CPListElementAttribute) curr;
+					String key= elem.getKey();
+					if (MODULE.equals(key))
+						return;
+				}
+			}
+		}
+		this.createAttributeElement(MODULE, new ModuleEncapsulationDetail[0], true);
+		//refresh the cached classpath entry
+		fCachedEntry= null;
+		fCachedEntry= this.getClasspathEntry();
+	}
+
+	boolean isRootNodeForPath() {
+		return false;
+	}
+
+	boolean isModulePathRootNode() {
+		return false;
+	}
+
+	boolean isClassPathRootNode() {
+		return false;
+	}
+
 
 }

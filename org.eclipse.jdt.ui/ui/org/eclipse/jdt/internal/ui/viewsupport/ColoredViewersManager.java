@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,7 +14,6 @@
 package org.eclipse.jdt.internal.ui.viewsupport;
 
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.Set;
 
 import org.eclipse.swt.widgets.Display;
@@ -66,26 +68,20 @@ public class ColoredViewersManager implements IPropertyChangeListener {
 	@Override
 	public void propertyChange(PropertyChangeEvent event) {
 		String property= event.getProperty();
-		if (property.equals(JFacePreferences.QUALIFIER_COLOR)
-				|| property.equals(JFacePreferences.COUNTER_COLOR)
-				|| property.equals(JFacePreferences.DECORATIONS_COLOR)
-				|| property.equals(HIGHLIGHT_BG_COLOR_NAME)
-				|| property.equals(HIGHLIGHT_WRITE_BG_COLOR_NAME)
-				|| property.equals(INHERITED_COLOR_NAME)
-				|| property.equals(IWorkbenchPreferenceConstants.USE_COLORED_LABELS)
+		if (JFacePreferences.QUALIFIER_COLOR.equals(property)
+				|| JFacePreferences.COUNTER_COLOR.equals(property)
+				|| JFacePreferences.DECORATIONS_COLOR.equals(property)
+				|| HIGHLIGHT_BG_COLOR_NAME.equals(property)
+				|| HIGHLIGHT_WRITE_BG_COLOR_NAME.equals(property)
+				|| INHERITED_COLOR_NAME.equals(property)
+				|| IWorkbenchPreferenceConstants.USE_COLORED_LABELS.equals(property)
 		) {
-			Display.getDefault().asyncExec(new Runnable() {
-				@Override
-				public void run() {
-					updateAllViewers();
-				}
-			});
+			Display.getDefault().asyncExec(this::updateAllViewers);
 		}
 	}
 
 	protected final void updateAllViewers() {
-		for (Iterator<ColoringLabelProvider> iterator= fManagedLabelProviders.iterator(); iterator.hasNext();) {
-			ColoringLabelProvider lp= iterator.next();
+		for (ColoringLabelProvider lp : fManagedLabelProviders) {
 			lp.update();
 		}
 	}

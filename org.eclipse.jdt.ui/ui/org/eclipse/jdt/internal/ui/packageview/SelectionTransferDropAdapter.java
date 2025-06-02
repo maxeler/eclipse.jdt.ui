@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2023 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -22,13 +25,12 @@ import org.eclipse.swt.widgets.Shell;
 
 import org.eclipse.core.resources.IResource;
 
+import org.eclipse.jface.util.LocalSelectionTransfer;
 import org.eclipse.jface.util.TransferDropTargetListener;
 import org.eclipse.jface.viewers.ISelection;
 import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.jface.viewers.StructuredSelection;
 import org.eclipse.jface.viewers.StructuredViewer;
-
-import org.eclipse.ui.views.navigator.LocalSelectionTransfer;
 
 import org.eclipse.ltk.core.refactoring.RefactoringStatus;
 
@@ -41,7 +43,7 @@ import org.eclipse.jdt.internal.corext.refactoring.reorg.JavaCopyProcessor;
 import org.eclipse.jdt.internal.corext.refactoring.reorg.JavaMoveProcessor;
 import org.eclipse.jdt.internal.corext.refactoring.reorg.ReorgDestinationFactory;
 import org.eclipse.jdt.internal.corext.refactoring.reorg.ReorgPolicyFactory;
-import org.eclipse.jdt.internal.corext.refactoring.reorg.ReorgUtils;
+import org.eclipse.jdt.internal.corext.refactoring.reorg.ReorgUtilsCore;
 
 import org.eclipse.jdt.internal.ui.dnd.JdtViewerDropAdapter;
 import org.eclipse.jdt.internal.ui.refactoring.RefactoringMessages;
@@ -71,7 +73,7 @@ public class SelectionTransferDropAdapter extends JdtViewerDropAdapter implement
 
 	@Override
 	public Transfer getTransfer() {
-		return LocalSelectionTransfer.getInstance();
+		return LocalSelectionTransfer.getTransfer();
 	}
 
 	@Override
@@ -133,11 +135,11 @@ public class SelectionTransferDropAdapter extends JdtViewerDropAdapter implement
 
 		//Do not allow to drop on itself, bug 14228
 		if (getCurrentLocation() == LOCATION_ON) {
-			IJavaElement[] javaElements= ReorgUtils.getJavaElements(fElements);
+			IJavaElement[] javaElements= ReorgUtilsCore.getJavaElements(fElements);
 			if (contains(javaElements, target))
 				return DND.DROP_NONE;
 
-			IResource[] resources= ReorgUtils.getResources(fElements);
+			IResource[] resources= ReorgUtilsCore.getResources(fElements);
 			if (contains(resources, target))
 				return DND.DROP_NONE;
 		}
@@ -159,18 +161,20 @@ public class SelectionTransferDropAdapter extends JdtViewerDropAdapter implement
 	}
 
 	private boolean contains(IResource[] resources, Object target) {
-		for (int i= 0; i < resources.length; i++) {
-			if (resources[i].equals(target))
+		for (IResource resource : resources) {
+			if (resource.equals(target)) {
 				return true;
+			}
 		}
 
 		return false;
 	}
 
 	private boolean contains(IJavaElement[] elements, Object target) {
-		for (int i= 0; i < elements.length; i++) {
-			if (elements[i].equals(target))
+		for (IJavaElement element : elements) {
+			if (element.equals(target)) {
 				return true;
+			}
 		}
 
 		return false;
@@ -179,7 +183,7 @@ public class SelectionTransferDropAdapter extends JdtViewerDropAdapter implement
 	protected void initializeSelection(){
 		if (fElements != null)
 			return;
-		ISelection s= LocalSelectionTransfer.getInstance().getSelection();
+		ISelection s= LocalSelectionTransfer.getTransfer().getSelection();
 		if (!(s instanceof IStructuredSelection)) {
 			fSelection= StructuredSelection.EMPTY;
 			fElements= Collections.EMPTY_LIST;
@@ -228,7 +232,7 @@ public class SelectionTransferDropAdapter extends JdtViewerDropAdapter implement
 
 	private int handleValidateMove(Object target) throws JavaModelException{
 		if (fMoveProcessor == null) {
-			IMovePolicy policy= ReorgPolicyFactory.createMovePolicy(ReorgUtils.getResources(fElements), ReorgUtils.getJavaElements(fElements));
+			IMovePolicy policy= ReorgPolicyFactory.createMovePolicy(ReorgUtilsCore.getResources(fElements), ReorgUtilsCore.getJavaElements(fElements));
 			if (policy.canEnable())
 				fMoveProcessor= new JavaMoveProcessor(policy);
 		}
@@ -256,8 +260,8 @@ public class SelectionTransferDropAdapter extends JdtViewerDropAdapter implement
 	}
 
 	private boolean handleDropMove(final Object target) throws JavaModelException, InvocationTargetException, InterruptedException{
-		IJavaElement[] javaElements= ReorgUtils.getJavaElements(fElements);
-		IResource[] resources= ReorgUtils.getResources(fElements);
+		IJavaElement[] javaElements= ReorgUtilsCore.getJavaElements(fElements);
+		IResource[] resources= ReorgUtilsCore.getResources(fElements);
 		ReorgMoveStarter starter= ReorgMoveStarter.create(javaElements, resources, ReorgDestinationFactory.createDestination(target, getCurrentLocation()));
 
 		if (starter != null)
@@ -268,7 +272,7 @@ public class SelectionTransferDropAdapter extends JdtViewerDropAdapter implement
 	private int handleValidateCopy(Object target) throws JavaModelException{
 
 		if (fCopyProcessor == null) {
-			final ICopyPolicy policy= ReorgPolicyFactory.createCopyPolicy(ReorgUtils.getResources(fElements), ReorgUtils.getJavaElements(fElements));
+			final ICopyPolicy policy= ReorgPolicyFactory.createCopyPolicy(ReorgUtilsCore.getResources(fElements), ReorgUtilsCore.getJavaElements(fElements));
 			fCopyProcessor= policy.canEnable() ? new JavaCopyProcessor(policy) : null;
 		}
 
@@ -294,8 +298,8 @@ public class SelectionTransferDropAdapter extends JdtViewerDropAdapter implement
 	}
 
 	private boolean handleDropCopy(final Object target) throws JavaModelException, InvocationTargetException, InterruptedException{
-		IJavaElement[] javaElements= ReorgUtils.getJavaElements(fElements);
-		IResource[] resources= ReorgUtils.getResources(fElements);
+		IJavaElement[] javaElements= ReorgUtilsCore.getJavaElements(fElements);
+		IResource[] resources= ReorgUtilsCore.getResources(fElements);
 		ReorgCopyStarter starter= ReorgCopyStarter.create(javaElements, resources, ReorgDestinationFactory.createDestination(target, getCurrentLocation()));
 
 		if (starter != null) {

@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -16,7 +19,6 @@ import java.util.Arrays;
 import java.util.Map;
 
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.widgets.Shell;
 
 import org.eclipse.core.runtime.Assert;
 import org.eclipse.core.runtime.IAdaptable;
@@ -29,7 +31,6 @@ import org.eclipse.jface.text.AbstractInformationControlManager;
 import org.eclipse.jface.text.DefaultInformationControl;
 import org.eclipse.jface.text.IAutoEditStrategy;
 import org.eclipse.jface.text.IDocument;
-import org.eclipse.jface.text.IInformationControl;
 import org.eclipse.jface.text.IInformationControlCreator;
 import org.eclipse.jface.text.ITextDoubleClickStrategy;
 import org.eclipse.jface.text.ITextHover;
@@ -52,17 +53,13 @@ import org.eclipse.jface.text.source.Annotation;
 import org.eclipse.jface.text.source.IAnnotationHover;
 import org.eclipse.jface.text.source.ISourceViewer;
 
-import org.eclipse.ui.IEditorInput;
-
 import org.eclipse.ui.texteditor.AbstractDecoratedTextEditorPreferenceConstants;
 import org.eclipse.ui.texteditor.ChainedPreferenceStore;
-import org.eclipse.ui.texteditor.IDocumentProvider;
 import org.eclipse.ui.texteditor.ITextEditor;
 
 import org.eclipse.ui.editors.text.EditorsUI;
 import org.eclipse.ui.editors.text.TextSourceViewerConfiguration;
 
-import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.formatter.DefaultCodeFormatterConstants;
@@ -74,8 +71,8 @@ import org.eclipse.jdt.ui.PreferenceConstants;
 import org.eclipse.jdt.ui.actions.IJavaEditorActionDefinitionIds;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
-import org.eclipse.jdt.internal.ui.javaeditor.IClassFileEditorInput;
-import org.eclipse.jdt.internal.ui.javaeditor.ICompilationUnitDocumentProvider;
+import org.eclipse.jdt.internal.ui.javaeditor.EditorUtility;
+import org.eclipse.jdt.internal.ui.javaeditor.JavaSourceViewer;
 import org.eclipse.jdt.internal.ui.text.AbstractJavaScanner;
 import org.eclipse.jdt.internal.ui.text.ContentAssistPreference;
 import org.eclipse.jdt.internal.ui.text.HTMLAnnotationHover;
@@ -94,7 +91,9 @@ import org.eclipse.jdt.internal.ui.text.java.JavaCodeScanner;
 import org.eclipse.jdt.internal.ui.text.java.JavaCompletionProcessor;
 import org.eclipse.jdt.internal.ui.text.java.JavaDoubleClickSelector;
 import org.eclipse.jdt.internal.ui.text.java.JavaFormattingStrategy;
+import org.eclipse.jdt.internal.ui.text.java.JavaMultiLineStringAutoIndentStrategy;
 import org.eclipse.jdt.internal.ui.text.java.JavaStringAutoIndentStrategy;
+import org.eclipse.jdt.internal.ui.text.java.JavaStringDoubleClickStrategy;
 import org.eclipse.jdt.internal.ui.text.java.JavadocDoubleClickStrategy;
 import org.eclipse.jdt.internal.ui.text.java.PartitionDoubleClickSelector;
 import org.eclipse.jdt.internal.ui.text.java.SmartSemicolonAutoEditStrategy;
@@ -179,6 +178,9 @@ public class JavaSourceViewerConfiguration extends TextSourceViewerConfiguration
 	 */
 	private JavaDoubleClickSelector fJavaDoubleClickSelector;
 
+	private JavaStringDoubleClickStrategy fJavaStringDoubleClickStrategy;
+
+	private JavaStringDoubleClickStrategy fJavaTextBlockDoubleClickStrategy;
 
 	/**
 	 * Creates a new Java source viewer configuration for viewers in the given editor
@@ -197,11 +199,47 @@ public class JavaSourceViewerConfiguration extends TextSourceViewerConfiguration
 	 * @since 3.0
 	 */
 	public JavaSourceViewerConfiguration(IColorManager colorManager, IPreferenceStore preferenceStore, ITextEditor editor, String partitioning) {
+		this(colorManager, preferenceStore, editor, partitioning, isModuleInfo(editor));
+	}
+
+	/**
+	 * Creates a new Java source viewer configuration for viewers in the given editor using the given
+	 * preference store, the color manager and the specified document partitioning.
+	 * <p>
+	 * Creates a Java source viewer configuration in the new setup without text tools. Clients are
+	 * allowed to call
+	 * {@link JavaSourceViewerConfiguration#handlePropertyChangeEvent(PropertyChangeEvent)} and
+	 * disallowed to call {@link JavaSourceViewerConfiguration#getPreferenceStore()} on the resulting
+	 * Java source viewer configuration.
+	 * </p>
+	 *
+	 * @param colorManager the color manager
+	 * @param preferenceStore the preference store, can be read-only
+	 * @param editor the editor in which the configured viewer(s) will reside, or <code>null</code> if
+	 *            none
+	 * @param partitioning the document partitioning for this configuration, or <code>null</code> for
+	 *            the default partitioning
+	 * @param isModuleInfo <code>true</code> if {@link JavaCodeScanner} should be initialized for
+	 *            module-info code
+	 * @since 3.14
+	 */
+	public JavaSourceViewerConfiguration(IColorManager colorManager, IPreferenceStore preferenceStore, ITextEditor editor, String partitioning, boolean isModuleInfo) {
 		super(preferenceStore);
 		fColorManager= colorManager;
 		fTextEditor= editor;
 		fDocumentPartitioning= partitioning;
-		initializeScanners();
+		initializeScanners(isModuleInfo);
+	}
+
+	private static boolean isModuleInfo(ITextEditor editor) {
+		boolean isModuleInfo= false;
+		if (editor != null && editor.getEditorSite() != null) {
+			String id= editor.getEditorSite().getId();
+			if (JavaUI.ID_MODULE_INFO_EDITOR.equals(id) || JavaUI.ID_MODULE_INFO_CF_EDITOR.equals(id) || JavaUI.ID_MODULE_INFO_CF_EDITOR_NO_SOURCE.equals(id)) {
+				isModuleInfo= true;
+			}
+		}
+		return isModuleInfo;
 	}
 
 	/**
@@ -339,11 +377,13 @@ public class JavaSourceViewerConfiguration extends TextSourceViewerConfiguration
 	/**
 	 * Initializes the scanners.
 	 *
+	 * @param isModuleInfo <code>true</code> if used for module-info code
+	 *
 	 * @since 3.0
 	 */
-	private void initializeScanners() {
+	private void initializeScanners(boolean isModuleInfo) {
 		Assert.isTrue(isNewSetup());
-		fCodeScanner= new JavaCodeScanner(getColorManager(), fPreferenceStore);
+		fCodeScanner= new JavaCodeScanner(getColorManager(), fPreferenceStore, isModuleInfo);
 		fMultilineCommentScanner= new JavaCommentScanner(getColorManager(), fPreferenceStore, IJavaColorConstants.JAVA_MULTI_LINE_COMMENT);
 		fSinglelineCommentScanner= new JavaCommentScanner(getColorManager(), fPreferenceStore, IJavaColorConstants.JAVA_SINGLE_LINE_COMMENT);
 		fStringScanner= new SingleTokenJavaScanner(getColorManager(), fPreferenceStore, IJavaColorConstants.JAVA_STRING);
@@ -367,6 +407,10 @@ public class JavaSourceViewerConfiguration extends TextSourceViewerConfiguration
 		reconciler.setDamager(dr, IJavaPartitions.JAVA_DOC);
 		reconciler.setRepairer(dr, IJavaPartitions.JAVA_DOC);
 
+		dr= new DefaultDamagerRepairer(getJavaDocScanner());
+		reconciler.setDamager(dr, IJavaPartitions.JAVA_MARKDOWN_COMMENT);
+		reconciler.setRepairer(dr, IJavaPartitions.JAVA_MARKDOWN_COMMENT);
+
 		dr= new DefaultDamagerRepairer(getMultilineCommentScanner());
 		reconciler.setDamager(dr, IJavaPartitions.JAVA_MULTI_LINE_COMMENT);
 		reconciler.setRepairer(dr, IJavaPartitions.JAVA_MULTI_LINE_COMMENT);
@@ -383,6 +427,9 @@ public class JavaSourceViewerConfiguration extends TextSourceViewerConfiguration
 		reconciler.setDamager(dr, IJavaPartitions.JAVA_CHARACTER);
 		reconciler.setRepairer(dr, IJavaPartitions.JAVA_CHARACTER);
 
+		dr= new DefaultDamagerRepairer(getStringScanner());
+		reconciler.setDamager(dr, IJavaPartitions.JAVA_MULTI_LINE_STRING);
+		reconciler.setRepairer(dr, IJavaPartitions.JAVA_MULTI_LINE_STRING);
 
 		return reconciler;
 	}
@@ -394,8 +441,7 @@ public class JavaSourceViewerConfiguration extends TextSourceViewerConfiguration
 	public IContentAssistant getContentAssistant(ISourceViewer sourceViewer) {
 
 		if (getEditor() != null) {
-
-			ContentAssistant assistant= new ContentAssistant();
+			ContentAssistant assistant= new ContentAssistant((sourceViewer instanceof JavaSourceViewer) && ((JavaSourceViewer) sourceViewer).isAsyncCompletionActive());
 			assistant.setDocumentPartitioning(getConfiguredDocumentPartitioning(sourceViewer));
 
 			assistant.setRestoreCompletionProposalSize(getSettings("completion_proposal_size")); //$NON-NLS-1$
@@ -415,15 +461,16 @@ public class JavaSourceViewerConfiguration extends TextSourceViewerConfiguration
 			ContentAssistProcessor javadocProcessor= new JavadocCompletionProcessor(getEditor(), assistant);
 			assistant.setContentAssistProcessor(javadocProcessor, IJavaPartitions.JAVA_DOC);
 
+			ContentAssistProcessor markdownProcessor= new JavadocCompletionProcessor(getEditor(), assistant);
+			assistant.setContentAssistProcessor(markdownProcessor, IJavaPartitions.JAVA_MARKDOWN_COMMENT);
+
+			ContentAssistProcessor multiLineStringProcessor= new JavaCompletionProcessor(getEditor(), assistant, IJavaPartitions.JAVA_MULTI_LINE_STRING);
+			assistant.setContentAssistProcessor(multiLineStringProcessor, IJavaPartitions.JAVA_MULTI_LINE_STRING);
+
 			ContentAssistPreference.configure(assistant, fPreferenceStore);
 
 			assistant.setContextInformationPopupOrientation(IContentAssistant.CONTEXT_INFO_ABOVE);
-			assistant.setInformationControlCreator(new IInformationControlCreator() {
-				@Override
-				public IInformationControl createInformationControl(Shell parent) {
-					return new DefaultInformationControl(parent, JavaPlugin.getAdditionalInfoAffordanceString());
-				}
-			});
+			assistant.setInformationControlCreator(parent -> new DefaultInformationControl(parent, JavaPlugin.getAdditionalInfoAffordanceString()));
 
 			return assistant;
 		}
@@ -470,14 +517,26 @@ public class JavaSourceViewerConfiguration extends TextSourceViewerConfiguration
 	@Override
 	public IAutoEditStrategy[] getAutoEditStrategies(ISourceViewer sourceViewer, String contentType) {
 		String partitioning= getConfiguredDocumentPartitioning(sourceViewer);
-		if (IJavaPartitions.JAVA_DOC.equals(contentType) || IJavaPartitions.JAVA_MULTI_LINE_COMMENT.equals(contentType))
-			return new IAutoEditStrategy[] { new JavaDocAutoIndentStrategy(partitioning) };
-		else if (IJavaPartitions.JAVA_STRING.equals(contentType))
-			return new IAutoEditStrategy[] { new SmartSemicolonAutoEditStrategy(partitioning), new JavaStringAutoIndentStrategy(partitioning, getProject()) };
-		else if (IJavaPartitions.JAVA_CHARACTER.equals(contentType) || IDocument.DEFAULT_CONTENT_TYPE.equals(contentType))
-			return new IAutoEditStrategy[] { new SmartSemicolonAutoEditStrategy(partitioning), new JavaAutoIndentStrategy(partitioning, getProject(), sourceViewer) };
-		else
-			return new IAutoEditStrategy[] { new JavaAutoIndentStrategy(partitioning, getProject(), sourceViewer) };
+
+		if (contentType != null) {
+			switch (contentType) {
+				case IJavaPartitions.JAVA_DOC:
+				case IJavaPartitions.JAVA_MARKDOWN_COMMENT:
+				case IJavaPartitions.JAVA_MULTI_LINE_COMMENT:
+					return new IAutoEditStrategy[] { new JavaDocAutoIndentStrategy(partitioning) };
+				case IJavaPartitions.JAVA_STRING:
+					return new IAutoEditStrategy[] { new SmartSemicolonAutoEditStrategy(partitioning), new JavaStringAutoIndentStrategy(partitioning, EditorUtility.getJavaProject(fTextEditor)) };
+				case IJavaPartitions.JAVA_CHARACTER:
+				case IDocument.DEFAULT_CONTENT_TYPE:
+					return new IAutoEditStrategy[] { new SmartSemicolonAutoEditStrategy(partitioning), new JavaAutoIndentStrategy(partitioning, EditorUtility.getJavaProject(fTextEditor), sourceViewer) };
+				case IJavaPartitions.JAVA_MULTI_LINE_STRING:
+					return new IAutoEditStrategy[] { new JavaMultiLineStringAutoIndentStrategy(partitioning, EditorUtility.getJavaProject(fTextEditor)) };
+				default:
+					break;
+			}
+		}
+
+		return new IAutoEditStrategy[] { new JavaAutoIndentStrategy(partitioning, EditorUtility.getJavaProject(fTextEditor), sourceViewer) };
 	}
 
 	/*
@@ -485,17 +544,33 @@ public class JavaSourceViewerConfiguration extends TextSourceViewerConfiguration
 	 */
 	@Override
 	public ITextDoubleClickStrategy getDoubleClickStrategy(ISourceViewer sourceViewer, String contentType) {
-		if (IJavaPartitions.JAVA_DOC.equals(contentType))
-			return new JavadocDoubleClickStrategy(getConfiguredDocumentPartitioning(sourceViewer));
-		if (IJavaPartitions.JAVA_SINGLE_LINE_COMMENT.equals(contentType))
-			return new PartitionDoubleClickSelector(getConfiguredDocumentPartitioning(sourceViewer), 0, 0);
-		if (IJavaPartitions.JAVA_MULTI_LINE_COMMENT.equals(contentType))
-			return new PartitionDoubleClickSelector(getConfiguredDocumentPartitioning(sourceViewer), 0, 0);
-		else if (IJavaPartitions.JAVA_STRING.equals(contentType) || IJavaPartitions.JAVA_CHARACTER.equals(contentType))
-			return new PartitionDoubleClickSelector(getConfiguredDocumentPartitioning(sourceViewer), 1, 1);
+		if (contentType != null) {
+			switch (contentType) {
+				case IJavaPartitions.JAVA_DOC:
+				case IJavaPartitions.JAVA_MARKDOWN_COMMENT:
+					return new JavadocDoubleClickStrategy(getConfiguredDocumentPartitioning(sourceViewer));
+				case IJavaPartitions.JAVA_SINGLE_LINE_COMMENT:
+				case IJavaPartitions.JAVA_MULTI_LINE_COMMENT:
+					return new PartitionDoubleClickSelector(getConfiguredDocumentPartitioning(sourceViewer), 0, 0);
+				case IJavaPartitions.JAVA_STRING:
+				case IJavaPartitions.JAVA_CHARACTER:
+					if (fJavaStringDoubleClickStrategy == null) {
+						fJavaStringDoubleClickStrategy= new JavaStringDoubleClickStrategy(getConfiguredDocumentPartitioning(sourceViewer), 1, 1);
+						fJavaStringDoubleClickStrategy.setSourceVersion(fPreferenceStore.getString(JavaCore.COMPILER_SOURCE));
+					}
+					return fJavaStringDoubleClickStrategy;
+				case IJavaPartitions.JAVA_MULTI_LINE_STRING:
+					if (fJavaTextBlockDoubleClickStrategy == null) {
+						fJavaTextBlockDoubleClickStrategy= new JavaStringDoubleClickStrategy(getConfiguredDocumentPartitioning(sourceViewer), 3, 3, 3);
+						fJavaTextBlockDoubleClickStrategy.setSourceVersion(fPreferenceStore.getString(JavaCore.COMPILER_SOURCE));
+					}
+					return fJavaTextBlockDoubleClickStrategy;
+				default:
+					break;
+			}
+		}
 		if (fJavaDoubleClickSelector == null) {
 			fJavaDoubleClickSelector= new JavaDoubleClickSelector();
-			fJavaDoubleClickSelector.setSourceVersion(fPreferenceStore.getString(JavaCore.COMPILER_SOURCE));
 		}
 		return fJavaDoubleClickSelector;
 	}
@@ -514,7 +589,7 @@ public class JavaSourceViewerConfiguration extends TextSourceViewerConfiguration
 	 */
 	@Override
 	public String[] getIndentPrefixes(ISourceViewer sourceViewer, String contentType) {
- 		IJavaProject project= getProject();
+ 		IJavaProject project= EditorUtility.getJavaProject(fTextEditor);
 		final int tabWidth= CodeFormatterUtil.getTabWidth(project);
 		final int indentWidth= CodeFormatterUtil.getIndentWidth(project);
 		boolean allowTabs= tabWidth <= indentWidth;
@@ -557,7 +632,7 @@ public class JavaSourceViewerConfiguration extends TextSourceViewerConfiguration
 			if (i < tabWidth)
 				indentPrefixes[i+1]= spaces + '\t';
 			else
-				indentPrefixes[i+1]= new String(spaces);
+				indentPrefixes[i+1]= spaces;
 		}
 
 		indentPrefixes[tabWidth + 1]= ""; //$NON-NLS-1$
@@ -578,34 +653,12 @@ public class JavaSourceViewerConfiguration extends TextSourceViewerConfiguration
 		return new String(spaceChars);
 	}
 
-	private IJavaProject getProject() {
-		ITextEditor editor= getEditor();
-		if (editor == null)
-			return null;
-
-		IJavaElement element= null;
-		IEditorInput input= editor.getEditorInput();
-		IDocumentProvider provider= editor.getDocumentProvider();
-		if (provider instanceof ICompilationUnitDocumentProvider) {
-			ICompilationUnitDocumentProvider cudp= (ICompilationUnitDocumentProvider) provider;
-			element= cudp.getWorkingCopy(input);
-		} else if (input instanceof IClassFileEditorInput) {
-			IClassFileEditorInput cfei= (IClassFileEditorInput) input;
-			element= cfei.getClassFile();
-		}
-
-		if (element == null)
-			return null;
-
-		return element.getJavaProject();
-	}
-
 	/*
 	 * @see SourceViewerConfiguration#getTabWidth(ISourceViewer)
 	 */
 	@Override
 	public int getTabWidth(ISourceViewer sourceViewer) {
-		return CodeFormatterUtil.getTabWidth(getProject());
+		return CodeFormatterUtil.getTabWidth(EditorUtility.getJavaProject(fTextEditor));
 	}
 
 	/*
@@ -644,10 +697,10 @@ public class JavaSourceViewerConfiguration extends TextSourceViewerConfiguration
 		JavaEditorTextHoverDescriptor[] hoverDescs= JavaPlugin.getDefault().getJavaEditorTextHoverDescriptors();
 		int stateMasks[]= new int[hoverDescs.length];
 		int stateMasksLength= 0;
-		for (int i= 0; i < hoverDescs.length; i++) {
-			if (hoverDescs[i].isEnabled()) {
+		for (JavaEditorTextHoverDescriptor hoverDesc : hoverDescs) {
+			if (hoverDesc.isEnabled()) {
 				int j= 0;
-				int stateMask= hoverDescs[i].getStateMask();
+				int stateMask= hoverDesc.getStateMask();
 				while (j < stateMasksLength) {
 					if (stateMasks[j] == stateMask)
 						break;
@@ -698,10 +751,12 @@ public class JavaSourceViewerConfiguration extends TextSourceViewerConfiguration
 		return new String[] {
 			IDocument.DEFAULT_CONTENT_TYPE,
 			IJavaPartitions.JAVA_DOC,
+			IJavaPartitions.JAVA_MARKDOWN_COMMENT,
 			IJavaPartitions.JAVA_MULTI_LINE_COMMENT,
 			IJavaPartitions.JAVA_SINGLE_LINE_COMMENT,
 			IJavaPartitions.JAVA_STRING,
-			IJavaPartitions.JAVA_CHARACTER
+			IJavaPartitions.JAVA_CHARACTER,
+			IJavaPartitions.JAVA_MULTI_LINE_STRING
 		};
 	}
 
@@ -732,12 +787,7 @@ public class JavaSourceViewerConfiguration extends TextSourceViewerConfiguration
 	 */
 	@Override
 	public IInformationControlCreator getInformationControlCreator(ISourceViewer sourceViewer) {
-		return new IInformationControlCreator() {
-			@Override
-			public IInformationControl createInformationControl(Shell parent) {
-				return new DefaultInformationControl(parent, false);
-			}
-		};
+		return parent -> new DefaultInformationControl(parent, false);
 	}
 
 	/**
@@ -750,12 +800,7 @@ public class JavaSourceViewerConfiguration extends TextSourceViewerConfiguration
 	 * @since 2.1
 	 */
 	private IInformationControlCreator getInformationPresenterControlCreator(ISourceViewer sourceViewer) {
-		return new IInformationControlCreator() {
-			@Override
-			public IInformationControl createInformationControl(Shell parent) {
-				return new DefaultInformationControl(parent, true);
-			}
-		};
+		return parent -> new DefaultInformationControl(parent, true);
 	}
 
 	/**
@@ -769,24 +814,18 @@ public class JavaSourceViewerConfiguration extends TextSourceViewerConfiguration
 	 * @since 2.1
 	 */
 	private IInformationControlCreator getOutlinePresenterControlCreator(ISourceViewer sourceViewer, final String commandId) {
-		return new IInformationControlCreator() {
-			@Override
-			public IInformationControl createInformationControl(Shell parent) {
-				int shellStyle= SWT.RESIZE;
-				int treeStyle= SWT.V_SCROLL | SWT.H_SCROLL;
-				return new JavaOutlineInformationControl(parent, shellStyle, treeStyle, commandId);
-			}
+		return parent -> {
+			int shellStyle= SWT.RESIZE;
+			int treeStyle= SWT.V_SCROLL | SWT.H_SCROLL;
+			return new JavaOutlineInformationControl(parent, shellStyle, treeStyle, commandId);
 		};
 	}
 
 	private IInformationControlCreator getHierarchyPresenterControlCreator() {
-		return new IInformationControlCreator() {
-			@Override
-			public IInformationControl createInformationControl(Shell parent) {
-				int shellStyle= SWT.RESIZE;
-				int treeStyle= SWT.V_SCROLL | SWT.H_SCROLL;
-				return new HierarchyInformationControl(parent, shellStyle, treeStyle);
-			}
+		return parent -> {
+			int shellStyle= SWT.RESIZE;
+			int treeStyle= SWT.V_SCROLL | SWT.H_SCROLL;
+			return new HierarchyInformationControl(parent, shellStyle, treeStyle);
 		};
 	}
 
@@ -801,9 +840,9 @@ public class JavaSourceViewerConfiguration extends TextSourceViewerConfiguration
 
 		// Register information provider
 		IInformationProvider provider= new JavaInformationProvider(getEditor());
-		String[] contentTypes= getConfiguredContentTypes(sourceViewer);
-		for (int i= 0; i < contentTypes.length; i++)
-			presenter.setInformationProvider(provider, contentTypes[i]);
+		for (String contentType : getConfiguredContentTypes(sourceViewer)) {
+			presenter.setInformationProvider(provider, contentType);
+		}
 
 		// sizes: see org.eclipse.jface.text.TextViewer.TEXT_HOVER_*_CHARS
 		presenter.setSizeConstraints(100, 12, false, true);
@@ -830,10 +869,12 @@ public class JavaSourceViewerConfiguration extends TextSourceViewerConfiguration
 		IInformationProvider provider= new JavaElementProvider(getEditor(), doCodeResolve);
 		presenter.setInformationProvider(provider, IDocument.DEFAULT_CONTENT_TYPE);
 		presenter.setInformationProvider(provider, IJavaPartitions.JAVA_DOC);
+		presenter.setInformationProvider(provider, IJavaPartitions.JAVA_MARKDOWN_COMMENT);
 		presenter.setInformationProvider(provider, IJavaPartitions.JAVA_MULTI_LINE_COMMENT);
 		presenter.setInformationProvider(provider, IJavaPartitions.JAVA_SINGLE_LINE_COMMENT);
 		presenter.setInformationProvider(provider, IJavaPartitions.JAVA_STRING);
 		presenter.setInformationProvider(provider, IJavaPartitions.JAVA_CHARACTER);
+		presenter.setInformationProvider(provider, IJavaPartitions.JAVA_MULTI_LINE_STRING);
 		presenter.setSizeConstraints(50, 20, true, false);
 		return presenter;
 	}
@@ -874,10 +915,12 @@ public class JavaSourceViewerConfiguration extends TextSourceViewerConfiguration
 		IInformationProvider provider= new JavaElementProvider(getEditor(), doCodeResolve);
 		presenter.setInformationProvider(provider, IDocument.DEFAULT_CONTENT_TYPE);
 		presenter.setInformationProvider(provider, IJavaPartitions.JAVA_DOC);
+		presenter.setInformationProvider(provider, IJavaPartitions.JAVA_MARKDOWN_COMMENT);
 		presenter.setInformationProvider(provider, IJavaPartitions.JAVA_MULTI_LINE_COMMENT);
 		presenter.setInformationProvider(provider, IJavaPartitions.JAVA_SINGLE_LINE_COMMENT);
 		presenter.setInformationProvider(provider, IJavaPartitions.JAVA_STRING);
 		presenter.setInformationProvider(provider, IJavaPartitions.JAVA_CHARACTER);
+		presenter.setInformationProvider(provider, IJavaPartitions.JAVA_MULTI_LINE_STRING);
 		presenter.setSizeConstraints(50, 20, true, false);
 		return presenter;
 	}
@@ -922,9 +965,14 @@ public class JavaSourceViewerConfiguration extends TextSourceViewerConfiguration
 			fStringScanner.adaptToPreferenceChange(event);
 		if (fJavaDocScanner.affectsBehavior(event))
 			fJavaDocScanner.adaptToPreferenceChange(event);
-		if (fJavaDoubleClickSelector != null && JavaCore.COMPILER_SOURCE.equals(event.getProperty()))
-			if (event.getNewValue() instanceof String)
-				fJavaDoubleClickSelector.setSourceVersion((String) event.getNewValue());
+		if (JavaCore.COMPILER_SOURCE.equals(event.getProperty()) && event.getNewValue() instanceof String) {
+			if (fJavaStringDoubleClickStrategy != null) {
+				fJavaStringDoubleClickStrategy.setSourceVersion((String) event.getNewValue());
+			}
+			if (fJavaTextBlockDoubleClickStrategy != null) {
+				fJavaTextBlockDoubleClickStrategy.setSourceVersion((String) event.getNewValue());
+			}
+		}
 	}
 
 	/*

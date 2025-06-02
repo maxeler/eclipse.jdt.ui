@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2007, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2007, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -14,12 +17,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Hashtable;
-import java.util.Iterator;
 import java.util.List;
 
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.NullProgressMonitor;
-import org.eclipse.core.runtime.SubProgressMonitor;
 
 import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IJavaProject;
@@ -27,7 +28,7 @@ import org.eclipse.jdt.core.dom.ASTParser;
 import org.eclipse.jdt.core.dom.ASTRequestor;
 import org.eclipse.jdt.core.dom.IBinding;
 
-import org.eclipse.jdt.internal.ui.javaeditor.ASTProvider;
+import org.eclipse.jdt.internal.ui.util.Progress;
 
 /**
  * Creates AST from a set of compilation units. Uses the
@@ -41,7 +42,7 @@ public class ASTBatchParser {
 	private static final int MAX_AT_ONCE;
 	static {
 		long maxMemory= Runtime.getRuntime().maxMemory() / (1 << 20); // in MiB
-		
+
 		if      (maxMemory >= 2000) MAX_AT_ONCE= 400;
 		else if (maxMemory >= 1500) MAX_AT_ONCE= 300;
 		else if (maxMemory >= 1000) MAX_AT_ONCE= 200;
@@ -77,12 +78,9 @@ public class ASTBatchParser {
 		monitor.beginTask("", compilationUnits.length); //$NON-NLS-1$
 		try {
 
-			ICompilationUnit[][] splited= splitByProject(compilationUnits);
-			for (int i= 0; i < splited.length; i++) {
-				ICompilationUnit[] units= splited[i];
-
+			for (ICompilationUnit[] units : splitByProject(compilationUnits)) {
 				if (units.length <= MAX_AT_ONCE) {
-					createParser(units[0].getJavaProject()).createASTs(units, bindingKeys, requestor, new SubProgressMonitor(monitor, units.length));
+					createParser(units[0].getJavaProject()).createASTs(units, bindingKeys, requestor, Progress.subMonitor(monitor, units.length));
 				} else {
 					List<ICompilationUnit> list= Arrays.asList(units);
 					int end= 0;
@@ -92,7 +90,7 @@ public class ASTBatchParser {
 						List<ICompilationUnit> toParse= list.subList(cursor, end);
 
 						createParser(units[0].getJavaProject()).createASTs(toParse.toArray(new ICompilationUnit[toParse.size()]), bindingKeys, requestor,
-								new SubProgressMonitor(monitor, toParse.size()));
+							Progress.subMonitor(monitor, toParse.size()));
 						cursor= end;
 					}
 				}
@@ -113,7 +111,7 @@ public class ASTBatchParser {
 	 * @return an AST parser capable of creating ASTs of compilation units in project
 	 */
 	protected ASTParser createParser(IJavaProject project) {
-		ASTParser result= ASTParser.newParser(ASTProvider.SHARED_AST_LEVEL);
+		ASTParser result= ASTParser.newParser(IASTSharedValues.SHARED_AST_LEVEL);
 		result.setResolveBindings(true);
 		result.setProject(project);
 
@@ -126,8 +124,7 @@ public class ASTBatchParser {
 
 		Hashtable<IJavaProject, ArrayList<ICompilationUnit>> projectTable= new Hashtable<>();
 
-		for (int i= 0; i < units.length; i++) {
-			ICompilationUnit unit= units[i];
+		for (ICompilationUnit unit : units) {
 			ArrayList<ICompilationUnit> list= projectTable.get(unit.getJavaProject());
 			if (list == null) {
 				list= new ArrayList<>();
@@ -140,8 +137,7 @@ public class ASTBatchParser {
 
 		ICompilationUnit[][] result= new ICompilationUnit[values.size()][];
 		int i= 0;
-		for (Iterator<ArrayList<ICompilationUnit>> iterator= values.iterator(); iterator.hasNext();) {
-			ArrayList<ICompilationUnit> cus= iterator.next();
+		for (ArrayList<ICompilationUnit> cus : values) {
 			result[i]= cus.toArray(new ICompilationUnit[cus.size()]);
 			i++;
 		}

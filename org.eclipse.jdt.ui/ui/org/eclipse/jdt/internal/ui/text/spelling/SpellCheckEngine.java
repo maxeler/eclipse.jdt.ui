@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2025 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -13,7 +16,6 @@ package org.eclipse.jdt.internal.ui.text.spelling;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.MalformedURLException;
 import java.net.URL;
 import java.util.Collections;
 import java.util.Enumeration;
@@ -101,11 +103,11 @@ public class SpellCheckEngine implements ISpellCheckEngine, IPropertyChangeListe
 				String localeName= fileName.substring(0, localeEnd);
 				int languageEnd=localeName.indexOf('_');
 				if (languageEnd == -1)
-					localesWithInstalledDictionaries.add(new Locale(localeName));
+					localesWithInstalledDictionaries.add(Locale.of(localeName));
 				else if (languageEnd == 2 && localeName.length() == 5)
-					localesWithInstalledDictionaries.add(new Locale(localeName.substring(0, 2), localeName.substring(3)));
+					localesWithInstalledDictionaries.add(Locale.of(localeName.substring(0, 2), localeName.substring(3)));
 				else if (localeName.length() > 6 && localeName.charAt(5) == '_')
-					localesWithInstalledDictionaries.add(new Locale(localeName.substring(0, 2), localeName.substring(3, 5), localeName.substring(6)));
+					localesWithInstalledDictionaries.add(Locale.of(localeName.substring(0, 2), localeName.substring(3, 5), localeName.substring(6)));
 			}
 		}
 
@@ -312,8 +314,7 @@ public class SpellCheckEngine implements ISpellCheckEngine, IPropertyChangeListe
 		fChecker= new DefaultSpellChecker(store, locale);
 		resetUserDictionary();
 
-		for (Iterator<ISpellDictionary> iterator= fGlobalDictionaries.iterator(); iterator.hasNext();) {
-			ISpellDictionary dictionary= iterator.next();
+		for (ISpellDictionary dictionary : fGlobalDictionaries) {
 			fChecker.addDictionary(dictionary);
 		}
 
@@ -341,15 +342,15 @@ public class SpellCheckEngine implements ISpellCheckEngine, IPropertyChangeListe
 
 		int length= locale.length();
 		if (length >= 5)
-			return new Locale(locale.substring(0, 2), locale.substring(3, 5));
+			return Locale.of(locale.substring(0, 2), locale.substring(3, 5));
 
 		if (length == 2 && locale.indexOf('_') == -1)
-			return new Locale(locale);
+			return Locale.of(locale);
 
 		if (length == 3 && locale.charAt(0) == '_')
-			return new Locale("", locale.substring(1)); //$NON-NLS-1$
+			return Locale.of("", locale.substring(1)); //$NON-NLS-1$
 
-		return new Locale(""); //$NON-NLS-1$
+		return Locale.of(""); //$NON-NLS-1$
 	}
 
 	/*
@@ -368,22 +369,22 @@ public class SpellCheckEngine implements ISpellCheckEngine, IPropertyChangeListe
 	 */
 	@Override
 	public final void propertyChange(final PropertyChangeEvent event) {
-		if (event.getProperty().equals(PreferenceConstants.SPELLING_LOCALE)) {
+		if (PreferenceConstants.SPELLING_LOCALE.equals(event.getProperty())) {
 			resetSpellChecker();
 			return;
 		}
 
-		if (event.getProperty().equals(PreferenceConstants.SPELLING_USER_DICTIONARY)) {
+		if (PreferenceConstants.SPELLING_USER_DICTIONARY.equals(event.getProperty())) {
 			resetUserDictionary();
 			return;
 		}
 
-		if (event.getProperty().equals(PreferenceConstants.SPELLING_USER_DICTIONARY_ENCODING)) {
+		if (PreferenceConstants.SPELLING_USER_DICTIONARY_ENCODING.equals(event.getProperty())) {
 			resetUserDictionary();
 			return;
 		}
 
-		if (event.getProperty().equals(SpellingService.PREFERENCE_SPELLING_ENABLED) && !EditorsUI.getPreferenceStore().getBoolean(SpellingService.PREFERENCE_SPELLING_ENABLED)) {
+		if (SpellingService.PREFERENCE_SPELLING_ENABLED.equals(event.getProperty()) && !EditorsUI.getPreferenceStore().getBoolean(SpellingService.PREFERENCE_SPELLING_ENABLED)) {
 			if (this == fgEngine)
 				SpellCheckEngine.shutdownInstance();
 			else
@@ -426,17 +427,12 @@ public class SpellCheckEngine implements ISpellCheckEngine, IPropertyChangeListe
 					return;
 
 				final URL url= new URL("file", null, filePath); //$NON-NLS-1$
-				InputStream stream= url.openStream();
-				if (stream != null) {
-					try {
+				try (InputStream stream= url.openStream()) {
+					if (stream != null) {
 						fUserDictionary= new PersistentSpellDictionary(url);
 						fChecker.addDictionary(fUserDictionary);
-					} finally {
-						stream.close();
 					}
 				}
-			} catch (MalformedURLException exception) {
-				// Do nothing
 			} catch (IOException exception) {
 				// Do nothing
 			}

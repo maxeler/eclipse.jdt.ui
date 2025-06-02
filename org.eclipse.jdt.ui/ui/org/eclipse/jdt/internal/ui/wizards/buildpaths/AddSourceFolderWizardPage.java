@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2018 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -15,7 +18,6 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Hashtable;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 
@@ -65,6 +67,7 @@ import org.eclipse.jdt.core.IJavaModelStatus;
 import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.JavaConventions;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
 import org.eclipse.jdt.ui.JavaUI;
@@ -74,7 +77,6 @@ import org.eclipse.jdt.ui.wizards.NewElementWizardPage;
 import org.eclipse.jdt.internal.ui.IJavaHelpContextIds;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.dialogs.StatusInfo;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 import org.eclipse.jdt.internal.ui.wizards.NewWizardMessages;
 import org.eclipse.jdt.internal.ui.wizards.TypedElementSelectionValidator;
 import org.eclipse.jdt.internal.ui.wizards.TypedViewerFilter;
@@ -103,16 +105,11 @@ public class AddSourceFolderWizardPage extends NewElementWizardPage {
 
 			fLinkLocation.setLabelText(NewWizardMessages.LinkFolderDialog_dependenciesGroup_locationLabel_desc);
 			fLinkLocation.setButtonLabel(NewWizardMessages.LinkFolderDialog_dependenciesGroup_browseButton_desc);
-			fLinkLocation.setDialogFieldListener(this);			
+			fLinkLocation.setDialogFieldListener(this);
 
 			fVariables= new SelectionButtonDialogField(SWT.PUSH);
 			fVariables.setLabelText(NewWizardMessages.LinkFolderDialog_dependenciesGroup_variables_desc);
-			fVariables.setDialogFieldListener(new IDialogFieldListener() {
-				@Override
-				public void dialogFieldChanged(DialogField field) {
-					handleVariablesButtonPressed();
-				}
-			});
+			fVariables.setDialogFieldListener(field -> handleVariablesButtonPressed());
 		}
 
 		public void setDialogFieldListener(RootFieldAdapter adapter) {
@@ -139,7 +136,8 @@ public class AddSourceFolderWizardPage extends NewElementWizardPage {
 
 		@Override
 		public void changeControlPressed(DialogField field) {
-			final DirectoryDialog dialog= new DirectoryDialog(getShell());
+			final DirectoryDialog dialog= new DirectoryDialog(getShell(), SWT.SHEET);
+			dialog.setText(NewWizardMessages.AddSourceFolderWizardPage_dialog_title);
 			dialog.setMessage(NewWizardMessages.AddSourceFolderWizardPage_directory_message);
 			String directoryName = fLinkLocation.getText().trim();
 			if (directoryName.length() == 0) {
@@ -234,25 +232,20 @@ public class AddSourceFolderWizardPage extends NewElementWizardPage {
 		fOrginalInclusionFilters= new Hashtable<>();
 		fOrginalExlusionFiltersCopy= new Hashtable<>();
 		fOrginalInclusionFiltersCopy= new Hashtable<>();
-		for (Iterator<CPListElement> iter= existingEntries.iterator(); iter.hasNext();) {
-			CPListElement element= iter.next();
-			IPath[] exlusions= (IPath[])element.getAttribute(CPListElement.EXCLUSION);
+		for (CPListElement existingEntry : existingEntries) {
+			IPath[] exlusions= (IPath[])existingEntry.getAttribute(CPListElement.EXCLUSION);
 			if (exlusions != null) {
 				IPath[] save= new IPath[exlusions.length];
-				for (int i= 0; i < save.length; i++) {
-					save[i]= exlusions[i];
-				}
-				fOrginalExlusionFiltersCopy.put(element, save);
-				fOrginalExlusionFilters.put(element, exlusions);
+				System.arraycopy(exlusions, 0, save, 0, save.length);
+				fOrginalExlusionFiltersCopy.put(existingEntry, save);
+				fOrginalExlusionFilters.put(existingEntry, exlusions);
 			}
-			IPath[] inclusions= (IPath[])element.getAttribute(CPListElement.INCLUSION);
+			IPath[] inclusions= (IPath[])existingEntry.getAttribute(CPListElement.INCLUSION);
 			if (inclusions != null) {
 				IPath[] save= new IPath[inclusions.length];
-				for (int i= 0; i < save.length; i++) {
-					save[i]= inclusions[i];
-				}
-				fOrginalInclusionFiltersCopy.put(element, save);
-				fOrginalInclusionFilters.put(element, inclusions);
+				System.arraycopy(inclusions, 0, save, 0, save.length);
+				fOrginalInclusionFiltersCopy.put(existingEntry, save);
+				fOrginalInclusionFilters.put(existingEntry, inclusions);
 			}
 		}
 
@@ -542,13 +535,12 @@ public class AddSourceFolderWizardPage extends NewElementWizardPage {
 	}
 
 	public void restore() {
-		for (Iterator<CPListElement> iter= fExistingEntries.iterator(); iter.hasNext();) {
-			CPListElement element= iter.next();
-			if (fOrginalExlusionFilters.containsKey(element)) {
-				element.setAttribute(CPListElement.EXCLUSION, fOrginalExlusionFiltersCopy.get(element));
+		for (CPListElement existingEntry : fExistingEntries) {
+			if (fOrginalExlusionFilters.containsKey(existingEntry)) {
+				existingEntry.setAttribute(CPListElement.EXCLUSION, fOrginalExlusionFiltersCopy.get(existingEntry));
 			}
-			if (fOrginalInclusionFilters.containsKey(element)) {
-				element.setAttribute(CPListElement.INCLUSION, fOrginalInclusionFiltersCopy.get(element));
+			if (fOrginalInclusionFilters.containsKey(existingEntry)) {
+				existingEntry.setAttribute(CPListElement.INCLUSION, fOrginalInclusionFiltersCopy.get(existingEntry));
 			}
 		}
 		fNewElement.setPath(fOrginalPath);
@@ -556,13 +548,12 @@ public class AddSourceFolderWizardPage extends NewElementWizardPage {
 
 	private void restoreCPElements() {
 		if (fNewElement.getPath() != null) {
-			for (Iterator<CPListElement> iter= fExistingEntries.iterator(); iter.hasNext();) {
-				CPListElement element= iter.next();
-				if (fOrginalExlusionFilters.containsKey(element)) {
-					element.setAttribute(CPListElement.EXCLUSION, fOrginalExlusionFilters.get(element));
+			for (CPListElement existingEntry : fExistingEntries) {
+				if (fOrginalExlusionFilters.containsKey(existingEntry)) {
+					existingEntry.setAttribute(CPListElement.EXCLUSION, fOrginalExlusionFilters.get(existingEntry));
 				}
-				if (fOrginalInclusionFilters.containsKey(element)) {
-					element.setAttribute(CPListElement.INCLUSION, fOrginalInclusionFilters.get(element));
+				if (fOrginalInclusionFilters.containsKey(existingEntry)) {
+					existingEntry.setAttribute(CPListElement.INCLUSION, fOrginalInclusionFilters.get(existingEntry));
 				}
 			}
 
@@ -587,35 +578,34 @@ public class AddSourceFolderWizardPage extends NewElementWizardPage {
 			newPath= newPath.removeFirstSegments(projPath.segmentCount()).addTrailingSeparator();
 		}
 
-		for (Iterator<CPListElement> iter= fExistingEntries.iterator(); iter.hasNext();) {
-			CPListElement element= iter.next();
-			IPath elementPath= element.getPath();
+		for (CPListElement existingEntry : fExistingEntries) {
+			IPath elementPath= existingEntry.getPath();
 			if (projPath.isPrefixOf(elementPath)) {
 				elementPath= elementPath.removeFirstSegments(projPath.segmentCount());
 				if (elementPath.segmentCount() > 0)
 					elementPath= elementPath.addTrailingSeparator();
 			}
 
-			IPath[] exlusions= (IPath[])element.getAttribute(CPListElement.EXCLUSION);
+			IPath[] exlusions= (IPath[])existingEntry.getAttribute(CPListElement.EXCLUSION);
 			if (exlusions != null) {
 				for (int i= 0; i < exlusions.length; i++) {
 					if (elementPath.append(exlusions[i]).equals(oldPath)) {
-						fModifiedElements.add(element);
+						fModifiedElements.add(existingEntry);
 						exlusions[i]= newPath.removeFirstSegments(elementPath.segmentCount());
 					}
 				}
-				element.setAttribute(CPListElement.EXCLUSION, exlusions);
+				existingEntry.setAttribute(CPListElement.EXCLUSION, exlusions);
 			}
 
-			IPath[] inclusion= (IPath[])element.getAttribute(CPListElement.INCLUSION);
+			IPath[] inclusion= (IPath[])existingEntry.getAttribute(CPListElement.INCLUSION);
 			if (inclusion != null) {
 				for (int i= 0; i < inclusion.length; i++) {
 					if (elementPath.append(inclusion[i]).equals(oldPath)) {
-						fModifiedElements.add(element);
+						fModifiedElements.add(existingEntry);
 						inclusion[i]= newPath.removeFirstSegments(elementPath.segmentCount());
 					}
 				}
-				element.setAttribute(CPListElement.INCLUSION, inclusion);
+				existingEntry.setAttribute(CPListElement.INCLUSION, inclusion);
 			}
 		}
 	}
@@ -647,7 +637,6 @@ public class AddSourceFolderWizardPage extends NewElementWizardPage {
 		// use the resolved link target name
 		String resolvedLinkTarget= resolvedPath.toOSString();
 
-		path= new Path(resolvedLinkTarget);
 		File linkTargetFile= new Path(resolvedLinkTarget).toFile();
 		if (linkTargetFile.exists()) {
 			if (!linkTargetFile.isDirectory())
@@ -710,8 +699,7 @@ public class AddSourceFolderWizardPage extends NewElementWizardPage {
 
 	private void addExclusionPatterns(CPListElement newEntry, List<CPListElement> existing, Set<CPListElement> modifiedEntries) {
 		IPath entryPath= newEntry.getPath();
-		for (int i= 0; i < existing.size(); i++) {
-			CPListElement curr= existing.get(i);
+		for (CPListElement curr : existing) {
 			IPath currPath= curr.getPath();
 			if (curr != newEntry && curr.getEntryKind() == IClasspathEntry.CPE_SOURCE && currPath.isPrefixOf(entryPath)) {
 				boolean added= curr.addToExclusions(entryPath);

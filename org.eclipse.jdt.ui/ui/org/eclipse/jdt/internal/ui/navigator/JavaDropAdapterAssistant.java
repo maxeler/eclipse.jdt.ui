@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2006, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2006, 2023 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  * IBM Corporation - initial API and implementation
@@ -27,13 +30,13 @@ import org.eclipse.core.resources.IContainer;
 import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IResource;
 
+import org.eclipse.jface.util.LocalSelectionTransfer;
 import org.eclipse.jface.viewers.ISelection;
 import org.eclipse.jface.viewers.IStructuredSelection;
 
 import org.eclipse.ui.actions.CopyFilesAndFoldersOperation;
 import org.eclipse.ui.navigator.CommonDropAdapter;
 import org.eclipse.ui.navigator.CommonDropAdapterAssistant;
-import org.eclipse.ui.views.navigator.LocalSelectionTransfer;
 
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IJavaProject;
@@ -46,7 +49,7 @@ import org.eclipse.jdt.internal.corext.refactoring.reorg.JavaCopyProcessor;
 import org.eclipse.jdt.internal.corext.refactoring.reorg.JavaMoveProcessor;
 import org.eclipse.jdt.internal.corext.refactoring.reorg.ReorgDestinationFactory;
 import org.eclipse.jdt.internal.corext.refactoring.reorg.ReorgPolicyFactory;
-import org.eclipse.jdt.internal.corext.refactoring.reorg.ReorgUtils;
+import org.eclipse.jdt.internal.corext.refactoring.reorg.ReorgUtilsCore;
 
 import org.eclipse.jdt.internal.ui.packageview.PackagesMessages;
 import org.eclipse.jdt.internal.ui.refactoring.RefactoringMessages;
@@ -65,7 +68,7 @@ public class JavaDropAdapterAssistant extends CommonDropAdapterAssistant {
 	@Override
 	public IStatus handleDrop(CommonDropAdapter dropAdapter, DropTargetEvent dropTargetEvent, Object target) {
 		int currentOperation= dropAdapter.getCurrentOperation();
-		if (LocalSelectionTransfer.getInstance().isSupportedType(dropAdapter.getCurrentTransfer())) {
+		if (LocalSelectionTransfer.getTransfer().isSupportedType(dropAdapter.getCurrentTransfer())) {
 			try {
 				target= getActualTarget(target);
 				switch (currentOperation) {
@@ -108,7 +111,7 @@ public class JavaDropAdapterAssistant extends CommonDropAdapterAssistant {
 	@Override
 	public IStatus validateDrop(Object target, int operation, TransferData transferType) {
 		IStatus result = Status.OK_STATUS;
-		if (LocalSelectionTransfer.getInstance().isSupportedType(transferType)) {
+		if (LocalSelectionTransfer.getTransfer().isSupportedType(transferType)) {
 			target= getActualTarget(target);
 			initializeSelection();
 			try {
@@ -190,7 +193,7 @@ public class JavaDropAdapterAssistant extends CommonDropAdapterAssistant {
 	protected void initializeSelection() {
 		if (fElements != null)
 			return;
-		ISelection s = LocalSelectionTransfer.getInstance().getSelection();
+		ISelection s = LocalSelectionTransfer.getTransfer().getSelection();
 		if (!(s instanceof IStructuredSelection)) {
 			fElements= Collections.EMPTY_LIST;
 			return;
@@ -199,8 +202,8 @@ public class JavaDropAdapterAssistant extends CommonDropAdapterAssistant {
 	}
 
 	private void handleDropMove(final Object target) throws JavaModelException, InvocationTargetException, InterruptedException {
-		IJavaElement[] javaElements = ReorgUtils.getJavaElements(fElements);
-		IResource[] resources = ReorgUtils.getResources(fElements);
+		IJavaElement[] javaElements = ReorgUtilsCore.getJavaElements(fElements);
+		IResource[] resources = ReorgUtilsCore.getResources(fElements);
 		ReorgMoveStarter starter= ReorgMoveStarter.create(javaElements, resources, ReorgDestinationFactory.createDestination(target));
 
 		if (starter != null)
@@ -208,8 +211,8 @@ public class JavaDropAdapterAssistant extends CommonDropAdapterAssistant {
 	}
 
 	private void handleDropCopy(final Object target) throws JavaModelException, InvocationTargetException, InterruptedException {
-		IJavaElement[] javaElements = ReorgUtils.getJavaElements(fElements);
-		IResource[] resources = ReorgUtils.getResources(fElements);
+		IJavaElement[] javaElements = ReorgUtilsCore.getJavaElements(fElements);
+		IResource[] resources = ReorgUtilsCore.getResources(fElements);
 		ReorgCopyStarter starter = ReorgCopyStarter.create(javaElements, resources, ReorgDestinationFactory.createDestination(target));
 
 		if (starter != null)
@@ -218,7 +221,7 @@ public class JavaDropAdapterAssistant extends CommonDropAdapterAssistant {
 
 	private int handleValidateCopy(Object target) throws JavaModelException {
 
-		final ICopyPolicy policy= ReorgPolicyFactory.createCopyPolicy(ReorgUtils.getResources(fElements), ReorgUtils.getJavaElements(fElements));
+		final ICopyPolicy policy= ReorgPolicyFactory.createCopyPolicy(ReorgUtilsCore.getResources(fElements), ReorgUtilsCore.getJavaElements(fElements));
 		fCopyProcessor= policy.canEnable() ? new JavaCopyProcessor(policy) : null;
 
 		if (!canCopyElements())
@@ -244,7 +247,7 @@ public class JavaDropAdapterAssistant extends CommonDropAdapterAssistant {
 		if (target == null)
 			return DND.DROP_NONE;
 
-		IMovePolicy policy= ReorgPolicyFactory.createMovePolicy(ReorgUtils.getResources(fElements), ReorgUtils.getJavaElements(fElements));
+		IMovePolicy policy= ReorgPolicyFactory.createMovePolicy(ReorgUtilsCore.getResources(fElements), ReorgUtilsCore.getJavaElements(fElements));
 		fMoveProcessor= (policy.canEnable()) ? new JavaMoveProcessor(policy) : null;
 
 		if (!canMoveElements())

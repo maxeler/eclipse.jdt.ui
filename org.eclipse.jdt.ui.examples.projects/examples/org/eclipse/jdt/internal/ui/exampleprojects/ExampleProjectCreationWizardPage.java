@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,8 +14,6 @@
 package org.eclipse.jdt.internal.ui.exampleprojects;
 
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.events.ModifyEvent;
-import org.eclipse.swt.events.ModifyListener;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Composite;
@@ -37,9 +38,9 @@ public class ExampleProjectCreationWizardPage extends WizardPage {
 
 	private boolean fPageVisible;
 
-	private IConfigurationElement fConfigurationElement;
+	private final IConfigurationElement fConfigurationElement;
 
-	private String fNameLabel;
+	private final String fNameLabel;
 	private String fProjectName;
 
 	private Text fTextControl;
@@ -66,9 +67,7 @@ public class ExampleProjectCreationWizardPage extends WizardPage {
 		return res;
 	}
 
-	/*
-	 * @see IDialogPage#createControl(Composite)
-	 */
+	@Override
 	public void createControl(Composite parent) {
 		Composite composite= new Composite(parent, SWT.NONE);
 		GridLayout gd= new GridLayout();
@@ -82,11 +81,9 @@ public class ExampleProjectCreationWizardPage extends WizardPage {
 		fTextControl= new Text(composite, SWT.SINGLE | SWT.BORDER);
 		fTextControl.setText(fProjectName);
 		fTextControl.setSelection(fProjectName.length());
-		fTextControl.addModifyListener(new ModifyListener() {
-			public void modifyText(ModifyEvent e) {
-				if (!fTextControl.isDisposed()) {
-					validateText(fTextControl.getText());
-				}
+		fTextControl.addModifyListener(e -> {
+			if (!fTextControl.isDisposed()) {
+				validateText(fTextControl.getText());
 			}
 		});
 		fTextControl.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
@@ -116,6 +113,7 @@ public class ExampleProjectCreationWizardPage extends WizardPage {
 	/*
 	 * @see WizardPage#becomesVisible
 	 */
+	@Override
 	public void setVisible(boolean visible) {
 		super.setVisible(visible);
 		fPageVisible= visible;
@@ -164,6 +162,7 @@ public class ExampleProjectCreationWizardPage extends WizardPage {
 	/**
 	 * @return Returns the name entered by the user
 	 */
+	@Override
 	public String getName() {
 		return fProjectName;
 	}

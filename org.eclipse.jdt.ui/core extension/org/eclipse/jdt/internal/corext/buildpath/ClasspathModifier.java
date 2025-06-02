@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -14,7 +17,6 @@ package org.eclipse.jdt.internal.corext.buildpath;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Iterator;
 import java.util.List;
 
 import org.eclipse.core.filesystem.EFS;
@@ -29,7 +31,6 @@ import org.eclipse.core.runtime.MultiStatus;
 import org.eclipse.core.runtime.NullProgressMonitor;
 import org.eclipse.core.runtime.OperationCanceledException;
 import org.eclipse.core.runtime.Path;
-import org.eclipse.core.runtime.SubProgressMonitor;
 
 import org.eclipse.core.resources.IContainer;
 import org.eclipse.core.resources.IFile;
@@ -50,12 +51,13 @@ import org.eclipse.jdt.core.JavaConventions;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
 import org.eclipse.jdt.ui.PreferenceConstants;
 
 import org.eclipse.jdt.internal.ui.dialogs.StatusInfo;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
+import org.eclipse.jdt.internal.ui.util.Progress;
 import org.eclipse.jdt.internal.ui.wizards.NewWizardMessages;
 import org.eclipse.jdt.internal.ui.wizards.buildpaths.ArchiveFileFilter;
 import org.eclipse.jdt.internal.ui.wizards.buildpaths.BuildPathSupport;
@@ -67,7 +69,7 @@ public class ClasspathModifier {
 
 	private ClasspathModifier() {}
 
-	public static BuildpathDelta setOutputLocation(CPListElement elementToChange, IPath outputPath, boolean allowInvalidCP, CPJavaProject cpProject) throws CoreException {
+	public static BuildpathDelta setOutputLocation(CPListElement elementToChange, IPath outputPath, boolean allowInvalidCP, CPJavaProject cpProject) {
 		BuildpathDelta result= new BuildpathDelta(NewWizardMessages.NewSourceContainerWorkbookPage_ToolBar_EditOutput_tooltip);
 
 		IJavaProject javaProject= cpProject.getJavaProject();
@@ -88,7 +90,7 @@ public class ClasspathModifier {
 		}
 
 		if (outputPath != null)
-			exclude(outputPath, cpProject.getCPListElements(), new ArrayList<CPListElement>(), cpProject.getJavaProject(), null);
+			exclude(outputPath, cpProject.getCPListElements(), new ArrayList<>(), cpProject.getJavaProject(), null);
 
 		IPath oldOutputLocation= (IPath)elementToChange.getAttribute(CPListElement.OUTPUT);
         if (oldOutputLocation != null && oldOutputLocation.segmentCount() > 1 && !oldOutputLocation.equals(cpProject.getDefaultOutputLocation())) {
@@ -106,7 +108,7 @@ public class ClasspathModifier {
 		return result;
 	}
 
-	public static IStatus checkSetOutputLocationPrecondition(CPListElement elementToChange, IPath outputPath, boolean allowInvalidCP, CPJavaProject cpProject) throws CoreException {
+	public static IStatus checkSetOutputLocationPrecondition(CPListElement elementToChange, IPath outputPath, boolean allowInvalidCP, CPJavaProject cpProject) {
 		IJavaProject javaProject= cpProject.getJavaProject();
 		IProject project= javaProject.getProject();
 		IWorkspace workspace= project.getWorkspace();
@@ -141,7 +143,7 @@ public class ClasspathModifier {
 			result= new StatusInfo(IStatus.INFO, Messages.format(NewWizardMessages.OutputLocationDialog_removeProjectFromBP, BasicElementLabels.getPathLabel(cpProject.getDefaultOutputLocation(), false)));
 		}
 
-		exclude(outputPath, cpProject.getCPListElements(), new ArrayList<CPListElement>(), cpProject.getJavaProject(), null);
+		exclude(outputPath, cpProject.getCPListElements(), new ArrayList<>(), cpProject.getJavaProject(), null);
 
 		IPath oldOutputLocation= (IPath)elementToChange.getAttribute(CPListElement.OUTPUT);
         if (oldOutputLocation != null && oldOutputLocation.segmentCount() > 1 && !oldOutputLocation.equals(cpProject.getDefaultOutputLocation())) {
@@ -165,7 +167,7 @@ public class ClasspathModifier {
 		if (lastSegment == null)
 			return result;
 
-		if (lastSegment.equals(".settings") && outputPath.segmentCount() - projectPath.segmentCount() == 1) { //$NON-NLS-1$
+		if (".settings".equals(lastSegment) && outputPath.segmentCount() - projectPath.segmentCount() == 1) { //$NON-NLS-1$
 
 			StatusInfo statusInfo= new StatusInfo(IStatus.WARNING, NewWizardMessages.OutputLocation_SettingsAsLocation);
 			if (result.isOK()) {
@@ -197,23 +199,22 @@ public class ClasspathModifier {
     	List<CPListElement> newEntries= new ArrayList<>();
     	List<CPListElement> duplicateEntries= new ArrayList<>();
     	List<CPListElement> existingEntries= cpProject.getCPListElements();
-    	for (int i= 0; i < absolutePaths.length; i++) {
-	        CPListElement newEntry= new CPListElement(javaProject, IClasspathEntry.CPE_LIBRARY, absolutePaths[i], null);
-	        if (existingEntries.contains(newEntry)) {
-	        	duplicateEntries.add(newEntry);
-	        } else {
-	        	newEntries.add(newEntry);
-	        }
-        }
+		for (IPath absolutePath : absolutePaths) {
+			CPListElement newEntry= new CPListElement(javaProject, IClasspathEntry.CPE_LIBRARY, absolutePath, null);
+			if (existingEntries.contains(newEntry)) {
+				duplicateEntries.add(newEntry);
+			} else {
+				newEntries.add(newEntry);
+			}
+		}
 
 		if (duplicateEntries.size() > 0) {
 			String message;
 			if (duplicateEntries.size() > 1) {
-				StringBuffer buf= new StringBuffer();
-				for (Iterator<CPListElement> iterator= duplicateEntries.iterator(); iterator.hasNext();) {
-	                CPListElement dup= iterator.next();
-	                buf.append('\n').append(BasicElementLabels.getResourceName(dup.getPath().lastSegment()));
-                }
+				StringBuilder buf= new StringBuilder();
+				for (CPListElement dup : duplicateEntries) {
+					buf.append('\n').append(BasicElementLabels.getResourceName(dup.getPath().lastSegment()));
+				}
 				message= Messages.format(NewWizardMessages.AddArchiveToBuildpathAction_DuplicateArchivesInfo_message, buf.toString());
 			} else {
 				message= Messages.format(NewWizardMessages.AddArchiveToBuildpathAction_DuplicateArchiveInfo_message, BasicElementLabels.getResourceName(duplicateEntries.get(0).getPath().lastSegment()));
@@ -221,16 +222,15 @@ public class ClasspathModifier {
 			result= new StatusInfo(IStatus.INFO, message);
 		}
 
-		if (newEntries.size() == 0)
+		if (newEntries.isEmpty())
 			return result;
 
 		cpProject= cpProject.createWorkingCopy();
 		existingEntries= cpProject.getCPListElements();
 
-		for (Iterator<CPListElement> iterator= newEntries.iterator(); iterator.hasNext();) {
-            CPListElement newEntry= iterator.next();
-            insertAtEndOfCategory(newEntry, existingEntries);
-        }
+		for (CPListElement newEntry : newEntries) {
+			insertAtEndOfCategory(newEntry, existingEntries);
+		}
 
 		IJavaModelStatus cpStatus= JavaConventions.validateClasspath(javaProject, cpProject.getClasspathEntries(), cpProject.getDefaultOutputLocation());
 		if (!cpStatus.isOK())
@@ -245,13 +245,13 @@ public class ClasspathModifier {
     	IJavaProject javaProject= cpProject.getJavaProject();
 
     	List<CPListElement> existingEntries= cpProject.getCPListElements();
-    	for (int i= 0; i < absolutePaths.length; i++) {
-	        CPListElement newEntry= new CPListElement(javaProject, IClasspathEntry.CPE_LIBRARY, absolutePaths[i], null);
-	        if (!existingEntries.contains(newEntry)) {
-	        	insertAtEndOfCategory(newEntry, existingEntries);
-	        	result.addEntry(newEntry);
-	        }
-        }
+		for (IPath absolutePath : absolutePaths) {
+			CPListElement newEntry= new CPListElement(javaProject, IClasspathEntry.CPE_LIBRARY, absolutePath, null);
+			if (!existingEntries.contains(newEntry)) {
+				insertAtEndOfCategory(newEntry, existingEntries);
+				result.addEntry(newEntry);
+			}
+		}
 
 		result.setNewEntries(existingEntries.toArray(new CPListElement[existingEntries.size()]));
 		result.setDefaultOutputLocation(cpProject.getDefaultOutputLocation());
@@ -267,21 +267,20 @@ public class ClasspathModifier {
     	List<CPListElement> existingEntries= cpProject.getCPListElements();
 		BuildpathDelta result= new BuildpathDelta(NewWizardMessages.NewSourceContainerWorkbookPage_ToolBar_RemoveFromCP_tooltip);
 
-		for (int i= 0; i < toRemove.length; i++) {
-	        CPListElement element= toRemove[i];
-	        existingEntries.remove(element);
-	        result.removeEntry(element);
-	        IPath path= element.getPath();
+		for (CPListElement element : toRemove) {
+			existingEntries.remove(element);
+			result.removeEntry(element);
+			IPath path= element.getPath();
 			removeFilters(path, javaProject, existingEntries);
 			if (!path.equals(projectPath)) {
-	            IResource member= workspaceRoot.findMember(path);
-	            if (member != null)
-	            	result.addDeletedResource(member);
-            } else if (cpProject.getDefaultOutputLocation().equals(projectPath) && containsSourceFolders(cpProject)) {
-            	String outputFolderName= PreferenceConstants.getPreferenceStore().getString(PreferenceConstants.SRCBIN_BINNAME);
-    			cpProject.setDefaultOutputLocation(cpProject.getDefaultOutputLocation().append(outputFolderName));
-            }
-        }
+				IResource member= workspaceRoot.findMember(path);
+				if (member != null)
+					result.addDeletedResource(member);
+			} else if (cpProject.getDefaultOutputLocation().equals(projectPath) && containsSourceFolders(cpProject)) {
+				String outputFolderName= PreferenceConstants.getPreferenceStore().getString(PreferenceConstants.SRCBIN_BINNAME);
+				cpProject.setDefaultOutputLocation(cpProject.getDefaultOutputLocation().append(outputFolderName));
+			}
+		}
 
 		result.setDefaultOutputLocation(cpProject.getDefaultOutputLocation());
     	result.setNewEntries(existingEntries.toArray(new CPListElement[existingEntries.size()]));
@@ -290,21 +289,17 @@ public class ClasspathModifier {
     }
 
     private static boolean containsSourceFolders(CPJavaProject cpProject) {
-    	List<CPListElement> elements= cpProject.getCPListElements();
-    	for (Iterator<CPListElement> iterator= elements.iterator(); iterator.hasNext();) {
-	        CPListElement element= iterator.next();
-	        if (element.getEntryKind() == IClasspathEntry.CPE_SOURCE)
-	        	return true;
-        }
+    	for (CPListElement element : cpProject.getCPListElements()) {
+			if (element.getEntryKind() == IClasspathEntry.CPE_SOURCE)
+				return true;
+		}
 	    return false;
     }
 
 	private static void include(CPJavaProject cpProject, IPath path) {
-	    List<CPListElement> elements= cpProject.getCPListElements();
-	    for (Iterator<CPListElement> iterator= elements.iterator(); iterator.hasNext();) {
-	        CPListElement element= iterator.next();
-	        element.removeFromExclusions(path);
-	    }
+	 	for (CPListElement element : cpProject.getCPListElements()) {
+			element.removeFromExclusions(path);
+		}
     }
 
 	/**
@@ -314,14 +309,11 @@ public class ClasspathModifier {
 	 * @param project the Java project to get it's build path entries from
 	 * @return a list of <code>CPListElement</code>s corresponding to the
 	 * build path entries of the project
-	 * @throws JavaModelException
 	 */
 	public static List<CPListElement> getExistingEntries(IJavaProject project) throws JavaModelException {
-		IClasspathEntry[] classpathEntries= project.getRawClasspath();
 		ArrayList<CPListElement> newClassPath= new ArrayList<>();
-		for (int i= 0; i < classpathEntries.length; i++) {
-			IClasspathEntry curr= classpathEntries[i];
-			newClassPath.add(CPListElement.createFromExisting(curr, project));
+		for (IClasspathEntry entry : project.getRawClasspath()) {
+			newClassPath.add(CPListElement.createFromExisting(entry, project));
 		}
 		return newClassPath;
 	}
@@ -337,14 +329,12 @@ public class ClasspathModifier {
 	 * a <code>CPListElement</code>
 	 * @return the <code>CPListElement</code> found in the list (matching by using the path) or
 	 * the roots own <code>IClasspathEntry</code> converted to a <code>CPListElement</code>.
-	 * @throws JavaModelException
 	 */
 	public static CPListElement getClasspathEntry(List<CPListElement> elements, IPackageFragmentRoot root) throws JavaModelException {
 		IClasspathEntry entry= root.getRawClasspathEntry();
-		for (int i= 0; i < elements.size(); i++) {
-			CPListElement element= elements.get(i);
+		for (CPListElement element : elements) {
 			if (element.getPath().equals(root.getPath()) && element.getEntryKind() == entry.getEntryKind())
-				return elements.get(i);
+				return element;
 		}
 		CPListElement newElement= CPListElement.createFromExisting(entry, root.getJavaProject());
 		elements.add(newElement);
@@ -358,7 +348,7 @@ public class ClasspathModifier {
 	 * fragment root could be created.
 	 *
 	 * @param resource the resource to be converted
-	 * @return the <code>resource<code> as
+	 * @return the <code>resource</code> as
 	 * <code>IPackageFragment</code>,or <code>null</code>
 	 * if failed to convert
 	 */
@@ -377,11 +367,8 @@ public class ClasspathModifier {
 	 * @param project the Java project
 	 * @param monitor progress monitor, can be <code>null</code>
 	 * @return resolved fragment root, or <code>null</code> the resource is not (in) a source folder
-	 * @throws JavaModelException
 	 */
 	public static IPackageFragmentRoot getFragmentRoot(IResource resource, IJavaProject project, IProgressMonitor monitor) throws JavaModelException {
-		if (monitor == null)
-			monitor= new NullProgressMonitor();
 		IJavaElement javaElem= null;
 		if (resource.getFullPath().equals(project.getPath()))
 			return project.getPackageFragmentRoot(resource);
@@ -412,16 +399,12 @@ public class ClasspathModifier {
 	 *
 	 * @param path the path to find a build path entry for
 	 * @param project the Java project
-	 * @param entryKind
 	 * @return the <code>IClasspathEntry</code> corresponding
 	 * to the <code>path</code> or <code>null</code> if there
 	 * is no such entry
-	 * @throws JavaModelException
 	 */
 	public static IClasspathEntry getClasspathEntryFor(IPath path, IJavaProject project, int entryKind) throws JavaModelException {
-		IClasspathEntry[] entries= project.getRawClasspath();
-		for (int i= 0; i < entries.length; i++) {
-			IClasspathEntry entry= entries[i];
+		for (IClasspathEntry entry : project.getRawClasspath()) {
 			if (entry.getPath().equals(path) && equalEntryKind(entry, entryKind))
 				return entry;
 		}
@@ -450,7 +433,6 @@ public class ClasspathModifier {
 	 * @param monitor progress monitor, can be <code>null</code>
 	 * @return <code>true</code> if the current selection is included,
 	 * <code>false</code> otherwise.
-	 * @throws JavaModelException
 	 */
 	public static boolean isIncluded(IJavaElement selection, IJavaProject project, IProgressMonitor monitor) throws JavaModelException {
 		if (monitor == null)
@@ -461,7 +443,7 @@ public class ClasspathModifier {
 			IClasspathEntry entry= root.getRawClasspathEntry();
 			if (entry == null)
 				return false;
-			return contains(selection.getPath().removeFirstSegments(root.getPath().segmentCount()), entry.getInclusionPatterns(), new SubProgressMonitor(monitor, 2));
+			return contains(selection.getPath().removeFirstSegments(root.getPath().segmentCount()), entry.getInclusionPatterns(), Progress.subMonitor(monitor, 2));
 		} finally {
 			monitor.done();
 		}
@@ -474,7 +456,6 @@ public class ClasspathModifier {
 	 * @param project the Java project
 	 * @return <code>true</code> if the resource is excluded, <code>
 	 * false</code> otherwise
-	 * @throws JavaModelException
 	 */
 	public static boolean isExcluded(IResource resource, IJavaProject project) throws JavaModelException {
 		IPackageFragmentRoot root= getFragmentRoot(resource, project, null);
@@ -495,7 +476,6 @@ public class ClasspathModifier {
 	 * @param project the Java project
 	 * @return <code>true</code> if there is an excluded parent,
 	 * <code>false</code> otherwise
-	 * @throws JavaModelException
 	 */
 	public static boolean parentExcluded(IResource resource, IJavaProject project) throws JavaModelException {
 		if (resource.getFullPath().equals(project.getPath()))
@@ -524,7 +504,6 @@ public class ClasspathModifier {
 	 * @param root the root to examine the output location for
 	 * @return <code>true</code> if the root uses the default output folder, <code>false
 	 * </code> otherwise.
-	 * @throws JavaModelException
 	 */
 	public static boolean hasDefaultOutputFolder(IPackageFragmentRoot root) throws JavaModelException {
 		return root.getRawClasspathEntry().getOutputLocation() == null;
@@ -538,7 +517,6 @@ public class ClasspathModifier {
 	 * @param monitor progress monitor, can be <code>null</code>
 	 * @return <code>true</code> if at least one outputfolder
 	 * is set, <code>false</code> otherwise
-	 * @throws JavaModelException
 	 */
 	public static boolean hasOutputFolders(IJavaProject project, IProgressMonitor monitor) throws JavaModelException {
 		if (monitor == null)
@@ -546,9 +524,10 @@ public class ClasspathModifier {
 		try {
 			IPackageFragmentRoot[] roots= project.getPackageFragmentRoots();
 			monitor.beginTask(NewWizardMessages.ClasspathModifier_Monitor_CheckOutputFolders, roots.length);
-			for (int i= 0; i < roots.length; i++) {
-				if (roots[i].getRawClasspathEntry().getOutputLocation() != null)
+			for (IPackageFragmentRoot root : roots) {
+				if (root.getRawClasspathEntry().getOutputLocation() != null) {
 					return true;
+				}
 				monitor.worked(1);
 			}
 		} finally {
@@ -558,7 +537,7 @@ public class ClasspathModifier {
 	}
 
 	public static String escapeSpecialChars(String value) {
-		StringBuffer buf = new StringBuffer();
+		StringBuilder buf = new StringBuilder();
 		for (int i = 0; i < value.length(); i++) {
 			char c = value.charAt(i);
 
@@ -597,7 +576,6 @@ public class ClasspathModifier {
 	 * @param project the project to test
 	 * @return <code>true</code> if <code>project</code> is a source folder
 	 * <code>false</code> otherwise.
-	 * @throws JavaModelException
 	 */
 	public static boolean isSourceFolder(IJavaProject project) throws JavaModelException {
 		return ClasspathModifier.getClasspathEntryFor(project.getPath(), project, IClasspathEntry.CPE_SOURCE) != null;
@@ -618,19 +596,15 @@ public class ClasspathModifier {
 	/**
 	 * Determines whether the inclusion filter of the element's source folder is empty
 	 * or not
-	 * @param resource
-	 * @param project
-	 * @param monitor
 	 * @return <code>true</code> if the inclusion filter is empty,
 	 * <code>false</code> otherwise.
-	 * @throws JavaModelException
 	 */
 	public static boolean includeFiltersEmpty(IResource resource, IJavaProject project, IProgressMonitor monitor) throws JavaModelException {
 		if (monitor == null)
 			monitor= new NullProgressMonitor();
 		try {
 			monitor.beginTask(NewWizardMessages.ClasspathModifier_Monitor_ExamineInputFilters, 4);
-			IPackageFragmentRoot root= getFragmentRoot(resource, project, new SubProgressMonitor(monitor, 4));
+			IPackageFragmentRoot root= getFragmentRoot(resource, project, Progress.subMonitor(monitor, 4));
 			if (root != null) {
 				IClasspathEntry entry= root.getRawClasspathEntry();
 				return entry.getInclusionPatterns().length == 0;
@@ -650,7 +624,6 @@ public class ClasspathModifier {
 	 * @param root the fragment root to be inspected
 	 * @return <code>true</code> inclusion or exclusion filter set,
 	 * <code>false</code> otherwise.
-	 * @throws JavaModelException
 	 */
 	public static boolean filtersSet(IPackageFragmentRoot root) throws JavaModelException {
 		if (root == null)
@@ -669,20 +642,16 @@ public class ClasspathModifier {
 	 * Add a resource to the build path.
 	 *
 	 * @param resource the resource to be added to the build path
-	 * @param existingEntries
-	 * @param newEntries
 	 * @param project the Java project
 	 * @param monitor progress monitor, can be <code>null</code>
 	 * @return returns the new element of type <code>IPackageFragmentRoot</code> that has been added to the build path
-	 * @throws CoreException
-	 * @throws OperationCanceledException
 	 */
-	public static CPListElement addToClasspath(IResource resource, List<CPListElement> existingEntries, List<CPListElement> newEntries, IJavaProject project, IProgressMonitor monitor) throws OperationCanceledException, CoreException {
+	public static CPListElement addToClasspath(IResource resource, List<CPListElement> existingEntries, List<CPListElement> newEntries, IJavaProject project, IProgressMonitor monitor) throws OperationCanceledException {
 		if (monitor == null)
 			monitor= new NullProgressMonitor();
 		try {
 			monitor.beginTask(NewWizardMessages.ClasspathModifier_Monitor_AddToBuildpath, 2);
-			exclude(resource.getFullPath(), existingEntries, newEntries, project, new SubProgressMonitor(monitor, 1));
+			exclude(resource.getFullPath(), existingEntries, newEntries, project, Progress.subMonitor(monitor, 1));
 			CPListElement entry= new CPListElement(project, IClasspathEntry.CPE_SOURCE, resource.getFullPath(), resource);
 			return entry;
 		} finally {
@@ -697,7 +666,6 @@ public class ClasspathModifier {
 	 * @param project the Java project
 	 * @return <code>true</code> if the file is an archive, <code>false</code>
 	 * otherwise
-	 * @throws JavaModelException
 	 */
 	public static boolean isArchive(IFile file, IJavaProject project) throws JavaModelException {
 		if (!ArchiveFileFilter.isArchivePath(file.getFullPath(), true))
@@ -711,21 +679,16 @@ public class ClasspathModifier {
 	 * Add a Java element to the build path.
 	 *
 	 * @param javaElement element to be added to the build path
-	 * @param existingEntries
-	 * @param newEntries
 	 * @param project the Java project
 	 * @param monitor progress monitor, can be <code>null</code>
 	 * @return returns the new element of type <code>IPackageFragmentRoot</code> that has been added to the build path
-	 * @throws CoreException
-	 * @throws OperationCanceledException
 	 */
-	public static CPListElement addToClasspath(IJavaElement javaElement, List<CPListElement> existingEntries, List<CPListElement> newEntries, IJavaProject project, IProgressMonitor monitor) throws OperationCanceledException, CoreException {
+	public static CPListElement addToClasspath(IJavaElement javaElement, IJavaProject project, IProgressMonitor monitor) throws OperationCanceledException {
 		if (monitor == null)
 			monitor= new NullProgressMonitor();
 		try {
 			monitor.beginTask(NewWizardMessages.ClasspathModifier_Monitor_AddToBuildpath, 10);
-			CPListElement entry= new CPListElement(project, IClasspathEntry.CPE_SOURCE, javaElement.getPath(), javaElement.getResource());
-			return entry;
+			return new CPListElement(project, IClasspathEntry.CPE_SOURCE, javaElement.getPath(), javaElement.getResource());
 		} finally {
 			monitor.done();
 		}
@@ -767,28 +730,26 @@ public class ClasspathModifier {
 		}
 
 		List<CPListElement> result= new ArrayList<>();
-		for (Iterator<CPListElement> iter= existingEntries.iterator(); iter.hasNext();) {
-			CPListElement element= iter.next();
+		for (CPListElement element : existingEntries) {
 			boolean hasChange= false;
 			IPath[] exlusions= (IPath[])element.getAttribute(CPListElement.EXCLUSION);
 			if (exlusions != null) {
 				List<IPath> exlusionList= new ArrayList<>(exlusions.length);
-				for (int i= 0; i < exlusions.length; i++) {
-					if (!exlusions[i].equals(path)) {
-						exlusionList.add(exlusions[i]);
+				for (IPath exlusion : exlusions) {
+					if (!exlusion.equals(path)) {
+						exlusionList.add(exlusion);
 					} else {
 						hasChange= true;
 					}
 				}
 				element.setAttribute(CPListElement.EXCLUSION, exlusionList.toArray(new IPath[exlusionList.size()]));
 			}
-
-			IPath[] inclusion= (IPath[])element.getAttribute(CPListElement.INCLUSION);
-			if (inclusion != null) {
-				List<IPath> inclusionList= new ArrayList<>(inclusion.length);
-				for (int i= 0; i < inclusion.length; i++) {
-					if (!inclusion[i].equals(path)) {
-						inclusionList.add(inclusion[i]);
+			IPath[] inclusions= (IPath[])element.getAttribute(CPListElement.INCLUSION);
+			if (inclusions != null) {
+				List<IPath> inclusionList= new ArrayList<>(inclusions.length);
+				for (IPath inclusion : inclusions) {
+					if (!inclusion.equals(path)) {
+						inclusionList.add(inclusion);
 					} else {
 						hasChange= true;
 					}
@@ -812,9 +773,8 @@ public class ClasspathModifier {
 	 * @param project the Java project
 	 * @param monitor progress monitor, can be <code>null</code>
 	 * @return a <code>IResource</code> corresponding to the excluded element
-	 * @throws JavaModelException
 	 */
-	private static IResource exclude(String name, IPath fullPath, CPListElement entry, IJavaProject project, IProgressMonitor monitor) throws JavaModelException {
+	private static IResource exclude(String name, IPath fullPath, CPListElement entry, IJavaProject project, IProgressMonitor monitor) {
 		if (monitor == null)
 			monitor= new NullProgressMonitor();
 		IResource result;
@@ -824,11 +784,11 @@ public class ClasspathModifier {
 			IPath[] newExcludedPath= new IPath[excludedPath.length + 1];
 			name= completeName(name);
 			IPath path= new Path(name);
-			if (!contains(path, excludedPath, new SubProgressMonitor(monitor, 2))) {
+			if (!contains(path, excludedPath, Progress.subMonitor(monitor, 2))) {
 				System.arraycopy(excludedPath, 0, newExcludedPath, 0, excludedPath.length);
 				newExcludedPath[excludedPath.length]= path;
 				entry.setAttribute(CPListElement.EXCLUSION, newExcludedPath);
-				entry.setAttribute(CPListElement.INCLUSION, remove(path, (IPath[]) entry.getAttribute(CPListElement.INCLUSION), new SubProgressMonitor(monitor, 4)));
+				entry.setAttribute(CPListElement.INCLUSION, remove(path, (IPath[]) entry.getAttribute(CPListElement.INCLUSION), Progress.subMonitor(monitor, 4)));
 			}
 			result= fullPath == null ? null : getResource(fullPath, project);
 		} finally {
@@ -855,9 +815,8 @@ public class ClasspathModifier {
 	 * @param newEntries a list of new build path entries
 	 * @param project the Java project
 	 * @param monitor progress monitor, can be <code>null</code>
-	 * @throws JavaModelException
 	 */
-	public static void exclude(IPath path, List<CPListElement> existingEntries, List<CPListElement> newEntries, IJavaProject project, IProgressMonitor monitor) throws JavaModelException {
+	public static void exclude(IPath path, List<CPListElement> existingEntries, List<CPListElement> newEntries, IJavaProject project, IProgressMonitor monitor) {
 		if (monitor == null)
 			monitor= new NullProgressMonitor();
 		try {
@@ -878,7 +837,7 @@ public class ClasspathModifier {
 			if (elem == null) {
 				elem= existingElem;
 			}
-			exclude(path.removeFirstSegments(path.segmentCount() - i).toString(), null, elem, project, new SubProgressMonitor(monitor, 1));
+			exclude(path.removeFirstSegments(path.segmentCount() - i).toString(), null, elem, project, Progress.subMonitor(monitor, 1));
 		} finally {
 			monitor.done();
 		}
@@ -898,15 +857,14 @@ public class ClasspathModifier {
 	 * @param project the Java project
 	 * @param monitor progress monitor, can be <code>null</code>
 	 *
-	 * @return the resulting <code>IResource<code>
-	 * @throws JavaModelException
+	 * @return the resulting <code>IResource</code>
 	 */
-	public static IResource exclude(IJavaElement javaElement, CPListElement entry, IJavaProject project, IProgressMonitor monitor) throws JavaModelException {
+	public static IResource exclude(IJavaElement javaElement, CPListElement entry, IJavaProject project, IProgressMonitor monitor) {
 		if (monitor == null)
 			monitor= new NullProgressMonitor();
 		try {
 			String name= getName(javaElement.getPath(), entry.getPath());
-			return exclude(name, javaElement.getPath(), entry, project, new SubProgressMonitor(monitor, 1));
+			return exclude(name, javaElement.getPath(), entry, project, Progress.subMonitor(monitor, 1));
 		} finally {
 			monitor.done();
 		}
@@ -925,17 +883,15 @@ public class ClasspathModifier {
 	 * <code>IClasspathEntry</code> of the resource's root.
 	 * @param project the Java project
 	 * @param monitor progress monitor, can be <code>null</code>
-	 * @throws JavaModelException
-	 *
 	 */
-	public static void unExclude(IResource resource, CPListElement entry, IJavaProject project, IProgressMonitor monitor) throws JavaModelException {
+	public static void unExclude(IResource resource, CPListElement entry, IJavaProject project, IProgressMonitor monitor) {
 		if (monitor == null)
 			monitor= new NullProgressMonitor();
 		try {
 			monitor.beginTask(NewWizardMessages.ClasspathModifier_Monitor_RemoveExclusion, 10);
 			String name= getName(resource.getFullPath(), entry.getPath());
 			IPath[] excludedPath= (IPath[]) entry.getAttribute(CPListElement.EXCLUSION);
-			IPath[] newExcludedPath= remove(new Path(completeName(name)), excludedPath, new SubProgressMonitor(monitor, 3));
+			IPath[] newExcludedPath= remove(new Path(completeName(name)), excludedPath, Progress.subMonitor(monitor, 3));
 			entry.setAttribute(CPListElement.EXCLUSION, newExcludedPath);
 		} finally {
 			monitor.done();
@@ -950,7 +906,6 @@ public class ClasspathModifier {
 	 * @param entry the <code>CPListElement</code> to reset its filters for
 	 * @param project the Java project
 	 * @param monitor progress monitor, can be <code>null</code>
-	 * @throws JavaModelException
 	 */
 	public static void resetFilters(IJavaElement element, CPListElement entry, IJavaProject project, IProgressMonitor monitor) throws JavaModelException {
 		if (monitor == null)
@@ -958,7 +913,7 @@ public class ClasspathModifier {
 		try {
 			monitor.beginTask(NewWizardMessages.ClasspathModifier_Monitor_ResetFilters, 3);
 
-			List<Path> exclusionList= getFoldersOnCP(element.getPath(), project, new SubProgressMonitor(monitor, 2));
+			List<Path> exclusionList= getFoldersOnCP(element.getPath(), project, Progress.subMonitor(monitor, 2));
 			IPath outputLocation= (IPath) entry.getAttribute(CPListElement.OUTPUT);
 			if (outputLocation != null) {
 				IPath[] exclusionPatterns= (IPath[]) entry.getAttribute(CPListElement.EXCLUSION);
@@ -981,9 +936,8 @@ public class ClasspathModifier {
 	 * @param entry the <code>CPListElement</code> to be edited
 	 * @param project the Java project
 	 * @return an attribute representing the modified output folder
-	 * @throws JavaModelException
 	 */
-	public static CPListElementAttribute resetOutputFolder(CPListElement entry, IJavaProject project) throws JavaModelException {
+	public static CPListElementAttribute resetOutputFolder(CPListElement entry, IJavaProject project) {
 		entry.setAttribute(CPListElement.OUTPUT, null);
 		CPListElementAttribute outputFolder= new CPListElementAttribute(entry, CPListElement.OUTPUT, entry.getAttribute(CPListElement.OUTPUT), true);
 		return outputFolder;
@@ -1001,9 +955,9 @@ public class ClasspathModifier {
 	 * the second <code>CPListElement</code> parameter itself if there is no match.
 	 */
 	public static CPListElement getClasspathEntry(List<CPListElement> elements, CPListElement cpElement) {
-		for (int i= 0; i < elements.size(); i++) {
-			if (elements.get(i).getPath().equals(cpElement.getPath()))
-				return elements.get(i);
+		for (CPListElement element : elements) {
+			if (element.getPath().equals(cpElement.getPath()))
+				return element;
 		}
 		elements.add(cpElement);
 		return cpElement;
@@ -1018,8 +972,7 @@ public class ClasspathModifier {
 	 * no match could be found
 	 */
 	public static CPListElement getListElement(IPath path, List<CPListElement> elements) {
-		for (int i= 0; i < elements.size(); i++) {
-			CPListElement element= elements.get(i);
+		for (CPListElement element : elements) {
 			if (element.getEntryKind() == IClasspathEntry.CPE_SOURCE && element.getPath().equals(path)) {
 				return element;
 			}
@@ -1040,9 +993,9 @@ public class ClasspathModifier {
 			IJavaModelStatus status= JavaConventions.validateClasspath(project, entries, outputLocation);
 			if (!status.isOK())
 				throw new JavaModelException(status);
-			
+
 			BuildPathSupport.setEEComplianceOptions(project, newEntries);
-			project.setRawClasspath(entries, outputLocation, new SubProgressMonitor(monitor, 2));
+			project.setRawClasspath(entries, outputLocation, Progress.subMonitor(monitor, 2));
 		} finally {
 			monitor.done();
 		}
@@ -1065,7 +1018,7 @@ public class ClasspathModifier {
 				throw new JavaModelException(status);
 
 			BuildPathSupport.setEEComplianceOptions(javaProject, cpListElements);
-			javaProject.setRawClasspath(entries, outputLocation, new SubProgressMonitor(monitor, 2));
+			javaProject.setRawClasspath(entries, outputLocation, Progress.subMonitor(monitor, 2));
 		} finally {
 			monitor.done();
 		}
@@ -1078,8 +1031,10 @@ public class ClasspathModifier {
 	 *
 	 * @param entries a list of entries to find an appropriate representation
 	 * for. The list can contain elements of two types:
+	 * <ul>
 	 * <li><code>IResource</code></li>
 	 * <li><code>IJavaElement</code></li>
+	 * </ul>
 	 * @param project the Java project
 	 * @return a list of elements corresponding to the passed entries.
 	 */
@@ -1138,9 +1093,10 @@ public class ClasspathModifier {
 			monitor.beginTask(NewWizardMessages.ClasspathModifier_Monitor_ComparePaths, paths.length);
 			if (path.getFileExtension() == null)
 				path= new Path(completeName(path.toString()));
-			for (int i= 0; i < paths.length; i++) {
-				if (paths[i].equals(path))
+			for (IPath p : paths) {
+				if (p.equals(path)) {
 					return true;
+				}
 				monitor.worked(1);
 			}
 		} finally {
@@ -1183,14 +1139,15 @@ public class ClasspathModifier {
 			monitor= new NullProgressMonitor();
 		try {
 			monitor.beginTask(NewWizardMessages.ClasspathModifier_Monitor_RemovePath, paths.length + 5);
-			if (!contains(path, paths, new SubProgressMonitor(monitor, 5)))
+			if (!contains(path, paths, Progress.subMonitor(monitor, 5)))
 				return paths;
 
 			ArrayList<IPath> newPaths= new ArrayList<>();
-			for (int i= 0; i < paths.length; i++) {
+			for (IPath p : paths) {
 				monitor.worked(1);
-				if (!paths[i].equals(path))
-					newPaths.add(paths[i]);
+				if (!p.equals(path)) {
+					newPaths.add(p);
+				}
 			}
 
 			return newPaths.toArray(new IPath[newPaths.size()]);
@@ -1216,15 +1173,11 @@ public class ClasspathModifier {
 	 * @param monitor progress monitor, can be <code>null</code>
 	 * @return an array of paths which belong to subfolders
 	 * of <code>path</code> and which are on the build path
-	 * @throws JavaModelException
 	 */
 	private static List<Path> getFoldersOnCP(IPath path, IJavaProject project, IProgressMonitor monitor) throws JavaModelException {
-		if (monitor == null)
-			monitor= new NullProgressMonitor();
 		List<Path> srcFolders= new ArrayList<>();
-		IClasspathEntry[] cpEntries= project.getRawClasspath();
-		for (int i= 0; i < cpEntries.length; i++) {
-			IPath cpPath= cpEntries[i].getPath();
+		for (IClasspathEntry cpEntry : project.getRawClasspath()) {
+			IPath cpPath= cpEntry.getPath();
 			if (path.isPrefixOf(cpPath) && path.segmentCount() + 1 == cpPath.segmentCount())
 				srcFolders.add(new Path(completeName(cpPath.lastSegment())));
 		}
@@ -1260,8 +1213,7 @@ public class ClasspathModifier {
 	public static void setNewEntry(List<CPListElement> existingEntries, List<CPListElement> newEntries, IJavaProject project, IProgressMonitor monitor) throws CoreException {
 		try {
 			monitor.beginTask(NewWizardMessages.ClasspathModifier_Monitor_SetNewEntry, existingEntries.size());
-			for (int i= 0; i < newEntries.size(); i++) {
-				CPListElement entry= newEntries.get(i);
+			for (CPListElement entry : newEntries) {
 				validateAndAddEntry(entry, existingEntries, project);
 				monitor.worked(1);
 			}
@@ -1329,8 +1281,7 @@ public class ClasspathModifier {
 				}
 			}
 
-			for (int i= 0; i < existingEntries.size(); i++) {
-				CPListElement curr= existingEntries.get(i);
+			for (CPListElement curr : existingEntries) {
 				if (curr.getEntryKind() == IClasspathEntry.CPE_SOURCE) {
 					if (path.equals(curr.getPath()) && !project.getPath().equals(path)) {
 						rootStatus.setError(NewWizardMessages.NewSourceFolderWizardPage_error_AlreadyExisting);
@@ -1340,7 +1291,7 @@ public class ClasspathModifier {
 			}
 
 			if (!isExternal && !entry.getPath().equals(project.getPath()))
-				exclude(entry.getPath(), existingEntries, new ArrayList<CPListElement>(), project, null);
+				exclude(entry.getPath(), existingEntries, new ArrayList<>(), project, null);
 
 			IPath outputLocation= project.getOutputLocation();
 			insertAtEndOfCategory(entry, existingEntries);
@@ -1438,13 +1389,13 @@ public class ClasspathModifier {
 
 			@Override
 			public boolean validate(IPath outputLocation) {
-				for (int i= 0; i < newElements.size(); i++) {
-					if (isInvalid(newElements.get(i), outputLocation))
+				for (Object newElement : newElements) {
+					if (isInvalid(newElement, outputLocation))
 						return false;
 				}
 
-				for (int i= 0; i < fEntries.length; i++) {
-					if (isInvalid(fEntries[i], outputLocation))
+				for (IClasspathEntry entry : fEntries) {
+					if (isInvalid(entry, outputLocation))
 						return false;
 				}
 				return true;

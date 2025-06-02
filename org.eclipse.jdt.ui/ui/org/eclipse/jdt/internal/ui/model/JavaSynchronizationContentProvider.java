@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2005, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,6 +14,7 @@
 package org.eclipse.jdt.internal.ui.model;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedList;
@@ -21,7 +25,6 @@ import org.eclipse.team.core.diff.FastDiffFilter;
 import org.eclipse.team.core.diff.IDiff;
 import org.eclipse.team.core.diff.IDiffChangeEvent;
 import org.eclipse.team.core.diff.IDiffTree;
-import org.eclipse.team.core.diff.IDiffVisitor;
 import org.eclipse.team.core.mapping.IResourceDiffTree;
 import org.eclipse.team.core.mapping.ISynchronizationContext;
 import org.eclipse.team.core.mapping.ISynchronizationScope;
@@ -139,7 +142,7 @@ public final class JavaSynchronizationContentProvider extends AbstractSynchroniz
 
 	/**
 	 * Returns the java element associated with the project.
-	 * 
+	 *
 	 * @param project the project, can be <code>null</code>
 	 * @return the associated java element, or <code>null</code> if the project is not a Java
 	 *         project
@@ -216,13 +219,7 @@ public final class JavaSynchronizationContentProvider extends AbstractSynchroniz
 
 	@Override
 	public void diffsChanged(final IDiffChangeEvent event, final IProgressMonitor monitor) {
-		syncExec(new Runnable() {
-
-			@Override
-			public void run() {
-				handleChange(event);
-			}
-		}, getViewer().getControl());
+		syncExec(() -> handleChange(event), getViewer().getControl());
 	}
 
 	/**
@@ -235,27 +232,23 @@ public final class JavaSynchronizationContentProvider extends AbstractSynchroniz
 	 */
 	private IJavaProject[] getChangedProjects(final IDiffChangeEvent event) {
 		final Set<IJavaProject> result= new HashSet<>();
-		final IDiff[] changes= event.getChanges();
-		for (int index= 0; index < changes.length; index++) {
-			final IResource resource= ResourceDiffTree.getResourceFor(changes[index]);
+		for (IDiff change : event.getChanges()) {
+			final IResource resource = ResourceDiffTree.getResourceFor(change);
 			if (resource != null) {
 				final IJavaProject project= asJavaProject(resource.getProject());
 				if (project != null)
 					result.add(project);
 			}
 		}
-		final IDiff[] additions= event.getAdditions();
-		for (int index= 0; index < additions.length; index++) {
-			final IResource resource= ResourceDiffTree.getResourceFor(additions[index]);
+		for (IDiff addition : event.getAdditions()) {
+			final IResource resource = ResourceDiffTree.getResourceFor(addition);
 			if (resource != null) {
 				final IJavaProject project= asJavaProject(resource.getProject());
 				if (project != null)
 					result.add(project);
 			}
 		}
-		final IPath[] removals = event.getRemovals();
-		for (int i = 0; i < removals.length; i++) {
-			IPath path = removals[i];
+		for (IPath path : event.getRemovals()) {
 			if (path.segmentCount() > 0) {
 				IProject project = ResourcesPlugin.getWorkspace().getRoot().getProject(path.segment(0));
 				// Only consider projects that still exist
@@ -296,12 +289,14 @@ public final class JavaSynchronizationContentProvider extends AbstractSynchroniz
 	 */
 	private Object[] getFilteredElements(final Object parent, final Object[] children) {
 		final List<Object> result= new ArrayList<>(children.length);
-		for (int index= 0; index < children.length; index++) {
-			if (children[index] instanceof IFolder) {
-				if (!(JavaCore.create((IFolder) children[index]) instanceof IPackageFragmentRoot))
-					result.add(children[index]);
-			} else
-				result.add(children[index]);
+		for (Object child : children) {
+			if (child instanceof IFolder) {
+				if (!(JavaCore.create((IFolder) child) instanceof IPackageFragmentRoot)) {
+					result.add(child);
+				}
+			} else {
+				result.add(child);
+			}
 		}
 		return result.toArray();
 	}
@@ -323,9 +318,7 @@ public final class JavaSynchronizationContentProvider extends AbstractSynchroniz
 	 */
 	private Set<IProject> getDeletedProjects(final IDiffChangeEvent event) {
 		final Set<IProject> result= new HashSet<>();
-		final IPath[] deletions= event.getRemovals();
-		for (int index= 0; index < deletions.length; index++) {
-			final IPath path= deletions[index];
+		for (IPath path : event.getRemovals()) {
 			if (path.segmentCount() > 0) {
 				IProject project = ResourcesPlugin.getWorkspace().getRoot().getProject(path.segment(0));
 				if (!project.isAccessible())
@@ -364,27 +357,25 @@ public final class JavaSynchronizationContentProvider extends AbstractSynchroniz
 	 */
 	private Object[] getJavaProjectChildren(final ISynchronizationContext context, final Object parent, final Object[] children) {
 		final LinkedList<Object> list= new LinkedList<>();
-		for (int index= 0; index < children.length; index++) {
-			if (children[index] instanceof IPackageFragment) {
-				final IPackageFragment fragment= (IPackageFragment) children[index];
+		for (Object child : children) {
+			if (child instanceof IPackageFragment) {
+				final IPackageFragment fragment= (IPackageFragment) child;
 				if (getChildren(fragment).length == 0)
 					continue;
 			}
 			// We need to check whether a folder has non-fragment children (bug 138767)
-			if (children[index] instanceof IFolder) {
-				IFolder folder = (IFolder) children[index];
+			if (child instanceof IFolder) {
+				IFolder folder= (IFolder) child;
 				if (getChildren(folder).length == 0)
 					continue;
 			}
-			list.add(children[index]);
+			list.add(child);
 		}
 
 		final IResource resource= JavaModelProvider.getResource(parent);
 		if (resource != null) {
 			final IResourceDiffTree tree= context.getDiffTree();
-			final IResource[] members= tree.members(resource);
-			for (int index= 0; index < members.length; index++) {
-				IResource child = members[index];
+			for (IResource child : tree.members(resource)) {
 				if (isVisible(context, child)) {
 					if (hasPhantomFolder(tree, child) && ! containsAsResource(list, child)) {
 						// Add any phantom resources that are visible
@@ -410,8 +401,7 @@ public final class JavaSynchronizationContentProvider extends AbstractSynchroniz
 	}
 
 	private boolean containsAsResource(List<Object> list, IResource child) {
-		for (Iterator<Object> iter= list.iterator(); iter.hasNext(); ) {
-			Object element= iter.next();
+		for (Object element : list) {
 			if (child.equals(element))
 				return true;
 			if (element instanceof IJavaElement) {
@@ -423,7 +413,6 @@ public final class JavaSynchronizationContentProvider extends AbstractSynchroniz
 					continue;
 				}
 			}
-			
 		}
 		return false;
 	}
@@ -432,17 +421,15 @@ public final class JavaSynchronizationContentProvider extends AbstractSynchroniz
 		if (!child.exists())
 			return true;
 		final boolean[] found = new boolean[] { false };
-		tree.accept(child.getFullPath(), new IDiffVisitor() {
-			@Override
-			public boolean visit(IDiff delta){
-				IResource treeResource = ResourceDiffTree.getResourceFor(delta);
-				if (treeResource.getType()==IResource.FILE && !treeResource.getParent().exists()){
-					found[0] = true;
-					return false;
-				}
+		tree.accept(child.getFullPath(), delta -> {
+			IResource treeResource = ResourceDiffTree.getResourceFor(delta);
+			if (treeResource.getType()==IResource.FILE && !treeResource.getParent().exists()){
+				found[0] = true;
+				return false;
+			}
 
-				return true;
-			}}, IResource.DEPTH_INFINITE);
+			return true;
+		}, IResource.DEPTH_INFINITE);
 		return found[0];
 	}
 
@@ -471,24 +458,21 @@ public final class JavaSynchronizationContentProvider extends AbstractSynchroniz
 	 * @return the package fragment children
 	 */
 	private Object[] getPackageFragmentChildren(final ISynchronizationContext context, final Object parent, final Object[] children) {
-		final Set<Object> set= new HashSet<>();
-		for (int index= 0; index < children.length; index++)
-			set.add(children[index]);
+		final Set<Object> set= new HashSet<>(Arrays.asList(children));
 		IPackageFragment packageFragment= (IPackageFragment) parent;
 		IResource resource= packageFragment.getResource();
 		if (resource != null) {
 			final IResourceDiffTree tree= context.getDiffTree();
-			final IResource[] members= tree.members(resource);
-			for (int index= 0; index < members.length; index++) {
-				final int type= members[index].getType();
+			for (IResource member : tree.members(resource)) {
+				final int type= member.getType();
 				if (type == IResource.FILE) {
-					final IDiff diff= tree.getDiff(members[index]);
+					final IDiff diff= tree.getDiff(member);
 					if (diff != null && isVisible(diff)) {
-						if (isInScope(context.getScope(), parent, members[index])) {
-							final IJavaElement element= JavaCore.create(members[index]);
+						if (isInScope(context.getScope(), parent, member)) {
+							final IJavaElement element= JavaCore.create(member);
 							if (element == null) {
 								if (!packageFragment.isDefaultPackage()) {
-									set.add(members[index]); //
+									set.add(member); //
 								}
 							} else {
 								set.add(element);
@@ -514,60 +498,56 @@ public final class JavaSynchronizationContentProvider extends AbstractSynchroniz
 	 */
 	private Object[] getPackageFragmentRootChildren(final ISynchronizationContext context, final Object parent, final Object[] children) {
 		final Set<Object> set= new HashSet<>();
-		for (int index= 0; index < children.length; index++) {
-			if (children[index] instanceof IPackageFragment) {
-				IPackageFragment fragment = (IPackageFragment) children[index];
+		for (Object child : children) {
+			if (child instanceof IPackageFragment) {
+				IPackageFragment fragment = (IPackageFragment) child;
 				if (fragment.isOpen() && getChildren(fragment).length == 0)
 					// Don't add the default package unless it has children
 					continue;
 			}
-			set.add(children[index]);
+			set.add(child);
 		}
 		final IResource resource= JavaModelProvider.getResource(parent);
 		if (resource != null) {
 			final IResourceDiffTree tree= context.getDiffTree();
-			final IResource[] members= tree.members(resource);
-			for (int index= 0; index < members.length; index++) {
-				final int type= members[index].getType();
-				final boolean contained= isInScope(context.getScope(), parent, members[index]);
-				final boolean visible= isVisible(context, members[index]);
+			for (IResource member : tree.members(resource)) {
+				final int type= member.getType();
+				final boolean contained= isInScope(context.getScope(), parent, member);
+				final boolean visible= isVisible(context, member);
 				if (type == IResource.FILE && contained && visible) {
 					// If the file is not a compilation unit add it.
 					// (compilation units are always children of packages so they
 					// don't need to be added here)
-					final IJavaElement element= JavaCore.create((IFile) members[index]);
-					if (element == null)
-						set.add(members[index]);
-				} else if (type == IResource.FOLDER && contained && visible && tree.getDiff(members[index]) != null) {
+					final IJavaElement element= JavaCore.create((IFile) member);
+					if (element == null) {
+						set.add(member);
+					}
+				} else if (type == IResource.FOLDER && contained && visible && tree.getDiff(member) != null) {
 					// If the folder is out-of-sync, add it
-					final IJavaElement element= JavaCore.create(members[index]);
+					final IJavaElement element= JavaCore.create(member);
 					if (element != null)
 						set.add(element);
 				}
 				if (type == IResource.FOLDER) {
 					// If the folder contains java elements, add it
-					final IFolder folder= (IFolder) members[index];
-					tree.accept(folder.getFullPath(), new IDiffVisitor() {
-
-						@Override
-						public final boolean visit(final IDiff diff) {
-							if (isVisible(diff)) {
-								final IResource current= tree.getResource(diff);
-								if (current != null) {
-									final int kind= current.getType();
-									if (kind == IResource.FILE) {
-										final IJavaElement element= JavaCore.create(current.getParent());
-										if (element != null)
-											set.add(element);
-									} else {
-										final IJavaElement element= JavaCore.create(current);
-										if (element != null)
-											set.add(element);
-									}
+					final IFolder folder= (IFolder) member;
+					tree.accept(folder.getFullPath(), diff -> {
+						if (isVisible(diff)) {
+							final IResource current= tree.getResource(diff);
+							if (current != null) {
+								final int kind= current.getType();
+								if (kind == IResource.FILE) {
+									final IJavaElement element1= JavaCore.create(current.getParent());
+									if (element1 != null)
+										set.add(element1);
+								} else {
+									final IJavaElement element2= JavaCore.create(current);
+									if (element2 != null)
+										set.add(element2);
 								}
 							}
-							return true;
 						}
+						return true;
 					}, IResource.DEPTH_INFINITE);
 				}
 			}
@@ -593,8 +573,8 @@ public final class JavaSynchronizationContentProvider extends AbstractSynchroniz
 					}
 				}
 				if (element instanceof IFolder) {
-					IFolder folder = (IFolder) element;
-					IJavaElement javaElement = JavaCore.create(folder);
+					IFolder folder= (IFolder) element;
+					IJavaElement javaElement= JavaCore.create(folder);
 					// If the folder is also a package, don't show it
 					// as a folder since it will be shown as a package
 					if (javaElement instanceof IPackageFragmentRoot) {
@@ -647,10 +627,9 @@ public final class JavaSynchronizationContentProvider extends AbstractSynchroniz
 	 * @return the visible projects
 	 */
 	private Set<IJavaProject> getVisibleProjects() {
-		final TreeItem[] children= ((TreeViewer) getViewer()).getTree().getItems();
 		final Set<IJavaProject> result= new HashSet<>();
-		for (int index= 0; index < children.length; index++) {
-			final Object data= children[index].getData();
+		for (TreeItem child : ((TreeViewer) getViewer()).getTree().getItems()) {
+			final Object data= child.getData();
 			if (data instanceof IJavaProject)
 				result.add((IJavaProject) data);
 		}
@@ -672,8 +651,7 @@ public final class JavaSynchronizationContentProvider extends AbstractSynchroniz
 		final List<IJavaProject> refreshes= new ArrayList<>(changed.length);
 		final List<IJavaProject> additions= new ArrayList<>(changed.length);
 		final List<IJavaProject> removals= new ArrayList<>(changed.length);
-		for (int index= 0; index < changed.length; index++) {
-			final IJavaProject project= changed[index];
+		for (IJavaProject project : changed) {
 			if (hasVisibleChanges(event.getTree(), project)) {
 				if (existing.contains(project))
 					refreshes.add(project);
@@ -684,8 +662,7 @@ public final class JavaSynchronizationContentProvider extends AbstractSynchroniz
 		}
 		// Remove any java projects that correspond to deleted or closed projects
 		final Set<IProject> removed= getDeletedProjects(event);
-		for (final Iterator<IJavaProject> iterator= existing.iterator(); iterator.hasNext();) {
-			final IJavaProject element= iterator.next();
+		for (IJavaProject element : existing) {
 			if (removed.contains(element.getResource()))
 				removals.add(element);
 		}
@@ -700,8 +677,8 @@ public final class JavaSynchronizationContentProvider extends AbstractSynchroniz
 				if (!removals.isEmpty())
 					viewer.remove(viewer.getInput(), removals.toArray());
 				if (!refreshes.isEmpty()) {
-					for (final Iterator<IJavaProject> iter= refreshes.iterator(); iter.hasNext();)
-						viewer.refresh(iter.next());
+					for (IJavaProject iJavaProject : refreshes)
+						viewer.refresh(iJavaProject);
 				}
 			} finally {
 				tree.setRedraw(true);
@@ -732,14 +709,18 @@ public final class JavaSynchronizationContentProvider extends AbstractSynchroniz
 		final IResource[] roots= scope.getRoots();
 		final IPath path= resource.getFullPath();
 		if (element instanceof IPackageFragment) {
-			for (int index= 0; index < roots.length; index++)
-				if (path.equals(roots[index].getFullPath().removeLastSegments(1)))
+			for (IResource root : roots) {
+				if (path.equals(root.getFullPath().removeLastSegments(1))) {
 					return true;
+				}
+			}
 			return false;
 		}
-		for (int index= 0; index < roots.length; index++)
-			if (path.isPrefixOf(roots[index].getFullPath()))
+		for (IResource root : roots) {
+			if (path.isPrefixOf(root.getFullPath())) {
 				return true;
+			}
+		}
 		return false;
 	}
 
@@ -807,13 +788,9 @@ public final class JavaSynchronizationContentProvider extends AbstractSynchroniz
 	 */
 	private void syncExec(final Runnable runnable, final Control control) {
 		if (control != null && !control.isDisposed())
-			control.getDisplay().syncExec(new Runnable() {
-
-				@Override
-				public void run() {
-					if (!control.isDisposed())
-						BusyIndicator.showWhile(control.getDisplay(), runnable);
-				}
+			control.getDisplay().syncExec(() -> {
+				if (!control.isDisposed())
+					BusyIndicator.showWhile(control.getDisplay(), runnable);
 			});
 	}
 }

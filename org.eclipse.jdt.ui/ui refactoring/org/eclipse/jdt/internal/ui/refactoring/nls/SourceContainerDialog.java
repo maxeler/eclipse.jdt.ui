@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -37,7 +40,7 @@ import org.eclipse.jdt.internal.ui.wizards.TypedViewerFilter;
 
 public class SourceContainerDialog extends ElementTreeSelectionDialog {
 
-	private class PackageAndProjectSelectionValidator extends TypedElementSelectionValidator {
+	private static class PackageAndProjectSelectionValidator extends TypedElementSelectionValidator {
 
 		public PackageAndProjectSelectionValidator() {
 			super(new Class[]{IPackageFragmentRoot.class},false);
@@ -66,7 +69,7 @@ public class SourceContainerDialog extends ElementTreeSelectionDialog {
 	 * A TypedViewerFilter that accepts only PackageFragments and JavaProjects.
 	 * PackageFragments are only accepted if they are of the kind K_SOURCE.
 	 */
-	private class JavaTypedViewerFilter extends TypedViewerFilter {
+	private static class JavaTypedViewerFilter extends TypedViewerFilter {
 
 		public JavaTypedViewerFilter() {
 			super(new Class[]{IPackageFragmentRoot.class, IJavaProject.class});

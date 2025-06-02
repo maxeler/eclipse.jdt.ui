@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -78,16 +81,16 @@ public class HierarchyLabelProvider extends AppearanceAwareLabelProvider {
 		IJavaElement[] input= fHierarchy.getInputElements();
 		if (input == null)
 			return false;
-		for (int i= 0; i < input.length; i++) {
-			if (input[i] == null || input[i].getElementType() == IJavaElement.TYPE) {
+		for (IJavaElement element : input) {
+			if (element == null || element.getElementType() == IJavaElement.TYPE) {
 				return false;
 			}
-			IJavaElement parent= type.getAncestor(input[i].getElementType());
-			if (input[i].getElementType() == IJavaElement.PACKAGE_FRAGMENT) {
-				if (parent == null || parent.getElementName().equals(input[i].getElementName())) {
+			IJavaElement parent= type.getAncestor(element.getElementType());
+			if (element.getElementType() == IJavaElement.PACKAGE_FRAGMENT) {
+				if (parent == null || parent.getElementName().equals(element.getElementName())) {
 					return false;
 				}
-			} else if (input[i].equals(parent)) {
+			} else if (element.equals(parent)) {
 				return false;
 			}
 		}
@@ -125,9 +128,8 @@ public class HierarchyLabelProvider extends AppearanceAwareLabelProvider {
 
 		boolean isInterface= Flags.isInterface(flags);
 		IType declaringType= type.getDeclaringType();
-		boolean isInner= declaringType != null;
 		boolean isInInterfaceOrAnnotation= false;
-		if (isInner) {
+		if (declaringType != null) {
 			int declaringTypeFlags= hierarchy.getCachedFlags(declaringType);
 			if (declaringTypeFlags != -1) {
 				isInInterfaceOrAnnotation= Flags.isInterface(declaringTypeFlags);
@@ -140,7 +142,7 @@ public class HierarchyLabelProvider extends AppearanceAwareLabelProvider {
 			}
 		}
 
-		ImageDescriptor desc= JavaElementImageProvider.getTypeImageDescriptor(isInner, isInInterfaceOrAnnotation, flags, isInDifferentHierarchyScope(type));
+		ImageDescriptor desc= JavaElementImageProvider.getTypeImageDescriptor(declaringType != null, isInInterfaceOrAnnotation, flags, isInDifferentHierarchyScope(type));
 
 		int adornmentFlags= 0;
 		if (Flags.isFinal(flags)) {

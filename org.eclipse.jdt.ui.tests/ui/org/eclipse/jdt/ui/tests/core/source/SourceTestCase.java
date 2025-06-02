@@ -1,19 +1,27 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.ui.tests.core.source;
 
+import static org.junit.Assert.assertNotNull;
+
 import java.io.IOException;
 import java.util.Hashtable;
 
-import junit.framework.TestCase;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.rules.TestName;
 
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 import org.eclipse.jdt.testplugin.StringAsserts;
@@ -29,13 +37,16 @@ import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.formatter.DefaultCodeFormatterConstants;
 
+import org.eclipse.jdt.internal.core.manipulation.CodeTemplateContextType;
+import org.eclipse.jdt.internal.core.manipulation.StubUtility;
 import org.eclipse.jdt.internal.corext.codemanipulation.CodeGenerationSettings;
-import org.eclipse.jdt.internal.corext.codemanipulation.StubUtility;
-import org.eclipse.jdt.internal.corext.template.java.CodeTemplateContextType;
 
 import org.eclipse.jdt.internal.ui.preferences.JavaPreferencesSettings;
 
-public class SourceTestCase extends TestCase {
+public class SourceTestCase {
+
+	@Rule
+	public TestName tn=new TestName();
 
 	private IJavaProject fJavaProject;
 
@@ -49,10 +60,6 @@ public class SourceTestCase extends TestCase {
 
 	protected IPackageFragmentRoot fRoot;
 
-	public SourceTestCase(String name) {
-		super(name);
-	}
-
 	private void initCodeTemplates() {
 		Hashtable<String, String> options= TestOptions.getDefaultOptions();
 		options.put(DefaultCodeFormatterConstants.FORMATTER_TAB_CHAR, JavaCore.TAB);
@@ -62,10 +69,16 @@ public class SourceTestCase extends TestCase {
 		options.put(DefaultCodeFormatterConstants.FORMATTER_BLANK_LINES_BEFORE_METHOD, "1");
 		JavaCore.setOptions(options);
 
-		String getterComment= "/**\r\n" + " * @return Returns the ${bare_field_name}.\r\n" + " */";
+		String getterComment= """
+			/**\r
+			 * @return Returns the ${bare_field_name}.\r
+			 */""";
 		String getterBody= "return ${field};";
 
-		String setterComment= "/**\r\n" + " * @param ${param} The ${bare_field_name} to set.\r\n" + " */";
+		String setterComment= """
+			/**\r
+			 * @param ${param} The ${bare_field_name} to set.\r
+			 */""";
 		String setterBody= "${field} = ${param};";
 
 		StubUtility.setCodeTemplate(CodeTemplateContextType.GETTERCOMMENT_ID, getterComment, null);
@@ -74,10 +87,16 @@ public class SourceTestCase extends TestCase {
 		StubUtility.setCodeTemplate(CodeTemplateContextType.SETTERSTUB_ID, setterBody, null);
 
 
-		String methodComment= "/**\r\n" + " * ${tags}\r\n" + " */";
+		String methodComment= """
+			/**\r
+			 * ${tags}\r
+			 */""";
 		String methodBody= "// ${todo} Auto-generated method stub\r\n" + "${body_statement}";
 
-		String constructorComment= "/**\r\n" + " * ${tags}\r\n" + " */";
+		String constructorComment= """
+			/**\r
+			 * ${tags}\r
+			 */""";
 		String constructorBody= "${body_statement}\r\n" + "// ${todo} Auto-generated constructor stub";
 
 		StubUtility.setCodeTemplate(CodeTemplateContextType.METHODCOMMENT_ID, methodComment, null);
@@ -85,12 +104,12 @@ public class SourceTestCase extends TestCase {
 		StubUtility.setCodeTemplate(CodeTemplateContextType.CONSTRUCTORCOMMENT_ID, constructorComment, null);
 		StubUtility.setCodeTemplate(CodeTemplateContextType.CONSTRUCTORSTUB_ID, constructorBody, null);
 
-		fSettings= JavaPreferencesSettings.getCodeGenerationSettings(null);
+		fSettings= JavaPreferencesSettings.getCodeGenerationSettings((IJavaProject)null);
 		fSettings.createComments= true;
 	}
 
-	@Override
-	protected void setUp() throws CoreException {
+	@Before
+	public void setUp() throws CoreException {
 
 		fJavaProject= JavaProjectHelper.createJavaProject("DummyProject", "bin");
 		assertNotNull(JavaProjectHelper.addRTJar(fJavaProject));
@@ -103,8 +122,8 @@ public class SourceTestCase extends TestCase {
 		initCodeTemplates();
 	}
 
-	@Override
-	protected void tearDown() throws Exception {
+	@After
+	public void tearDown() throws Exception {
 		JavaProjectHelper.delete(fJavaProject);
 		fJavaProject= null;
 		fPackageP= null;
@@ -112,10 +131,6 @@ public class SourceTestCase extends TestCase {
 
 	protected void compareSource(String expected, String actual) throws IOException {
 		StringAsserts.assertEqualStringIgnoreDelim(actual, expected);
-	}
-
-	protected void printTestDisabledMessage(String explanation) {
-		System.out.println("\n" + getClass().getName() + "::" + getName() + " disabled (" + explanation + ")");
 	}
 
 }

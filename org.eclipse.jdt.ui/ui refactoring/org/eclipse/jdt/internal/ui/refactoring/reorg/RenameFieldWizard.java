@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -37,7 +40,7 @@ import org.eclipse.jdt.internal.ui.IJavaHelpContextIds;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.JavaPluginImages;
 import org.eclipse.jdt.internal.ui.refactoring.RefactoringMessages;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 
 public class RenameFieldWizard extends RenameRefactoringWizard {
 
@@ -135,12 +138,9 @@ public class RenameFieldWizard extends RenameRefactoringWizard {
 		}
 
 		private void getGetterSetterRenamingEnablement() {
-			BusyIndicator.showWhile(getShell().getDisplay(), new Runnable(){
-				@Override
-				public void run() {
-					checkGetterRenamingEnablement();
-					checkSetterRenamingEnablement();
-				}
+			BusyIndicator.showWhile(getShell().getDisplay(), () -> {
+				checkGetterRenamingEnablement();
+				checkSetterRenamingEnablement();
 			});
 		}
 
@@ -183,14 +183,14 @@ public class RenameFieldWizard extends RenameRefactoringWizard {
 			}
 		}
 		private String constructDisabledSetterRenamingLabel(String defaultLabel) {
-			if (fSetterRenamingErrorMessage.equals("")) //$NON-NLS-1$
+			if (fSetterRenamingErrorMessage.isEmpty())
 				return defaultLabel;
 			String[] keys= {defaultLabel, fSetterRenamingErrorMessage};
 			return Messages.format(RefactoringMessages.RenameFieldInputWizardPage_setter_label, keys);
 		}
 
 		private String constructDisabledGetterRenamingLabel(String defaultLabel) {
-			if (fGetterRenamingErrorMessage.equals("")) //$NON-NLS-1$
+			if (fGetterRenamingErrorMessage.isEmpty())
 				return defaultLabel;
 			String[] keys= {defaultLabel, fGetterRenamingErrorMessage};
 			return Messages.format(RefactoringMessages.RenameFieldInputWizardPage_getter_label, keys);

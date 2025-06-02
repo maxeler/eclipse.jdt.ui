@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -81,7 +84,7 @@ public final class MethodProposalInfo extends MemberProposalInfo {
 	 * Finds a method in a type. This searches for a method with the same name and signature.
 	 * Parameter types are only compared by the simple name, no resolving for the fully qualified
 	 * type name is done. Constructors are only compared by parameters, not the name.
-	 * 
+	 *
 	 * @param name The name of the method to find
 	 * @param paramTypes The type signatures of the parameters e.g. <code>{"QString;","I"}</code>
 	 * @param isConstructor If the method is a constructor
@@ -193,7 +196,7 @@ public final class MethodProposalInfo extends MemberProposalInfo {
 						String ourParamName= computeSimpleTypeName(paramTypes[i], typeVariables);
 						String otherParamName1= computeSimpleTypeName(otherParams[i + syntheticParameterCorrection], typeVariables);
 						String otherParamName2= computeSimpleTypeName(otherParamsFromSignature[i + syntheticParameterCorrection], typeVariables);
-	
+
 						if (!ourParamName.equals(otherParamName1) && !ourParamName.equals(otherParamName2)) {
 							return false;
 						}
@@ -215,7 +218,7 @@ public final class MethodProposalInfo extends MemberProposalInfo {
 	private String computeSimpleTypeName(String signature, Map<String, char[]> typeVariables) {
 		// method equality uses erased types
 		String erasure= Signature.getTypeErasure(signature);
-		erasure= erasure.replaceAll("/", ".");  //$NON-NLS-1$//$NON-NLS-2$
+		erasure= erasure.replace('/', '.');
 		String simpleName= Signature.getSimpleName(Signature.toString(erasure));
 		char[] typeVar= typeVariables.get(simpleName);
 		if (typeVar != null)

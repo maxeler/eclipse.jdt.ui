@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -14,12 +17,19 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Objects;
+
+import org.eclipse.core.runtime.ILog;
+import org.eclipse.core.runtime.OperationCanceledException;
 
 import org.eclipse.core.resources.IResource;
 
 import org.eclipse.jface.viewers.ISelection;
 import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.jface.viewers.StructuredSelection;
+
+import org.eclipse.jface.text.BadLocationException;
+import org.eclipse.jface.text.IDocument;
 
 import org.eclipse.ui.IWorkbenchPage;
 import org.eclipse.ui.IWorkbenchPart;
@@ -82,17 +92,15 @@ public class SelectionUtil {
 
 		// get all the view and editor parts
 		List<IWorkbenchPart> parts= new ArrayList<>();
-		IWorkbenchPartReference refs[]= page.getViewReferences();
-		for (int i= 0; i < refs.length; i++) {
-			IWorkbenchPart part= refs[i].getPart(false);
+		for (IWorkbenchPartReference ref : page.getViewReferences()) {
+			IWorkbenchPart part= ref.getPart(false);
 			if (part != null) {
 				parts.add(part);
 			}
 		}
-		refs= page.getEditorReferences();
-		for (int i= 0; i < refs.length; i++) {
-			if (refs[i].getPart(false) != null) {
-				parts.add(refs[i].getPart(false));
+		for (IWorkbenchPartReference ref : page.getEditorReferences()) {
+			if (ref.getPart(false) != null) {
+				parts.add(ref.getPart(false));
 			}
 		}
 
@@ -112,13 +120,47 @@ public class SelectionUtil {
 			if (target != null) {
 				// select and reveal resource
 				final ISetSelectionTarget finalTarget= target;
-				window.getShell().getDisplay().asyncExec(new Runnable() {
-					@Override
-					public void run() {
-						finalTarget.selectReveal(selection);
-					}
-				});
+				window.getShell().getDisplay().asyncExec(() -> finalTarget.selectReveal(selection));
 			}
+		}
+	}
+
+	private SelectionUtil() {
+	}
+
+	private static String lastErrorMsg;
+
+	public static void logException(String action, RuntimeException e, String title, IDocument document, int offset) {
+		if (e instanceof OperationCanceledException ) {
+			//  Be silent if operation is canceled see
+			//  https://github.com/eclipse-jdt/eclipse.jdt.ui/issues/1827
+			return;
+		}
+
+		// log error and keep going
+		String errorMsg= e.getClass().getSimpleName() + " " + action; //$NON-NLS-1$
+		if (title != null) {
+			errorMsg+= " in " + title; //$NON-NLS-1$
+		}
+		errorMsg+= " at offset " + offset; //$NON-NLS-1$
+		try {
+			int lineOfOffset= document.getLineOfOffset(offset);
+			String source= "Source line " + (lineOfOffset + 1); //$NON-NLS-1$
+			int CONTEXT_LINES= 10;
+			int startLineOffset= document.getLineOffset(Math.max(0, lineOfOffset - CONTEXT_LINES));
+			source+= " :"+System.lineSeparator(); //$NON-NLS-1$
+			source+= "-----" + System.lineSeparator(); //$NON-NLS-1$
+			source+= document.get(startLineOffset, offset - startLineOffset); // source until offset
+			source+= '|'; // cursor
+			source+= document.get(offset, document.getLineOffset(lineOfOffset) + document.getLineLength(lineOfOffset) - offset); // rest of line
+			source+= "-----"; //$NON-NLS-1$
+			e.addSuppressed(new Throwable(source));
+		} catch (BadLocationException ble) {
+			e.addSuppressed(ble);
+		}
+		if (!Objects.equals(lastErrorMsg, errorMsg)) { // avoid repetitive logging
+			lastErrorMsg= errorMsg;
+			ILog.get().error(errorMsg, e);
 		}
 	}
 

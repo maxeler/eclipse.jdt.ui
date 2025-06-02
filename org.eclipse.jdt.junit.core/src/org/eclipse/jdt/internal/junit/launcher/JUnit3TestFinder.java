@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2006, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -16,8 +19,7 @@ import java.util.Set;
 
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IProgressMonitor;
-import org.eclipse.core.runtime.NullProgressMonitor;
-import org.eclipse.core.runtime.SubProgressMonitor;
+import org.eclipse.core.runtime.SubMonitor;
 
 import org.eclipse.jdt.core.Flags;
 import org.eclipse.jdt.core.ICompilationUnit;
@@ -40,10 +42,7 @@ public class JUnit3TestFinder implements ITestFinder {
 			throw new IllegalArgumentException();
 		}
 
-		if (pm == null)
-			pm= new NullProgressMonitor();
-
-		pm.beginTask(JUnitMessages.TestSearchEngine_message_searching, 10);
+		SubMonitor subMon= SubMonitor.convert(pm, JUnitMessages.TestSearchEngine_message_searching, 10);
 		try {
 			if (element instanceof IType) {
 				if (isTest((IType) element)) {
@@ -51,24 +50,23 @@ public class JUnit3TestFinder implements ITestFinder {
 				}
 			} else if (element instanceof ICompilationUnit) {
 				IType[] types= ((ICompilationUnit) element).getAllTypes();
-				for (int i= 0; i < types.length; i++) {
-					IType type= types[i];
-					if (isTest(types[i])) {
+				for (IType type : types) {
+					if (isTest(type)) {
 						result.add(type);
 					}
 				}
 			} else {
-				findTestCases(element, result, new SubProgressMonitor(pm, 7));
-				if (pm.isCanceled()) {
+				findTestCases(element, result, subMon.newChild(7));
+				if (subMon.isCanceled()) {
 					return;
 				}
-				CoreTestSearchEngine.findSuiteMethods(element, result, new SubProgressMonitor(pm, 3));
+				CoreTestSearchEngine.findSuiteMethods(element, result, subMon.newChild(3));
 			}
-			if (pm.isCanceled()) {
+			if (subMon.isCanceled()) {
 				return;
 			}
 		} finally {
-			pm.done();
+			subMon.done();
 		}
 	}
 

@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2006, 2014 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2006, 2021 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     David Saff (saff@mit.edu) - initial API and implementation
@@ -16,8 +19,6 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.List;
 
-import junit.framework.Test;
-
 import org.junit.runner.Description;
 import org.junit.runner.Request;
 import org.junit.runner.Runner;
@@ -28,13 +29,18 @@ import org.eclipse.jdt.internal.junit.runner.RemoteTestRunner;
 import org.eclipse.jdt.internal.junit.runner.junit3.JUnit3TestLoader;
 import org.eclipse.jdt.internal.junit.runner.junit3.JUnit3TestReference;
 
+import junit.framework.Test;
 
 public class JUnit4TestLoader implements ITestLoader {
 
+	@Override
 	public ITestReference[] loadTests(
-			Class[] testClasses,
+			Class<?>[] testClasses,
 			String testName,
 			String[] failureNames,
+			String[] packages,
+			String[][] includeExcludeTags,
+			String uniqueId,
 			RemoteTestRunner listener) {
 
 		ITestReference[] refs= new ITestReference[testClasses.length];
@@ -101,12 +107,14 @@ public class JUnit4TestLoader implements ITestLoader {
 			if (testMethod.getAnnotation(org.junit.Test.class) != null)
 				return false;
 
-			Method setup= clazz.getMethod(JUnit3TestLoader.SET_UP_TEST_METHOD_NAME, new Class[] { Test.class });
+			Method setup= clazz.getMethod(JUnit3TestLoader.SET_UP_TEST_METHOD_NAME, Test.class);
 			int modifiers= setup.getModifiers();
 			if (setup.getReturnType() == Test.class && Modifier.isPublic(modifiers) && Modifier.isStatic(modifiers))
 				return true;
 		} catch (SecurityException e1) {
+			// ignore
 		} catch (NoSuchMethodException e) {
+			// ignore
 		}
 		return false;
 	}

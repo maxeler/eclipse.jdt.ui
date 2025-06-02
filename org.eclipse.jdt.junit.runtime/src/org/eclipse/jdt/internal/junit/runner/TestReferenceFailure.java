@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2006, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2006, 2019 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -38,7 +41,7 @@ public class TestReferenceFailure {
 		fComparison = comparison;
 	}
 
-	public TestReferenceFailure(ITestReference reference, String status, String trace) {
+	public TestReferenceFailure(ITestReference reference, String status, String trace) { // not used
 		this(reference.getIdentifier(), status, trace);
 	}
 
@@ -54,8 +57,10 @@ public class TestReferenceFailure {
 		return fTest;
 	}
 
+	@Override
 	public String toString() {
-		return fStatus + " " + RemoteTestRunner.escapeTestName(fTest.getName()); //$NON-NLS-1$
+		return fStatus + " " + RemoteTestRunner.escapeText(fTest.getName())  //$NON-NLS-1$
+			+ " " + RemoteTestRunner.escapeText(fTest.getParameterTypes()); //$NON-NLS-1$
 	}
 
 	public void setComparison(FailedComparison comparison) {

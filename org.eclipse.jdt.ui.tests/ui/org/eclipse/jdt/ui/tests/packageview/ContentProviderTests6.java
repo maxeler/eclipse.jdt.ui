@@ -1,20 +1,29 @@
 /*******************************************************************************
- * Copyright (c) 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2013, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.ui.tests.packageview;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+
 import java.io.ByteArrayInputStream;
 
-import junit.framework.Test;
-import junit.framework.TestCase;
-import junit.framework.TestSuite;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 
@@ -50,10 +59,10 @@ import org.eclipse.jdt.internal.ui.util.CoreUtility;
  * <ul>
  * <li>Bug 357450: Class folder in Java project have refresh problem</li>
  * </ul>
- * 
+ *
  * @since 3.9
  */
-public class ContentProviderTests6 extends TestCase {
+public class ContentProviderTests6 {
 	private boolean fEnableAutoBuildAfterTesting;
 
 	private IWorkbenchPage page;
@@ -64,19 +73,7 @@ public class ContentProviderTests6 extends TestCase {
 	private IJavaProject fJProject;
 	private IPackageFragmentRoot classFolder;
 
-
-	public ContentProviderTests6(String name) {
-		super(name);
-	}
-
-	public static Test suite() {
-		TestSuite suite= new TestSuite(ContentProviderTests6.class.getName());
-		//$JUnit-BEGIN$
-		suite.addTestSuite(ContentProviderTests6.class);
-		//$JUnit-END$
-		return suite;
-	}
-
+	@Test
 	public void testAddFileToClassFolder() throws Exception {
 		IFile file= ((IFolder)classFolder.getResource()).getFile("testFile.class"); //$NON-NLS-1$
 		if (!file.exists()) {
@@ -93,10 +90,11 @@ public class ContentProviderTests6 extends TestCase {
 		while (fMyPart.getTreeViewer().getControl().getDisplay().readAndDispatch()) {
 		}
 
-		assertTrue("No add happened", !fMyPart.hasAddHappened()); //$NON-NLS-1$
+		assertFalse(fMyPart.hasAddHappened(), "No add happened"); //$NON-NLS-1$
 		assertions();
 	}
 
+	@Test
 	public void testAddFolderToClassFolder() throws Exception {
 		IFolder folder= ((IFolder)classFolder.getResource()).getFolder("testFolder"); //$NON-NLS-1$
 		if (!folder.exists()) {
@@ -113,10 +111,11 @@ public class ContentProviderTests6 extends TestCase {
 		while (fMyPart.getTreeViewer().getControl().getDisplay().readAndDispatch()) {
 		}
 
-		assertTrue("No add happened", !fMyPart.hasAddHappened()); //$NON-NLS-1$
+		assertFalse(fMyPart.hasAddHappened(), "No add happened"); //$NON-NLS-1$
 		assertions();
 	}
 
+	@Test
 	public void testRemoveFileFromClassFolder() throws Exception {
 		IFile file= ((IFolder)classFolder.getResource()).getFile("testFile.class"); //$NON-NLS-1$
 		if (!file.exists()) {
@@ -134,10 +133,11 @@ public class ContentProviderTests6 extends TestCase {
 		while (fMyPart.getTreeViewer().getControl().getDisplay().readAndDispatch()) {
 		}
 
-		assertTrue("No remove happened", !fMyPart.hasRemoveHappened()); //$NON-NLS-1$
+		assertFalse(fMyPart.hasRemoveHappened(), "No remove happened"); //$NON-NLS-1$
 		assertions();
 	}
 
+	@Test
 	public void testRemoveFolderFromClassFolder() throws Exception {
 		IFolder folder= ((IFolder)classFolder.getResource()).getFolder("testFolder"); //$NON-NLS-1$
 		if (!folder.exists()) {
@@ -155,10 +155,11 @@ public class ContentProviderTests6 extends TestCase {
 		while (fMyPart.getTreeViewer().getControl().getDisplay().readAndDispatch()) {
 		}
 
-		assertTrue("No remove happened", !fMyPart.hasRemoveHappened()); //$NON-NLS-1$
+		assertFalse(fMyPart.hasRemoveHappened(), "No remove happened"); //$NON-NLS-1$
 		assertions();
 	}
 
+	@Test
 	public void testChangeClassInProject() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject, "src");
 		IPackageFragment pack1= sourceFolder.createPackageFragment("pack1", false, null);
@@ -174,34 +175,33 @@ public class ContentProviderTests6 extends TestCase {
 		while (fMyPart.getTreeViewer().getControl().getDisplay().readAndDispatch()) {
 		}
 
-		assertTrue("Refresh happened", fMyPart.hasRefreshHappened()); //$NON-NLS-1$
-		assertTrue("Project not refreshed", !fMyPart.wasObjectRefreshed(fJProject)); //$NON-NLS-1$
+		assertTrue(fMyPart.hasRefreshHappened(), "Refresh happened"); //$NON-NLS-1$
+		assertFalse(fMyPart.wasObjectRefreshed(fJProject), "Project not refreshed"); //$NON-NLS-1$
 	}
 
 	private void assertions() {
-		assertTrue("Refresh happened", fMyPart.hasRefreshHappened()); //$NON-NLS-1$
-		assertTrue("LibraryContainer Refreshed", fMyPart.wasObjectRefreshed(new LibraryContainer(fJProject))); //$NON-NLS-1$
-		assertTrue("Resource Refreshed", fMyPart.wasObjectRefreshed(classFolder.getResource())); //$NON-NLS-1$
-		assertTrue("Number of refreshed objects", fMyPart.getRefreshedObject().size() == 2); //$NON-NLS-1$
+		assertTrue(fMyPart.hasRefreshHappened(), "Refresh happened"); //$NON-NLS-1$
+		assertTrue(fMyPart.wasObjectRefreshed(new LibraryContainer(fJProject)), "LibraryContainer Refreshed"); //$NON-NLS-1$
+		assertTrue(fMyPart.wasObjectRefreshed(classFolder.getResource()), "Resource Refreshed"); //$NON-NLS-1$
+		assertEquals(2, fMyPart.getRefreshedObject().size(), "Number of refreshed objects"); //$NON-NLS-1$
 	}
 
 	/*
 	 * @see TestCase#setUp()
 	 */
-	@Override
-	protected void setUp() throws Exception {
-		super.setUp();
+	@BeforeEach
+	public void setUp() throws Exception {
 		IWorkspaceDescription workspaceDesc= ResourcesPlugin.getWorkspace().getDescription();
 		fEnableAutoBuildAfterTesting= workspaceDesc.isAutoBuilding();
 		if (fEnableAutoBuildAfterTesting)
 			CoreUtility.setAutoBuilding(false);
 
 		fJProject= JavaProjectHelper.createJavaProject("TestProject", "bin");//$NON-NLS-1$//$NON-NLS-2$
-		assertNotNull("project null", fJProject);//$NON-NLS-1$
+		assertNotNull(fJProject, "project null");//$NON-NLS-1$
 
 		//set up project : Add classFolder
 		classFolder= JavaProjectHelper.addClassFolder(fJProject, "classFolder", null, null); //$NON-NLS-1$
-		assertNotNull("class folder null", classFolder); //$NON-NLS-1$
+		assertNotNull(classFolder, "class folder null"); //$NON-NLS-1$
 
 		//set up the mock view
 		setUpMockView();
@@ -218,17 +218,13 @@ public class ContentProviderTests6 extends TestCase {
 			fProvider= (ITreeContentProvider)fMyPart.getTreeViewer().getContentProvider();
 			((PackageExplorerContentProvider)fProvider).setShowLibrariesNode(true);
 		} else {
-			assertTrue("Unable to get view", false);//$NON-NLS-1$
+			fail("Unable to get view");//$NON-NLS-1$
 		}
 		assertNotNull(fProvider);
 	}
 
-	/**
-	 * @see TestCase#tearDown()
-	 */
-	@Override
-	protected void tearDown() throws Exception {
-		super.tearDown();
+	@AfterEach
+	public void tearDown() throws Exception {
 		JavaProjectHelper.delete(fJProject);
 		if (fEnableAutoBuildAfterTesting)
 			CoreUtility.setAutoBuilding(true);

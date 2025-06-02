@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -25,8 +28,8 @@ import org.eclipse.jdt.core.dom.CompilationUnit;
  */
 public class TestDelta implements IJavaElementDelta {
 
-	private int fKind;
-	private IJavaElement fElement;
+	private final int fKind;
+	private final IJavaElement fElement;
 
 	private IJavaElementDelta[] fAffectedChildren;
 
@@ -110,7 +113,6 @@ public class TestDelta implements IJavaElementDelta {
 
 	/**
 	 * Set the affected children of this Delta.
-	 * @param children
 	 */
 	public void setAffectedChildren(IJavaElementDelta[] children) {
 		fAffectedChildren= children;
@@ -119,8 +121,6 @@ public class TestDelta implements IJavaElementDelta {
 	/**
 	 * Create the parent deltas for an IPackageFragment.
 	 *
-	 * @param frag
-	 * @param delta
 	 * @return TestDelta
 	 */
 	public static TestDelta createParentDeltas(IPackageFragment frag, TestDelta delta) {
@@ -144,9 +144,6 @@ public class TestDelta implements IJavaElementDelta {
 	 * Create a delta for a list of ICompilationUnits, all the parent deltas
 	 * from the JavaModel down are created as well.
 	 *
-	 * @param cu
-	 * @param parent
-	 * @param action
 	 * @return IJavaElementDelta
 	 */
 	public static IJavaElementDelta createCUDelta(ICompilationUnit[] cu, IPackageFragment parent, int action) {
@@ -164,8 +161,6 @@ public class TestDelta implements IJavaElementDelta {
 	/**
 	 * Creates a delta for a PackageFragment from the JavaModel down.
 	 *
-	 * @param frag
-	 * @param action
 	 * @return IJavaElementDelta
 	 */
 	public static IJavaElementDelta createDelta(IPackageFragment frag, int action) {

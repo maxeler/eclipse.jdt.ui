@@ -1,23 +1,27 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.text.tests;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 
-import junit.framework.Test;
-import junit.framework.TestCase;
-import junit.framework.TestSuite;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import org.eclipse.jface.text.BadLocationException;
 import org.eclipse.jface.text.Document;
@@ -32,18 +36,13 @@ import org.eclipse.jdt.internal.ui.text.JavaPartitionScanner;
 /**
  * Compares two <code>IParitionTokenScanner</code>s for conformance and performance.
  */
-public class PartitionTokenScannerTest extends TestCase {
-
+public class PartitionTokenScannerTest {
 	private static final boolean DEBUG= false;
 	private IPartitionTokenScanner fReference;
 	private IPartitionTokenScanner fTestee;
 
-	public PartitionTokenScannerTest(String name) {
-		super(name);
-	}
-
-	@Override
-	protected void setUp() {
+	@BeforeEach
+	public void setUp() {
 		fReference= new JavaPartitionScanner();
 		fTestee= new FastJavaPartitionScanner(true);
 	}
@@ -52,19 +51,20 @@ public class PartitionTokenScannerTest extends TestCase {
 	private IDocument getDocument(String name, String lineDelimiter) {
 		try {
 			InputStream stream= getClass().getResourceAsStream(name);
-			BufferedReader reader= new BufferedReader(new InputStreamReader(stream));
+			try (BufferedReader reader= new BufferedReader(new InputStreamReader(stream))) {
 
-			StringBuffer buffer= new StringBuffer();
-			String line= reader.readLine();
-			while (line != null) {
-				buffer.append(line);
-				buffer.append(lineDelimiter);
-				line= reader.readLine();
+				StringBuilder buffer= new StringBuilder();
+				String line= reader.readLine();
+				while (line != null) {
+					buffer.append(line);
+					buffer.append(lineDelimiter);
+					line= reader.readLine();
+				}
+				return new Document(buffer.toString());
 			}
 
-			return new Document(buffer.toString());
-
 		} catch (IOException e) {
+			// ignore
 		}
 
 		return null;
@@ -72,7 +72,7 @@ public class PartitionTokenScannerTest extends TestCase {
 
 	public static IDocument getRandomDocument(int size) {
 		final char[] characters= {'/', '*', '\'', '"', '\r', '\n', '\\'};
-		final StringBuffer buffer= new StringBuffer();
+		final StringBuilder buffer= new StringBuilder();
 
 		for (int i= 0; i < size; i++) {
 			final int randomIndex= (int) (Math.random() * characters.length);
@@ -82,30 +82,32 @@ public class PartitionTokenScannerTest extends TestCase {
 		return new Document(buffer.toString());
 	}
 
-	public static Test suite() {
-		return new TestSuite(PartitionTokenScannerTest.class);
-	}
-
+	@Test
 	public void testTestCaseLF() {
 		testConformance(getDocument("TestCase.txt", "\n"));
 	}
 
+	@Test
 	public void testTestCaseCRLF() {
 		testConformance(getDocument("TestCase.txt", "\r\n"));
 	}
 
+	@Test
 	public void testTestCaseCR() {
 		testConformance(getDocument("TestCase.txt", "\r"));
 	}
 
+	@Test
 	public void testTestCase2LF() {
 		testConformance(getDocument("TestCase2.txt", "\n"));
 	}
 
+	@Test
 	public void testTestCase2CRLF() {
 		testConformance(getDocument("TestCase2.txt", "\r\n"));
 	}
 
+	@Test
 	public void testTestCase2CR() {
 		testConformance(getDocument("TestCase2.txt", "\r"));
 	}
@@ -118,6 +120,7 @@ public class PartitionTokenScannerTest extends TestCase {
 	/**
 	 * Tests performance of the testee against the reference IPartitionTokenScanner.
 	 */
+	@Test
 	public void testPerformance() {
 		final int COUNT= 5000;
 		final IDocument document= getDocument("TestCase.txt", "\n");
@@ -135,6 +138,7 @@ public class PartitionTokenScannerTest extends TestCase {
 		// assertTrue(testeeTime <= referenceTime);
 	}
 
+	@Test
 	public void test_bug57903() {
 		final Document document= new Document("<%/**f%>");
 		fReference.setRange(document, 2, 4);
@@ -161,7 +165,7 @@ public class PartitionTokenScannerTest extends TestCase {
 
 	private void testConformance(final IDocument document) {
 
-		final StringBuffer message= new StringBuffer();
+		final StringBuilder message= new StringBuilder();
 
 		fReference.setRange(document, 0, document.getLength());
 		fTestee.setRange(document, 0, document.getLength());
@@ -178,12 +182,12 @@ public class PartitionTokenScannerTest extends TestCase {
 			final int testeeOffset= fTestee.getTokenOffset();
 			message.append(", offset = " + referenceOffset);
 			message.append(", " + extractString(document, referenceOffset));
-			assertEquals(message.toString(), referenceOffset, testeeOffset);
+			assertEquals(referenceOffset, testeeOffset, message.toString());
 
 			final int referenceLength= fReference.getTokenLength();
 			final int testeeLength= fTestee.getTokenLength();
 			message.append(", length = " + referenceLength);
-			assertEquals(message.toString(), referenceLength, testeeLength);
+			assertEquals(referenceLength, testeeLength, message.toString());
 
 			if (referenceToken.isEOF())
 				break;
@@ -211,7 +215,7 @@ public class PartitionTokenScannerTest extends TestCase {
 	}
 
 	private static String extractString(IDocument document, int offset) {
-		final StringBuffer buffer= new StringBuffer();
+		final StringBuilder buffer= new StringBuilder();
 
 		try {
 			IRegion region= document.getLineInformationOfOffset(offset);
@@ -242,7 +246,7 @@ public class PartitionTokenScannerTest extends TestCase {
 	 * @return the escaped string
 	 */
 	public static String escape(String string) {
-		final StringBuffer buffer= new StringBuffer();
+		final StringBuilder buffer= new StringBuilder();
 
 		final int length= string.length();
 		for (int i= 0; i < length; i++) {
@@ -268,5 +272,4 @@ public class PartitionTokenScannerTest extends TestCase {
 
 		return buffer.toString();
 	}
-
 }

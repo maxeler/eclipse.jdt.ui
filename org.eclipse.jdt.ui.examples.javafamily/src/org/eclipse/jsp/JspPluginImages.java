@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -27,27 +30,23 @@ import org.eclipse.debug.core.DebugPlugin;
  */
 public class JspPluginImages {
 
-	/** 
+	/**
 	 * The image registry containing <code>Image</code>s.
 	 */
 	private static ImageRegistry imageRegistry;
-	
+
 	/**
 	 * A table of all the <code>ImageDescriptor</code>s.
 	 */
 	private static HashMap imageDescriptors;
-	
+
 	/* Declare Common paths */
 	private static URL ICON_BASE_URL= null;
 
 	static {
 		String pathSuffix = "icons/full/"; //$NON-NLS-1$
-			
-		try {
-			ICON_BASE_URL= new URL(JspUIPlugin.getDefault().getBundle().getEntry("/"), pathSuffix); //$NON-NLS-1$
-		} catch (MalformedURLException e) {
-			// do nothing
-		}
+
+		ICON_BASE_URL= JspUIPlugin.getDefault().getBundle().getEntry("/"+ pathSuffix); //$NON-NLS-1$
 	}
 
 	// Use IPath and toOSString to build the names to ensure they have the slashes correct
@@ -59,10 +58,10 @@ public class JspPluginImages {
 	//private final static String WIZBAN= "wizban/"; //basic colors - size 16x16 //$NON-NLS-1$
 	//private final static String OVR= "ovr16/"; //basic colors - size 7x8 //$NON-NLS-1$
 	//private final static String VIEW= "cview16/"; // views //$NON-NLS-1$
-	
+
 	public final static String IMG_OBJ_TOMCAT = "IMG_TOMCAT"; //$NON-NLS-1$
 	public final static String IMG_OBJ_JSP = "IMG_OBJ_JSP"; //$NON-NLS-1$
-	
+
 	/**
 	 * Declare all images
 	 */
@@ -88,7 +87,7 @@ public class JspPluginImages {
 		imageRegistry.put(key, desc);
 		imageDescriptors.put(key, desc);
 	}
-	
+
 	/**
 	 * Returns the ImageRegistry.
 	 */
@@ -125,25 +124,25 @@ public class JspPluginImages {
 	 *		This may mean the same package directory as the package holding this class.
 	 *		The images are declared using this.getClass() to ensure they are looked up via
 	 *		this plugin class.
-	 *	@see JFace's ImageRegistry
+	 *	see JFace's ImageRegistry
 	 */
 	public static ImageRegistry initializeImageRegistry() {
 		imageRegistry= new ImageRegistry(JspUIPlugin.getStandardDisplay());
-		imageDescriptors = new HashMap(30);
+		imageDescriptors = new HashMap<>(30);
 		declareImages();
 		return imageRegistry;
 	}
 
 	/**
-	 * Returns the <code>Image<code> identified by the given key,
+	 * Returns the <code>Image</code> identified by the given key,
 	 * or <code>null</code> if it does not exist.
 	 */
 	public static Image getImage(String key) {
 		return getImageRegistry().get(key);
 	}
-	
+
 	/**
-	 * Returns the <code>ImageDescriptor<code> identified by the given key,
+	 * Returns the <code>ImageDescriptor</code> identified by the given key,
 	 * or <code>null</code> if it does not exist.
 	 */
 	public static ImageDescriptor getImageDescriptor(String key) {
@@ -152,12 +151,12 @@ public class JspPluginImages {
 		}
 		return (ImageDescriptor)imageDescriptors.get(key);
 	}
-	
+
 	private static URL makeIconFileURL(String iconPath) throws MalformedURLException {
 		if (ICON_BASE_URL == null) {
 			throw new MalformedURLException();
 		}
-			
+
 		return new URL(ICON_BASE_URL, iconPath);
 	}
 }

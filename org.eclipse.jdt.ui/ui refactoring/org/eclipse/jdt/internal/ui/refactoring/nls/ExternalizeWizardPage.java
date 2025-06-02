@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -14,14 +17,11 @@ package org.eclipse.jdt.internal.ui.refactoring.nls;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Properties;
 
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.SashForm;
-import org.eclipse.swt.events.ModifyEvent;
-import org.eclipse.swt.events.ModifyListener;
 import org.eclipse.swt.events.MouseAdapter;
 import org.eclipse.swt.events.MouseEvent;
 import org.eclipse.swt.events.SelectionAdapter;
@@ -59,6 +59,7 @@ import org.eclipse.jface.preference.IPreferenceStore;
 import org.eclipse.jface.resource.FontRegistry;
 import org.eclipse.jface.resource.ImageDescriptor;
 import org.eclipse.jface.resource.JFaceResources;
+import org.eclipse.jface.viewers.ArrayContentProvider;
 import org.eclipse.jface.viewers.CellEditor;
 import org.eclipse.jface.viewers.ColumnLayoutData;
 import org.eclipse.jface.viewers.ColumnPixelData;
@@ -66,8 +67,6 @@ import org.eclipse.jface.viewers.ColumnWeightData;
 import org.eclipse.jface.viewers.ICellModifier;
 import org.eclipse.jface.viewers.IFontProvider;
 import org.eclipse.jface.viewers.ISelection;
-import org.eclipse.jface.viewers.ISelectionChangedListener;
-import org.eclipse.jface.viewers.IStructuredContentProvider;
 import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.jface.viewers.ITableLabelProvider;
 import org.eclipse.jface.viewers.LabelProvider;
@@ -94,6 +93,7 @@ import org.eclipse.ltk.ui.refactoring.UserInputWizardPage;
 import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.JavaModelException;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.refactoring.nls.KeyValuePair;
 import org.eclipse.jdt.internal.corext.refactoring.nls.NLSRefactoring;
 import org.eclipse.jdt.internal.corext.refactoring.nls.NLSSubstitution;
@@ -111,7 +111,6 @@ import org.eclipse.jdt.internal.ui.javaeditor.JavaSourceViewer;
 import org.eclipse.jdt.internal.ui.propertiesfileeditor.PropertiesFileEscapes;
 import org.eclipse.jdt.internal.ui.util.ExceptionHandler;
 import org.eclipse.jdt.internal.ui.util.SWTUtil;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 import org.eclipse.jdt.internal.ui.viewsupport.JavaElementImageProvider;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.DialogField;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.IDialogFieldListener;
@@ -175,7 +174,7 @@ class ExternalizeWizardPage extends UserInputWizardPage {
 				} else if (PROPERTIES[VAL_PROP].equals(property)) {
 					res= substitution.getValue();
 				} else if (PROPERTIES[STATE_PROP].equals(property)) {
-					return new Integer(substitution.getState());
+					return Integer.valueOf(substitution.getState());
 				}
 				if (res != null) {
 					return getEscapedAsciiString(res);
@@ -215,7 +214,7 @@ class ExternalizeWizardPage extends UserInputWizardPage {
 						substitution.setValue(string);
 					}
 					if (PROPERTIES[STATE_PROP].equals(property)) {
-						substitution.setState(((Integer) value).intValue());
+						substitution.setState(((Integer) value));
 						if ((substitution.getState() == NLSSubstitution.EXTERNALIZED) && substitution.hasStateChanged()) {
 							substitution.generateKey(fSubstitutions, getProperties(fNLSRefactoring.getPropertyFileHandle()));
 						}
@@ -317,7 +316,7 @@ class ExternalizeWizardPage extends UserInputWizardPage {
 
 	private static String getEscapedAsciiString(String s) {
 		if (s != null) {
-			StringBuffer sb= new StringBuffer(s.length());
+			StringBuilder sb= new StringBuilder(s.length());
 			int length= s.length();
 			for (int i= 0; i < length; i++) {
 				char c= s.charAt(i);
@@ -630,8 +629,7 @@ class ExternalizeWizardPage extends UserInputWizardPage {
 			choices= loadAccessorDescriptions();
 		}
 
-		for (int i= 0; i < choices.length; i++) {
-			AccessorDescription curr= choices[i];
+		for (AccessorDescription curr : choices) {
 			if (!curr.equals(configured)) {
 				currChoices.add(curr);
 				currLabels.add(curr.getLabel());
@@ -700,9 +698,9 @@ class ExternalizeWizardPage extends UserInputWizardPage {
 		Properties props= new Properties();
 		try {
 			if (propertyFile.exists()) {
-				InputStream is= propertyFile.getContents();
-				props.load(is);
-				is.close();
+				try (InputStream is= propertyFile.getContents()) {
+					props.load(is);
+				}
 			}
 		} catch (Exception e) {
 			// sorry no property
@@ -722,7 +720,7 @@ class ExternalizeWizardPage extends UserInputWizardPage {
 			@Override
 			protected void hookControl(Control control) {
 				super.hookControl(control);
-				((Table) control).addMouseListener(new MouseAdapter() {
+				control.addMouseListener(new MouseAdapter() {
 					@Override
 					public void mouseDoubleClick(MouseEvent e) {
 						if (getTable().getSelection().length == 0)
@@ -734,8 +732,8 @@ class ExternalizeWizardPage extends UserInputWizardPage {
 								return;
 							NLSSubstitution substitution= (NLSSubstitution) widgetSel.get(0);
 							Integer value= (Integer) getCellModifier().getValue(substitution, PROPERTIES[STATE_PROP]);
-							int newValue= MultiStateCellEditor.getNextValue(NLSSubstitution.STATE_COUNT, value.intValue());
-							getCellModifier().modify(item, PROPERTIES[STATE_PROP], new Integer(newValue));
+							int newValue= MultiStateCellEditor.getNextValue(NLSSubstitution.STATE_COUNT, value);
+							getCellModifier().modify(item, PROPERTIES[STATE_PROP], Integer.valueOf(newValue));
 						}
 					}
 				});
@@ -749,18 +747,7 @@ class ExternalizeWizardPage extends UserInputWizardPage {
 		fTableViewer.setColumnProperties(PROPERTIES);
 		fTableViewer.setCellModifier(new CellModifier());
 
-		fTableViewer.setContentProvider(new IStructuredContentProvider() {
-			@Override
-			public Object[] getElements(Object inputElement) {
-				return fSubstitutions;
-			}
-			@Override
-			public void dispose() {
-			}
-			@Override
-			public void inputChanged(Viewer viewer, Object oldInput, Object newInput) {
-			}
-		});
+		fTableViewer.setContentProvider(ArrayContentProvider.getInstance());
 		fTableViewer.addFilter(new ViewerFilter() {
 			@Override
 			public boolean select(Viewer viewer, Object parentElement, Object element) {
@@ -774,19 +761,13 @@ class ExternalizeWizardPage extends UserInputWizardPage {
 
 
 		fTableViewer.setLabelProvider(new NLSSubstitutionLabelProvider());
-		fTableViewer.setInput(new Object());
+		fTableViewer.setInput(fSubstitutions);
 
-		fTableViewer.addSelectionChangedListener(new ISelectionChangedListener() {
-			@Override
-			public void selectionChanged(SelectionChangedEvent event) {
-				ExternalizeWizardPage.this.selectionChanged(event);
-			}
-		});
+		fTableViewer.addSelectionChangedListener(ExternalizeWizardPage.this::selectionChanged);
 	}
 
 	private void createDefaultExternalization(NLSSubstitution[] substitutions) {
-		for (int i= 0; i < substitutions.length; i++) {
-			NLSSubstitution substitution= substitutions[i];
+		for (NLSSubstitution substitution : substitutions) {
 			if (substitution.getState() == NLSSubstitution.INTERNALIZED) {
 				substitution.setState(NLSSubstitution.EXTERNALIZED);
 				substitution.generateKey(substitutions, getProperties(fNLSRefactoring.getPropertyFileHandle()));
@@ -858,12 +839,9 @@ class ExternalizeWizardPage extends UserInputWizardPage {
 		fPrefixField.setText(fNLSRefactoring.getPrefix());
 		fPrefixField.selectAll();
 
-		fPrefixField.addModifyListener(new ModifyListener() {
-			@Override
-			public void modifyText(ModifyEvent e) {
-				fNLSRefactoring.setPrefix(fPrefixField.getText());
-				validateKeys(true);
-			}
+		fPrefixField.addModifyListener(e -> {
+			fNLSRefactoring.setPrefix(fPrefixField.getText());
+			validateKeys(true);
 		});
 	}
 
@@ -897,9 +875,10 @@ class ExternalizeWizardPage extends UserInputWizardPage {
 	}
 
 	private void checkInvalidKeys(RefactoringStatus status) {
-		for (int i= 0; i < fSubstitutions.length; i++) {
-			if (!isKeyValid(fSubstitutions[i], status))
+		for (NLSSubstitution substitution : fSubstitutions) {
+			if (!isKeyValid(substitution, status)) {
 				return;
+			}
 		}
 	}
 
@@ -945,8 +924,7 @@ class ExternalizeWizardPage extends UserInputWizardPage {
 	}
 
 	private void checkDuplicateKeys(RefactoringStatus status) {
-		for (int i= 0; i < fSubstitutions.length; i++) {
-			NLSSubstitution substitution= fSubstitutions[i];
+		for (NLSSubstitution substitution : fSubstitutions) {
 			if (conflictingKeys(substitution)) {
 				status.addFatalError(NLSUIMessages.ExternalizeWizardPage_warning_conflicting);
 				return;
@@ -955,8 +933,7 @@ class ExternalizeWizardPage extends UserInputWizardPage {
 	}
 
 	private void checkMissingKeys(RefactoringStatus status) {
-		for (int i= 0; i < fSubstitutions.length; i++) {
-			NLSSubstitution substitution= fSubstitutions[i];
+		for (NLSSubstitution substitution : fSubstitutions) {
 			if ((substitution.getValue() == null) && (substitution.getKey() != null)) {
 				status.addWarning(NLSUIMessages.ExternalizeWizardPage_warning_keymissing);
 				return;
@@ -1015,21 +992,17 @@ class ExternalizeWizardPage extends UserInputWizardPage {
 	}
 
 	private boolean hasNewOrMissingSubstitutions() {
-		for (int i= 0; i < fSubstitutions.length; i++) {
-			NLSSubstitution curr= fSubstitutions[i];
-			if (curr.getInitialState() == NLSSubstitution.INTERNALIZED) {
+		for (NLSSubstitution substitution : fSubstitutions) {
+			if (substitution.getInitialState() == NLSSubstitution.INTERNALIZED) {
 				return true;
 			}
-			if (curr.getInitialState() == NLSSubstitution.EXTERNALIZED && curr.getInitialValue() == null) {
+			if (substitution.getInitialState() == NLSSubstitution.EXTERNALIZED && substitution.getInitialValue() == null) {
 				return true;
 			}
 		}
 		return false;
 	}
 
-	/**
-	 *
-	 */
 	protected void doFilterCheckBoxPressed() {
 		fTableViewer.refresh();
 	}
@@ -1120,9 +1093,6 @@ class ExternalizeWizardPage extends UserInputWizardPage {
 		}
 	}
 
-	/**
-	 *
-	 */
 	private void openRenameDialog() {
 		IStructuredSelection sel= (IStructuredSelection) fTableViewer.getSelection();
 		List<NLSSubstitution> elementsToRename= getExternalizedElements(sel);
@@ -1134,9 +1104,8 @@ class ExternalizeWizardPage extends UserInputWizardPage {
 	}
 
 	private void revertStateOfSelection() {
-		List<?> selection= getSelectedTableEntries();
-		for (Iterator<?> iter= selection.iterator(); iter.hasNext();) {
-			NLSSubstitution substitution= (NLSSubstitution) iter.next();
+		for (Object name : getSelectedTableEntries()) {
+			NLSSubstitution substitution= (NLSSubstitution) name;
 			substitution.revert();
 		}
 		fTableViewer.refresh();
@@ -1188,8 +1157,8 @@ class ExternalizeWizardPage extends UserInputWizardPage {
 		Assert.isTrue(state == NLSSubstitution.EXTERNALIZED || state == NLSSubstitution.IGNORED || state == NLSSubstitution.INTERNALIZED);
 		List<?> selected= getSelectedTableEntries();
 		String[] props= new String[]{PROPERTIES[STATE_PROP]};
-		for (Iterator<?> iter= selected.iterator(); iter.hasNext();) {
-			NLSSubstitution substitution= (NLSSubstitution) iter.next();
+		for (Object name : selected) {
+			NLSSubstitution substitution= (NLSSubstitution) name;
 			substitution.setState(state);
 			if ((substitution.getState() == NLSSubstitution.EXTERNALIZED) && substitution.hasStateChanged()) {
 				substitution.generateKey(fSubstitutions, getProperties(fNLSRefactoring.getPropertyFileHandle()));
@@ -1242,8 +1211,8 @@ class ExternalizeWizardPage extends UserInputWizardPage {
 	}
 
 	private boolean containsElementsWithChange(IStructuredSelection selection) {
-		for (Iterator<?> iter= selection.iterator(); iter.hasNext();) {
-			NLSSubstitution substitution= (NLSSubstitution) iter.next();
+		for (Object name : selection) {
+			NLSSubstitution substitution= (NLSSubstitution) name;
 			if (substitution.hasPropertyFileChange() || substitution.hasSourceChange()) {
 				return true;
 			}
@@ -1253,8 +1222,8 @@ class ExternalizeWizardPage extends UserInputWizardPage {
 
 	private List<NLSSubstitution> getExternalizedElements(IStructuredSelection selection) {
 		ArrayList<NLSSubstitution> res= new ArrayList<>();
-		for (Iterator<?> iter= selection.iterator(); iter.hasNext();) {
-			NLSSubstitution substitution= (NLSSubstitution) iter.next();
+		for (Object name : selection) {
+			NLSSubstitution substitution= (NLSSubstitution) name;
 			if (substitution.getState() == NLSSubstitution.EXTERNALIZED && !substitution.hasStateChanged()) {
 				res.add(substitution);
 			}
@@ -1263,8 +1232,8 @@ class ExternalizeWizardPage extends UserInputWizardPage {
 	}
 
 	private boolean containsOnlyElementsOfSameState(int state, IStructuredSelection selection) {
-		for (Iterator<?> iter= selection.iterator(); iter.hasNext();) {
-			NLSSubstitution substitution= (NLSSubstitution) iter.next();
+		for (Object name : selection) {
+			NLSSubstitution substitution= (NLSSubstitution) name;
 			if (substitution.getState() != state) {
 				return false;
 			}

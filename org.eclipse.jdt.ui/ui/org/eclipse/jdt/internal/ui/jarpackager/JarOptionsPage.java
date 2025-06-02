@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -92,7 +95,6 @@ class JarOptionsPage extends WizardPage implements IJarPackageWizardPage {
 
 	/**
 	 *	Create an instance of this class
-	 * @param jarPackage
 	 */
 	public JarOptionsPage(JarPackageData jarPackage) {
 		super(PAGE_NAME);
@@ -313,7 +315,7 @@ class JarOptionsPage extends WizardPage implements IJarPackageWizardPage {
 				return false;
 			}
 			String fileExtension= fJarPackage.getDescriptionLocation().getFileExtension();
-			if (fileExtension == null || !fileExtension.equals(JarPackagerUtil.DESCRIPTION_EXTENSION)) {
+			if (fileExtension == null || !JarPackagerUtil.DESCRIPTION_EXTENSION.equals(fileExtension)) {
 				setErrorMessage(Messages.format(JarPackagerMessages.JarOptionsPage_error_invalidDescriptionExtension, JarPackagerUtil.DESCRIPTION_EXTENSION));
 				return false;
 			}

@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2005, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2005, 2023 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,74 +15,62 @@
 package org.eclipse.jdt.text.tests.contentassist;
 
 import org.eclipse.jdt.core.JavaCore;
-
 import org.eclipse.jdt.ui.PreferenceConstants;
-
-import junit.framework.Test;
-import junit.framework.TestSuite;
-
+import org.junit.Test;
 
 /**
  *
  * @since 3.2
  */
 public class MethodInsertCompletionTest extends AbstractCompletionTest {
-	private static final Class<MethodInsertCompletionTest> THIS= MethodInsertCompletionTest.class;
 
-	public static Test setUpTest(Test test) {
-		return new CompletionTestSetup(test);
-	}
-
-	public static Test suite() {
-		return setUpTest(new TestSuite(THIS, suiteName(THIS)));
-	}
-
-	/*
-	 * @see org.eclipse.jdt.text.tests.contentassist.AbstractCompletionTest#setUp()
-	 */
-	@Override
-	protected void setUp() throws Exception {
-		super.setUp();
-	}
-
+	@Test
 	public void testThisMethod() throws Exception {
 		assertMethodBodyProposal("this.|", "hashCode(", "this.hashCode()|");
 	}
 
+	@Test
 	public void testMethod() throws Exception {
 		assertMethodBodyProposal("h", "hashCode(", "hashCode()");
 	}
 
+	@Test
 	public void testMethodWithParam() throws Exception {
 		assertMethodBodyProposal("e", "equals(", "equals(|)");
 	}
 
 	/* inserting */
 
+	@Test
 	public void testInsertThisMethod() throws Exception {
 		assertMethodBodyProposal("this.|class", "hashCode(", "this.hashCode()|class");
 	}
 
+	@Test
 	public void testInsertMethod() throws Exception {
 		assertMethodBodyProposal("h|foobar", "hashCode(", "hashCode()|foobar");
 	}
 
+	@Test
 	public void testInsertMethodWithParam() throws Exception {
 		assertMethodBodyProposal("e|foobar", "equals(", "equals(|)foobar");
 	}
 
+	@Test
 	public void testFieldThisQualification() throws Exception {
 		addMembers("private String qqqString;");
 		addLocalVariables("String qqqString;");
 		assertMethodBodyProposal("q|", "this.qqqString", "this.qqqString|");
 	}
 
+	@Test
 	public void testCastMethod() throws Exception {
 		// bug 208540
 		addLocalVariables("Object o;");
 		assertMethodBodyProposal("if (o instanceof Integer) o.get|", "getInteger", "if (o instanceof Integer) ((Integer) o).getInteger(|)");
 	}
 
+	@Test
 	public void testCastMethodIncremental() throws Exception {
 		// bug 208540
 		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_PREFIX_COMPLETION, true);
@@ -90,11 +81,13 @@ public class MethodInsertCompletionTest extends AbstractCompletionTest {
 
 	/* camel case */
 
+	@Test
 	public void testCamelCase() throws Exception {
 		setCoreOption(JavaCore.CODEASSIST_CAMEL_CASE_MATCH, JavaCore.ENABLED);
 		assertMethodBodyProposal("hC", "hashCode(", "hashCode()");
 	}
 
+	@Test
 	public void testCamelCaseWithEmptyPrefix() throws Exception {
 		setCoreOption(JavaCore.CODEASSIST_CAMEL_CASE_MATCH, JavaCore.ENABLED);
 		assertMethodBodyProposal("", "hashCode(", "hashCode()");
@@ -102,51 +95,81 @@ public class MethodInsertCompletionTest extends AbstractCompletionTest {
 
 	/* Insert common prefixes automatically */
 
+	@Test
 	public void test1() throws Exception {
 		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_PREFIX_COMPLETION, true);
 		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_AUTOINSERT, true);
-		setCoreOption(JavaCore.CODEASSIST_SUBSTRING_MATCH, JavaCore.ENABLED);
 		addLocalVariables("String s;");
 		assertMethodBodyIncrementalCompletion("s.ind|", "s.indexOf|");
 	}
 
+	@Test
 	public void test2() throws Exception {
 		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_PREFIX_COMPLETION, true);
 		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_AUTOINSERT, true);
-		setCoreOption(JavaCore.CODEASSIST_SUBSTRING_MATCH, JavaCore.ENABLED);
 		addLocalVariables("String s;");
 		assertMethodBodyIncrementalCompletion("s.su|", "s.sub|");
 	}
 
+	@Test
 	public void test3() throws Exception {
 		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_PREFIX_COMPLETION, true);
 		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_AUTOINSERT, true);
-		setCoreOption(JavaCore.CODEASSIST_SUBSTRING_MATCH, JavaCore.ENABLED);
 		addLocalVariables("String s;");
 		assertMethodBodyIncrementalCompletion("s.tar|", "s.tartsWith|");
 	}
 
+	@Test
 	public void test4() throws Exception {
 		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_PREFIX_COMPLETION, true);
 		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_AUTOINSERT, true);
-		setCoreOption(JavaCore.CODEASSIST_SUBSTRING_MATCH, JavaCore.ENABLED);
 		addLocalVariables("String s;");
 		assertMethodBodyIncrementalCompletion("s.Po|", "s.Point|");
 	}
 
+	@Test
 	public void test5() throws Exception {
 		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_PREFIX_COMPLETION, true);
 		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_AUTOINSERT, true);
-		setCoreOption(JavaCore.CODEASSIST_SUBSTRING_MATCH, JavaCore.ENABLED);
 		addLocalVariables("String s;");
 		assertMethodBodyIncrementalCompletion("s.ubs|", "s.ubs|");
 	}
 
+	@Test
 	public void test6() throws Exception {
 		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_PREFIX_COMPLETION, true);
 		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_AUTOINSERT, true);
-		setCoreOption(JavaCore.CODEASSIST_SUBSTRING_MATCH, JavaCore.ENABLED);
 		addLocalVariables("String s;");
 		assertMethodBodyIncrementalCompletion("s.Su|", "s.sub|");
+	}
+
+	@Test
+	public void testIssue417() throws Exception {
+		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_PREFIX_COMPLETION, true);
+		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_AUTOINSERT, true);
+		String oldPrefs= getJDTUIPrefs().getString(PreferenceConstants.TYPEFILTER_ENABLED);
+		getJDTUIPrefs().setValue(PreferenceConstants.TYPEFILTER_ENABLED, "java.lang.String");
+		try {
+			addLocalVariables("java.lang.String s;");
+			assertMethodBodyIncrementalCompletion("s.ind|", "s.indexOf|");
+		} finally {
+			getJDTUIPrefs().setValue(PreferenceConstants.TYPEFILTER_ENABLED, oldPrefs);
+		}
+	}
+
+	@Test
+	public void testBug567743_1() throws Exception {
+		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_AUTOINSERT, true);
+		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_INSERT_COMPLETION, false);
+		addLocalVariables("String unique_abc;");
+		assertMethodBodyIncrementalCompletion("unique_|", "unique_abc|");
+	}
+
+	@Test
+	public void testBug567743_2() throws Exception {
+		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_AUTOINSERT, true);
+		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_INSERT_COMPLETION, false);
+		addMembers("static String unique_abc;");
+		assertMethodBodyIncrementalCompletion("unique_|", "unique_abc|");
 	}
 }

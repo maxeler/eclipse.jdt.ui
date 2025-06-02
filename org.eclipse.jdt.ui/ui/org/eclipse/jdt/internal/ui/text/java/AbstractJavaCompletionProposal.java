@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2005, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2005, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -44,6 +47,7 @@ import org.eclipse.jface.internal.text.html.BrowserInformationControl;
 import org.eclipse.jface.internal.text.html.HTMLPrinter;
 import org.eclipse.jface.preference.IPreferenceStore;
 import org.eclipse.jface.preference.PreferenceConverter;
+import org.eclipse.jface.resource.ColorRegistry;
 import org.eclipse.jface.resource.JFaceResources;
 import org.eclipse.jface.viewers.StyledString;
 
@@ -62,11 +66,12 @@ import org.eclipse.jface.text.ITextViewerExtension2;
 import org.eclipse.jface.text.ITextViewerExtension4;
 import org.eclipse.jface.text.ITextViewerExtension5;
 import org.eclipse.jface.text.Position;
-import org.eclipse.jface.text.TextPresentation;
+import org.eclipse.jface.text.Region;
 import org.eclipse.jface.text.contentassist.BoldStylerProvider;
 import org.eclipse.jface.text.contentassist.ICompletionProposalExtension;
 import org.eclipse.jface.text.contentassist.ICompletionProposalExtension2;
 import org.eclipse.jface.text.contentassist.ICompletionProposalExtension3;
+import org.eclipse.jface.text.contentassist.ICompletionProposalExtension4;
 import org.eclipse.jface.text.contentassist.ICompletionProposalExtension5;
 import org.eclipse.jface.text.contentassist.ICompletionProposalExtension6;
 import org.eclipse.jface.text.contentassist.ICompletionProposalExtension7;
@@ -86,13 +91,20 @@ import org.eclipse.ui.IWorkbenchSite;
 import org.eclipse.ui.texteditor.link.EditorLinkedModeUI;
 
 import org.eclipse.jdt.core.CompletionProposal;
+import org.eclipse.jdt.core.IField;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IMember;
+import org.eclipse.jdt.core.IMethod;
+import org.eclipse.jdt.core.ISourceRange;
+import org.eclipse.jdt.core.ISourceReference;
+import org.eclipse.jdt.core.ITypeRoot;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
+import org.eclipse.jdt.core.SourceRange;
 import org.eclipse.jdt.core.compiler.CharOperation;
 import org.eclipse.jdt.core.search.SearchPattern;
 
+import org.eclipse.jdt.internal.core.manipulation.JavaManipulationPlugin;
 import org.eclipse.jdt.internal.corext.javadoc.JavaDocLocations;
 import org.eclipse.jdt.internal.corext.util.Strings;
 
@@ -113,7 +125,7 @@ import org.eclipse.jdt.internal.ui.text.javadoc.JavadocContentAccess2;
  * @since 3.2
  */
 public abstract class AbstractJavaCompletionProposal implements IJavaCompletionProposal, ICompletionProposalExtension, ICompletionProposalExtension2, ICompletionProposalExtension3,
-		ICompletionProposalExtension5, ICompletionProposalExtension6, ICompletionProposalExtension7 {
+	ICompletionProposalExtension4, ICompletionProposalExtension5, ICompletionProposalExtension6, ICompletionProposalExtension7 {
 
 
 	/**
@@ -139,7 +151,6 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 		 * @param document the document on which to track the reference position.
 		 * @param offset the offset
 		 * @throws BadLocationException if the offset describes an invalid range in this document
-		 *
 		 */
 		public void preReplace(IDocument document, int offset) throws BadLocationException {
 			fPosition.setOffset(offset);
@@ -184,9 +195,6 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 			fDocument= document;
 		}
 
-		/*
-		 * @see org.eclipse.jdt.internal.ui.text.link.LinkedPositionUI.ExitPolicy#doExit(org.eclipse.jdt.internal.ui.text.link.LinkedPositionManager, org.eclipse.swt.events.VerifyEvent, int, int)
-		 */
 		@Override
 		public ExitFlags doExit(LinkedModeModel environment, VerifyEvent event, int offset, int length) {
 
@@ -278,9 +286,6 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 		fInvocationContext= context;
 	}
 
-	/*
-	 * @see ICompletionProposalExtension#getTriggerCharacters()
-	 */
 	@Override
 	public char[] getTriggerCharacters() {
 		return fTriggerCharacters;
@@ -330,18 +335,12 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 		return fCursorPosition;
 	}
 
-	/*
-	 * @see ICompletionProposal#apply
-	 */
 	@Override
 	public final void apply(IDocument document) {
 		// not used any longer
 		apply(document, (char) 0, getReplacementOffset() + getReplacementLength());
 	}
 
-	/*
-	 * @see org.eclipse.jface.text.contentassist.ICompletionProposalExtension#apply(org.eclipse.jface.text.IDocument, char, int)
-	 */
 	@Override
 	public void apply(IDocument document, char trigger, int offset) {
 
@@ -354,21 +353,13 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 					LazyJavaCompletionProposal proposal= createRequiredTypeCompletionProposal(requiredProposals[i], fInvocationContext);
 					proposal.apply(document);
 					setReplacementOffset(getReplacementOffset() + document.getLength() - oldLen);
-				} else if (requiredProposals[i].getKind() == CompletionProposal.TYPE_IMPORT) {
+				} else if (requiredProposals[i].getKind() == CompletionProposal.TYPE_IMPORT
+						|| requiredProposals[i].getKind() == CompletionProposal.METHOD_IMPORT
+						|| requiredProposals[i].getKind() == CompletionProposal.FIELD_IMPORT) {
 					ImportCompletionProposal proposal= new ImportCompletionProposal(requiredProposals[i], fInvocationContext, coreProposal.getKind());
 					proposal.setReplacementOffset(getReplacementOffset());
 					proposal.apply(document);
-					setReplacementOffset(getReplacementOffset() + document.getLength() - oldLen);
-				} else if (requiredProposals[i].getKind() == CompletionProposal.METHOD_IMPORT) {
-					ImportCompletionProposal proposal= new ImportCompletionProposal(requiredProposals[i], fInvocationContext, coreProposal.getKind());
-					proposal.setReplacementOffset(getReplacementOffset());
-					proposal.apply(document);
-					setReplacementOffset(getReplacementOffset() + document.getLength() - oldLen);
-				} else if (requiredProposals[i].getKind() == CompletionProposal.FIELD_IMPORT) {
-					ImportCompletionProposal proposal= new ImportCompletionProposal(requiredProposals[i], fInvocationContext, coreProposal.getKind());
-					proposal.setReplacementOffset(getReplacementOffset());
-					proposal.apply(document);
-					setReplacementOffset(getReplacementOffset() + document.getLength() - oldLen);
+					setReplacementOffset(getReplacementOffset() + document.getLength() - oldLen - proposal.getLengthOfImportsAddedBehindReplacementOffset());
 				} else {
 					/*
 					 * In 3.3 we only support the above required proposals, see
@@ -392,7 +383,7 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 					setReplacementString(replacement);
 				}
 			} else {
-				StringBuffer buffer= new StringBuffer(getReplacementString());
+				StringBuilder buffer= new StringBuilder(getReplacementString());
 
 				// fix for PR #5533. Assumes that no eating takes place.
 				if ((getCursorPosition() > 0 && getCursorPosition() <= buffer.length() && buffer.charAt(getCursorPosition() - 1) != trigger)) {
@@ -420,12 +411,12 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 			replace(document, getReplacementOffset(), getReplacementLength(), replacement);
 
 			referenceOffset= referenceTracker.postReplace(document);
-			setReplacementOffset(referenceOffset - (replacement == null ? 0 : replacement.length()));
+			setReplacementOffset(referenceOffset - replacement.length());
 
 			// PR 47097
 			if (isSmartTrigger) {
 				// avoid inserting redundant semicolon when smart insert is enabled.
-				if (!(trigger == ';' && (replacement.endsWith(";") || document.getChar(referenceOffset) == ';'))) { //$NON-NLS-1$
+				if ((trigger != ';') || (!replacement.endsWith(";") && (document.getChar(referenceOffset) != ';'))) { //$NON-NLS-1$
 					handleSmartTrigger(document, trigger, referenceOffset);
 				}
 			}
@@ -438,7 +429,7 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 
 	/**
 	 * Creates the required type proposal.
-	 * 
+	 *
 	 * @param completionProposal the core completion proposal
 	 * @param invocationContext invocation context
 	 * @return the required type completion proposal
@@ -479,9 +470,6 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 			document.replace(offset, length, string);
 	}
 
-	/*
-	 * @see org.eclipse.jface.text.contentassist.ICompletionProposalExtension1#apply(org.eclipse.jface.text.ITextViewer, char, int, int)
-	 */
 	@Override
 	public void apply(ITextViewer viewer, char trigger, int stateMask, int offset) {
 
@@ -522,7 +510,7 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 
 	/**
 	 * Tells whether the user toggled the insert mode by pressing the 'Ctrl' key.
-	 * 
+	 *
 	 * @return <code>true</code> if the insert mode is toggled, <code>false</code> otherwise
 	 * @since 3.5
 	 */
@@ -532,7 +520,7 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 
 	/**
 	 * Returns <code>true</code> if the proposal is within javadoc, <code>false</code> otherwise.
-	 * 
+	 *
 	 * @return <code>true</code> if the proposal is within javadoc, <code>false</code> otherwise
 	 */
 	protected boolean isInJavadoc() {
@@ -548,9 +536,6 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 		fIsInJavadoc= isInJavadoc;
 	}
 
-	/*
-	 * @see ICompletionProposal#getSelection
-	 */
 	@Override
 	public Point getSelection(IDocument document) {
 		if (!fIsValidated)
@@ -558,9 +543,6 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 		return new Point(getReplacementOffset() + getCursorPosition(), 0);
 	}
 
-	/*
-	 * @see ICompletionProposal#getContextInformation()
-	 */
 	@Override
 	public IContextInformation getContextInformation() {
 		return fContextInformation;
@@ -574,9 +556,6 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 		fContextInformation= contextInformation;
 	}
 
-	/*
-	 * @see ICompletionProposal#getDisplayString()
-	 */
 	@Override
 	public String getDisplayString() {
 		if (fDisplayString != null)
@@ -584,52 +563,102 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 		return ""; //$NON-NLS-1$
 	}
 
-	/*
-	 * @see ICompletionProposal#getAdditionalProposalInfo()
-	 */
 	@Override
 	public String getAdditionalProposalInfo() {
 		Object info= getAdditionalProposalInfo(new NullProgressMonitor());
 		return info == null ? null : info.toString();
 	}
 
-	/*
-	 * @see org.eclipse.jface.text.contentassist.ICompletionProposalExtension5#getAdditionalProposalInfo(org.eclipse.core.runtime.IProgressMonitor)
-	 */
 	@Override
 	public Object getAdditionalProposalInfo(IProgressMonitor monitor) {
-		if (getProposalInfo() != null) {
-			String info= getProposalInfo().getInfo(monitor);
-			if (info != null && info.length() > 0) {
-				StringBuffer buffer= new StringBuffer();
-				HTMLPrinter.insertPageProlog(buffer, 0, getCSSStyles());
+		ProposalInfo proposalInfo= getProposalInfo();
+		if (proposalInfo != null) {
+			try {
+				StringBuilder buffer= new StringBuilder();
+				IJavaElement element= proposalInfo.getJavaElement();
 
-				buffer.append(info);
+				if (element != null) {
+					String base= null;
+					String info= proposalInfo.getInfo(monitor);
+					if (info != null && info.length() > 0) {
+						buffer.append(info);
+						base= JavadocContentAccess2.extractBaseURL(info);
+					}
+					if (base == null && element instanceof IMember) {
+						base= JavaDocLocations.getBaseURL(element, ((IMember) element).isBinary());
+					}
 
-				IJavaElement element= null;
-				try {
-					element= getProposalInfo().getJavaElement();
-					if (element instanceof IMember) {
-						String base= JavadocContentAccess2.extractBaseURL(info);
-						if (base == null) {
-							base= JavaDocLocations.getBaseURL(element, ((IMember) element).isBinary());
-						}
+					addConstantOrDefaultValue(buffer, element);
+
+					if (buffer.length() > 0) {
+						ColorRegistry registry= JFaceResources.getColorRegistry();
+						RGB fgRGB= registry.getRGB("org.eclipse.jdt.ui.Javadoc.foregroundColor"); //$NON-NLS-1$
+						RGB bgRGB= registry.getRGB("org.eclipse.jdt.ui.Javadoc.backgroundColor"); //$NON-NLS-1$
+						HTMLPrinter.insertPageProlog(buffer, 0, fgRGB, bgRGB, getCSSStyles());
 						if (base != null) {
 							int endHeadIdx= buffer.indexOf("</head>"); //$NON-NLS-1$
 							buffer.insert(endHeadIdx, "\n<base href='" + base + "'>\n"); //$NON-NLS-1$ //$NON-NLS-2$
 						}
+						HTMLPrinter.addPageEpilog(buffer);
+						return new JavadocBrowserInformationControlInput(null, element, buffer.toString(), 0);
 					}
-				} catch (JavaModelException e) {
-					JavaPlugin.log(e);
 				}
 
-				HTMLPrinter.addPageEpilog(buffer);
-				info= buffer.toString();
-
-				return new JavadocBrowserInformationControlInput(null, element, info, 0);
+			} catch (JavaModelException e) {
+				JavaPlugin.log(e);
 			}
 		}
 		return null;
+	}
+
+	private void addConstantOrDefaultValue(StringBuilder buffer, IJavaElement element) throws JavaModelException {
+		int elementType= element.getElementType();
+		if ((elementType != IJavaElement.FIELD)
+				&& (elementType != IJavaElement.METHOD)) {
+			return;
+		}
+		ITypeRoot typeRoot= null;
+		Region nameRegion= null;
+		if (element instanceof IMember) {
+			// typeRoot and nameRegion - used to retrieve the constant/default value of the element.
+			// Useful only when the element is declared in the active CU as JavadocHover#getHoveredASTNode
+			// uses SharedASTProvider.WAIT_ACTIVE_ONLY. Otherwise, bindings are created.
+			typeRoot= ((IMember) element).getTypeRoot();
+			ISourceRange nameRange= ((ISourceReference) element).getNameRange();
+			if (SourceRange.isAvailable(nameRange)) {
+				nameRegion= new Region(nameRange.getOffset(), nameRange.getLength());
+			}
+		}
+		if (elementType == IJavaElement.FIELD) {
+			String constantValue= JavadocHover.getConstantValue((IField) element, typeRoot, nameRegion);
+			if (constantValue != null) {
+				constantValue= HTMLPrinter.convertToHTMLContentWithWhitespace(constantValue);
+
+				buffer.append(JavadocContentAccess2.BlOCK_TAG_TITLE_START);
+				buffer.append(JavaTextMessages.AbstractJavaCompletionProposal_value);
+				buffer.append(JavadocContentAccess2.BlOCK_TAG_TITLE_END);
+				buffer.append(JavadocContentAccess2.BlOCK_TAG_ENTRY_START);
+				buffer.append(constantValue);
+				buffer.append(JavadocContentAccess2.BlOCK_TAG_ENTRY_END);
+			}
+		} else if (elementType == IJavaElement.METHOD) {
+			String defaultValue;
+			try {
+				defaultValue= JavadocHover.getAnnotationMemberDefaultValue((IMethod) element, typeRoot, nameRegion);
+			} catch (JavaModelException e) {
+				defaultValue= null;
+			}
+			if (defaultValue != null) {
+				defaultValue= HTMLPrinter.convertToHTMLContentWithWhitespace(defaultValue);
+
+				buffer.append(JavadocContentAccess2.BlOCK_TAG_TITLE_START);
+				buffer.append(JavaTextMessages.AbstractJavaCompletionProposal_default);
+				buffer.append(JavadocContentAccess2.BlOCK_TAG_TITLE_END);
+				buffer.append(JavadocContentAccess2.BlOCK_TAG_ENTRY_START);
+				buffer.append(defaultValue);
+				buffer.append(JavadocContentAccess2.BlOCK_TAG_ENTRY_END);
+			}
+		}
 	}
 
 	/**
@@ -647,7 +676,7 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 				try {
 					url= FileLocator.toFileURL(url);
 					reader= new BufferedReader(new InputStreamReader(url.openStream()));
-					StringBuffer buffer= new StringBuffer(200);
+					StringBuilder buffer= new StringBuilder(200);
 					String line= reader.readLine();
 					while (line != null) {
 						buffer.append(line);
@@ -675,9 +704,6 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 		return css;
 	}
 
-	/*
-	 * @see ICompletionProposalExtension#getContextInformationPosition()
-	 */
 	@Override
 	public int getContextInformationPosition() {
 		if (getContextInformation() == null)
@@ -702,9 +728,6 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 		fReplacementOffset= replacementOffset;
 	}
 
-	/*
-	 * @see org.eclipse.jface.text.contentassist.ICompletionProposalExtension3#getCompletionOffset()
-	 */
 	@Override
 	public int getPrefixCompletionStart(IDocument document, int completionOffset) {
 		return getReplacementOffset();
@@ -744,9 +767,6 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 		fReplacementString= replacementString;
 	}
 
-	/*
-	 * @see org.eclipse.jface.text.contentassist.ICompletionProposalExtension3#getReplacementText()
-	 */
 	@Override
 	public CharSequence getPrefixCompletionText(IDocument document, int completionOffset) {
 		if (!isCamelCaseMatching())
@@ -756,9 +776,6 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 		return getCamelCaseCompound(prefix, getReplacementString());
 	}
 
-	/*
-	 * @see ICompletionProposal#getImage()
-	 */
 	@Override
 	public Image getImage() {
 		return fImage;
@@ -772,17 +789,11 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 		fImage= image;
 	}
 
-	/*
-	 * @see ICompletionProposalExtension#isValidFor(IDocument, int)
-	 */
 	@Override
 	public boolean isValidFor(IDocument document, int offset) {
 		return validate(document, offset, null);
 	}
 
-	/*
-	 * @see org.eclipse.jface.text.contentassist.ICompletionProposalExtension2#validate(org.eclipse.jface.text.IDocument, int, org.eclipse.jface.text.DocumentEvent)
-	 */
 	@Override
 	public boolean validate(IDocument document, int offset, DocumentEvent event) {
 
@@ -803,7 +814,7 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 
 	/**
 	 * Checks whether the given offset is valid for this proposal.
-	 * 
+	 *
 	 * @param offset the caret offset
 	 * @return <code>true</code> if the offset is valid for this proposal
 	 * @since 3.5
@@ -847,7 +858,10 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 	@Override
 	public int getRelevance() {
 		if (fPatternMatchRule == SearchPattern.R_SUBSTRING_MATCH) {
-			return fRelevance - 400;
+			return fRelevance - 500;
+		}
+		if (fPatternMatchRule == SearchPattern.R_SUBWORD_MATCH) {
+			return fRelevance - 1000;
 		}
 		return fRelevance;
 	}
@@ -900,7 +914,7 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 
 	/**
 	 * Matches the given <code>pattern</code> in <code>string</code> and returns the match rule.
-	 * 
+	 *
 	 * @param pattern the pattern to match
 	 * @param string the string to look for the pattern
 	 * @return the match rule used to match the given <code>pattern</code> in <code>string</code>,
@@ -923,6 +937,8 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 			return SearchPattern.R_CAMELCASE_MATCH;
 		} else if (isSubstringMatching() && CharOperation.substringMatch(pattern.toCharArray(), string.toCharArray())) {
 			return SearchPattern.R_SUBSTRING_MATCH;
+		} else if (isSubwordMatching() && CharOperation.subWordMatch(pattern.toCharArray(), string.toCharArray())) {
+			return SearchPattern.R_SUBWORD_MATCH;
 		} else {
 			return -1;
 		}
@@ -982,7 +998,11 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 	 * @since 3.12
 	 */
 	protected boolean isSubstringMatching() {
-		String value= JavaCore.getOption(JavaCore.CODEASSIST_SUBSTRING_MATCH);
+		return JavaManipulationPlugin.CODEASSIST_SUBSTRING_MATCH_ENABLED;
+	}
+
+	private boolean isSubwordMatching() {
+		String value= JavaCore.getOption(JavaCore.CODEASSIST_SUBWORD_MATCH);
 		return JavaCore.ENABLED.equals(value);
 	}
 
@@ -1040,7 +1060,7 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 
 	/**
 	 * Convert a document offset to the corresponding widget offset.
-	 * 
+	 *
 	 * @param viewer the text viewer
 	 * @param documentOffset the document offset
 	 * @return widget offset
@@ -1062,7 +1082,7 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 
 	/**
 	 * Creates a style range for the text viewer.
-	 * 
+	 *
 	 * @param viewer the text viewer
 	 * @return the new style range for the text viewer or <code>null</code>
 	 * @since 3.6
@@ -1094,30 +1114,24 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 		return new StyleRange(modelCaret, length, foreground, background);
 	}
 
-	/*
-	 * @see org.eclipse.jface.text.contentassist.ICompletionProposalExtension2#selected(ITextViewer, boolean)
-	 */
 	@Override
 	public void selected(final ITextViewer viewer, boolean smartToggle) {
 		repairPresentation(viewer);
 		fRememberedStyleRange= null;
 
-		if (!insertCompletion() ^ smartToggle) {
+		if (insertCompletion() == smartToggle) {
 			StyleRange range= createStyleRange(viewer);
 			if (range == null)
 				return;
-			
+
 			fRememberedStyleRange= range;
 
 			if (viewer instanceof ITextViewerExtension4) {
 				if (fTextPresentationListener == null) {
-					fTextPresentationListener= new ITextPresentationListener() {
-						@Override
-						public void applyTextPresentation(TextPresentation textPresentation) {
-							fRememberedStyleRange= createStyleRange(viewer);
-							if (fRememberedStyleRange != null)
-								textPresentation.mergeStyleRange(fRememberedStyleRange);
-						}
+					fTextPresentationListener= textPresentation -> {
+						fRememberedStyleRange= createStyleRange(viewer);
+						if (fRememberedStyleRange != null)
+							textPresentation.mergeStyleRange(fRememberedStyleRange);
 					};
 					((ITextViewerExtension4)viewer).addTextPresentationListener(fTextPresentationListener);
 				}
@@ -1127,9 +1141,6 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 		}
 	}
 
-	/*
-	 * @see org.eclipse.jface.text.contentassist.ICompletionProposalExtension2#unselected(ITextViewer)
-	 */
 	@Override
 	public void unselected(ITextViewer viewer) {
 		if (fTextPresentationListener != null) {
@@ -1140,9 +1151,6 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 		fRememberedStyleRange= null;
 	}
 
-	/*
-	 * @see org.eclipse.jface.text.contentassist.ICompletionProposalExtension3#getInformationControlCreator()
-	 */
 	@Override
 	public IInformationControlCreator getInformationControlCreator() {
 		Shell shell= JavaPlugin.getActiveWorkbenchShell();
@@ -1228,7 +1236,6 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 	}
 
 	/*
-	 * @see org.eclipse.jface.text.contentassist.ICompletionProposalExtension6#getStyledDisplayString()
 	 * @since 3.4
 	 */
 	@Override
@@ -1258,7 +1265,7 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 	/**
 	 * Computes the token at the given <code>offset</code> in <code>document</code> to emphasize the
 	 * ranges matching this token in proposal's display string.
-	 * 
+	 *
 	 * @param document the document where content assist is invoked
 	 * @param offset the offset in the document at current caret location
 	 * @return the token at the given <code>offset</code> in <code>document</code> to be used for
@@ -1277,9 +1284,6 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 		return pattern;
 	}
 
-	/*
-	 * @see java.lang.Object#toString()
-	 */
 	@Override
 	public String toString() {
 		return getDisplayString();
@@ -1312,11 +1316,36 @@ public abstract class AbstractJavaCompletionProposal implements IJavaCompletionP
 			return false;
 
 		ProposalInfo proposalInfo= getProposalInfo();
-		if (!(proposalInfo instanceof MemberProposalInfo || proposalInfo instanceof AnonymousTypeProposalInfo))
+		if (!(proposalInfo instanceof MemberProposalInfo)
+				&& !(proposalInfo instanceof AnonymousTypeProposalInfo))
 			return false;
 
 		CompletionProposal proposal= ((MemberProposalInfo)proposalInfo).fProposal;
 		return proposal != null && (proposal.getKind() == CompletionProposal.METHOD_REF || proposal.getKind() == CompletionProposal.FIELD_REF || proposal.getKind() == CompletionProposal.TYPE_REF || proposal.getKind() == CompletionProposal.CONSTRUCTOR_INVOCATION || proposal.getKind() == CompletionProposal.ANONYMOUS_CLASS_CONSTRUCTOR_INVOCATION);
 	}
 
+	@Override
+	public boolean isAutoInsertable() {
+		if (fInvocationContext == null) {
+			return false;
+		}
+		if (insertCompletion()) {
+			return true;
+		}
+		IDocument document = fInvocationContext.getDocument();
+		if (document == null) {
+			return false;
+		}
+		try {
+			String documentString = document.get(getReplacementOffset(), getReplacementLength());
+			if(documentString == null) {
+				return false;
+			}
+			String replacementString = getReplacementString();
+			return replacementString.startsWith(documentString);
+		} catch (BadLocationException e) {
+			JavaPlugin.log(e);
+			return false;
+		}
+	}
 }

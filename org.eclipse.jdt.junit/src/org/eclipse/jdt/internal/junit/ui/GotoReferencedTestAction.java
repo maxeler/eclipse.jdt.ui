@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2010 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,6 +14,7 @@
 package org.eclipse.jdt.internal.junit.ui;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import org.eclipse.swt.widgets.Shell;
@@ -126,9 +130,7 @@ public class GotoReferencedTestAction implements IWorkbenchWindowActionDelegate 
 					types= unit.getTypes();
 				} catch (JavaModelException ex) {
 				}
-				for (IType type : types) {
-					result.add(type);
-				}
+				result.addAll(Arrays.asList(types));
 			}
 			else if (e instanceof IMethod || e instanceof IType || e instanceof IField) {
 				result.add((IMember) e);

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *   Jesper Kamstrup Linnet (eclipse@kamstrup-linnet.dk) - initial API and implementation
@@ -18,6 +21,7 @@ import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Menu;
 import org.eclipse.swt.widgets.Tree;
+import org.eclipse.swt.widgets.Widget;
 
 import org.eclipse.jface.action.IMenuListener;
 import org.eclipse.jface.action.MenuManager;
@@ -26,6 +30,8 @@ import org.eclipse.jface.viewers.StructuredSelection;
 import org.eclipse.jface.viewers.TreeViewer;
 
 import org.eclipse.ui.IWorkbenchPartSite;
+
+import org.eclipse.jdt.core.JavaCore;
 
 import org.eclipse.jdt.internal.corext.callhierarchy.CallerMethodWrapper;
 import org.eclipse.jdt.internal.corext.callhierarchy.MethodWrapper;
@@ -75,9 +81,6 @@ class CallHierarchyViewer extends TreeViewer {
         return fPart;
     }
 
-    /**
-     *
-     */
     void setFocus() {
         getControl().setFocus();
     }
@@ -104,7 +107,7 @@ class CallHierarchyViewer extends TreeViewer {
 
 	/**
 	 * Wraps the roots of a MethodWrapper tree in a dummy root in order to show it in the tree.
-	 * 
+	 *
 	 * @param roots The visible roots of the MethodWrapper tree.
 	 * @param addRoots <code>true</code> if the roots need to be added to the existing roots,
 	 *            <code>false</code> otherwise
@@ -148,7 +151,7 @@ class CallHierarchyViewer extends TreeViewer {
 
 	/**
 	 * {@inheritDoc}
-	 * 
+	 *
 	 * @since 3.7
 	 */
 	@Override
@@ -166,7 +169,7 @@ class CallHierarchyViewer extends TreeViewer {
 
 	/**
 	 * {@inheritDoc}
-	 * 
+	 *
 	 * @since 3.7
 	 */
 	@Override
@@ -177,18 +180,18 @@ class CallHierarchyViewer extends TreeViewer {
 
 	/**
 	 * Sets the constructor node.
-	 * 
+	 *
 	 * @param wrapper the constructor caller method wrapper
 	 * @since 3.7
 	 */
 	private void setConstructorToExpand(CallerMethodWrapper wrapper) {
 		fConstructorToExpand= wrapper;
-		
+
 	}
 
 	/**
 	 * Expands the constructor node when in expand with constructors mode.
-	 * 
+	 *
 	 * @since 3.7
 	 */
 	void expandConstructorNode() {
@@ -197,4 +200,10 @@ class CallHierarchyViewer extends TreeViewer {
 			fConstructorToExpand= null;
 		}
 	}
+
+	@Override
+	protected void internalAdd(Widget widget, Object parentElement, Object[] childElements) {
+		JavaCore.runReadOnly(() -> super.internalAdd(widget, parentElement, childElements));
+	}
+
 }

@@ -1,19 +1,23 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <?eclipse version="3.0"?>
-<!-- ====================================================================== -->
-<!-- Copyright (c) 2000, 2016 IBM Corporation and others.                   -->
-<!-- All rights reserved. This program and the accompanying materials       -->
-<!-- are made available under the terms of the Eclipse Public License v1.0  -->
-<!-- which accompanies this distribution, and is available at               -->
-<!-- http://www.eclipse.org/legal/epl-v10.html                              -->
-<!--                                                                        -->
-<!-- Contributors:                                                          -->
-<!--     IBM Corporation - initial API and implementation                   -->
-<!--     Francis Upton IV, Oakland Software <francisu@ieee.org> - Add support for Go Into with the ProjectExplorer - https://bugs.eclipse.org/bugs/show_bug.cgi?id=262091 -->
-<!--     Troy Bishop <tjbishop@ca.ibm.com> - Add support for importing/exporting Java Code Style preferences - https://bugs.eclipse.org/bugs/show_bug.cgi?id=304395 -->
-<!--     Eugene Lucash <e.lucash@gmail.com> - [quick assist] Add key binding for Extract method Quick Assist - https://bugs.eclipse.org/424166 -->
-<!--     Frits Jalvingh <jal@etc.to> - Contribution for Bug 459831 - [launching] Support attaching external annotations to a JRE container -->
-<!-- ====================================================================== -->
+<!--
+     Copyright (c) 2000, 2021 IBM Corporation and others.
+
+     This program and the accompanying materials
+     are made available under the terms of the Eclipse Public License 2.0
+     which accompanies this distribution, and is available at
+     https://www.eclipse.org/legal/epl-2.0/
+
+     SPDX-License-Identifier: EPL-2.0
+
+     Contributors:
+         IBM Corporation - initial API and implementation
+         Francis Upton IV, Oakland Software <francisu@ieee.org> - Add support for Go Into with the ProjectExplorer - https://bugs.eclipse.org/bugs/show_bug.cgi?id=262091
+         Troy Bishop <tjbishop@ca.ibm.com> - Add support for importing/exporting Java Code Style preferences - https://bugs.eclipse.org/bugs/show_bug.cgi?id=304395
+         Eugene Lucash <e.lucash@gmail.com> - [quick assist] Add key binding for Extract method Quick Assist - https://bugs.eclipse.org/424166
+         Frits Jalvingh <jal@etc.to> - Contribution for Bug 459831 - [launching] Support attaching external annotations to a JRE container
+         Angelo Zerr <angelo.zerr@gmail.com> - [CodeMining] Provide Java References/Implementation CodeMinings - Bug 529127
+ -->
 <plugin>
 
    <extension-point id="javaElementFilters" name="%elementFiltersName" schema="schema/javaElementFilters.exsd"/>
@@ -30,13 +34,14 @@
    <extension-point id="classpathAttributeConfiguration" name="%classpathAttributeConfiguration" schema="schema/classpathAttributeConfiguration.exsd"/>
    <extension-point id="javadocExportWizardPage" name="%javadocExportWizardPageExtensionPoint" schema="schema/javadocExportWizardPage.exsd"/>
    <extension-point id="cleanUps" name="%cleanUpExtensionPoint" schema="schema/cleanUps.exsd"/>
+   <extension-point id="semanticTokens" name="%semanticTokensExtensionPoint" schema="schema/semanticTokens.exsd"/>
 
 <extension
 	point="org.eclipse.ui.decorators">
 	<decorator
 		label="%OverrideIndicatorLabelDecorator.label"
 		lightweight="true"
-		location="BOTTOM_RIGHT"		
+		location="BOTTOM_RIGHT"
 		state="true"
 		class="org.eclipse.jdt.ui.OverrideIndicatorLabelDecorator"
 		id="org.eclipse.jdt.ui.override.decorator">
@@ -48,7 +53,7 @@
 				name="org.eclipse.jdt.core.IMethod">
 			</objectClass>
 		</enablement>
-	</decorator>	
+	</decorator>
 	<decorator
 		label="%InterfaceIndicatorLabelDecorator.label"
 		lightweight="true"
@@ -81,77 +86,96 @@
 			</objectClass>
 		</enablement>
 	</decorator>
+	<decorator
+		label="%WithoutTestCodeDecorator.label"
+		lightweight="true"
+		location="BOTTOM_RIGHT"
+		state="true"
+		class="org.eclipse.jdt.internal.ui.WithoutTestCodeDecorator"
+		id="org.eclipse.jdt.internal.ui.without.test.code.decorator">
+		<description>
+			%WithoutTestCodeDecorator.description
+		</description>
+         <enablement>
+            <or>
+               <objectClass name="org.eclipse.jdt.core.IPackageFragmentRoot"/>
+               <objectClass name="org.eclipse.jdt.internal.ui.packageview.ClassPathContainer"/>
+               <objectClass name="org.eclipse.jdt.internal.ui.packageview.ClassPathContainer$RequiredProjectWrapper"/>
+            </or>
+         </enablement>
+	</decorator>
 </extension>
 
    <extension point="org.eclipse.core.runtime.adapters">
-		<factory 
-            class="org.eclipse.jdt.internal.ui.JavaElementAdapterFactory" 
+		<factory
+            class="org.eclipse.jdt.internal.ui.JavaElementAdapterFactory"
             adaptableType="org.eclipse.jdt.core.IJavaElement">
-            
+
             <adapter type="org.eclipse.core.resources.IResource"/>
-            
+
             <adapter type="org.eclipse.ui.IPersistableElement"/>
             <adapter type="org.eclipse.ui.IContributorResourceAdapter"/>
             <adapter type="org.eclipse.ui.ide.IContributorResourceAdapter2"/>
             <adapter type="org.eclipse.ui.IContainmentAdapter"/>
-            
+
             <adapter type="org.eclipse.search.ui.ISearchPageScoreComputer"/>
-            
+
             <adapter type="org.eclipse.ui.model.IWorkbenchAdapter"/>
             <adapter type="org.eclipse.ui.views.properties.IPropertySource"/>
             <adapter type="org.eclipse.ui.views.tasklist.ITaskListResourceAdapter"/>
-            
+
             <adapter type="org.eclipse.jdt.internal.ui.IResourceLocator"/>
             <adapter type="org.eclipse.team.ui.history.IHistoryPageSource"/>
+            <adapter type="org.eclipse.core.resources.IProject"/>
 		</factory>
-		
-		<factory 
-            class="org.eclipse.jdt.internal.ui.JavaProjectAdapterFactory" 
+
+		<factory
+            class="org.eclipse.jdt.internal.ui.JavaProjectAdapterFactory"
             adaptableType="org.eclipse.jdt.core.IJavaProject">
             <adapter type="org.eclipse.core.resources.IProject"/>
 		</factory>
-		
-		<factory 
-            class="org.eclipse.jdt.internal.ui.ResourceAdapterFactory" 
+
+		<factory
+            class="org.eclipse.jdt.internal.ui.ResourceAdapterFactory"
             adaptableType="org.eclipse.core.resources.IResource">
             <adapter type="org.eclipse.jdt.core.IJavaElement"/>
 		</factory>
-		
-		<factory 
-            class="org.eclipse.jdt.internal.ui.MarkerAdapterFactory" 
+
+		<factory
+            class="org.eclipse.jdt.internal.ui.MarkerAdapterFactory"
             adaptableType="org.eclipse.core.resources.IMarker">
             <adapter type="org.eclipse.search.ui.ISearchPageScoreComputer"/>
 		</factory>
-		
-		<factory 
-            class="org.eclipse.jdt.internal.ui.EditorInputAdapterFactory" 
+
+		<factory
+            class="org.eclipse.jdt.internal.ui.EditorInputAdapterFactory"
             adaptableType="org.eclipse.ui.IEditorInput">
             <adapter type="org.eclipse.search.ui.ISearchPageScoreComputer"/>
             <adapter type="org.eclipse.jdt.core.IJavaElement"/>
 		</factory>
-		
-		<factory 
-            class="org.eclipse.jdt.internal.ui.LogicalPackageAdapterFactory" 
+
+		<factory
+            class="org.eclipse.jdt.internal.ui.LogicalPackageAdapterFactory"
             adaptableType="org.eclipse.jdt.internal.ui.browsing.LogicalPackage">
             <adapter type="org.eclipse.search.ui.ISearchPageScoreComputer"/>
             <adapter type="org.eclipse.core.resources.mapping.ResourceMapping"/>
 		</factory>
-		
-		<factory 
-            class="org.eclipse.jdt.internal.ui.refactoring.RefactoringAdapterFactory" 
+
+		<factory
+            class="org.eclipse.jdt.internal.ui.refactoring.RefactoringAdapterFactory"
             adaptableType="org.eclipse.jdt.core.refactoring.CompilationUnitChange">
-            
+
             <adapter type="org.eclipse.ltk.ui.refactoring.TextEditChangeNode"/>
 		</factory>
-		
+
         <factory
             class="org.eclipse.jdt.internal.ui.refactoring.RefactoringAdapterFactory"
             adaptableType="org.eclipse.ltk.core.refactoring.MultiStateTextFileChange">
-            
+
             <adapter type="org.eclipse.ltk.ui.refactoring.TextEditChangeNode"/>
         </factory>
 
-   </extension>     	
+   </extension>
 
 
    <extension
@@ -173,9 +197,21 @@
             class="org.eclipse.jdt.internal.ui.wizards.buildpaths.NativeLibAttributeConfiguration">
       </classpathAttributeConfiguration>
       <classpathAttributeConfiguration
+            attributeName="test"
+            class="org.eclipse.jdt.internal.ui.wizards.buildpaths.TestAttributeConfiguration">
+      </classpathAttributeConfiguration>
+      <classpathAttributeConfiguration
+            attributeName="without_test_code"
+            class="org.eclipse.jdt.internal.ui.wizards.buildpaths.WithoutTestCodeAttributeConfiguration">
+      </classpathAttributeConfiguration>
+      <classpathAttributeConfiguration
             attributeName="annotationpath"
             class="org.eclipse.jdt.internal.ui.wizards.buildpaths.ExternalAnnotationsAttributeConfiguration">
-      </classpathAttributeConfiguration>      
+      </classpathAttributeConfiguration>
+      <classpathAttributeConfiguration
+      		attributeName="module"
+            class="org.eclipse.jdt.internal.ui.wizards.buildpaths.ModuleAttributeConfiguration">
+      </classpathAttributeConfiguration>
    </extension>
 
 	<!-- Not used to create markers but to allow registering a    -->
@@ -213,7 +249,7 @@
             id="org.eclipse.jdt.ui.text.correction.AdvancedQuickAssistProcessor">
       </quickAssistProcessor>
    </extension>
-   
+   <!-- While adding a new classpathFixProcessor, also update plugin.xml in its clients. See Bug 537470  -->
    <extension
          point="org.eclipse.jdt.ui.classpathFixProcessors">
       <classpathFixProcessor
@@ -221,30 +257,35 @@
             class="org.eclipse.jdt.internal.ui.text.correction.DefaultClasspathFixProcessor"
             id="org.eclipse.jdt.ui.text.correction.DefaultClasspathFixProcessor">
       </classpathFixProcessor>
+      <classpathFixProcessor
+            class="org.eclipse.jdt.internal.ui.text.correction.DefaultModulepathFixProcessor"
+            id="org.eclipse.jdt.ui.text.correction.DefaultModulepathFixProcessor"
+            name="%defaultQuickAssistProcessor">
+      </classpathFixProcessor>
    </extension>
 
-	<!-- content assist processors - do not change their order -->  
+	<!-- content assist processors - do not change their order -->
 	<!-- java and javadoc category -->
 	<extension
 		point="org.eclipse.jdt.ui.javaCompletionProposalComputer"
 		id="javaTypeProposalCategory"
 		name="%JavaTypesCategory">
 		<proposalCategory
-			icon="$nl$/icons/full/elcl16/jtypeassist_co.png"/>
+			icon="$nl$/icons/full/elcl16/jtypeassist_co.svg"/>
 	</extension>
 	<extension
 		point="org.eclipse.jdt.ui.javaCompletionProposalComputer"
 		id="javaNoTypeProposalCategory"
 		name="%OtherJavaProposalCategory">
 		<proposalCategory
-			icon="$nl$/icons/full/elcl16/javaassist_co.png"/>
+			icon="$nl$/icons/full/elcl16/javaassist_co.svg"/>
 	</extension>
 	<extension
 		point="org.eclipse.jdt.ui.javaCompletionProposalComputer"
 		id="javaAllProposalCategory"
 		name="%JavaProposalCategory">
 		<proposalCategory
-			icon="$nl$/icons/full/elcl16/javaassist_co.png"/>
+			icon="$nl$/icons/full/elcl16/javaassist_co.svg"/>
 	</extension>
 	<extension
 		point="org.eclipse.jdt.ui.javaCompletionProposalComputer"
@@ -257,69 +298,74 @@
 		id="templateProposalCategory"
 		name="%TemplateProposalCategory">
 		<proposalCategory
-			icon="$nl$/icons/full/elcl16/templateprop_co.png"/>
+			icon="$nl$/icons/full/elcl16/templateprop_co.svg"/>
 	</extension>
 	<extension
 		point="org.eclipse.jdt.ui.javaCompletionProposalComputer"
 		id="textProposalCategory"
 		name="%TextProposalCategory">
 		<proposalCategory
-			icon="$nl$/icons/full/elcl16/wordassist_co.png"/>
+			icon="$nl$/icons/full/elcl16/wordassist_co.svg"/>
 	</extension>
 	<extension
 		point="org.eclipse.jdt.ui.javaCompletionProposalComputer"
 		id="swtProposalCategory"
 		name="%SWTProposalCategory">
 		<proposalCategory
-			icon="$nl$/icons/full/elcl16/swtassist_co.png"/>
+			icon="$nl$/icons/full/elcl16/swtassist_co.svg"/>
 	</extension>
-	 
-	<!-- java completions -->   
+	<!-- java completions -->
+	<extension
+		point="org.eclipse.jdt.ui.javaCompletionProposalComputer"
+		id="javaPostfixProposalCategory"
+		name="%JavaPostfixProposalCategory">
+		<proposalCategory
+			icon="icons/full/elcl16/templateprop_co.svg"/>
+	</extension>
 	<extension
 		point="org.eclipse.jdt.ui.javaCompletionProposalComputer"
 		id="JavaTypeCompletionProposalComputer">
-		<javaCompletionProposalComputer 
+		<javaCompletionProposalComputer
 			class="org.eclipse.jdt.internal.ui.text.java.JavaTypeCompletionProposalComputer"
-			categoryId="org.eclipse.jdt.ui.javaTypeProposalCategory">
+			categoryId="org.eclipse.jdt.ui.javaTypeProposalCategory"
+			requiresUIThread="false">
 			<partition type="__dftl_partition_content_type"/>
 			<partition type="__java_string"/>
+			<partition type="__java_multiline_string"/>
 		</javaCompletionProposalComputer>
 	</extension>
 	<extension
 		point="org.eclipse.jdt.ui.javaCompletionProposalComputer"
 		id="JavaNoTypeCompletionProposalComputer">
-		<javaCompletionProposalComputer 
+		<javaCompletionProposalComputer
 			class="org.eclipse.jdt.internal.ui.text.java.JavaNoTypeCompletionProposalComputer"
-			categoryId="org.eclipse.jdt.ui.javaNoTypeProposalCategory">
+			categoryId="org.eclipse.jdt.ui.javaNoTypeProposalCategory"
+			needsSortingAfterFiltering="true"
+			requiresUIThread="false">
 			<partition type="__dftl_partition_content_type"/>
 			<partition type="__java_string"/>
+			<partition type="__java_multiline_string"/>
 		</javaCompletionProposalComputer>
 	</extension>
 	<extension
 		point="org.eclipse.jdt.ui.javaCompletionProposalComputer"
 		id="JavaAllCompletionProposalComputer">
-		<javaCompletionProposalComputer 
+		<javaCompletionProposalComputer
 			class="org.eclipse.jdt.internal.ui.text.java.JavaAllCompletionProposalComputer"
 			categoryId="org.eclipse.jdt.ui.javaAllProposalCategory"
-			needsSortingAfterFiltering="true">
+			needsSortingAfterFiltering="true"
+			requiresUIThread="false">
 			<partition type="__dftl_partition_content_type"/>
 			<partition type="__java_string"/>
+			<partition type="__java_multiline_string"/>
 		</javaCompletionProposalComputer>
 	</extension>
-	<!-- javadoc completions -->   
-	<extension
-		point="org.eclipse.jdt.ui.javaCompletionProposalComputer"
-		id="LegacyJavadocCompletionProposalComputer_no">
-		<javaCompletionProposalComputer 
-			class="org.eclipse.jdt.internal.ui.text.javadoc.LegacyJavadocCompletionProposalComputer"
-			categoryId="org.eclipse.jdt.ui.javaNoTypeProposalCategory">
-			<partition type="__java_javadoc"/>
-		</javaCompletionProposalComputer>
-	</extension>
+	<!-- javadoc completions -->
 	<extension
 		point="org.eclipse.jdt.ui.javaCompletionProposalComputer"
 		id="JavadocCompletionProposalComputer_no">
-		<javaCompletionProposalComputer 
+		<javaCompletionProposalComputer
+			requiresUIThread="false"
 			class="org.eclipse.jdt.internal.ui.text.javadoc.JavadocCompletionProposalComputer"
 			categoryId="org.eclipse.jdt.ui.javaNoTypeProposalCategory">
 			<partition type="__java_javadoc"/>
@@ -328,7 +374,8 @@
 	<extension
 		point="org.eclipse.jdt.ui.javaCompletionProposalComputer"
 		id="JavadocHTMLCompletionProposalComputer_no">
-		<javaCompletionProposalComputer 
+		<javaCompletionProposalComputer
+			requiresUIThread="false"
 			class="org.eclipse.jdt.internal.ui.text.javadoc.HTMLTagCompletionProposalComputer"
 			categoryId="org.eclipse.jdt.ui.javaNoTypeProposalCategory">
 			<partition type="__java_javadoc"/>
@@ -336,17 +383,9 @@
 	</extension>
 	<extension
 		point="org.eclipse.jdt.ui.javaCompletionProposalComputer"
-		id="LegacyJavadocCompletionProposalComputer_all">
-		<javaCompletionProposalComputer 
-			class="org.eclipse.jdt.internal.ui.text.javadoc.LegacyJavadocCompletionProposalComputer"
-			categoryId="org.eclipse.jdt.ui.javaAllProposalCategory">
-			<partition type="__java_javadoc"/>
-		</javaCompletionProposalComputer>
-	</extension>
-	<extension
-		point="org.eclipse.jdt.ui.javaCompletionProposalComputer"
 		id="JavadocCompletionProposalComputer_all">
-		<javaCompletionProposalComputer 
+		<javaCompletionProposalComputer
+			requiresUIThread="false"
 			class="org.eclipse.jdt.internal.ui.text.javadoc.JavadocCompletionProposalComputer"
 			categoryId="org.eclipse.jdt.ui.javaAllProposalCategory">
 			<partition type="__java_javadoc"/>
@@ -355,7 +394,8 @@
 	<extension
 		point="org.eclipse.jdt.ui.javaCompletionProposalComputer"
 		id="JavadocHTMLCompletionProposalComputer_all">
-		<javaCompletionProposalComputer 
+		<javaCompletionProposalComputer
+			requiresUIThread="false"
 			class="org.eclipse.jdt.internal.ui.text.javadoc.HTMLTagCompletionProposalComputer"
 			categoryId="org.eclipse.jdt.ui.javaAllProposalCategory">
 			<partition type="__java_javadoc"/>
@@ -366,6 +406,7 @@
 		point="org.eclipse.jdt.ui.javaCompletionProposalComputer"
 		id="TemplateProposalComputer">
 		<javaCompletionProposalComputer
+			requiresUIThread="false"
 			class="org.eclipse.jdt.internal.ui.text.java.TemplateCompletionProposalComputer"
 			categoryId="org.eclipse.jdt.ui.templateProposalCategory"
 			needsSortingAfterFiltering="true">
@@ -379,25 +420,40 @@
          id="swtBuilderCompletionProposalComputer">
       <javaCompletionProposalComputer
             class="org.eclipse.jdt.internal.ui.text.java.SWTTemplateCompletionProposalComputer"
+			requiresUIThread="false"
 			categoryId="org.eclipse.jdt.ui.swtProposalCategory"
 			needsSortingAfterFiltering="true">
 			<partition type="__dftl_partition_content_type"/>
       </javaCompletionProposalComputer>
     </extension>
-	<!-- hippie word completions -->   
+	<!-- hippie word completions -->
+	<extension
+         point="org.eclipse.jdt.ui.javaCompletionProposalComputer"
+         id="postfixCompletion">
+      <javaCompletionProposalComputer
+            class="org.eclipse.jdt.internal.ui.text.java.PostfixCompletionProposalComputer"
+            categoryId="org.eclipse.jdt.ui.javaPostfixProposalCategory"
+            requiresUIThread="false">
+            <partition type="__dftl_partition_content_type"/>
+			<partition type="__java_string"/>
+			<partition type="__java_multiline_string"/>
+      </javaCompletionProposalComputer>
+	</extension>
 	<extension
 		point="org.eclipse.jdt.ui.javaCompletionProposalComputer"
 		id="HippieCompletionProposalComputer">
 		<javaCompletionProposalComputer
+			requiresUIThread="false"
 			class="org.eclipse.jdt.internal.ui.text.java.HippieProposalComputer"
 			categoryId="org.eclipse.jdt.ui.textProposalCategory">
 			<partition type="__java_singleline_comment"/>
 			<partition type="__java_multiline_comment"/>
 			<partition type="__java_string"/>
+			<partition type="__java_multiline_string"/>
 			<partition type="__java_javadoc"/>
 		</javaCompletionProposalComputer>
 	</extension>
-	
+
 	<!-- the parameterized content assist action and keybindings for our contributed computers -->
 	<extension
 		point="org.eclipse.ui.commands">
@@ -414,19 +470,21 @@
 				values="org.eclipse.jdt.internal.ui.text.java.ContentAssistComputerParameter"/>
 		</command>
 	</extension>
-	
+
 	<extension
 		point="org.eclipse.jdt.ui.javaCompletionProposalSorters">
 		<proposalSorter
 			id="org.eclipse.jdt.ui.RelevanceSorter"
 			name="%RelevanceSorter.name"
-			class="org.eclipse.jdt.internal.ui.text.java.RelevanceSorter"/>
+			class="org.eclipse.jdt.internal.ui.text.java.RelevanceSorter"
+			requiresUIThread="false"/>
 		<proposalSorter
 			id="org.eclipse.jdt.ui.AlphabeticSorter"
 			name="%AlphabeticSorter.name"
-			class="org.eclipse.jdt.internal.ui.text.java.AlphabeticSorter"/>
+			class="org.eclipse.jdt.internal.ui.text.java.AlphabeticSorter"
+			requiresUIThread="false"/>
 	</extension>
-	
+
 	<!-- commands to surface java elements given handle id encoded parameter -->
 	<extension
 		point="org.eclipse.ui.commands">
@@ -471,7 +529,7 @@
 				typeId="org.eclipse.jdt.ui.commands.javaElementReference"/>
 		</command>
 	</extension>
-	
+
    <!-- Note: Do not change the sequence of those hover contributions -->
    <extension
          point="org.eclipse.jdt.ui.javaEditorTextHovers">
@@ -511,21 +569,28 @@
             class="org.eclipse.jdt.internal.ui.text.java.hover.JavaSourceHover"
             id="org.eclipse.jdt.ui.JavaSourceHover">
       </hover>
+       <hover
+            label="%constantHover"
+            description="%constantHoverDescription"
+            class="org.eclipse.jdt.internal.ui.text.java.hover.JavaConstantHover"
+            id="org.eclipse.jdt.ui.JavaConstantHover">
+      </hover>
    </extension>
    <extension
          point="org.eclipse.ui.perspectives">
       <perspective
             name="%perspectiveName"
-            icon="$nl$/icons/full/eview16/jperspective.png"
+            icon="$nl$/icons/full/eview16/jperspective.svg"
             class="org.eclipse.jdt.internal.ui.JavaPerspectiveFactory"
+            defaultShowIn="org.eclipse.jdt.ui.PackageExplorer"
             id="org.eclipse.jdt.ui.JavaPerspective">
          <description>
             %java.perspective.description
          </description>
-      </perspective> 
+      </perspective>
       <perspective
             name="%typeHierarchyName"
-            icon="$nl$/icons/full/eview16/hierch_persp.png"
+            icon="$nl$/icons/full/eview16/hierch_persp.svg"
             class="org.eclipse.jdt.internal.ui.JavaHierarchyPerspectiveFactory"
             id="org.eclipse.jdt.ui.JavaHierarchyPerspective">
          <description>
@@ -534,15 +599,15 @@
       </perspective>
       <perspective
             name="%Browsing.perspectiveName"
-            icon="$nl$/icons/full/eview16/browse_persp.png"
+            icon="$nl$/icons/full/eview16/browse_persp.svg"
             class="org.eclipse.jdt.internal.ui.browsing.JavaBrowsingPerspectiveFactory"
             id="org.eclipse.jdt.ui.JavaBrowsingPerspective">
          <description>
             %browsing.perspective.description
          </description>
-      </perspective>     
+      </perspective>
    </extension>
-   
+
    <extension
          point="org.eclipse.ui.perspectiveExtensions">
       <perspectiveExtension targetID="org.eclipse.ui.resourcePerspective">
@@ -557,32 +622,74 @@
          <showInPart id="org.eclipse.jdt.ui.PackageExplorer"/>
       </perspectiveExtension>
 
-      <perspectiveExtension targetID="org.eclipse.jdt.ui.JavaPerspective">
+      <perspectiveExtension
+            editorOnboardingImage="$nl$/icons/full/onboarding_jperspective.svg"
+            editorOnboardingText="%perspectiveExtension.editorOnboardingText"
+            targetID="org.eclipse.jdt.ui.JavaPerspective">
          <showInPart id="org.eclipse.jdt.ui.PackageExplorer"/>
          <showInPart id="org.eclipse.team.ui.GenericHistoryView"/>
-         <showInPart id="org.eclipse.ui.views.ResourceNavigator"/>
          <showInPart id="org.eclipse.ui.navigator.ProjectExplorer"/>
+         <editorOnboardingCommand
+               id="org.eclipse.ui.window.quickAccess">
+         </editorOnboardingCommand>
+         <editorOnboardingCommand
+               id="org.eclipse.ui.window.showKeyAssist">
+         </editorOnboardingCommand>
+         <editorOnboardingCommand
+               id="org.eclipse.ui.newWizard">
+         </editorOnboardingCommand>
+         <editorOnboardingCommand
+               id="org.eclipse.jdt.ui.navigate.open.type">
+         </editorOnboardingCommand>         
       </perspectiveExtension>
-      
-      <perspectiveExtension targetID="org.eclipse.jdt.ui.JavaBrowsingPerspective">
+
+      <perspectiveExtension 
+            editorOnboardingImage="$nl$/icons/full/onboarding_browse_persp.svg"
+            editorOnboardingText="%perspectiveExtension.editorOnboardingText"
+			targetID="org.eclipse.jdt.ui.JavaBrowsingPerspective">
          <showInPart id="org.eclipse.jdt.ui.PackageExplorer"/>
          <showInPart id="org.eclipse.team.ui.GenericHistoryView"/>
-         <showInPart id="org.eclipse.ui.views.ResourceNavigator"/>
          <showInPart id="org.eclipse.ui.navigator.ProjectExplorer"/>
+         <editorOnboardingCommand
+               id="org.eclipse.ui.window.quickAccess">
+         </editorOnboardingCommand>
+         <editorOnboardingCommand
+               id="org.eclipse.ui.window.showKeyAssist">
+         </editorOnboardingCommand>
+         <editorOnboardingCommand
+               id="org.eclipse.ui.newWizard">
+         </editorOnboardingCommand>
+         <editorOnboardingCommand
+               id="org.eclipse.jdt.ui.navigate.open.type">
+         </editorOnboardingCommand>     
       </perspectiveExtension>
-      
-      <perspectiveExtension targetID="org.eclipse.jdt.ui.JavaHierarchyPerspective">
+
+      <perspectiveExtension
+            editorOnboardingImage="$nl$/icons/full/onboarding_hierch_persp.svg"
+            editorOnboardingText="%perspectiveExtension.editorOnboardingText"
+            targetID="org.eclipse.jdt.ui.JavaHierarchyPerspective">
          <showInPart id="org.eclipse.jdt.ui.PackageExplorer"/>
          <showInPart id="org.eclipse.team.ui.GenericHistoryView"/>
-         <showInPart id="org.eclipse.ui.views.ResourceNavigator"/>
          <showInPart id="org.eclipse.ui.navigator.ProjectExplorer"/>
+         <editorOnboardingCommand
+               id="org.eclipse.ui.window.quickAccess">
+         </editorOnboardingCommand>
+         <editorOnboardingCommand
+               id="org.eclipse.ui.window.showKeyAssist">
+         </editorOnboardingCommand>
+         <editorOnboardingCommand
+               id="org.eclipse.ui.newWizard">
+         </editorOnboardingCommand>
+         <editorOnboardingCommand
+               id="org.eclipse.jdt.ui.navigate.open.type">
+         </editorOnboardingCommand>              
       </perspectiveExtension>
    </extension>
-   
+
    <extension
          point="org.eclipse.ui.ide.projectNatureImages">
       <image
-            icon="$nl$/icons/full/ovr16/java_ovr.png"
+            icon="$nl$/icons/full/ovr16/java_ovr.svg"
             natureId="org.eclipse.jdt.core.javanature"
             id="org.eclipse.ui.javaProjectNatureImage">
       </image>
@@ -595,14 +702,14 @@
       </category>
       <view
             name="%packagesViewName"
-            icon="$nl$/icons/full/eview16/package.png"
+            icon="$nl$/icons/full/eview16/package.svg"
             category="org.eclipse.jdt.ui.java"
             class="org.eclipse.jdt.internal.ui.packageview.PackageExplorerPart"
             id="org.eclipse.jdt.ui.PackageExplorer">
       </view>
       <view
             name="%hierarchyViewName"
-            icon="$nl$/icons/full/eview16/class_hi.png"
+            icon="$nl$/icons/full/eview16/class_hi.svg"
             category="org.eclipse.jdt.ui.java"
             class="org.eclipse.jdt.internal.ui.typehierarchy.TypeHierarchyViewPart"
             id="org.eclipse.jdt.ui.TypeHierarchy">
@@ -616,7 +723,7 @@
       </category>
       <wizard
             name="%NewJavaProject.label"
-            icon="$nl$/icons/full/etool16/newjprj_wiz.png"
+            icon="$nl$/icons/full/etool16/newjprj_wiz.svg"
             category="org.eclipse.jdt.ui.java"
             class="org.eclipse.jdt.internal.ui.wizards.JavaProjectWizard"
             preferredPerspectives="org.eclipse.jdt.ui.JavaPerspective,org.eclipse.jdt.ui.JavaBrowsingPerspective,org.eclipse.jdt.ui.JavaHierarchyPerspective"
@@ -630,7 +737,7 @@
       </wizard>
       <wizard
             name="%NewJavaPackage.label"
-            icon="$nl$/icons/full/etool16/newpack_wiz.png"
+            icon="$nl$/icons/full/etool16/newpack_wiz.svg"
             category="org.eclipse.jdt.ui.java"
             class="org.eclipse.jdt.internal.ui.wizards.NewPackageCreationWizard"
             id="org.eclipse.jdt.ui.wizards.NewPackageCreationWizard">
@@ -641,7 +748,7 @@
       </wizard>
       <wizard
             name="%NewJavaClass.label"
-            icon="$nl$/icons/full/etool16/newclass_wiz.png"
+            icon="$nl$/icons/full/etool16/newclass_wiz.svg"
             category="org.eclipse.jdt.ui.java"
             id="org.eclipse.jdt.ui.wizards.NewClassCreationWizard">
          <class class="org.eclipse.jdt.internal.ui.wizards.NewClassCreationWizard">
@@ -654,7 +761,7 @@
       </wizard>
       <wizard
             name="%NewJavaInterface.label"
-            icon="$nl$/icons/full/etool16/newint_wiz.png"
+            icon="$nl$/icons/full/etool16/newint_wiz.svg"
             category="org.eclipse.jdt.ui.java"
             id="org.eclipse.jdt.ui.wizards.NewInterfaceCreationWizard">
          <class class="org.eclipse.jdt.internal.ui.wizards.NewInterfaceCreationWizard">
@@ -667,7 +774,7 @@
       </wizard>
       <wizard
             name="%NewSourceFolderCreationWizard.label"
-            icon="$nl$/icons/full/etool16/newpackfolder_wiz.png"
+            icon="$nl$/icons/full/etool16/newpackfolder_wiz.svg"
             category="org.eclipse.jdt.ui.java"
             class="org.eclipse.jdt.internal.ui.wizards.NewSourceFolderCreationWizard"
             id="org.eclipse.jdt.ui.wizards.NewSourceFolderCreationWizard">
@@ -678,7 +785,7 @@
       </wizard>
       <wizard
             name="%NewEnumType.label"
-            icon="$nl$/icons/full/etool16/newenum_wiz.png"
+            icon="$nl$/icons/full/etool16/newenum_wiz.svg"
             category="org.eclipse.jdt.ui.java"
             id="org.eclipse.jdt.ui.wizards.NewEnumCreationWizard">
          <class class="org.eclipse.jdt.internal.ui.wizards.NewEnumCreationWizard">
@@ -690,8 +797,21 @@
          <keywordReference id="org.eclipse.jdt.ui.wizards.java"/>
       </wizard>
       <wizard
+            name="%NewRecordType.label"
+            icon="$nl$/icons/full/etool16/newrecord_wiz.svg"
+            category="org.eclipse.jdt.ui.java"
+            id="org.eclipse.jdt.ui.wizards.NewRecordCreationWizard">
+         <class class="org.eclipse.jdt.internal.ui.wizards.NewRecordCreationWizard">
+            <parameter name="javatype" value="true"/>
+         </class>
+         <description>
+            %NewRecordType.description
+         </description>
+         <keywordReference id="org.eclipse.jdt.ui.wizards.java"/>
+      </wizard>
+      <wizard
             name="%NewAnnotationType.label"
-            icon="$nl$/icons/full/etool16/newannotation_wiz.png"
+            icon="$nl$/icons/full/etool16/newannotation_wiz.svg"
             category="org.eclipse.jdt.ui.java"
             id="org.eclipse.jdt.ui.wizards.NewAnnotationCreationWizard">
          <class class="org.eclipse.jdt.internal.ui.wizards.NewAnnotationCreationWizard">
@@ -704,7 +824,7 @@
       </wizard>
       <wizard
             name="%NewJavaWorkingSetWizard.label"
-            icon="$nl$/icons/full/etool16/newjworkingSet_wiz.png"
+            icon="$nl$/icons/full/etool16/newjworkingSet_wiz.svg"
             category="org.eclipse.jdt.ui.java"
             class="org.eclipse.jdt.internal.ui.wizards.NewJavaWorkingSetWizard"
             preferredPerspectives="org.eclipse.jdt.ui.JavaPerspective,org.eclipse.jdt.ui.JavaBrowsingPerspective,org.eclipse.jdt.ui.JavaHierarchyPerspective"
@@ -713,8 +833,8 @@
             %NewJavaWorkingSetWizard.description
          </description>
          <keywordReference id="org.eclipse.jdt.ui.wizards.java"/>
-      </wizard>      
-      
+      </wizard>
+
    </extension>
    <extension
          point="org.eclipse.ui.propertyPages">
@@ -727,18 +847,18 @@
          <enabledWhen>
 		     <adapt type="org.eclipse.core.resources.IProject">
 		          <test property="org.eclipse.core.resources.projectNature" value="org.eclipse.jdt.core.javanature"/>
-		     </adapt>         
+		     </adapt>
          </enabledWhen>
       </page>
 -->
       <page
-            name="%buildPathPageName"        
+            name="%buildPathPageName"
             class="org.eclipse.jdt.internal.ui.preferences.BuildPathsPropertyPage"
             id="org.eclipse.jdt.ui.propertyPages.BuildPathsPropertyPage">
          <enabledWhen>
 		     <adapt type="org.eclipse.core.resources.IProject">
 		          <test property="org.eclipse.core.resources.projectNature" value="org.eclipse.jdt.core.javanature"/>
-		     </adapt>         
+		     </adapt>
          </enabledWhen>
          <keywordReference id="org.eclipse.jdt.ui.buildpath"/>
       </page>
@@ -749,7 +869,7 @@
          <enabledWhen>
 		     <adapt type="org.eclipse.core.resources.IProject">
 		          <test property="org.eclipse.core.resources.projectNature" value="org.eclipse.jdt.core.javanature"/>
-		     </adapt>         
+		     </adapt>
          </enabledWhen>
          <keywordReference id="org.eclipse.jdt.ui.codestyle"/>
       </page>
@@ -761,7 +881,7 @@
          <enabledWhen>
 		     <adapt type="org.eclipse.core.resources.IProject">
 		          <test property="org.eclipse.core.resources.projectNature" value="org.eclipse.jdt.core.javanature"/>
-		     </adapt>         
+		     </adapt>
          </enabledWhen>
          <keywordReference id="org.eclipse.jdt.ui.organizeimports"/>
       </page>
@@ -773,7 +893,7 @@
          <enabledWhen>
 		     <adapt type="org.eclipse.core.resources.IProject">
 		          <test property="org.eclipse.core.resources.projectNature" value="org.eclipse.jdt.core.javanature"/>
-		     </adapt>         
+		     </adapt>
          </enabledWhen>
          <keywordReference id="org.eclipse.jdt.ui.formatter"/>
       </page>
@@ -785,7 +905,7 @@
          <enabledWhen>
 		     <adapt type="org.eclipse.core.resources.IProject">
 		          <test property="org.eclipse.core.resources.projectNature" value="org.eclipse.jdt.core.javanature"/>
-		     </adapt>         
+		     </adapt>
          </enabledWhen>
          <keywordReference id="org.eclipse.jdt.ui.cleanup"/>
       </page>
@@ -797,7 +917,7 @@
          <enabledWhen>
 		     <adapt type="org.eclipse.core.resources.IProject">
 		          <test property="org.eclipse.core.resources.projectNature" value="org.eclipse.jdt.core.javanature"/>
-		     </adapt>         
+		     </adapt>
          </enabledWhen>
          <keywordReference id="org.eclipse.jdt.ui.codetemplates"/>
       </page>
@@ -808,7 +928,7 @@
          <enabledWhen>
 		     <adapt type="org.eclipse.core.resources.IProject">
 		          <test property="org.eclipse.core.resources.projectNature" value="org.eclipse.jdt.core.javanature"/>
-		     </adapt>         
+		     </adapt>
          </enabledWhen>
           <keywordReference id="org.eclipse.jdt.ui.compliance"/>
       </page>
@@ -820,7 +940,7 @@
          <enabledWhen>
 		     <adapt type="org.eclipse.core.resources.IProject">
 		          <test property="org.eclipse.core.resources.projectNature" value="org.eclipse.jdt.core.javanature"/>
-		     </adapt>         
+		     </adapt>
          </enabledWhen>
          <keywordReference id="org.eclipse.jdt.ui.severities"/>
       </page>
@@ -832,7 +952,7 @@
          <enabledWhen>
 		     <adapt type="org.eclipse.core.resources.IProject">
 		          <test property="org.eclipse.core.resources.projectNature" value="org.eclipse.jdt.core.javanature"/>
-		     </adapt>         
+		     </adapt>
          </enabledWhen>
          <keywordReference id="org.eclipse.jdt.ui.javadocproblems"/>
       </page>
@@ -844,7 +964,7 @@
          <enabledWhen>
 		     <adapt type="org.eclipse.core.resources.IProject">
 		          <test property="org.eclipse.core.resources.projectNature" value="org.eclipse.jdt.core.javanature"/>
-		     </adapt>         
+		     </adapt>
          </enabledWhen>
          <keywordReference id="org.eclipse.jdt.ui.building"/>
       </page>
@@ -856,7 +976,7 @@
          <enabledWhen>
 		     <adapt type="org.eclipse.core.resources.IProject">
 		          <test property="org.eclipse.core.resources.projectNature" value="org.eclipse.jdt.core.javanature"/>
-		     </adapt>         
+		     </adapt>
          </enabledWhen>
          <keywordReference id="org.eclipse.jdt.ui.todo"/>-->
       </page>
@@ -911,7 +1031,7 @@
             </and>
          </enabledWhen>
       </page>
-      
+
       <page
             name="%editorPageName"
             class="org.eclipse.jdt.internal.ui.preferences.JavaEditorPropertyPage"
@@ -919,7 +1039,7 @@
          <enabledWhen>
 		     <adapt type="org.eclipse.core.resources.IProject">
 		          <test property="org.eclipse.core.resources.projectNature" value="org.eclipse.jdt.core.javanature"/>
-		     </adapt>         
+		     </adapt>
          </enabledWhen>
       </page>
       <page
@@ -930,11 +1050,22 @@
          <enabledWhen>
 		     <adapt type="org.eclipse.core.resources.IProject">
 		          <test property="org.eclipse.core.resources.projectNature" value="org.eclipse.jdt.core.javanature"/>
-		     </adapt>         
+		     </adapt>
          </enabledWhen>
          <keywordReference id="org.eclipse.jdt.ui.saveparticipant"/>
       </page>
-      
+
+      <page
+            name="%editorFoldingPage"
+            class="org.eclipse.jdt.internal.ui.preferences.FoldingPreferencePage"
+            category="org.eclipse.jdt.ui.propertyPages.JavaEditorPropertyPage"
+            id="org.eclipse.jdt.ui.propertyPages.FoldingPreferencePage">
+         <enabledWhen>
+		     <adapt type="org.eclipse.core.resources.IProject">
+		          <test property="org.eclipse.core.resources.projectNature" value="org.eclipse.jdt.core.javanature"/>
+		     </adapt>
+         </enabledWhen>
+      </page>
       <page
             name="%classpathContainerPageName"
             class="org.eclipse.jdt.internal.ui.preferences.ClasspathContainerPreferencePage"
@@ -967,31 +1098,31 @@
       <editor
             name="%CompilationUnitEditorName"
             default="true"
-            icon="$nl$/icons/full/obj16/jcu_obj.png"
+            icon="$nl$/icons/full/obj16/jcu_obj.svg"
             contributorClass="org.eclipse.jdt.internal.ui.javaeditor.CompilationUnitEditorActionContributor"
             class="org.eclipse.jdt.internal.ui.javaeditor.CompilationUnitEditor"
             symbolicFontName="org.eclipse.jdt.ui.editors.textfont"
             id="org.eclipse.jdt.ui.CompilationUnitEditor">
             <contentTypeBinding
                contentTypeId="org.eclipse.jdt.core.javaSource"
-            /> 
+            />
       </editor>
       <editor
             name="%ClassFileViewerName"
             default="true"
-            icon="$nl$/icons/full/obj16/classf_obj.png"
+            icon="$nl$/icons/full/obj16/classf_obj.svg"
             contributorClass="org.eclipse.jdt.internal.ui.javaeditor.ClassFileEditorActionContributor"
             class="org.eclipse.jdt.internal.ui.javaeditor.ClassFileEditor"
             symbolicFontName="org.eclipse.jdt.ui.editors.textfont"
             id="org.eclipse.jdt.ui.ClassFileEditor">
             <contentTypeBinding
                contentTypeId="org.eclipse.jdt.core.javaClass"
-            /> 
+            />
       </editor>
       <editor
             name="%ClassFileViewerName"
             default="false"
-            icon="$nl$/icons/full/obj16/classf_obj.png"
+            icon="$nl$/icons/full/obj16/classf_obj.svg"
             contributorClass="org.eclipse.jdt.internal.ui.javaeditor.ClassFileEditorActionContributor"
             class="org.eclipse.jdt.internal.ui.javaeditor.ClassFileEditor"
             symbolicFontName="org.eclipse.jdt.ui.editors.textfont"
@@ -1000,32 +1131,62 @@
       </editor>
       <editor
             name="%PropertiesFileEditorName"
-            icon="$nl$/icons/full/obj16/file_obj.png"
+            icon="$nl$/icons/full/obj16/file_obj.svg"
             contributorClass="org.eclipse.jdt.internal.ui.propertiesfileeditor.PropertiesFileEditorActionContributor"
             class="org.eclipse.jdt.internal.ui.propertiesfileeditor.PropertiesFileEditor"
             symbolicFontName="org.eclipse.jdt.ui.PropertiesFileEditor.textfont"
             id="org.eclipse.jdt.ui.PropertiesFileEditor">
             <contentTypeBinding
                contentTypeId="org.eclipse.jdt.core.javaProperties"
-            /> 
+            />
       </editor>
       <editor
             default="true"
             extensions="jardesc"
-            icon="$nl$/icons/full/obj16/jar_desc_obj.png"
+            icon="$nl$/icons/full/obj16/jar_desc_obj.svg"
             id="org.eclipse.jdt.ui.JARDescEditor"
             launcher="org.eclipse.jdt.internal.ui.jarpackager.OpenJarExportWizardEditorLauncher"
             name="%jarDescEditorName">
       </editor>
+      <editor
+            name="%ModuleInfoEditorName"
+            icon="$nl$/icons/full/obj16/jcu_obj.svg"
+            filenames="module-info.java"
+            class="org.eclipse.jdt.internal.ui.javaeditor.CompilationUnitEditor"
+            contributorClass="org.eclipse.jdt.internal.ui.javaeditor.CompilationUnitEditorActionContributor"
+            id="org.eclipse.jdt.ui.ModuleInfoEditor"
+            default="true"
+            symbolicFontName="org.eclipse.jdt.ui.editors.textfont">
+      </editor>
+      <editor
+            name="%ModuleInfoClassFileViewerName"
+            icon="$nl$/icons/full/obj16/classf_obj.svg"
+            filenames="module-info.class"
+            class="org.eclipse.jdt.internal.ui.javaeditor.ClassFileEditor"
+            contributorClass="org.eclipse.jdt.internal.ui.javaeditor.ClassFileEditorActionContributor"
+            id="org.eclipse.jdt.ui.ModuleInfoClassFileEditor"
+            default="true"
+            symbolicFontName="org.eclipse.jdt.ui.editors.textfont">
+      </editor>
+      <editor
+            name="%ModuleInfoClassFileViewerName"
+            icon="$nl$/icons/full/obj16/classf_obj.svg"
+            filenames="module-info.class without source"
+            class="org.eclipse.jdt.internal.ui.javaeditor.ClassFileEditor"
+            contributorClass="org.eclipse.jdt.internal.ui.javaeditor.ClassFileEditorActionContributor"
+            id="org.eclipse.jdt.ui.ModuleInfoClassFileEditorNoSource"
+            default="true"
+            symbolicFontName="org.eclipse.jdt.ui.editors.textfont">
+      </editor>
    </extension>
-   
+
       <extension
          point="org.eclipse.core.filebuffers.annotationModelCreation">
       <factory
             contentTypeId="org.eclipse.jdt.core.javaSource"
             class="org.eclipse.jdt.internal.ui.javaeditor.CompilationUnitDocumentProvider"/>
    </extension>
-   
+
    <extension
          point="org.eclipse.ui.themes">
         <themeElementCategory label="%javaPresentation.label" id="org.eclipse.jdt.ui.presentation"/>
@@ -1057,12 +1218,21 @@
          </description>
       </fontDefinition>
       <colorDefinition
-            label="%JavadocViewBackgroundColor.label"
+            label="%JavadocBackgroundColor.label"
             categoryId="org.eclipse.jdt.ui.presentation"
-            value="COLOR_INFO_BACKGROUND"
-            id="org.eclipse.jdt.ui.JavadocView.backgroundColor">
+            defaultsTo="org.eclipse.ui.workbench.INFORMATION_BACKGROUND"
+            id="org.eclipse.jdt.ui.Javadoc.backgroundColor">
          <description>
-            %JavadocViewBackgroundColor.description
+            %JavadocBackgroundColor.description
+         </description>
+      </colorDefinition>
+      <colorDefinition
+            label="%JavadocForegroundColor.label"
+            categoryId="org.eclipse.jdt.ui.presentation"
+            defaultsTo="org.eclipse.ui.workbench.INFORMATION_FOREGROUND"
+            id="org.eclipse.jdt.ui.Javadoc.foregroundColor">
+         <description>
+            %JavadocForegroundColor.description
          </description>
       </colorDefinition>
       <colorDefinition
@@ -1117,8 +1287,8 @@
          </description>
       </colorDefinition>
    </extension>
-   
-   
+
+
    <extension
          point="org.eclipse.ui.editors.annotationTypes">
       <type
@@ -1170,7 +1340,7 @@
 	  <specification
             annotationType="org.eclipse.jdt.ui.occurrences"
             label="%OccurrenceAnnotation.label"
-            icon="$nl$/icons/full/obj16/searchm_obj.png"
+            icon="$nl$/icons/full/obj16/searchm_obj.svg"
             textPreferenceKey="occurrenceIndication"
             textPreferenceValue="false"
             highlightPreferenceKey="occurrenceHighlighting"
@@ -1208,12 +1378,12 @@
             presentationLayer="4"
             textStylePreferenceKey="writeOccurrenceTextStyle"
             textStylePreferenceValue="NONE">
-	  </specification>	  
-	  
+	  </specification>
+
 	  <specification
             annotationType="org.eclipse.jdt.ui.overrideIndicator"
             label="%OverrideIndicator.label"
-            icon="$nl$/icons/full/ovr16/over_co.png"
+            icon="$nl$/icons/full/ovr16/over_co.svg"
 			annotationImageProvider ="org.eclipse.jdt.internal.ui.javaeditor.OverrideIndicatorImageProvider"
             textPreferenceKey="overrideIndicator"
             textPreferenceValue="false"
@@ -1263,7 +1433,7 @@
             verticalRulerPreferenceValue="false"
             includeOnPreferencePage="false"
             overviewRulerPreferenceKey="jdt.linked.focus.overviewruler">
-      </specification>      
+      </specification>
       <specification
             annotationType="org.eclipse.jdt.ui.link.slave"
             colorPreferenceValue="180,215,255"
@@ -1288,7 +1458,7 @@
             verticalRulerPreferenceValue="false"
             includeOnPreferencePage="false"
             overviewRulerPreferenceKey="jdt.linked.slave.overviewruler">
-      </specification>      
+      </specification>
       <specification
             annotationType="org.eclipse.jdt.ui.link.target"
             colorPreferenceValue="70,100,165"
@@ -1353,8 +1523,7 @@
                toolbarPath="org.eclipse.ui.edit.text.actionSet.presentation/Presentation"
                id="org.eclipse.jdt.ui.edit.text.java.toggleMarkOccurrences"
                definitionId="org.eclipse.jdt.ui.edit.text.java.toggleMarkOccurrences"
-               disabledIcon="$nl$/icons/full/dtool16/mark_occurrences.png"
-               icon="$nl$/icons/full/etool16/mark_occurrences.png"
+               icon="$nl$/icons/full/etool16/mark_occurrences.svg"
                helpContextId="org.eclipse.jdt.ui.toggle_mark_occurrences_action_context"
                label="%toggleMarkOccurrences.label"
                retarget="true"
@@ -1366,8 +1535,7 @@
                toolbarPath="org.eclipse.ui.edit.text.actionSet.presentation/Presentation"
                id="org.eclipse.jdt.ui.edit.text.java.toggleBreadcrumb"
                definitionId="org.eclipse.jdt.ui.edit.text.java.toggleBreadcrumb"
-               disabledIcon="$nl$/icons/full/dtool16/toggle_breadcrumb.png"
-               icon="$nl$/icons/full/etool16/toggle_breadcrumb.png"
+               icon="$nl$/icons/full/etool16/toggle_breadcrumb.svg"
                helpContextId="org.eclipse.jdt.ui.toggle_mini_browser_action_context"
                label="%toggleBreadcrumb.label"
                retarget="true"
@@ -1385,7 +1553,7 @@
             class="org.eclipse.jdt.internal.ui.javaeditor.JavaDocumentSetupParticipant">
       </participant>
    </extension>
-   
+
    <extension
          id="PropertiesFileDocumentSetupParticipant"
          name="%propertiesFileDocumentSetupParticipant"
@@ -1446,6 +1614,12 @@
 	        class="org.eclipse.jdt.internal.ui.javaeditor.JavaElementHyperlinkReturnTypeDetector"
             id="org.eclipse.jdt.internal.ui.javaeditor.JavaElementHyperlinkReturnTypeDetector"
             name="%JavaElementHyperlinkReturnTypeDetector"
+            targetId="org.eclipse.jdt.ui.javaCode">
+      </hyperlinkDetector>
+      <hyperlinkDetector
+	        class="org.eclipse.jdt.internal.ui.javaeditor.OpenCallHierarchyHyperlinkDetector"
+            id="org.eclipse.jdt.internal.ui.javaeditor.OpenCallHierarchyHyperlinkDetector"
+            name="%OpenCallHierarchyHyperlinkDetector"
             targetId="org.eclipse.jdt.ui.javaCode">
       </hyperlinkDetector>
       <hyperlinkDetector
@@ -1512,7 +1686,7 @@
             class="org.eclipse.jdt.internal.ui.preferences.NewJavaProjectPreferencePage"
             id="org.eclipse.jdt.ui.preferences.BuildPathPreferencePage">
             <keywordReference id="org.eclipse.jdt.ui.buildpathoptions"/>
-      </page>      
+      </page>
       <page
             name="%classPathVarPrefName"
             category="org.eclipse.jdt.ui.preferences.BuildPathPreferencePage"
@@ -1526,7 +1700,7 @@
             class="org.eclipse.jdt.internal.ui.preferences.UserLibraryPreferencePage"
             id="org.eclipse.jdt.ui.preferences.UserLibraryPreferencePage">
             <keywordReference id="org.eclipse.jdt.ui.userlibs"/>
-      </page>      
+      </page>
       <page
             name="%editorPrefName"
             category="org.eclipse.jdt.ui.preferences.JavaBasePreferencePage"
@@ -1541,7 +1715,14 @@
             id="org.eclipse.jdt.ui.preferences.PropertiesFileEditorPreferencePage">
             <keywordReference id="org.eclipse.jdt.ui.propertieseditor"/>
       </page>
-      
+      <page
+            name="%launchingPrefName"
+            category="org.eclipse.jdt.ui.preferences.JavaBasePreferencePage"
+            class="org.eclipse.jdt.internal.ui.preferences.LaunchingPreferencePage"
+            id="org.eclipse.jdt.ui.preferences.LaunchingPreferencePage">
+            <keywordReference id="org.eclipse.jdt.ui.launching"/>
+      </page>
+
       <page
             name="%compliancePrefName"
             category="org.eclipse.jdt.ui.preferences.JavaBasePreferencePage"
@@ -1662,8 +1843,15 @@
             id="org.eclipse.jdt.ui.preferences.MembersOrderPreferencePage">
          <keywordReference id="org.eclipse.jdt.ui.sortorder"/>
       </page>
+      <page
+            name="%editorCodeMiningPageName"
+            category="org.eclipse.jdt.ui.preferences.JavaEditorPreferencePage"
+            class="org.eclipse.jdt.internal.ui.preferences.JavaEditorCodeMiningPreferencePage"
+            id="org.eclipse.jdt.ui.preferences.JavaEditorCodeMiningPreferencePage">
+            <keywordReference id="org.eclipse.jdt.ui.codemining"/>
+      </page>
    </extension>
-   
+
    <extension
    		point="org.eclipse.ui.keywords">
       <keyword
@@ -1683,7 +1871,7 @@
             id="org.eclipse.jdt.ui.buildpathoptions"/>
       <keyword
             label="%preferenceKeywords.buildpath"
-            id="org.eclipse.jdt.ui.buildpath"/>      
+            id="org.eclipse.jdt.ui.buildpath"/>
       <keyword
             label="%preferenceKeywords.cpvars"
             id="org.eclipse.jdt.ui.cpvars"/>
@@ -1698,46 +1886,49 @@
             id="org.eclipse.jdt.ui.codetemplates"/>
       <keyword
             label="%preferenceKeywords.formatter"
-            id="org.eclipse.jdt.ui.formatter"/>  
+            id="org.eclipse.jdt.ui.formatter"/>
       <keyword
             label="%preferenceKeywords.cleanup"
-            id="org.eclipse.jdt.ui.cleanup"/>     
+            id="org.eclipse.jdt.ui.cleanup"/>
       <keyword
             label="%preferenceKeywords.organizeimports"
             id="org.eclipse.jdt.ui.organizeimports"/>
       <keyword
             label="%preferenceKeywords.compliance"
-            id="org.eclipse.jdt.ui.compliance"/>      
+            id="org.eclipse.jdt.ui.compliance"/>
       <keyword
             label="%preferenceKeywords.building"
             id="org.eclipse.jdt.ui.building"/>
       <keyword
             label="%preferenceKeywords.severities"
-            id="org.eclipse.jdt.ui.severities"/>      
+            id="org.eclipse.jdt.ui.severities"/>
       <keyword
             label="%preferenceKeywords.javadocproblems"
-            id="org.eclipse.jdt.ui.javadocproblems"/>   
+            id="org.eclipse.jdt.ui.javadocproblems"/>
       <keyword
             label="%preferenceKeywords.todo"
-            id="org.eclipse.jdt.ui.todo"/>            
+            id="org.eclipse.jdt.ui.todo"/>
       <keyword
             label="%preferenceKeywords.javaeditor"
-            id="org.eclipse.jdt.ui.javaeditor"/>      
+            id="org.eclipse.jdt.ui.javaeditor"/>
       <keyword
             label="%preferenceKeywords.contentassist"
-            id="org.eclipse.jdt.ui.contentassist"/>   
+            id="org.eclipse.jdt.ui.contentassist"/>
       <keyword
             label="%preferenceKeywords.hover"
             id="org.eclipse.jdt.ui.hover"/>
       <keyword
             label="%preferenceKeywords.syntaxcoloring"
-            id="org.eclipse.jdt.ui.syntaxcoloring"/>   
+            id="org.eclipse.jdt.ui.syntaxcoloring"/>
       <keyword
             label="%preferenceKeywords.templates"
             id="org.eclipse.jdt.ui.templates"/>
       <keyword
             label="%preferenceKeywords.propertieseditor"
             id="org.eclipse.jdt.ui.propertieseditor"/>
+      <keyword
+            label="%preferenceKeywords.launching"
+            id="org.eclipse.jdt.ui.launching"/>
       <keyword
             label="%preferenceKeywords.folding"
             id="org.eclipse.jdt.ui.folding"/>
@@ -1753,14 +1944,16 @@
      <keyword
             label="%preferenceKeywords.classpathcontainer"
             id="org.eclipse.jdt.ui.classpathcontainer"/>
-            
      <keyword
             label="%preferenceKeywords.wizards.java"
             id="org.eclipse.jdt.ui.wizards.java"/>
      <keyword
             label="%preferenceKeywords.jarpackager"
             id="org.eclipse.jdt.ui.jarpackager"/>
-   </extension>  
+     <keyword
+            label="%preferenceKeywords.codemining"
+            id="org.eclipse.jdt.ui.codemining"/>
+   </extension>
 <!-- =========================================================================== -->
 <!-- Work in Progress                                                            -->
 <!-- =========================================================================== -->
@@ -1789,15 +1982,14 @@
                id="org.eclipse.jdt.ui.actions.NewTypeDropDown"
                toolbarPath="Normal/JavaWizards"
                class="org.eclipse.jdt.internal.ui.wizards.NewTypeDropDownAction"
-               disabledIcon="$nl$/icons/full/dtool16/newclass_wiz.png"
-               icon="$nl$/icons/full/etool16/newclass_wiz.png"
+               icon="$nl$/icons/full/etool16/newclass_wiz.svg"
                label="%OpenClassWizardAction.label"
                style="pulldown"
                tooltip="%OpenClassWizardAction.tooltip">
          </action>
          <action
                label="%OpenPackageWizardAction.label"
-               icon="$nl$/icons/full/etool16/newpack_wiz.png"
+               icon="$nl$/icons/full/etool16/newpack_wiz.svg"
                tooltip="%OpenPackageWizardAction.tooltip"
                class="org.eclipse.jdt.internal.ui.wizards.OpenPackageWizardToolbarAction"
                toolbarPath="Normal/JavaWizards"
@@ -1805,7 +1997,7 @@
          </action>
          <action
                label="%OpenProjectWizardAction.label"
-               icon="$nl$/icons/full/etool16/newjprj_wiz.png"
+               icon="$nl$/icons/full/etool16/newjprj_wiz.svg"
                tooltip="%OpenProjectWizardAction.tooltip"
                class="org.eclipse.jdt.internal.ui.wizards.OpenJavaProjectWizardToolbarAction"
                toolbarPath="Normal/JavaWizards"
@@ -1822,7 +2014,7 @@
          </hiddenToolBarItem>
       </perspectiveExtension>
    </extension>
-   
+
 <!-- =========================================================================== -->
 <!-- Java Search Page                                                            -->
 <!-- =========================================================================== -->
@@ -1832,14 +2024,14 @@
             showScopeSection="true"
             canSearchEnclosingProjects="true"
             label="%JavaSearchPage.label"
-            icon="$nl$/icons/full/obj16/jsearch_obj.png"
+            icon="$nl$/icons/full/obj16/jsearch_obj.svg"
             extensions="java:90, jav:90"
             class="org.eclipse.jdt.internal.ui.search.JavaSearchPage"
             sizeHint="460,160"
             id="org.eclipse.jdt.ui.JavaSearchPage">
       </page>
    </extension>
-   
+
    <extension
     	id="JavaSearchResultPage"
         point="org.eclipse.search.searchResultViewPages">
@@ -1879,10 +2071,10 @@
 			helpContextId="org.eclipse.jdt.ui.refactoring.references_in_binary"
 			class="org.eclipse.jdt.internal.ui.search.JavaSearchResultPage">
 		</viewPage>
-   </extension>   
-   
-   
-  
+   </extension>
+
+
+
 <!-- =========================================================================== -->
 <!-- Java Compare                                                                -->
 <!-- =========================================================================== -->
@@ -1907,7 +2099,7 @@
          </description>
       </fontDefinition>
    </extension>
-   
+
    <extension
          point="org.eclipse.ui.popupMenus">
       <objectContribution
@@ -2083,7 +2275,7 @@
             pattern="*.class">
       </filter>
    </extension>
-   
+
 <!-- =========================================================================== -->
 <!-- Export wizard category                                                      -->
 <!-- =========================================================================== -->
@@ -2094,7 +2286,7 @@
 	     id="org.eclipse.jdt.ui.Java">
 	  </category>
    </extension>
-   
+
 <!-- =========================================================================== -->
 <!-- JAR Packager                                                                -->
 <!-- =========================================================================== -->
@@ -2102,7 +2294,7 @@
          point="org.eclipse.ui.exportWizards">
       <wizard
             name="%jarExportWizard.label"
-            icon="$nl$/icons/full/etool16/exportjar_wiz.png"
+            icon="$nl$/icons/full/etool16/exportjar_wiz.svg"
             class="org.eclipse.jdt.internal.ui.jarpackager.JarPackageWizard"
             category="org.eclipse.jdt.ui.Java"
             id="org.eclipse.jdt.internal.ui.jarpackager.JarPackageWizard">
@@ -2116,7 +2308,7 @@
       </wizard>
       <wizard
             name="%fatJarExportWizard.label"
-            icon="$nl$/icons/full/etool16/exportrunnablejar_wiz.png"
+            icon="$nl$/icons/full/etool16/exportrunnablejar_wiz.svg"
             class="org.eclipse.jdt.internal.ui.jarpackagerfat.FatJarPackageWizard"
             category="org.eclipse.jdt.ui.Java"
             id="org.eclipse.jdt.internal.ui.fatjarpackager.JarPackageWizard">
@@ -2153,7 +2345,7 @@
 <!-- Change to necessary NLS -->
       <wizard
             name="%JavadocWizard.name"
-            icon="$nl$/icons/full/etool16/javadoc.png"
+            icon="$nl$/icons/full/etool16/javadoc.svg"
             class="org.eclipse.jdt.internal.ui.javadocexport.JavadocWizard"
             category="org.eclipse.jdt.ui.Java"
             id="org.eclipse.jdt.internal.ui.javadocexport.JavadocWizard">
@@ -2192,7 +2384,7 @@
             id="org.eclipse.jdt.ui.javadocexport.JavadocConsoleLineTracker">
       </consoleLineTracker>
    </extension>
-   
+
 <!-- =========================================================================== -->
 <!-- Java Browsing 																 -->
 <!-- =========================================================================== -->
@@ -2204,28 +2396,28 @@
       </category>
       <view
             name="%Browsing.projectsViewName"
-            icon="$nl$/icons/full/eview16/projects.png"
+            icon="$nl$/icons/full/eview16/projects.svg"
             category="org.eclipse.jdt.ui.java.browsing"
             class="org.eclipse.jdt.internal.ui.browsing.ProjectsView"
             id="org.eclipse.jdt.ui.ProjectsView">
       </view>
       <view
             name="%Browsing.packagesViewName"
-            icon="$nl$/icons/full/eview16/packages.png"
+            icon="$nl$/icons/full/eview16/packages.svg"
             category="org.eclipse.jdt.ui.java.browsing"
             class="org.eclipse.jdt.internal.ui.browsing.PackagesView"
             id="org.eclipse.jdt.ui.PackagesView">
       </view>
       <view
             name="%Browsing.typesViewName"
-            icon="$nl$/icons/full/eview16/types.png"
+            icon="$nl$/icons/full/eview16/types.svg"
             category="org.eclipse.jdt.ui.java.browsing"
             class="org.eclipse.jdt.internal.ui.browsing.TypesView"
             id="org.eclipse.jdt.ui.TypesView">
       </view>
       <view
             name="%Browsing.membersViewName"
-            icon="$nl$/icons/full/eview16/members.png"
+            icon="$nl$/icons/full/eview16/members.svg"
             category="org.eclipse.jdt.ui.java.browsing"
             class="org.eclipse.jdt.internal.ui.browsing.MembersView"
             id="org.eclipse.jdt.ui.MembersView">
@@ -2255,7 +2447,7 @@
                toolbarPath="org.eclipse.search.searchActionSet/Search"
                class="org.eclipse.jdt.internal.ui.actions.OpenTypeAction"
                definitionId="org.eclipse.jdt.ui.navigate.open.type"
-               icon="$nl$/icons/full/etool16/opentype.png"
+               icon="$nl$/icons/full/etool16/opentype.svg"
                helpContextId="org.eclipse.jdt.ui.open_type_action"
                label="%OpenTypeAction.label"
                menubarPath="navigate/open.ext2"
@@ -2275,7 +2467,7 @@
                label="%GenerateJavadocAction.label"
                helpContextId="org.eclipse.jdt.ui.generate_javadoc_action"
                class="org.eclipse.jdt.internal.ui.actions.GenerateJavadocAction"
-               icon="$nl$/icons/full/etool16/javadoc.png"
+               icon="$nl$/icons/full/etool16/javadoc.svg"
                menubarPath="project/additions"
                id="exportJavadoc">
          </action>
@@ -2320,7 +2512,7 @@
          </part>
       </actionSetPartAssociation>
    </extension>
-   
+
 <!-- with an A_                                                                -->
 <!-- the open action set is contributed before the CodeActionSet we prefix it  -->
 <!-- Action sets are contributed after they have been sorted. To enfore that   -->
@@ -2402,6 +2594,12 @@
          <part
                id="org.eclipse.jdt.ui.SourceView">
          </part>
+         <part
+               id="org.eclipse.jdt.ui.ModuleInfoEditor">
+         </part>
+         <part
+               id="org.eclipse.jdt.ui.ModuleInfoClassFileEditor">
+         </part>
       </actionSetPartAssociation>
    </extension>
 <!-- End Java Open action contributions  -->
@@ -2418,9 +2616,18 @@
                label="%CopyQualifiedName.label"
                retarget="true"
                menubarPath="edit/copy"
-               icon="$nl$/icons/full/elcl16/cpyqual_menu.png"
+               icon="$nl$/icons/full/elcl16/cpyqual_menu.svg"
                id="org.eclipse.jdt.ui.actions.CopyQualifiedName">
          </action>
+         <action
+               definitionId="org.eclipse.jdt.ui.edit.text.java.raw.paste"
+               label="%RawPaste.label"
+               retarget="true"
+               menubarPath="edit/paste"
+               icon="$nl$/icons/full/elcl16/cpyqual_menu.svg"
+               id="org.eclipse.jdt.ui.actions.RawPaste">
+         </action>
+
 <!-- =========================================================================== -->
 <!-- Navigate Menu                                                               -->
 <!-- =========================================================================== -->
@@ -2479,7 +2686,7 @@
             <separator name="typeGroup3"/>
             <separator name="scriptGroup"/>
          </menu>
-         
+
 <!-- reorg group  -->
          <action
                definitionId="org.eclipse.jdt.ui.edit.text.java.move.element"
@@ -2495,8 +2702,8 @@
                menubarPath="org.eclipse.jdt.ui.refactoring.menu/reorgGroup"
                id="org.eclipse.jdt.ui.actions.Rename">
          </action>
-         
-<!-- coding group  -->         
+
+<!-- coding group  -->
          <action
                definitionId="org.eclipse.jdt.ui.edit.text.java.inline"
                label="%Refactoring.inlineAction.label"
@@ -2532,7 +2739,7 @@
                menubarPath="org.eclipse.jdt.ui.refactoring.menu/codingGroup"
                id="org.eclipse.jdt.ui.actions.ModifyParameters">
          </action>
-         
+
 <!-- reorg group 2 -->
          <action
                definitionId="org.eclipse.jdt.ui.edit.text.java.move.inner.to.top.level"
@@ -2554,24 +2761,24 @@
                retarget="true"
                menubarPath="org.eclipse.jdt.ui.refactoring.menu/reorgGroup2"
                id="org.eclipse.jdt.ui.actions.ConvertLocalToField">
-         </action>    
-         
-         
-         
-<!-- type group  -->
-         <action
-               definitionId="org.eclipse.jdt.ui.edit.text.java.pull.up"
-               label="%Refactoring.pullUpAction.label"
-               retarget="true"
-               menubarPath="org.eclipse.jdt.ui.refactoring.menu/typeGroup"
-               id="org.eclipse.jdt.ui.actions.PullUp">
          </action>
+
+
+
+<!-- type group  -->
          <action
                definitionId="org.eclipse.jdt.ui.edit.text.java.push.down"
                label="%Refactoring.pushDownAction.label"
                retarget="true"
                menubarPath="org.eclipse.jdt.ui.refactoring.menu/typeGroup"
                id="org.eclipse.jdt.ui.actions.PushDown">
+         </action>
+         <action
+               definitionId="org.eclipse.jdt.ui.edit.text.java.pull.up"
+               label="%Refactoring.pullUpAction.label"
+               retarget="true"
+               menubarPath="org.eclipse.jdt.ui.refactoring.menu/typeGroup"
+               id="org.eclipse.jdt.ui.actions.PullUp">
          </action>
          <action
                definitionId="org.eclipse.jdt.ui.edit.text.java.use.supertype"
@@ -2581,22 +2788,22 @@
                id="org.eclipse.jdt.ui.actions.UseSupertype">
          </action>
          <action
-               definitionId="org.eclipse.jdt.ui.edit.text.java.extract.interface"
-               label="%Refactoring.extractInterfaceAction.label"
-               retarget="true"
-               menubarPath="org.eclipse.jdt.ui.refactoring.menu/typeGroup"
-               id="org.eclipse.jdt.ui.actions.ExtractInterface">
-         </action>
-         <action
                definitionId="org.eclipse.jdt.ui.edit.text.java.extract.superclass"
                label="%Refactoring.extractSupertypeAction.label"
                retarget="true"
                menubarPath="org.eclipse.jdt.ui.refactoring.menu/typeGroup"
                id="org.eclipse.jdt.ui.actions.ExtractSuperclass">
          </action>
-         
+         <action
+               definitionId="org.eclipse.jdt.ui.edit.text.java.extract.interface"
+               label="%Refactoring.extractInterfaceAction.label"
+               retarget="true"
+               menubarPath="org.eclipse.jdt.ui.refactoring.menu/typeGroup"
+               id="org.eclipse.jdt.ui.actions.ExtractInterface">
+         </action>
+
 <!-- coding group 2  -->
-<!--         
+<!--
          <action
                definitionId="org.eclipse.jdt.ui.edit.text.java.replace.invocations"
                label="%Refactoring.replaceInvocationsAction.label"
@@ -2633,7 +2840,14 @@
                menubarPath="org.eclipse.jdt.ui.refactoring.menu/codingGroup2"
                id="org.eclipse.jdt.ui.actions.IntroduceIndirection">
          </action>
-         
+          <action
+               definitionId="org.eclipse.jdt.ui.edit.text.java.make.static"
+               label="%Refactoring.makeStaticAction.label"
+               retarget="true"
+               menubarPath="org.eclipse.jdt.ui.refactoring.menu/codingGroup2"
+               id="org.eclipse.jdt.ui.actions.makeStatic">
+         </action>
+
 <!-- type group 2 -->
          <action
                definitionId="org.eclipse.jdt.ui.edit.text.java.introduce.parameter.object"
@@ -2648,7 +2862,7 @@
                retarget="true"
                menubarPath="org.eclipse.jdt.ui.refactoring.menu/typeGroup2"
                id="org.eclipse.jdt.ui.actions.ExtractClass">
-         </action>  
+         </action>
 
 <!-- type group 3 -->
          <action
@@ -2672,7 +2886,7 @@
               definitionId="org.eclipse.ltk.ui.refactor.show.refactoring.history"
               id="org.eclipse.ltk.ui.actions.ShowRefactoringHistory"
               label="%Refactoring.showHistory.label"
-              menubarPath="org.eclipse.jdt.ui.refactoring.menu/scriptGroup"/>         
+              menubarPath="org.eclipse.jdt.ui.refactoring.menu/scriptGroup"/>
         <action
                class="org.eclipse.jdt.internal.ui.refactoring.actions.ApplyRefactoringScriptAction"
                definitionId="org.eclipse.ltk.ui.refactor.apply.refactoring.script"
@@ -2691,7 +2905,7 @@
               id="org.eclipse.jdt.ui.actions.MigrateJarFile"
               label="%Refactoring.migrateJar.label"
               menubarPath="org.eclipse.jdt.ui.refactoring.menu/scriptGroup"/>
-         
+
 <!-- =========================================================================== -->
 <!-- Source Menu                                                                 -->
 <!-- =========================================================================== -->
@@ -2761,18 +2975,18 @@
                id="org.eclipse.jdt.ui.actions.GenerateConstructorUsingFields">
          </action>
          <action
-               definitionId="org.eclipse.jdt.ui.edit.text.java.generate.hashcode.equals"
-               label="%GenerateHashCodeEqualsAction.label"
-               retarget="true"
-               menubarPath="org.eclipse.jdt.ui.source.menu/generateGroup"
-               id="org.eclipse.jdt.ui.actions.GenerateHashCodeEquals">
-         </action>
-         <action
                definitionId="org.eclipse.jdt.ui.edit.text.java.generate.tostring"
                label="%GenerateToStringAction.label"
                retarget="true"
                menubarPath="org.eclipse.jdt.ui.source.menu/generateGroup"
                id="org.eclipse.jdt.ui.actions.GenerateToString">
+         </action>
+         <action
+               definitionId="org.eclipse.jdt.ui.edit.text.java.generate.hashcode.equals"
+               label="%GenerateHashCodeEqualsAction.label"
+               retarget="true"
+               menubarPath="org.eclipse.jdt.ui.source.menu/generateGroup"
+               id="org.eclipse.jdt.ui.actions.GenerateHashCodeEquals">
          </action>
          <action
                definitionId="org.eclipse.jdt.ui.edit.text.java.create.delegate.methods"
@@ -2895,6 +3109,13 @@
                id="org.eclipse.jdt.ui.actions.AddBlockComment">
          </action>
          <action
+               definitionId="org.eclipse.jdt.ui.edit.text.java.add.textblock"
+               label="%AddTextBlockAction.label"
+               retarget="true"
+               menubarPath="org.eclipse.jdt.ui.source.menu/editGroup"
+               id="org.eclipse.jdt.ui.actions.AddTextBlock">
+         </action>
+         <action
                definitionId="org.eclipse.jdt.ui.edit.text.java.toggle.comment"
                label="%ToggleCommentAction.label"
                retarget="true"
@@ -2931,6 +3152,12 @@
          <part
                id="org.eclipse.jdt.ui.MembersView">
          </part>
+         <part
+               id="org.eclipse.jdt.ui.ModuleInfoEditor">
+         </part>
+         <part
+               id="org.eclipse.jdt.ui.ModuleInfoClassFileEditor">
+         </part>
       </actionSetPartAssociation>
    </extension>
 <!-- Begin Java Search action set -->
@@ -2961,7 +3188,7 @@
 <!-- dialog group  -->
          <action
                label="%openJavaSearchPageAction.label"
-               icon="$nl$/icons/full/obj16/jsearch_obj.png"
+               icon="$nl$/icons/full/obj16/jsearch_obj.svg"
                helpContextId="org.eclipse.jdt.ui.java_search_action_context"
                class="org.eclipse.jdt.internal.ui.search.OpenJavaSearchPageAction"
                menubarPath="org.eclipse.search.menu/dialogGroup"
@@ -3013,7 +3240,7 @@
                label="%BreakContinueTargetOccurrences.label"
                retarget="true"
                id="org.eclipse.jdt.ui.actions.BreakContinueTargetOccurrences">
-         </action>         
+         </action>
          <action
                definitionId="org.eclipse.jdt.ui.edit.text.java.search.write.access.in.working.set"
                label="%InWorkingSet.label"
@@ -3231,6 +3458,12 @@
          <part
                id="org.eclipse.search.SearchResultView">
          </part>
+         <part
+               id="org.eclipse.jdt.ui.ModuleInfoEditor">
+         </part>
+         <part
+               id="org.eclipse.jdt.ui.ModuleInfoClassFileEditor">
+         </part>
       </actionSetPartAssociation>
    </extension>
 <!-- End Java contributions for Search view -->
@@ -3244,6 +3477,12 @@
          <part
                id="org.eclipse.jdt.ui.ClassFileEditor">
          </part>
+         <part
+               id="org.eclipse.jdt.ui.ModuleInfoEditor">
+         </part>
+         <part
+               id="org.eclipse.jdt.ui.ModuleInfoClassFileEditor">
+         </part>
       </actionSetPartAssociation>
       <actionSetPartAssociation
             targetID="org.eclipse.ui.edit.text.actionSet.presentation">
@@ -3255,6 +3494,12 @@
          </part>
          <part
                id="org.eclipse.jdt.ui.PropertiesFileEditor">
+         </part>
+         <part
+               id="org.eclipse.jdt.ui.ModuleInfoEditor">
+         </part>
+         <part
+               id="org.eclipse.jdt.ui.ModuleInfoClassFileEditor">
          </part>
       </actionSetPartAssociation>
    </extension>
@@ -3354,7 +3599,7 @@
             pageClass="org.eclipse.jdt.internal.ui.workingsets.JavaWorkingSetPage"
             updaterClass="org.eclipse.jdt.internal.ui.workingsets.JavaWorkingSetUpdater"
             elementAdapterClass="org.eclipse.jdt.internal.ui.workingsets.JavaWorkingSetElementAdapter"
-            icon="$nl$/icons/full/obj16/jworkingSet_obj.png"
+            icon="$nl$/icons/full/obj16/jworkingSet_obj.svg"
             id="org.eclipse.jdt.ui.JavaWorkingSetPage">
       </workingSet>
    </extension>
@@ -3365,9 +3610,21 @@
       <workingSet
             name="%OthersWorkingSetWizardPage.name"
             description="%OthersWorkingSetWizardPage.description"
-            icon="$nl$/icons/full/obj16/jworkingSet_obj.png"
+            icon="$nl$/icons/full/obj16/jworkingSet_obj.svg"
             updaterClass="org.eclipse.jdt.internal.ui.workingsets.OthersWorkingSetUpdater"
             id="org.eclipse.jdt.internal.ui.OthersWorkingSet">
+      </workingSet>
+   </extension>
+<!-- =========================================================================== -->
+<!-- Main and Test Sources Working Sets                                    -->
+<!-- =========================================================================== -->
+   <extension point="org.eclipse.ui.workingSets">
+      <workingSet
+            name="%DynamicSourcesWorkingSetWizardPage.name"
+            description="%DynamicSourcesWorkingSetWizardPage.description"
+            icon="$nl$/icons/full/obj16/jworkingSet_obj.svg"
+            updaterClass="org.eclipse.jdt.internal.ui.workingsets.DynamicSourcesWorkingSetUpdater"
+            id="org.eclipse.jdt.internal.ui.DynamicSourcesWorkingSet">
       </workingSet>
    </extension>
 <!-- =========================================================================== -->
@@ -3415,6 +3672,12 @@
             id="org.eclipse.jdt.ui.category.refactoring">
       </category>
 <!-- edit -->
+      <command
+            name="%ActionDefinition.raw.paste.name"
+            description="%ActionDefinition.raw.paste.description"
+            categoryId="org.eclipse.ui.category.edit"
+            id="org.eclipse.jdt.ui.edit.text.java.raw.paste">
+      </command>
       <command
             name="%ActionDefinition.selectEnclosing.name"
             description="%ActionDefinition.selectEnclosing.description"
@@ -3567,6 +3830,12 @@
             id="org.eclipse.jdt.ui.edit.text.java.surround.with.try.multicatch">
       </command>
       <command
+            name="%ActionDefinition.surroundWith.tryWithResources.name"
+            description="%ActionDefinition.surroundWith.tryWithResources.description"
+            categoryId="org.eclipse.jdt.ui.category.source"
+            id="org.eclipse.jdt.ui.edit.text.java.surround.with.try.with.resources">
+      </command>
+      <command
             name="%ActionDefinition.cleanUp.name"
             description="%ActionDefinition.cleanUp.description"
             categoryId="org.eclipse.jdt.ui.category.source"
@@ -3601,6 +3870,12 @@
             description="%ActionDefinition.removeBlockComment.description"
             categoryId="org.eclipse.jdt.ui.category.source"
             id="org.eclipse.jdt.ui.edit.text.java.remove.block.comment">
+      </command>
+      <command
+            name="%ActionDefinition.addTextBlock.name"
+            description="%ActionDefinition.addTextBlock.description"
+            categoryId="org.eclipse.jdt.ui.category.source"
+            id="org.eclipse.jdt.ui.edit.text.java.add.textblock">
       </command>
       <command
             name="%ActionDefinition.indent.name"
@@ -3640,6 +3915,12 @@
             id="org.eclipse.jdt.ui.correction.assignToLocal.assist">
       </command>
       <command
+            name="%ActionDefinition.corrections.assignInTryWithResources.name"
+            description="%ActionDefinition.corrections.assignInTryWithResources.description"
+            categoryId="org.eclipse.jdt.ui.category.source"
+            id="org.eclipse.jdt.ui.correction.assignInTryWithResources.assist">
+      </command>
+      <command
             name="%ActionDefinition.corrections.assignToField.name"
             description="%ActionDefinition.corrections.assignToField.description"
             categoryId="org.eclipse.jdt.ui.category.source"
@@ -3662,7 +3943,7 @@
             description="%ActionDefinition.corrections.addBlock.description"
             categoryId="org.eclipse.jdt.ui.category.source"
             id="org.eclipse.jdt.ui.correction.addBlock.assist">
-      </command> 
+      </command>
       <command
             name="%ActionDefinition.corrections.addThrowsDecl.name"
             description="%ActionDefinition.corrections.addThrowsDecl.description"
@@ -3758,7 +4039,7 @@
             description="%ActionDefinition.corrections.encapsulateField.description"
             categoryId="org.eclipse.jdt.ui.category.source"
             id="org.eclipse.jdt.ui.correction.encapsulateField.assist">
-      </command>  
+      </command>
       <command
             name="%ActionDefinition.surroundWith.quickMenu.name"
             description="%ActionDefinition.surroundWith.quickMenu.description"
@@ -3781,7 +4062,7 @@
             description="%PerspectiveCommand.javaTypeHierarchy.description"
             categoryId="org.eclipse.ui.category.perspectives"
             id="org.eclipse.jdt.ui.JavaHierarchyPerspective" />
-            
+
 <!-- refactoring -->
       <command
             name="%ActionDefinition.refactorQuickMenu.name"
@@ -3890,7 +4171,7 @@
             description="%ActionDefinition.extractClass.description"
             categoryId="org.eclipse.jdt.ui.category.refactoring"
             id="org.eclipse.jdt.ui.edit.text.java.extract.class">
-      </command>      
+      </command>
       <command
             name="%ActionDefinition.replaceInvocations.name"
             description="%ActionDefinition.replaceInvocations.description"
@@ -3902,6 +4183,12 @@
             description="%ActionDefinition.introduceIndirection.description"
             categoryId="org.eclipse.jdt.ui.category.refactoring"
             id="org.eclipse.jdt.ui.edit.text.java.introduce.indirection">
+      </command>
+       <command
+            name="%ActionDefinition.makeStatic.name"
+            description="%ActionDefinition.makeStatic.description"
+            categoryId="org.eclipse.jdt.ui.category.refactoring"
+            id="org.eclipse.jdt.ui.edit.text.java.make.static">
       </command>
       <command
             name="%ActionDefinition.introduceParameter.name"
@@ -3950,7 +4237,7 @@
             description="%ActionDefinition.openRefactoringHistory.description"
             id="org.eclipse.ltk.ui.refactor.show.refactoring.history"
             name="%ActionDefinition.openRefactoringHistory.name">
-       </command>      
+       </command>
       <command
             categoryId="org.eclipse.jdt.ui.category.refactoring"
             description="%ActionDefinition.migrate.description"
@@ -3987,7 +4274,7 @@
             description="%ActionDefinition.gotoBreadcrumb.description"
             categoryId="org.eclipse.ui.category.navigate"
             id="org.eclipse.jdt.ui.edit.text.java.gotoBreadcrumb">
-      </command>      
+      </command>
       <command
             name="%ActionDefinition.open.hierarchy.name"
             description="%ActionDefinition.open.hierarchy.description"
@@ -4048,7 +4335,7 @@
             categoryId="org.eclipse.ui.category.navigate"
             id="org.eclipse.jdt.ui.edit.text.java.open.call.hierarchy">
       </command>
-      
+
       <command
             name="%ActionDefinition.gotoPackage.name"
             description="%ActionDefinition.gotoPackage.description"
@@ -4061,7 +4348,7 @@
             categoryId="org.eclipse.ui.category.navigate"
             id="org.eclipse.jdt.ui.navigate.gototype">
       </command>
-      
+
 <!-- project -->
       <command
             name="%ActionDefinition.generateJavadoc.name"
@@ -4069,7 +4356,14 @@
             categoryId="org.eclipse.ui.category.project"
             id="org.eclipse.jdt.ui.generate.javadoc">
       </command>
-      
+      <command
+            name="%ActionDefinition.indexRebuild.name"
+            description="%ActionDefinition.indexRebuild.description"
+            defaultHandler="org.eclipse.jdt.internal.ui.commands.RebuildIndexHandler"
+            categoryId="org.eclipse.ui.category.project"
+            id="org.eclipse.jdt.ui.index.rebuild">
+      </command>
+
 <!-- search -->
       <command
             name="%ActionDefinition.referencesInWorkspace.name"
@@ -4208,7 +4502,7 @@
             description="%ActionDefinition.breakContinueTargetOccurrences.description"
             categoryId="org.eclipse.search.ui.category.search"
             id="org.eclipse.jdt.ui.edit.text.java.search.return.continue.targets">
-      </command>          
+      </command>
       <command
             name="%ActionDefinition.exceptionOccurrences.name"
             description="%ActionDefinition.exceptionOccurrences.description"
@@ -4228,13 +4522,20 @@
 	        categoryId="org.eclipse.jdt.ui.category.source"
 	        id="org.eclipse.jdt.ui.edit.text.java.annotate.classFile">
 	  </command>
+      <command
+            name="%ActionDefinition.toggleCodeMining.name"
+            description="%ActionDefinition.toggleCodeMining.description"
+            categoryId="org.eclipse.search.ui.category.search"
+            defaultHandler="org.eclipse.jdt.internal.ui.javaeditor.ToggleCodeMiningHandler"
+            id="org.eclipse.jdt.ui.edit.text.java.toggle.codemining">
+      </command>
    </extension>
-   
+
    <extension
          point="org.eclipse.ui.bindings">
       <!--  win32:  M1=CTRL,    M2=SHIFT, M3=ALT, M4=-
             carbon: M1=COMMAND, M2=SHIFT, M3=ALT, M4=CTRL -->
-      
+
 <!-- edit -->
       <key
             sequence="M2+M3+ARROW_UP"
@@ -4253,7 +4554,7 @@
             contextId="org.eclipse.jdt.ui.javaEditorScope"
             commandId="org.eclipse.jdt.ui.edit.text.java.select.enclosing"
             schemeId="org.eclipse.ui.defaultAcceleratorConfiguration"/>
-            
+
       <key
             sequence="M2+M3+ARROW_RIGHT"
             contextId="org.eclipse.jdt.ui.javaEditorScope"
@@ -4321,7 +4622,7 @@
             sequence="COMMAND+ALT+S"
             commandId="org.eclipse.jdt.ui.edit.text.java.source.quickMenu"
             schemeId="org.eclipse.ui.defaultAcceleratorConfiguration"/>
-            
+
       <key
             sequence="M1+M2+C"
             contextId="org.eclipse.jdt.ui.javaEditorScope"
@@ -4380,13 +4681,18 @@
             sequence="COMMAND+ALT+J"
             commandId="org.eclipse.jdt.ui.edit.text.java.add.javadoc.comment"
             schemeId="org.eclipse.ui.defaultAcceleratorConfiguration"/>
-      
+
       <key
             sequence="M1+M2+/"
             contextId="org.eclipse.jdt.ui.javaEditorScope"
             commandId="org.eclipse.jdt.ui.edit.text.java.add.block.comment"
             schemeId="org.eclipse.ui.defaultAcceleratorConfiguration"/>
       <!-- Command+Shift+/ opens the Help > Search menu on carbon, see: https://bugs.eclipse.org/bugs/show_bug.cgi?id=113981 -->
+      <key
+            sequence="M1+M2+'"
+            contextId="org.eclipse.jdt.ui.javaEditorScope"
+            commandId="org.eclipse.jdt.ui.edit.text.java.add.textblock"
+            schemeId="org.eclipse.ui.defaultAcceleratorConfiguration"/>
       <key
             platform="carbon"
             sequence="M1+M2+/"
@@ -4435,7 +4741,7 @@
             contextId="org.eclipse.jdt.ui.javaEditorScope"
             commandId="org.eclipse.jdt.ui.edit.text.java.toggleMarkOccurrences"
             schemeId="org.eclipse.ui.defaultAcceleratorConfiguration"/>
-            
+
       <key
             sequence="M2+M3+U"
             contextId="org.eclipse.jdt.ui.javaEditorScope"
@@ -4453,7 +4759,7 @@
             contextId="org.eclipse.jdt.ui.javaEditorScope"
             commandId="org.eclipse.jdt.ui.edit.text.remove.occurrence.annotations"
             schemeId="org.eclipse.ui.defaultAcceleratorConfiguration"/>
-            
+
        <key
             sequence="M1+2 R"
             contextId="org.eclipse.jdt.ui.javaEditorScope"
@@ -4468,16 +4774,21 @@
             sequence="M1+2 L"
             contextId="org.eclipse.jdt.ui.javaEditorScope"
             commandId="org.eclipse.jdt.ui.correction.assignToLocal.assist"
-            schemeId="org.eclipse.ui.defaultAcceleratorConfiguration"/>            
+            schemeId="org.eclipse.ui.defaultAcceleratorConfiguration"/>
+       <key
+            sequence="M1+2 T"
+            contextId="org.eclipse.jdt.ui.javaEditorScope"
+            commandId="org.eclipse.jdt.ui.correction.assignInTryWithResources.assist"
+            schemeId="org.eclipse.ui.defaultAcceleratorConfiguration"/>
        <key
             sequence="M1+2 F"
             contextId="org.eclipse.jdt.ui.javaEditorScope"
             commandId="org.eclipse.jdt.ui.correction.assignToField.assist"
-            schemeId="org.eclipse.ui.defaultAcceleratorConfiguration"/>              
+            schemeId="org.eclipse.ui.defaultAcceleratorConfiguration"/>
        <key
             sequence="M2+M3+Z"
             commandId="org.eclipse.jdt.ui.edit.text.java.surround.with.quickMenu"
-            schemeId="org.eclipse.ui.defaultAcceleratorConfiguration"/>        
+            schemeId="org.eclipse.ui.defaultAcceleratorConfiguration"/>
        <key
             platform="carbon"
             sequence="M2+M3+Z"
@@ -4509,6 +4820,11 @@
             commandId="org.eclipse.jdt.ui.edit.text.java.rename.element"
             schemeId="org.eclipse.ui.defaultAcceleratorConfiguration"/>
       <key
+            sequence="M2+M3+R"
+            contextId="org.eclipse.jdt.ui.javaEditorScope"
+            commandId="org.eclipse.jdt.ui.edit.text.java.rename.element"
+            schemeId="org.eclipse.ui.defaultAcceleratorConfiguration"/>
+      <key
             platform="carbon"
             sequence="M2+M3+R"
             commandId=""
@@ -4518,7 +4834,7 @@
             sequence="COMMAND+ALT+R"
             commandId="org.eclipse.jdt.ui.edit.text.java.rename.element"
             schemeId="org.eclipse.ui.defaultAcceleratorConfiguration"/>
-            
+
       <key
             sequence="M2+M3+V"
             commandId="org.eclipse.jdt.ui.edit.text.java.move.element"
@@ -4533,11 +4849,12 @@
             sequence="COMMAND+ALT+V"
             commandId="org.eclipse.jdt.ui.edit.text.java.move.element"
             schemeId="org.eclipse.ui.defaultAcceleratorConfiguration"/>
-            
+
       <key
             sequence="M2+M3+C"
             commandId="org.eclipse.jdt.ui.edit.text.java.modify.method.parameters"
             schemeId="org.eclipse.ui.defaultAcceleratorConfiguration"/>
+            
       <key
             platform="carbon"
             sequence="M2+M3+C"
@@ -4547,6 +4864,21 @@
             platform="carbon"
             sequence="COMMAND+ALT+C"
             commandId="org.eclipse.jdt.ui.edit.text.java.modify.method.parameters"
+            schemeId="org.eclipse.ui.defaultAcceleratorConfiguration"/>
+            
+      <key
+            sequence="M2+M3+K"
+            commandId="org.eclipse.jdt.ui.edit.text.java.make.static"
+            schemeId="org.eclipse.ui.defaultAcceleratorConfiguration"/>
+      <key
+            platform="carbon"
+            sequence="M2+M3+K"
+            commandId=""
+            schemeId="org.eclipse.ui.defaultAcceleratorConfiguration"/>
+      <key
+            platform="carbon"
+            sequence="COMMAND+ALT+K"
+            commandId="org.eclipse.jdt.ui.edit.text.java.make.static"
             schemeId="org.eclipse.ui.defaultAcceleratorConfiguration"/>
             
       <key
@@ -4563,7 +4895,7 @@
             sequence="COMMAND+ALT+I"
             commandId="org.eclipse.jdt.ui.edit.text.java.inline"
             schemeId="org.eclipse.ui.defaultAcceleratorConfiguration"/>
-            
+
       <key
             sequence="M2+M3+M"
             commandId="org.eclipse.jdt.ui.edit.text.java.extract.method"
@@ -4578,7 +4910,7 @@
             sequence="COMMAND+ALT+M"
             commandId="org.eclipse.jdt.ui.edit.text.java.extract.method"
             schemeId="org.eclipse.ui.defaultAcceleratorConfiguration"/>
-            
+
       <key
             sequence="M2+M3+L"
             commandId="org.eclipse.jdt.ui.edit.text.java.extract.local.variable"
@@ -4593,7 +4925,7 @@
             sequence="COMMAND+ALT+L"
             commandId="org.eclipse.jdt.ui.edit.text.java.extract.local.variable"
             schemeId="org.eclipse.ui.defaultAcceleratorConfiguration"/>
-            
+
 <!-- navigate -->
       <key
             sequence="M1+M2+ARROW_DOWN"
@@ -4687,6 +5019,13 @@
             sequence="M1+M2+T"
             commandId="org.eclipse.jdt.ui.navigate.open.type"
             schemeId="org.eclipse.ui.defaultAcceleratorConfiguration"/>
+      <!-- Forces M1+M2+T to Open Type inside JDT editor, preventing conflicts with other
+           plugins that provide same binding for other commands in more generic contexts -->
+      <key
+            sequence="M1+M2+T"
+            contextId="org.eclipse.jdt.ui.javaEditorScope"
+            commandId="org.eclipse.jdt.ui.navigate.open.type"
+            schemeId="org.eclipse.ui.defaultAcceleratorConfiguration"/>
       <key
             sequence="M1+M2+H"
             commandId="org.eclipse.jdt.ui.navigate.open.type.in.hierarchy"
@@ -4708,7 +5047,7 @@
             commandId="org.eclipse.jdt.ui.edit.text.java.open.call.hierarchy"
             schemeId="org.eclipse.ui.defaultAcceleratorConfiguration"/>
 	  <!-- COMMAND+ALT+H is "Hide Others" on carbon, so don't overwrite it -->
-      
+
 <!-- project -->
 
 <!-- search -->
@@ -4842,8 +5181,8 @@
        sequence="M1+1">
 	</key>
 	</extension>
-   
-   
+
+
    <extension
          point="org.eclipse.ui.ide.markerResolution">
       <markerResolutionGenerator
@@ -4855,10 +5194,10 @@
          point="org.eclipse.ui.ide.markerResolution">
       <markerResolutionGenerator
             markerType="org.eclipse.jdt.core.buildpath_problem"
-            class="org.eclipse.jdt.internal.ui.wizards.buildpaths.UserLibraryMarkerResolutionGenerator">
+            class="org.eclipse.jdt.internal.ui.wizards.buildpaths.BuildpathProblemMarkerResolutionGenerator">
       </markerResolutionGenerator>
    </extension>
-   
+
    <extension point="org.eclipse.ui.ide.markerSupport">
       <markerTypeCategory name="%markerCategory.problem">
          <markerTypeReference id="org.eclipse.jdt.core.problem"/>
@@ -4867,11 +5206,15 @@
          <markerTypeReference id="org.eclipse.jdt.core.buildpath_problem"/>
          <markerTypeReference id="org.eclipse.jdt.launching.jreContainerMarker"/>
       </markerTypeCategory>
-      
+
     <markerGrouping id="org.eclipse.jdt.ui.java_marker_category" label="%MarkerCategory.name"/>
     <markerGroupingEntry id="org.eclipse.jdt.ui.category.buildpath"
         markerGrouping="org.eclipse.jdt.ui.java_marker_category"
         label="%MarkerCategory.buildpath"
+        priority="100"/>
+    <markerGroupingEntry id="org.eclipse.jdt.ui.category.compliance"
+        markerGrouping="org.eclipse.jdt.ui.java_marker_category"
+        label="%MarkerCategory.compliance"
         priority="100"/>
     <markerGroupingEntry id="org.eclipse.jdt.ui.category.fatal"
         markerGrouping="org.eclipse.jdt.ui.java_marker_category"
@@ -4884,11 +5227,11 @@
     <markerGroupingEntry id="org.eclipse.jdt.ui.category.potential"
         markerGrouping="org.eclipse.jdt.ui.java_marker_category"
         label="%MarkerCategory.potential"
-        priority="70"/>        
+        priority="70"/>
     <markerGroupingEntry id="org.eclipse.jdt.ui.category.namingconflicts"
         markerGrouping="org.eclipse.jdt.ui.java_marker_category"
         label="%MarkerCategory.namingconflicts"
-        priority="65"/>        
+        priority="65"/>
     <markerGroupingEntry id="org.eclipse.jdt.ui.category.codestyle"
         markerGrouping="org.eclipse.jdt.ui.java_marker_category"
         label="%MarkerCategory.codestyle"
@@ -4896,7 +5239,7 @@
     <markerGroupingEntry id="org.eclipse.jdt.ui.category.restrictedAPI"
         markerGrouping="org.eclipse.jdt.ui.java_marker_category"
         label="%MarkerCategory.restrictedAPI"
-        priority="50"/>        
+        priority="50"/>
     <markerGroupingEntry id="org.eclipse.jdt.ui.category.deprecation"
         markerGrouping="org.eclipse.jdt.ui.java_marker_category"
         label="%MarkerCategory.deprecation"
@@ -4908,7 +5251,7 @@
     <markerGroupingEntry id="org.eclipse.jdt.ui.category.unnecessary"
         markerGrouping="org.eclipse.jdt.ui.java_marker_category"
         label="%MarkerCategory.unnecessary"
-        priority="20"/>          
+        priority="20"/>
     <markerGroupingEntry id="org.eclipse.jdt.ui.category.nls"
         markerGrouping="org.eclipse.jdt.ui.java_marker_category"
         label="%MarkerCategory.nls"
@@ -4929,11 +5272,12 @@
         <markerAttributeMapping value="130" markerGroupingEntry="org.eclipse.jdt.ui.category.generictypes"/>
         <markerAttributeMapping value="140" markerGroupingEntry="org.eclipse.jdt.ui.category.nls"/>
         <markerAttributeMapping value="150" markerGroupingEntry="org.eclipse.jdt.ui.category.restrictedAPI"/>
+        <markerAttributeMapping value="170" markerGroupingEntry="org.eclipse.jdt.ui.category.compliance"/>
      </markerAttributeGrouping>
      <markerAttributeGrouping markerType="org.eclipse.jdt.core.buildpath_problem"
         defaultGroupingEntry="org.eclipse.jdt.ui.category.buildpath"/>
    </extension>
-   
+
 <!-- =========================================================================== -->
 <!-- Filter Support                                                              -->
 <!-- =========================================================================== -->
@@ -4994,7 +5338,7 @@
             description="%HideReferencedLibraries.description"
             class="org.eclipse.jdt.internal.ui.filters.LibraryFilter"
             id="org.eclipse.jdt.ui.PackageExplorer.LibraryFilter">
-      </filter>      
+      </filter>
       <filter
             targetId="org.eclipse.jdt.ui.PackageExplorer"
             name="%HideContainedLibraries.label"
@@ -5090,6 +5434,14 @@
             description="%HideLocalTypes.description"
             class="org.eclipse.jdt.internal.ui.filters.LocalTypesFilter"
             id="org.eclipse.jdt.ui.PackageExplorer.LocalTypesFilter">
+      </filter>
+      <filter
+            targetId="org.eclipse.jdt.ui.PackageExplorer"
+            name="%HideDeprecatedFieldsAndMethods.label"
+            enabled="false"
+            description="%HideDeprecatedFieldsAndMethods.description"
+            class="org.eclipse.jdt.internal.ui.filters.DeprecatedFieldsAndMethodsFilter"
+            id="org.eclipse.jdt.ui.PackageExplorer.DeprecatedMembersFilter">
       </filter>
 <!-- Types view -->
       <filter
@@ -5199,6 +5551,14 @@
             class="org.eclipse.jdt.internal.ui.filters.SyntheticMembersFilter"
             id="org.eclipse.jdt.ui.MembersView.SyntheticMembersFilter">
       </filter>
+      <filter
+            targetId="org.eclipse.jdt.ui.MembersView"
+            name="%HideDeprecatedFieldsAndMethods.label"
+            enabled="false"
+            description="%HideDeprecatedFieldsAndMethods.description"
+            class="org.eclipse.jdt.internal.ui.filters.DeprecatedFieldsAndMethodsFilter"
+            id="org.eclipse.jdt.ui.MembersView.DeprecatedMembersFilter">
+      </filter>
 <!-- Outline Page -->
       <filter
             targetId="org.eclipse.jdt.ui.JavaOutlinePage"
@@ -5223,6 +5583,14 @@
             description="%HideSyntheticMembers.description"
             class="org.eclipse.jdt.internal.ui.filters.SyntheticMembersFilter"
             id="org.eclipse.jdt.ui.JavaOutlinePage.SyntheticMembersFilter">
+      </filter>
+      <filter
+            targetId="org.eclipse.jdt.ui.JavaOutlinePage"
+            name="%HideDeprecatedFieldsAndMethods.label"
+            enabled="false"
+            description="%HideDeprecatedFieldsAndMethods.description"
+            class="org.eclipse.jdt.internal.ui.filters.DeprecatedFieldsAndMethodsFilter"
+            id="org.eclipse.jdt.ui.JavaOutlinePage.DeprecatedMembersFilter">
       </filter>
 <!-- Quick Outline -->
       <filter
@@ -5281,7 +5649,31 @@
             class="org.eclipse.jdt.internal.ui.filters.SyntheticMembersFilter"
             id="org.eclipse.jdt.internal.ui.text.QuickOutline.SyntheticMembersFilter">
       </filter>
+      <filter
+            targetId="org.eclipse.jdt.internal.ui.text.QuickOutline"
+            name="%HideDeprecatedFieldsAndMethods.label"
+            enabled="false"
+            description="%HideDeprecatedFieldsAndMethods.description"
+            class="org.eclipse.jdt.internal.ui.filters.DeprecatedFieldsAndMethodsFilter"
+            id="org.eclipse.jdt.internal.ui.text.QuickOutline.DeprecatedMembersFilter">
+      </filter>
+      <filter
+            targetId="org.eclipse.jdt.internal.ui.text.QuickOutline"
+            name="%HideJavaLangObjectMembersFilter.label"
+            enabled="false"
+            description="%HideJavaLangObjectMembersFilter.description"
+            class="org.eclipse.jdt.internal.ui.filters.JavaLangObjectMembersFilter"
+            id="org.eclipse.jdt.internal.ui.text.QuickOutline.JavaLangObjectMembersFilter">
+      </filter>
 <!-- Quick Hierarchy -->
+      <filter
+            targetId="org.eclipse.jdt.internal.ui.typehierarchy.QuickHierarchy"
+            name="%HideTestCode.label"
+            enabled="false"
+            description="%HideTestCode.description"
+            class="org.eclipse.jdt.internal.ui.filters.TestCodeFilter"
+            id="org.eclipse.jdt.internal.ui.typehierarchy.QuickHierarchy.TestCodeFilter">
+      </filter>
       <filter
             targetId="org.eclipse.jdt.internal.ui.typehierarchy.QuickHierarchy"
             name="%HideStatics.label"
@@ -5314,14 +5706,14 @@
          point="org.eclipse.ui.views">
       <view
             name="%callHierarchyViewName"
-            icon="$nl$/icons/full/eview16/call_hierarchy.png"
+            icon="$nl$/icons/full/eview16/call_hierarchy.svg"
             category="org.eclipse.jdt.ui.java"
             class="org.eclipse.jdt.internal.ui.callhierarchy.CallHierarchyViewPart"
             allowMultiple="true"
             id="org.eclipse.jdt.callhierarchy.view">
       </view>
    </extension>
-   
+
 <!-- =========================================================================== -->
 <!-- Templates                                                                   -->
 <!-- =========================================================================== -->
@@ -5334,6 +5726,18 @@
             name="%templates.java.contextType.name"
             class="org.eclipse.jdt.internal.corext.template.java.JavaContextType"
             id="java"
+            registryId="org.eclipse.jdt.ui.CompilationUnitEditor">
+      </contextType>
+      <contextType
+            name="%templates.java.empty.contextType.name"
+            class="org.eclipse.jdt.internal.corext.template.java.JavaContextType"
+            id="java-empty"
+            registryId="org.eclipse.jdt.ui.CompilationUnitEditor">
+      </contextType>
+      <contextType
+            name="%templates.java.module.contextType.name"
+            class="org.eclipse.jdt.internal.corext.template.java.JavaContextType"
+            id="module"
             registryId="org.eclipse.jdt.ui.CompilationUnitEditor">
       </contextType>
       <contextType
@@ -5372,6 +5776,12 @@
             id="swt-members"
             registryId="org.eclipse.jdt.ui.CompilationUnitEditor">
       </contextType>      
+      <contextType
+            name="%templates.postfix.members.contextType.name"
+            class="org.eclipse.jdt.internal.corext.template.java.JavaPostfixContextType"
+            id="postfix"
+            registryId="org.eclipse.jdt.ui.CompilationUnitEditor">
+      </contextType>
       <include
       		file="templates/default-templates.xml"
       		translations="$nl$/templates/default-templates.properties">
@@ -5382,6 +5792,10 @@
       </include>
       <include
             file="templates/default-swttemplates.xml"
+            translations="$nl$/templates/default-templates.properties">
+      </include>
+      <include
+            file="templates/default-postfixtemplates.xml"
             translations="$nl$/templates/default-templates.properties">
       </include>
       <resolver
@@ -5451,18 +5865,30 @@
             name="%templates.java.resolvers.ExceptionVariableName.name"
             type="exception_variable_name">
       </resolver>
+      <resolver
+            class="org.eclipse.jdt.internal.corext.template.java.ActualTypeResolver"
+            contextTypeId="java"
+            description="%templates.java.resolvers.ActualType.description"
+            name="%templates.java.resolvers.ActualType.name"
+            type="newActualType"/>
+      <resolver
+            class="org.eclipse.jdt.internal.corext.template.java.NewFieldResolver"
+            contextTypeId="java"
+            description="%templates.java.resolvers.NewField.description"
+            name="%templates.java.resolvers.NewField.name"
+            type="newField"/>
    </extension>
    <extension
          point="org.eclipse.ui.views">
       <view
             name="%templatesViewName"
-            icon="$nl$/icons/full/eview16/templates.png"
+            icon="$nl$/icons/full/eview16/templates.svg"
             category="org.eclipse.ui"
             class="org.eclipse.ui.texteditor.templates.TemplatesView"
             id="org.eclipse.ui.texteditor.TemplatesView">
       </view>
    </extension>
-   
+
 <!-- =========================================================================== -->
 <!-- Refactoring                                                                 -->
 <!-- =========================================================================== -->
@@ -5473,7 +5899,7 @@
             id="org.eclipse.jdt.ui.javaStatusContextViewer">
          <enablement>
             <or>
-               <instanceof value="org.eclipse.jdt.internal.corext.refactoring.base.JavaStatusContext"/>
+               <instanceof value="org.eclipse.jdt.internal.corext.refactoring.util.JavaStatusContext"/>
                <instanceof value="org.eclipse.jdt.internal.corext.refactoring.base.JavaStringStatusContext"/>
             </or>
          </enablement>
@@ -5488,7 +5914,7 @@
          </enablement>
       </statusContextViewer>
    </extension>
-   
+
    <extension point="org.eclipse.ltk.ui.refactoring.changePreviewViewers">
       <changePreviewViewer
             class="org.eclipse.jdt.internal.ui.refactoring.CreateTextFileChangePreviewViewer"
@@ -5499,125 +5925,6 @@
       </changePreviewViewer>
    </extension>
 
-   <extension
-         point="org.eclipse.ltk.core.refactoring.refactoringContributions">
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.RenameCompilationUnitRefactoringContribution"
-            id="org.eclipse.jdt.ui.rename.compilationunit"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.RenameEnumConstRefactoringContribution"
-            id="org.eclipse.jdt.ui.rename.enum.constant"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.RenameFieldRefactoringContribution"
-            id="org.eclipse.jdt.ui.rename.field"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.RenameJavaProjectRefactoringContribution"
-            id="org.eclipse.jdt.ui.rename.java.project"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.RenameLocalVariableRefactoringContribution"
-            id="org.eclipse.jdt.ui.rename.local.variable"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.RenameMethodRefactoringContribution"
-            id="org.eclipse.jdt.ui.rename.method"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.RenamePackageRefactoringContribution"
-            id="org.eclipse.jdt.ui.rename.package"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.RenameSourceFolderRefactoringContribution"
-            id="org.eclipse.jdt.ui.rename.source.folder"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.RenameTypeParameterRefactoringContribution"
-            id="org.eclipse.jdt.ui.rename.type.parameter"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.RenameTypeRefactoringContribution"
-            id="org.eclipse.jdt.ui.rename.type"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.ChangeMethodSignatureRefactoringContribution"
-            id="org.eclipse.jdt.ui.change.method.signature"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.MoveMethodRefactoringContribution"
-            id="org.eclipse.jdt.ui.move.method"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.MoveStaticMembersRefactoringContribution"
-            id="org.eclipse.jdt.ui.move.static"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.ExtractInterfaceRefactoringContribution"
-            id="org.eclipse.jdt.ui.extract.interface"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.UseSupertypeRefactoringContribution"
-            id="org.eclipse.jdt.ui.use.supertype"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.PullUpRefactoringContribution"
-            id="org.eclipse.jdt.ui.pull.up"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.PushDownRefactoringContribution"
-            id="org.eclipse.jdt.ui.push.down"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.ConvertAnonymousRefactoringContribution"
-            id="org.eclipse.jdt.ui.convert.anonymous"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.MoveMemberTypeRefactoringContribution"
-            id="org.eclipse.jdt.ui.move.inner"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.InlineMethodRefactoringContribution"
-            id="org.eclipse.jdt.ui.inline.method"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.InlineTempRefactoringContribution"
-            id="org.eclipse.jdt.ui.inline.temp"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.InlineConstantRefactoringContribution"
-            id="org.eclipse.jdt.ui.inline.constant"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.ExtractMethodRefactoringContribution"
-            id="org.eclipse.jdt.ui.extract.method"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.ExtractTempRefactoringContribution"
-            id="org.eclipse.jdt.ui.extract.temp"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.ExtractConstantRefactoringContribution"
-            id="org.eclipse.jdt.ui.extract.constant"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.ExtractClassContribution"
-            id="org.eclipse.jdt.ui.extract.class">
-      </contribution>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.IntroduceParameterRefactoringContribution"
-            id="org.eclipse.jdt.ui.introduce.parameter"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.IntroduceParameterObjectContribution"
-            id="org.eclipse.jdt.ui.introduce.parameter.object"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.IntroduceFactoryRefactoringContribution"
-            id="org.eclipse.jdt.ui.introduce.factory"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.IntroduceIndirectionRefactoringContribution"
-            id="org.eclipse.jdt.ui.introduce.indirection"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.PromoteTempToFieldRefactoringContribution"
-            id="org.eclipse.jdt.ui.promote.temp"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.SelfEncapsulateRefactoringContribution"
-            id="org.eclipse.jdt.ui.self.encapsulate"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.InferTypeArgumentsRefactoringContribution"
-            id="org.eclipse.jdt.ui.infer.typearguments"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.ChangeTypeRefactoringContribution"
-            id="org.eclipse.jdt.ui.change.type"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.ExtractSupertypeRefactoringContribution"
-            id="org.eclipse.jdt.ui.extract.superclass"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.DeleteRefactoringContribution"
-            id="org.eclipse.jdt.ui.delete"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.MoveRefactoringContribution"
-            id="org.eclipse.jdt.ui.move"/>
-      <contribution
-            class="org.eclipse.jdt.internal.corext.refactoring.scripting.CopyRefactoringContribution"
-            id="org.eclipse.jdt.ui.copy"/>
-   </extension>
-   
    <extension
          point="org.eclipse.ltk.core.refactoring.renameParticipants">
       <renameParticipant
@@ -5636,7 +5943,7 @@
             </enablement>
       </renameParticipant>
    </extension>
-   
+
 
 <!-- End Refactoring -->
 
@@ -5644,7 +5951,7 @@
          point="org.eclipse.ui.views">
       <view
             name="%JavaSourceView"
-            icon="$nl$/icons/full/eview16/source.png"
+            icon="$nl$/icons/full/eview16/source.svg"
             category="org.eclipse.jdt.ui.java"
             class="org.eclipse.jdt.internal.ui.infoviews.SourceView"
             id="org.eclipse.jdt.ui.SourceView">
@@ -5654,7 +5961,7 @@
          point="org.eclipse.ui.views">
       <view
             name="%JavadocView"
-            icon="$nl$/icons/full/eview16/javadoc.png"
+            icon="$nl$/icons/full/eview16/javadoc.svg"
             category="org.eclipse.jdt.ui.java"
             class="org.eclipse.jdt.internal.ui.infoviews.JavadocView"
             id="org.eclipse.jdt.ui.JavadocView">
@@ -5662,7 +5969,7 @@
    </extension>
 
 <!-- classpath container -->
-   
+
    <extension
          point="org.eclipse.jdt.ui.classpathContainerPage">
       <classpathContainerPage
@@ -5671,7 +5978,7 @@
             id="org.eclipse.jdt.USER_LIBRARY">
       </classpathContainerPage>
    </extension>
-   
+
 	<extension
 		point= "org.eclipse.jdt.ui.foldingStructureProviders">
 		<provider
@@ -5691,7 +5998,7 @@
               id="org.eclipse.jdt.internal.ui.text.spelling.DefaultSpellingEngine">
         </engine>
     </extension>
-        
+
     <extension point="org.eclipse.core.runtime.preferences">
         <initializer class="org.eclipse.jdt.internal.ui.JavaUIPreferenceInitializer"/>
     </extension>
@@ -5727,16 +6034,16 @@
          <adapter type="org.eclipse.core.resources.mapping.ResourceMapping"/>
       </factory>
    </extension>
-   
+
    <extension
          id="jdtContentProvider"
          point="org.eclipse.team.ui.teamContentProviders">
       <teamContentProvider
             contentExtensionId="org.eclipse.jdt.ui.javaModelContent"
-            icon="$nl$/icons/full/obj16/java_model_obj.png"
+            icon="$nl$/icons/full/obj16/java_model_obj.svg"
             modelProviderId="org.eclipse.jdt.ui.modelProvider"/>
    </extension>
-   
+
    <extension
          point="org.eclipse.ui.navigator.viewer">
       <viewerContentBinding viewerId="org.eclipse.team.cvs.ui.workspaceSynchronization">
@@ -5747,15 +6054,15 @@
          </includes>
       </viewerContentBinding>
    </extension>
-   
+
     <!-- CommonNavigator -->
-   
+
    <extension
          point="org.eclipse.ui.navigator.navigatorContent">
       <navigatorContent
             activeByDefault="true"
             contentProvider="org.eclipse.jdt.internal.ui.model.JavaSynchronizationContentProvider"
-            icon="$nl$/icons/full/obj16/java_model_obj.png"
+            icon="$nl$/icons/full/obj16/java_model_obj.svg"
             id="org.eclipse.jdt.ui.javaModelContent"
             labelProvider="org.eclipse.jdt.internal.ui.model.JavaSynchronizationLabelProvider"
             name="%JavaModelContent.name"
@@ -5800,24 +6107,24 @@
          </actionProvider>
       </navigatorContent>
    </extension>
-	
+
 	<extension
 			point="org.eclipse.ui.navigator.viewer">
 		<viewerContentBinding viewerId="org.eclipse.ui.navigator.ProjectExplorer">
 			<includes>
 				<contentExtension pattern="org.eclipse.jdt.java.ui.javaContent" />
-				<contentExtension pattern="org.eclipse.jdt.java.ui.filters.*" />	
-				<contentExtension pattern="org.eclipse.jdt.java.ui.javaLinkHelper" />	
+				<contentExtension pattern="org.eclipse.jdt.java.ui.filters.*" />
+				<contentExtension pattern="org.eclipse.jdt.java.ui.javaLinkHelper" />
 			</includes>
 		</viewerContentBinding>
 	</extension>
-	
+
 	<extension
 			point="org.eclipse.ui.navigator.navigatorContent">
 		<navigatorContent
 				activeByDefault="true"
 				contentProvider="org.eclipse.jdt.internal.ui.navigator.JavaNavigatorContentProvider"
-				icon="$nl$/icons/full/eview16/jperspective.png"
+				icon="$nl$/icons/full/eview16/jperspective.svg"
 				id="org.eclipse.jdt.java.ui.javaContent"
 				labelProvider="org.eclipse.jdt.internal.ui.navigator.JavaNavigatorLabelProvider"
 				name="%commonNavigatorContentName"
@@ -5840,43 +6147,66 @@
 					<instanceof value="org.eclipse.jdt.core.IJarEntryResource" />
 					<instanceof value="org.eclipse.jdt.internal.ui.packageview.PackageFragmentRootContainer" />
 				</or>
-			</possibleChildren> 
+			</possibleChildren>
 			<actionProvider
 					class="org.eclipse.jdt.internal.ui.navigator.JavaNavigatorViewActionProvider"
-					id="org.eclipse.jdt.ui.navigator.actions.ViewActions"> 
+					id="org.eclipse.jdt.ui.navigator.actions.ViewActions">
 				<enablement>
-					<or>  
-						<instanceof value="org.eclipse.core.resources.IWorkspaceRoot" /> 
-						<adapt type="java.util.Collection"> 
+					<or>
+						<instanceof value="org.eclipse.core.resources.IWorkspaceRoot" />
+						<adapt type="java.util.Collection">
 							<count value="0" />
-						</adapt>		
+						</adapt>
 					</or>
 				</enablement>
-			</actionProvider>				
+			</actionProvider>
 			<actionProvider
 					class="org.eclipse.jdt.internal.ui.navigator.JavaNavigatorActionProvider"
 					id="org.eclipse.jdt.ui.navigator.actions.StandardActions"
-					overrides="org.eclipse.ui.navigator.resources.actions.EditActions"> 
+					overrides="org.eclipse.ui.navigator.resources.actions.EditActions">
 				<enablement>
-					<or>   
+ 					<with variable="selection">
+						<iterate operator="or" ifEmpty="false">
+							<or>
+								<and>
+									<instanceof value="org.eclipse.core.resources.IResource" />
+									<test property="org.eclipse.core.resources.projectNature" value="org.eclipse.jdt.core.javanature" />
+								</and>
+								<instanceof value="org.eclipse.jdt.core.IJavaElement" />
+								<instanceof value="org.eclipse.jdt.core.IJarEntryResource" />
+								<instanceof	value="org.eclipse.jdt.internal.ui.packageview.PackageFragmentRootContainer" />
+								<adapt type="java.util.Collection">
+									<count value="0" />
+								</adapt>
+							</or>
+						</iterate>
+					</with>
+				</enablement>
+			</actionProvider>
+			<actionProvider
+					class="org.eclipse.ui.internal.navigator.resources.actions.ShowInActionProvider"
+					id="org.eclipse.jdt.ui.navigator.actions.ShowInAction"
+					overrides="org.eclipse.ui.navigator.resources.ShowInActionProvider">
+				<enablement>
+					<or>
 						<and>
 							<instanceof value="org.eclipse.core.resources.IResource" />
 							<test property="org.eclipse.core.resources.projectNature" value="org.eclipse.jdt.core.javanature" />
 						</and>
 						<instanceof value="org.eclipse.jdt.core.IJavaElement" />
-						<instanceof value="org.eclipse.jdt.core.IJarEntryResource" /> 
-						<instanceof	value="org.eclipse.jdt.internal.ui.packageview.PackageFragmentRootContainer" /> 
-						<adapt type="java.util.Collection"> 
+						<instanceof value="org.eclipse.jdt.core.IJarEntryResource" />
+						<instanceof	value="org.eclipse.jdt.internal.ui.packageview.PackageFragmentRootContainer" />
+						<adapt type="java.util.Collection">
 							<count value="0" />
 						</adapt>
 					</or>
 				</enablement>
-			</actionProvider> 
-			
+			</actionProvider>
+
 			<actionProvider
 					class="org.eclipse.jdt.internal.ui.navigator.JavaNavigatorRefactorActionProvider"
 					id="org.eclipse.jdt.ui.navigator.actions.RefactorActions"
-					overrides="org.eclipse.ui.navigator.resources.actions.RefactorActions"> 
+					overrides="org.eclipse.ui.navigator.resources.actions.RefactorActions">
 				<enablement>
 					<or>
 						<and>
@@ -5884,23 +6214,23 @@
           					<test property="org.eclipse.core.resources.projectNature" value="org.eclipse.jdt.core.javanature" />
 						</and>
 						<instanceof value="org.eclipse.jdt.core.IJavaElement" />
-						<instanceof value="org.eclipse.jdt.core.IJarEntryResource" /> 
-						<instanceof value="org.eclipse.jdt.internal.ui.packageview.PackageFragmentRootContainer" /> 
-						<adapt type="java.util.Collection"> 
+						<instanceof value="org.eclipse.jdt.core.IJarEntryResource" />
+						<instanceof value="org.eclipse.jdt.internal.ui.packageview.PackageFragmentRootContainer" />
+						<adapt type="java.util.Collection">
 							<count value="0" />
-						</adapt>				
+						</adapt>
 					</or>
 				</enablement>
 			</actionProvider>
 		   <actionProvider
 		         class="org.eclipse.jdt.internal.ui.navigator.PackageExplorerOpenActionProvider"
 		         id="org.eclipse.jdt.ui.navigator.actions.OpenActions"
-		         overrides="org.eclipse.ui.navigator.resources.OpenActions"> 
-		   </actionProvider> 
+		         overrides="org.eclipse.ui.navigator.resources.OpenActions">
+		   </actionProvider>
 			<actionProvider
 					class="org.eclipse.ui.navigator.resources.GoIntoActionProvider"
 					id="org.eclipse.jdt.ui.navigator.resources.GoIntoActions"
-					overrides="org.eclipse.ui.navigator.resources.GoIntoActions"> 
+					overrides="org.eclipse.ui.navigator.resources.GoIntoActions">
 				<enablement>
 					<or>
 						<adapt
@@ -5909,8 +6239,8 @@
 								property="org.eclipse.core.resources.open">
 							</test>
 						</adapt>
-						<adapt type="org.eclipse.core.resources.IFolder" /> 	
-						<adapt type="org.eclipse.ui.IWorkingSet" /> 	
+						<adapt type="org.eclipse.core.resources.IFolder" />
+						<adapt type="org.eclipse.ui.IWorkingSet" />
 						<instanceof value="org.eclipse.jdt.core.IJavaProject" />
 						<instanceof value="org.eclipse.jdt.core.IPackageFragmentRoot" />
 						<instanceof value="org.eclipse.jdt.core.IPackageFragment" />
@@ -5924,7 +6254,7 @@
 			<commonSorter
 					class="org.eclipse.jdt.ui.JavaElementSorter"
 					id="org.eclipse.jdt.ui.javaElementSorter"/>
-		   
+
 		   <commonWizard
 		        menuGroupId="org.eclipse.jdt.ui.java"
 		        type="new"
@@ -5970,7 +6300,7 @@
 		           </adapt>
 		        </or>
 		     </enablement>
-		  </commonWizard>		  
+		  </commonWizard>
 		  <commonWizard
 		        menuGroupId="org.eclipse.jdt.ui.java"
 		        type="new"
@@ -6001,20 +6331,45 @@
 						</adapt>
 					</or>
 				 </enablement>
-		    </commonWizard>	 
+		    </commonWizard>
+		    <commonWizard
+		          menuGroupId="org.eclipse.jdt.ui.java"
+		          type="new"
+		          wizardId="org.eclipse.jdt.ui.wizards.NewRecordCreationWizard">
+				<enablement>
+					<or>
+						<instanceof value="org.eclipse.jdt.core.IPackageFragment"/>
+						<instanceof value="org.eclipse.jdt.core.IPackageFragmentRoot"/>
+						<instanceof value="org.eclipse.jdt.core.ICompilationUnit"/>
+						<adapt type="org.eclipse.core.resources.IProject">
+							<test property="org.eclipse.core.resources.projectNature" value="org.eclipse.jdt.core.javanature"/>
+						</adapt>
+					</or>
+				 </enablement>
+		    </commonWizard>
 		    <commonWizard
 		          menuGroupId="org.eclipse.jdt.ui.java"
 		          type="new"
 		          wizardId="org.eclipse.jdt.ui.wizards.NewSourceFolderCreationWizard">
 				<enablement>
-					<or> 
-						<instanceof value="org.eclipse.jdt.core.IPackageFragmentRoot"/> 
+					<or>
+						<instanceof value="org.eclipse.jdt.core.IPackageFragmentRoot"/>
 						<adapt type="org.eclipse.core.resources.IProject">
 							<test property="org.eclipse.core.resources.projectNature" value="org.eclipse.jdt.core.javanature"/>
 						</adapt>
 					</or>
 				</enablement>
 			</commonWizard>
+			<commonWizard
+	           menuGroupId="org.eclipse.jdt.ui.java"
+	           type="new"
+	           wizardId="org.eclipse.jdt.ui.wizards.JavaProjectWizard">
+		       <enablement>
+					<with variable="activeWorkbenchWindow.activePerspective">
+   						<equals value="org.eclipse.jdt.ui.JavaPerspective"/>
+   					</with>
+				</enablement>
+		    </commonWizard>
   			<dropAssistant
     			class="org.eclipse.jdt.internal.ui.navigator.JavaDropAdapterAssistant"
    				id="org.eclipse.jdt.ui.dropAssistant">
@@ -6024,7 +6379,7 @@
        					<instanceof value="org.eclipse.jdt.core.IJavaElement"/>
     				</or>
  				</possibleDropTargets>
- 			</dropAssistant>		   
+ 			</dropAssistant>
 		</navigatorContent>
   		<commonFilter
 		        activeByDefault="false"
@@ -6045,22 +6400,22 @@
 	            id="org.eclipse.jdt.java.ui.filters.HideEmptyLibraryContainers"
 	            name="%HideEmptyLibraryContainers.label">
 	    </commonFilter>
-  		<commonFilter 
+  		<commonFilter
 		        class="org.eclipse.jdt.internal.ui.filters.AnnotationFilter"
 		        name="%HideAnnotation.label"
 		        description="%HideAnnotation.description"
 		        id="org.eclipse.jdt.java.ui.filters.HideAnnotations"/>
-  		<commonFilter 
+  		<commonFilter
 		        class="org.eclipse.jdt.internal.ui.filters.EnumFilter"
 		        name="%HideEnum.label"
 		        description="%HideEnum.description"
 		        id="org.eclipse.jdt.java.ui.filters.HideEnums"/>
-  		<commonFilter 
+  		<commonFilter
 		        class="org.eclipse.jdt.internal.ui.filters.InterfaceFilter"
 		        name="%HideInterface.label"
 		        description="%HideInterface.description"
-		        id="org.eclipse.jdt.java.ui.filters.HideInterface"/>		        		        
-  		<commonFilter 
+		        id="org.eclipse.jdt.java.ui.filters.HideInterface"/>
+  		<commonFilter
 		        class="org.eclipse.jdt.internal.ui.filters.FieldsFilter"
 		        name="%HideFields.label"
 		        description="%HideFields.description"
@@ -6070,55 +6425,55 @@
 		        class="org.eclipse.jdt.internal.ui.filters.ImportDeclarationFilter"
 		        name="%HideImportDeclaration.label"
 		        description="%HideImportDeclaration.description"
-		        id="org.eclipse.jdt.java.ui.filters.HideImportDeclaration"/> 
+		        id="org.eclipse.jdt.java.ui.filters.HideImportDeclaration"/>
   		<commonFilter
 		        activeByDefault="true"
 		        class="org.eclipse.jdt.internal.ui.filters.InnerClassFilesFilter"
 		        name="%HideInnerClassFiles.label"
 		        description="%HideInnerClassFiles.description"
 		        id="org.eclipse.jdt.java.ui.filters.HideInnerClassFiles"/>
-  		<commonFilter 
+  		<commonFilter
 		        class="org.eclipse.jdt.internal.ui.filters.JavaFileFilter"
 		        name="%HideJavaFiles.label"
 		        description="%HideJavaFiles.description"
-		        id="org.eclipse.jdt.java.ui.filters.HideJavaFiles"/> 		 
-  		<commonFilter 
+		        id="org.eclipse.jdt.java.ui.filters.HideJavaFiles"/>
+  		<commonFilter
 		        class="org.eclipse.jdt.internal.ui.filters.LocalTypesFilter"
 		        name="%HideLocalTypes.label"
 		        description="%HideLocalTypes.description"
 		        id="org.eclipse.jdt.java.ui.filters.HideLocalTypes"/>
-  		<commonFilter 
+  		<commonFilter
 		        class="org.eclipse.jdt.internal.ui.filters.NonJavaElementFilter"
 		        name="%HideNonJavaElements.label"
 		        description="%HideNonJavaElements.description"
-		        id="org.eclipse.jdt.java.ui.filters.HideNonJavaElements"/>   		
-  		<commonFilter 
+		        id="org.eclipse.jdt.java.ui.filters.HideNonJavaElements"/>
+  		<commonFilter
 		        class="org.eclipse.jdt.internal.ui.filters.NonJavaProjectsFilter"
 		        name="%HideNonJavaProjects.label"
 		        description="%HideNonJavaProjects.description"
-		        id="org.eclipse.jdt.java.ui.filters.HideNonJavaProjects"/>   
-  		<commonFilter 
+		        id="org.eclipse.jdt.java.ui.filters.HideNonJavaProjects"/>
+  		<commonFilter
 		        class="org.eclipse.jdt.internal.ui.filters.NonPublicFilter"
 		        name="%HideNonPublic.label"
 		        description="%HideNonPublic.description"
-		        id="org.eclipse.jdt.java.ui.filters.HideNonPublic"/>   
-  		<commonFilter 
+		        id="org.eclipse.jdt.java.ui.filters.HideNonPublic"/>
+  		<commonFilter
 		        class="org.eclipse.jdt.internal.ui.filters.NonSharedProjectFilter"
 		        name="%HideNonSharedProjects.label"
 		        description="%HideNonSharedProjects.description"
-		        id="org.eclipse.jdt.java.ui.filters.HideNonSharedProjects"/>   
+		        id="org.eclipse.jdt.java.ui.filters.HideNonSharedProjects"/>
   		<commonFilter
 		        activeByDefault="true"
 		        class="org.eclipse.jdt.internal.ui.filters.PackageDeclarationFilter"
 		        name="%HidePackageDeclaration.label"
 		        description="%HidePackageDeclaration.description"
-		        id="org.eclipse.jdt.java.ui.filters.HidePackageDeclaration"/>   
-  		<commonFilter 
+		        id="org.eclipse.jdt.java.ui.filters.HidePackageDeclaration"/>
+  		<commonFilter
 		        class="org.eclipse.jdt.internal.ui.filters.LibraryFilter"
 		        name="%HideReferencedLibraries.label"
 		        description="%HideReferencedLibraries.description"
-		        id="org.eclipse.jdt.java.ui.filters.HideReferencedLibraries"/>   
-  		<commonFilter 
+		        id="org.eclipse.jdt.java.ui.filters.HideReferencedLibraries"/>
+  		<commonFilter
 		        class="org.eclipse.jdt.internal.ui.filters.StaticsFilter"
 		        name="%HideStatics.label"
 		        description="%HideStatics.description"
@@ -6135,14 +6490,20 @@
 		        name="%HideJavaOutputFolder.label"
 		        description="%HideOutputFolder.description"
 		        id="org.eclipse.jdt.java.ui.filters.HideOutputFolder"/>
+        <commonFilter
+                activeByDefault="false"
+                class="org.eclipse.jdt.internal.ui.filters.DeprecatedFieldsAndMethodsFilter"
+                name="%HideDeprecatedFieldsAndMethods.label"
+                description="%HideDeprecatedFieldsAndMethods.description"
+                id="org.eclipse.jdt.java.ui.filters.HideDeprecatedFieldsAndMethods"/>
    </extension>
    <extension
        point="org.eclipse.ui.navigator.linkHelper">
 		<linkHelper
 	          class="org.eclipse.jdt.internal.ui.navigator.JavaFileLinkHelper"
-	          id="org.eclipse.jdt.java.ui.javaLinkHelper">          
+	          id="org.eclipse.jdt.java.ui.javaLinkHelper">
 	         <editorInputEnablement>
-		         <or> 
+		         <or>
 		         	<instanceof value="org.eclipse.ui.IFileEditorInput" />
 		         	<instanceof value="org.eclipse.jdt.internal.ui.javaeditor.IClassFileEditorInput" />
 		         	<instanceof value="org.eclipse.jdt.internal.ui.javaeditor.JarEntryEditorInput" />
@@ -6155,11 +6516,11 @@
 					</adapt>
 					<instanceof value="org.eclipse.core.resources.IResource" />
 					<instanceof value="org.eclipse.jdt.core.IJavaElement" />
-					<instanceof value="org.eclipse.jdt.core.IJarEntryResource" /> 
+					<instanceof value="org.eclipse.jdt.core.IJarEntryResource" />
 					<instanceof value="org.eclipse.jdt.internal.ui.packageview.PackageFragmentRootContainer" />
 				</or>
 	         </selectionEnablement>
-      </linkHelper>          
+      </linkHelper>
    </extension>
    <extension
       point="org.eclipse.ui.themes">
@@ -6167,7 +6528,7 @@
          id="org.eclipse.jdt.ui.matchingBracketsColor"
          isEditable="false"
          label="%Dummy.label"
-         value="192,192,192">
+         value="127,0,85">
       </colorDefinition>
       <colorDefinition
          id="org.eclipse.jdt.ui.java_multi_line_comment"
@@ -6638,10 +6999,25 @@
 
    <extension
          point="org.eclipse.jdt.ui.cleanUps">
-         
+
       <cleanUpConfigurationUI
             class="org.eclipse.jdt.internal.ui.preferences.cleanup.CodeStyleTabPage"
             name="%CleanUpTabPage.CodeStyle.name"
+            cleanUpKind="cleanUp">
+      </cleanUpConfigurationUI>
+      <cleanUpConfigurationUI
+            class="org.eclipse.jdt.internal.ui.preferences.cleanup.JavaFeatureTabPage"
+            name="%CleanUpTabPage.JavaFeature.name"
+            cleanUpKind="cleanUp">
+      </cleanUpConfigurationUI>
+      <cleanUpConfigurationUI
+            class="org.eclipse.jdt.internal.ui.preferences.cleanup.SourceFixingTabPage"
+            name="%CleanUpTabPage.SourceFixing.name"
+            cleanUpKind="cleanUp">
+      </cleanUpConfigurationUI>
+      <cleanUpConfigurationUI
+            class="org.eclipse.jdt.internal.ui.preferences.cleanup.PerformanceTabPage"
+            name="%CleanUpTabPage.Performance.name"
             cleanUpKind="cleanUp">
       </cleanUpConfigurationUI>
       <cleanUpConfigurationUI
@@ -6664,10 +7040,30 @@
             name="%CleanUpTabPage.CodeOrganizing.name"
             cleanUpKind="cleanUp">
       </cleanUpConfigurationUI>
-      
+      <cleanUpConfigurationUI
+            class="org.eclipse.jdt.internal.ui.preferences.cleanup.DuplicateCodeTabPage"
+            name="%CleanUpTabPage.DuplicateCode.name"
+            cleanUpKind="cleanUp">
+      </cleanUpConfigurationUI>
+
       <cleanUpConfigurationUI
             class="org.eclipse.jdt.internal.ui.preferences.cleanup.CodeStyleTabPage"
             name="%CleanUpTabPage.CodeStyle.name"
+            cleanUpKind="saveAction">
+      </cleanUpConfigurationUI>
+      <cleanUpConfigurationUI
+            class="org.eclipse.jdt.internal.ui.preferences.cleanup.JavaFeatureTabPage"
+            name="%CleanUpTabPage.JavaFeature.name"
+            cleanUpKind="saveAction">
+      </cleanUpConfigurationUI>
+      <cleanUpConfigurationUI
+            class="org.eclipse.jdt.internal.ui.preferences.cleanup.SourceFixingTabPage"
+            name="%CleanUpTabPage.SourceFixing.name"
+            cleanUpKind="saveAction">
+      </cleanUpConfigurationUI>
+      <cleanUpConfigurationUI
+            class="org.eclipse.jdt.internal.ui.preferences.cleanup.PerformanceTabPage"
+            name="%CleanUpTabPage.Performance.name"
             cleanUpKind="saveAction">
       </cleanUpConfigurationUI>
       <cleanUpConfigurationUI
@@ -6678,6 +7074,11 @@
       <cleanUpConfigurationUI
             class="org.eclipse.jdt.internal.ui.preferences.cleanup.UnnecessaryCodeTabPage"
             name="%CleanUpTabPage.UnnecessaryCode.name"
+            cleanUpKind="saveAction">
+      </cleanUpConfigurationUI>
+      <cleanUpConfigurationUI
+            class="org.eclipse.jdt.internal.ui.preferences.cleanup.DuplicateCodeTabPage"
+            name="%CleanUpTabPage.DuplicateCode.name"
             cleanUpKind="saveAction">
       </cleanUpConfigurationUI>
       <cleanUpConfigurationUI
@@ -6694,14 +7095,14 @@
       <cleanUpOptionsInitializer
             class="org.eclipse.jdt.internal.ui.preferences.cleanup.DefaultCleanUpOptionsInitializer"
             cleanUpKind="cleanUp">
-      </cleanUpOptionsInitializer>      
+      </cleanUpOptionsInitializer>
       <cleanUpOptionsInitializer
             class="org.eclipse.jdt.internal.ui.preferences.cleanup.SaveActionCleanUpOptionsInitializer"
             cleanUpKind="saveAction">
       </cleanUpOptionsInitializer>
-      
+
       <cleanUp
-            class="org.eclipse.jdt.internal.ui.fix.CodeStyleCleanUp"
+            class="org.eclipse.jdt.internal.ui.fix.CodeStyleCleanUpCore"
             id="org.eclipse.jdt.ui.cleanup.code_style">
       </cleanUp>
       <cleanUp
@@ -6715,24 +7116,158 @@
             runAfter="org.eclipse.jdt.ui.cleanup.control_statements">
       </cleanUp>
       <cleanUp
-            class="org.eclipse.jdt.internal.ui.fix.VariableDeclarationCleanUp"
-            id="org.eclipse.jdt.ui.cleanup.variables"
-            runAfter="org.eclipse.jdt.ui.cleanup.loop">
+             class="org.eclipse.jdt.internal.ui.fix.UseIteratorToForLoopCleanUpCore"
+             id="org.eclipse.jdt.ui.cleanup.toolscleanup" 
+             runAfter="org.eclipse.jdt.ui.cleanup.loop" />
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.SwitchCleanUpCore"
+            id="org.eclipse.jdt.ui.cleanup.switch"
+            runAfter="org.eclipse.jdt.ui.cleanup.toolscleanup">
       </cleanUp>
       <cleanUp
-            class="org.eclipse.jdt.internal.ui.fix.LambdaExpressionsCleanUp"
-            id="org.eclipse.jdt.ui.cleanup.lambda"
+            class="org.eclipse.jdt.internal.ui.fix.AddAllCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.add_all"
+            runAfter="org.eclipse.jdt.ui.cleanup.switch">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.InlineDeprecatedMethodCleanUpCore"
+            id="org.eclipse.jdt.ui.cleanup.replace_deprecated_calls"
+            runAfter="org.eclipse.jdt.ui.cleanup.add_all">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.VariableDeclarationCleanUpCore"
+            id="org.eclipse.jdt.ui.cleanup.variables"
+            runAfter="org.eclipse.jdt.ui.cleanup.replace_deprecated_calls">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.ElseIfCleanUpCore"
+            id="org.eclipse.jdt.ui.cleanup.else_if"
             runAfter="org.eclipse.jdt.ui.cleanup.variables">
+      </cleanUp>
+       <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.SimplifyBooleanIfElseCleanUpCore"
+            id="org.eclipse.jdt.ui.cleanup.simplify_boolean_if_else"
+            runAfter="org.eclipse.jdt.ui.cleanup.else_if">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.ReduceIndentationCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.reduce_indentation"
+            runAfter="org.eclipse.jdt.ui.cleanup.simplify_boolean_if_else">
       </cleanUp>
       <cleanUp
             class="org.eclipse.jdt.internal.ui.fix.ExpressionsCleanUp"
             id="org.eclipse.jdt.ui.cleanup.expressions"
-            runAfter="org.eclipse.jdt.ui.cleanup.lambda">
+            runAfter="org.eclipse.jdt.ui.cleanup.reduce_indentation">
       </cleanUp>
       <cleanUp
-            class="org.eclipse.jdt.internal.ui.fix.UnusedCodeCleanUp"
-            id="org.eclipse.jdt.ui.cleanup.unused_code"
+            class="org.eclipse.jdt.internal.ui.fix.ExtractIncrementCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.extract_increment"
             runAfter="org.eclipse.jdt.ui.cleanup.expressions">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.PullUpAssignmentCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.pull_up_assignment"
+            runAfter="org.eclipse.jdt.ui.cleanup.extract_increment">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.InstanceofCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.instanceof"
+            runAfter="org.eclipse.jdt.ui.cleanup.pull_up_assignment">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.NumberSuffixCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.number_suffix"
+            runAfter="org.eclipse.jdt.ui.cleanup.instanceof">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.SingleUsedFieldCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.single_used_field"
+            runAfter="org.eclipse.jdt.ui.cleanup.number_suffix">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.BreakLoopCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.break_loop"
+            runAfter="org.eclipse.jdt.ui.cleanup.single_used_field">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.StaticInnerClassCleanUpCore"
+            id="org.eclipse.jdt.ui.cleanup.static_inner_class"
+            runAfter="org.eclipse.jdt.ui.cleanup.break_loop">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.StringBuilderCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.stringbuilder"
+            runAfter="org.eclipse.jdt.ui.cleanup.static_inner_class">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.StringBufferToStringBuilderCleanUpCore"
+            id="org.eclipse.jdt.ui.cleanup.stringbuffertostringbuilder"
+            runAfter="org.eclipse.jdt.ui.cleanup.stringbuilder">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.StringConcatToTextBlockCleanUpCore"
+            id="org.eclipse.jdt.ui.cleanup.stringconcattotextblock"
+            runAfter="org.eclipse.jdt.ui.cleanup.stringbuffertostringbuilder">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.PlainReplacementCleanUpCore"
+            id="org.eclipse.jdt.ui.cleanup.plain_replacement"
+            runAfter="org.eclipse.jdt.ui.cleanup.stringconcattotextblock">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.UseStringIsBlankCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.use_string_is_blank"
+            runAfter="org.eclipse.jdt.ui.cleanup.plain_replacement">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.LazyLogicalCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.lazy_logical"
+            runAfter="org.eclipse.jdt.ui.cleanup.use_string_is_blank">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.ValueOfRatherThanInstantiationCleanUpCore"
+            id="org.eclipse.jdt.ui.cleanup.valueof_rather_than_instantiation"
+            runAfter="org.eclipse.jdt.ui.cleanup.lazy_logical">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.PrimitiveComparisonCleanUpCore"
+            id="org.eclipse.jdt.ui.cleanup.primitive_comparison"
+            runAfter="org.eclipse.jdt.ui.cleanup.valueof_rather_than_instantiation">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.PrimitiveParsingCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.primitive_parsing"
+            runAfter="org.eclipse.jdt.ui.cleanup.primitive_comparison">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.PrimitiveSerializationCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.primitive_serialization"
+            runAfter="org.eclipse.jdt.ui.cleanup.primitive_parsing">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.PrimitiveRatherThanWrapperCleanUpCore"
+            id="org.eclipse.jdt.ui.cleanup.primitive_rather_than_wrapper"
+            runAfter="org.eclipse.jdt.ui.cleanup.primitive_serialization">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.PatternCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.precompile_regex"
+            runAfter="org.eclipse.jdt.ui.cleanup.primitive_rather_than_wrapper">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.NoStringCreationCleanUpCore"
+            id="org.eclipse.jdt.ui.cleanup.no_string_creation"
+            runAfter="org.eclipse.jdt.ui.cleanup.precompile_regex">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.BooleanLiteralCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.boolean_literal"
+            runAfter="org.eclipse.jdt.ui.cleanup.no_string_creation">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.UnusedCodeCleanUpCore"
+            id="org.eclipse.jdt.ui.cleanup.unused_code"
+            runAfter="org.eclipse.jdt.ui.cleanup.boolean_literal">
       </cleanUp>
       <cleanUp
             class="org.eclipse.jdt.internal.ui.fix.Java50CleanUp"
@@ -6740,19 +7275,69 @@
             runAfter="org.eclipse.jdt.ui.cleanup.unused_code">
       </cleanUp>
       <cleanUp
-            class="org.eclipse.jdt.internal.ui.fix.PotentialProgrammingProblemsCleanUp"
+            class="org.eclipse.jdt.internal.ui.fix.PotentialProgrammingProblemsCleanUpCore"
             id="org.eclipse.jdt.ui.cleanup.potential_programming_problems"
             runAfter="org.eclipse.jdt.ui.cleanup.java50">
       </cleanUp>
       <cleanUp
-            class="org.eclipse.jdt.internal.ui.fix.UnnecessaryCodeCleanUp"
+            class="org.eclipse.jdt.internal.ui.fix.UnnecessaryCodeCleanUpCore"
             id="org.eclipse.jdt.ui.cleanup.unnecessary_code"
             runAfter="org.eclipse.jdt.ui.cleanup.potential_programming_problems">
       </cleanUp>
       <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.RedundantModifiersCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.unnecessary_modifiers"
+            runAfter="org.eclipse.jdt.ui.cleanup.unnecessary_code">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.EmbeddedIfCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.embedded_if"
+            runAfter="org.eclipse.jdt.ui.cleanup.unnecessary_modifiers">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.RedundantSemicolonsCleanUpCore"
+            id="org.eclipse.jdt.ui.cleanup.unnecessary_semicolons"
+            runAfter="org.eclipse.jdt.ui.cleanup.embedded_if">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.RedundantComparatorCleanUpCore"
+            id="org.eclipse.jdt.ui.cleanup.redundant_comparator"
+            runAfter="org.eclipse.jdt.ui.cleanup.unnecessary_semicolons">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.UnnecessaryArrayCreationCleanUpCore"
+            id="org.eclipse.jdt.ui.cleanup.unnecessary_array_creation"
+            runAfter="org.eclipse.jdt.ui.cleanup.redundant_comparator">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.ArrayWithCurlyCleanUpCore"
+            id="org.eclipse.jdt.ui.cleanup.array_with_curly"
+            runAfter="org.eclipse.jdt.ui.cleanup.unnecessary_array_creation">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.ReturnExpressionCleanUpCore"
+            id="org.eclipse.jdt.ui.cleanup.return_expression"
+            runAfter="org.eclipse.jdt.ui.cleanup.array_with_curly">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.UselessReturnCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.useless_return"
+            runAfter="org.eclipse.jdt.ui.cleanup.return_expression">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.UselessContinueCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.useless_continue"
+            runAfter="org.eclipse.jdt.ui.cleanup.useless_return">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.UnloopedWhileCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.unlooped_while"
+            runAfter="org.eclipse.jdt.ui.cleanup.useless_continue">
+      </cleanUp>
+      <cleanUp
             class="org.eclipse.jdt.internal.ui.fix.StringCleanUp"
             id="org.eclipse.jdt.ui.cleanup.strings"
-            runAfter="org.eclipse.jdt.ui.cleanup.unnecessary_code">
+            runAfter="org.eclipse.jdt.ui.cleanup.unlooped_while">
       </cleanUp>
       <cleanUp
             class="org.eclipse.jdt.internal.ui.fix.UnimplementedCodeCleanUp"
@@ -6775,9 +7360,219 @@
             runAfter="org.eclipse.jdt.ui.cleanup.imports">
       </cleanUp>
       <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.SubstringCleanUpCore"
+            id="org.eclipse.jdt.ui.cleanup.substring"
+            runAfter="org.eclipse.jdt.ui.cleanup.format">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.ArraysFillCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.arrays_fill"
+            runAfter="org.eclipse.jdt.ui.cleanup.substring">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.EvaluateNullableCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.evaluate_nullable"
+            runAfter="org.eclipse.jdt.ui.cleanup.arrays_fill">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.PushDownNegationCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.push_down_negation"
+            runAfter="org.eclipse.jdt.ui.cleanup.evaluate_nullable">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.BooleanValueRatherThanComparisonCleanUpCore"
+            id="org.eclipse.jdt.ui.boolean_value_rather_than_comparison"
+            runAfter="org.eclipse.jdt.ui.cleanup.push_down_negation">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.DoubleNegationCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.double_negation"
+            runAfter="org.eclipse.jdt.ui.boolean_value_rather_than_comparison">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.OverriddenAssignmentCleanUpCore"
+            id="org.eclipse.jdt.ui.cleanup.overridden_assignment"
+            runAfter="org.eclipse.jdt.ui.cleanup.double_negation">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.RedundantComparisonStatementCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.comparison_statement"
+            runAfter="org.eclipse.jdt.ui.cleanup.overridden_assignment">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.RedundantSuperCallCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.no_super"
+            runAfter="org.eclipse.jdt.ui.cleanup.comparison_statement">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.UnreachableBlockCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.unreachable_block"
+            runAfter="org.eclipse.jdt.ui.cleanup.no_super">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.MapMethodCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.use_directly_map_method"
+            runAfter="org.eclipse.jdt.ui.cleanup.unreachable_block">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.CollectionCloningCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.collection_cloning"
+            runAfter="org.eclipse.jdt.ui.cleanup.use_directly_map_method">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.MapCloningCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.map_cloning"
+            runAfter="org.eclipse.jdt.ui.cleanup.collection_cloning">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.InvertEqualsCleanUpCore"
+            id="org.eclipse.jdt.ui.cleanup.invert_equals"
+            runAfter="org.eclipse.jdt.ui.cleanup.map_cloning">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.StandardComparisonCleanUpCore"
+            id="org.eclipse.jdt.ui.cleanup.standard_comparison"
+            runAfter="org.eclipse.jdt.ui.cleanup.invert_equals">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.BitwiseConditionalExpressionCleanup"
+            id="org.eclipse.jdt.ui.cleanup.bitwise_conditional_expression"
+            runAfter="org.eclipse.jdt.ui.cleanup.standard_comparison">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.OperandFactorizationCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.operand_factorization"
+            runAfter="org.eclipse.jdt.ui.cleanup.bitwise_conditional_expression">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.TernaryOperatorCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.ternary_operator"
+            runAfter="org.eclipse.jdt.ui.cleanup.operand_factorization">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.StrictlyEqualOrDifferentCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.strictly_equal_or_different"
+            runAfter="org.eclipse.jdt.ui.cleanup.ternary_operator">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.MergeConditionalBlocksCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.merge_conditional_blocks"
+            runAfter="org.eclipse.jdt.ui.cleanup.strictly_equal_or_different">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.ControlFlowMergeCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.controlflow_merge"
+            runAfter="org.eclipse.jdt.ui.cleanup.merge_conditional_blocks">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.OneIfRatherThanDuplicateBlocksThatFallThroughCleanUpCore"
+            id="org.eclipse.jdt.ui.one_if_rather_than_duplicate_blocks_that_fall_through"
+            runAfter="org.eclipse.jdt.ui.cleanup.controlflow_merge">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.RedundantFallingThroughBlockEndCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.redundant_falling_through_block_end"
+            runAfter="org.eclipse.jdt.ui.one_if_rather_than_duplicate_blocks_that_fall_through">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.RedundantIfConditionCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.if_condition"
+            runAfter="org.eclipse.jdt.ui.cleanup.redundant_falling_through_block_end">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.PullOutIfFromIfElseCleanUpCore"
+            id="org.eclipse.jdt.ui.pull_out_if_from_if_else"
+            runAfter="org.eclipse.jdt.ui.cleanup.if_condition">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.PatternMatchingForInstanceofCleanUpCore"
+            id="org.eclipse.jdt.ui.cleanup.pattern_matching"
+            runAfter="org.eclipse.jdt.ui.pull_out_if_from_if_else">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.PatternInstanceofToSwitchCleanUpCore"
+            id="org.eclipse.jdt.ui.cleanup.pattern_instanceof_to_switch"
+            runAfter="org.eclipse.jdt.ui.cleanup.pattern_matching">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.SwitchExpressionsCleanUpCore"
+            id="org.eclipse.jdt.ui.cleanup.switch_expressions"
+            runAfter="org.eclipse.jdt.ui.cleanup.pattern_instanceof_to_switch">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.VarCleanUpCore"
+            id="org.eclipse.jdt.ui.cleanup.var"
+            runAfter="org.eclipse.jdt.ui.cleanup.switch_expressions">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.LambdaExpressionsCleanUpCore"
+            id="org.eclipse.jdt.ui.cleanup.lambda"
+            runAfter="org.eclipse.jdt.ui.cleanup.var">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.LambdaExpressionAndMethodRefCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.lambda_and_method_ref"
+            runAfter="org.eclipse.jdt.ui.cleanup.lambda">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.ComparingOnCriteriaCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.comparing_on_criteria"
+            runAfter="org.eclipse.jdt.ui.cleanup.lambda_and_method_ref">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.JoinCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.join"
+            runAfter="org.eclipse.jdt.ui.cleanup.comparing_on_criteria">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.TryWithResourceCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.try_with_resource"
+            runAfter="org.eclipse.jdt.ui.cleanup.join">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.MultiCatchCleanUpCore"
+            id="org.eclipse.jdt.ui.cleanup.multi_catch"
+            runAfter="org.eclipse.jdt.ui.cleanup.try_with_resource">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.ConstantsForSystemPropertyCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.systemproperty"
+            runAfter="org.eclipse.jdt.ui.cleanup.multi_catch">
+      </cleanUp>
+      <cleanUp
             class="org.eclipse.jdt.internal.ui.fix.TypeParametersCleanUp"
             id="org.eclipse.jdt.ui.cleanup.type_parameters"
-            runAfter="org.eclipse.jdt.ui.cleanup.strings">
+            runAfter="org.eclipse.jdt.ui.cleanup.systemproperty">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.HashCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.hash"
+            runAfter="org.eclipse.jdt.ui.cleanup.type_parameters">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.ObjectsEqualsCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.objects_equals"
+            runAfter="org.eclipse.jdt.ui.cleanup.hash">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.AutoboxingCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.autoboxing"
+            runAfter="org.eclipse.jdt.ui.cleanup.objects_equals">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.UnboxingCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.unboxing"
+            runAfter="org.eclipse.jdt.ui.cleanup.autoboxing">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.RenameUnusedVariableCleanUpCore"
+            id="org.eclipse.jdt.ui.cleanup.rename_unused"
+            runAfter="org.eclipse.jdt.ui.cleanup.unboxing">
+      </cleanUp>
+      <cleanUp
+            class="org.eclipse.jdt.internal.ui.fix.UnusedSuppressWarningsCleanUp"
+            id="org.eclipse.jdt.ui.cleanup.remove_unused_suppress_warnings"
+            runAfter="org.eclipse.jdt.ui.cleanup.rename_unused">
       </cleanUp>
    </extension>
 
@@ -6785,7 +7580,7 @@
          point="org.eclipse.ui.preferenceTransfer">
        <transfer
             id="org.eclipse.jdt.internal.core.transfer.compiler"
-            icon="$nl$/icons/full/eview16/jperspective.png"
+            icon="$nl$/icons/full/eview16/jperspective.svg"
             name="%preferenceTransfer.java.compiler.name">
             <mapping scope="instance">
                <entry node="org.eclipse.jdt.core">
@@ -6806,7 +7601,7 @@
       </transfer>
        <transfer
             id="org.eclipse.jdt.internal.ui.transfer.appearance"
-            icon="$nl$/icons/full/eview16/jperspective.png"
+            icon="$nl$/icons/full/eview16/jperspective.svg"
             name="%preferenceTransfer.java.appearance.name">
             <mapping scope="instance">
                <entry node="org.eclipse.jdt.ui">
@@ -6832,7 +7627,7 @@
       </transfer>
        <transfer
              id="org.eclipse.jdt.internal.ui.transfer.codestyle"
-             icon="$nl$/icons/full/eview16/jperspective.png"
+             icon="$nl$/icons/full/eview16/jperspective.svg"
              name="%preferenceTransfer.java.codestyle.name">
           <mapping scope="instance">
              <entry node="org.eclipse.jdt.ui">
@@ -6907,5 +7702,150 @@
            </hasFileRecursively>
         </activeWhen>
      </projectConfigurator>
+  </extension>
+  <extension
+        point="org.eclipse.ui.popupMenus">
+      <objectContribution
+            objectClass="org.eclipse.core.resources.IProject"
+            adaptable="true"
+            id="org.eclipse.jdt.ui.create.module.info">
+       	 <visibility>
+        	<and>
+            <objectState
+	            name="projectNature"
+	            value="org.eclipse.jdt.core.javanature"/>
+	        <objectState
+	        	name="open"
+	        	value="true"/>
+            <not>
+            <objectState
+	            name="projectNature"
+	            value="org.eclipse.pde.PluginNature"/>
+            </not>
+            </and>
+       	 </visibility>
+         <action
+            label="%create.module.info.label"
+            class="org.eclipse.jdt.internal.ui.actions.CreateModuleInfoAction"
+            menubarPath="org.eclipse.ui.projectConfigure/additions"
+            enablesFor="1"
+            id="org.eclipse.jdt.ui.create.module.info.action">
+      	</action>
+      </objectContribution>
+  </extension>
+  <extension
+        point="org.eclipse.ui.popupMenus">
+      <objectContribution
+            objectClass="org.eclipse.core.resources.IProject"
+            adaptable="true"
+            id="org.eclipse.jdt.ui.enable.preview.features">
+       	 <visibility>
+        	<and>
+            <objectState
+	            name="projectNature"
+	            value="org.eclipse.jdt.core.javanature"/>
+	        <objectState
+	        	name="open"
+	        	value="true"/>
+            </and>
+       	 </visibility>
+         <action
+            label="%enable.preview.features.label"
+            class="org.eclipse.jdt.internal.ui.actions.EnablePreviewFeaturesAction"
+            menubarPath="org.eclipse.ui.projectConfigure/additions"
+            enablesFor="1"
+            id="org.eclipse.jdt.ui.enable.preview.features.action">
+      	</action>
+      </objectContribution>
+  </extension>
+
+  <extension
+        point="org.eclipse.core.expressions.propertyTesters">
+      <propertyTester
+          id="org.eclipse.jdt.ui.preferences.JavaPreferencesPropertyTester"
+          type="java.lang.Object"
+          namespace="org.eclipse.jdt.ui"
+          properties="hasPreference"
+          class="org.eclipse.jdt.internal.ui.preferences.JavaPreferencesPropertyTester">
+      </propertyTester>
+  </extension>
+
+  <extension
+        point="org.eclipse.ui.workbench.texteditor.codeMiningProviders">
+      <codeMiningProvider
+          class="org.eclipse.jdt.internal.ui.javaeditor.codemining.JavaElementCodeMiningProvider"
+          id="org.eclipse.jdt.ui.codemining.javaelement"
+          label="%JavaElementCodeMiningProvider.label">
+        <enabledWhen>
+          <and>
+            <with variable="editor">
+               <instanceof value="org.eclipse.jdt.internal.ui.javaeditor.JavaEditor" />
+            </with>
+            <test property="org.eclipse.jdt.ui.hasPreference" value="editor_codemining_enabled" forcePluginActivation="true"/>
+            <with variable="editorInput">
+               <or>
+	              <adapt type="org.eclipse.core.resources.IFile">
+                     <test property="org.eclipse.core.resources.contentTypeId" value="org.eclipse.jdt.core.javaSource" />
+	              </adapt>
+	              <adapt type="org.eclipse.jdt.core.IClassFile">
+                <instanceof value="org.eclipse.jdt.core.IClassFile" />
+	              </adapt>
+	           </or>
+            </with>
+            <or>
+               <test property="org.eclipse.jdt.ui.hasPreference" value="java.codemining.references" forcePluginActivation="true"/>
+               <test property="org.eclipse.jdt.ui.hasPreference" value="java.codemining.implementations" forcePluginActivation="true"/>
+           	</or>
+       	  </and>
+        </enabledWhen>
+      </codeMiningProvider>
+      <codeMiningProvider
+         class="org.eclipse.jdt.internal.ui.javaeditor.codemining.JavaMethodParameterCodeMiningProvider"
+         id="codemining.java.parameters"
+         label="%JavaElementCodeMiningProvider.parameterNames.label">
+	     <enabledWhen>
+          <and>
+            <with variable="editor">
+               <instanceof value="org.eclipse.jdt.internal.ui.javaeditor.JavaEditor" />
+            </with>
+            <test property="org.eclipse.jdt.ui.hasPreference" value="editor_codemining_enabled" forcePluginActivation="true"/>
+            <test property="org.eclipse.jdt.ui.hasPreference" value="java.codemining.parameterNames" forcePluginActivation="true"/>
+            <with variable="editorInput">
+               <or>
+	              <adapt type="org.eclipse.core.resources.IFile">
+                     <test property="org.eclipse.core.resources.contentTypeId" value="org.eclipse.jdt.core.javaSource" />
+	              </adapt>
+	              <adapt type="org.eclipse.jdt.core.IClassFile">
+                <instanceof value="org.eclipse.jdt.core.IClassFile" />
+	              </adapt>
+	           </or>
+            </with>
+       	  </and>
+        </enabledWhen>
+      </codeMiningProvider>
+   </extension>
+  <extension
+        id="javaChainProposalCategory"
+        name="%ChainProposalCategory"
+        point="org.eclipse.jdt.ui.javaCompletionProposalComputer">
+        <proposalCategory icon="icons/full/eview16/package.svg"/>
+  </extension>
+  <extension
+        point="org.eclipse.jdt.ui.javaCompletionProposalComputer"
+        id="org.eclipse.jdt.ui.javaCompletionProposalComputer.chain">
+     <javaCompletionProposalComputer
+           activate="true"
+           categoryId="org.eclipse.jdt.ui.javaChainProposalCategory"
+           class="org.eclipse.jdt.internal.ui.text.java.ChainCompletionProposalComputer"
+           needsSortingAfterFiltering="false"
+           requiresUIThread="false">
+     </javaCompletionProposalComputer>
+  </extension>
+  <extension
+        point="org.eclipse.core.contenttype.contentTypes">
+     <file-association
+           content-type="org.eclipse.jdt.core.javaClass"
+           file-extensions="class without source">
+     </file-association>
   </extension>
 </plugin>

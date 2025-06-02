@@ -1,30 +1,41 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.ui.tests.packageview;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import java.util.ArrayList;
 import java.util.List;
 
-import junit.framework.TestCase;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 
 import org.eclipse.swt.dnd.DND;
 
 import org.eclipse.core.runtime.IAdaptable;
+import org.eclipse.core.runtime.ILogListener;
+import org.eclipse.core.runtime.Platform;
 
 import org.eclipse.core.resources.IFolder;
 
 import org.eclipse.text.tests.Accessor;
 
+import org.eclipse.jface.util.LocalSelectionTransfer;
 import org.eclipse.jface.viewers.ITreeSelection;
 import org.eclipse.jface.viewers.TreePath;
 import org.eclipse.jface.viewers.TreeSelection;
@@ -33,7 +44,6 @@ import org.eclipse.ui.IWorkbenchPage;
 import org.eclipse.ui.IWorkingSet;
 import org.eclipse.ui.IWorkingSetManager;
 import org.eclipse.ui.PlatformUI;
-import org.eclipse.ui.views.navigator.LocalSelectionTransfer;
 
 import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.IPackageFragmentRoot;
@@ -46,18 +56,17 @@ import org.eclipse.jdt.internal.ui.packageview.WorkingSetDropAdapter;
 import org.eclipse.jdt.internal.ui.workingsets.IWorkingSetIDs;
 import org.eclipse.jdt.internal.ui.workingsets.WorkingSetModel;
 
-
-public class WorkingSetDropAdapterTest extends TestCase {
+public class WorkingSetDropAdapterTest {
 
 	private IJavaProject fProject;
 	private PackageExplorerPart fPackageExplorer;
 	private Accessor fPackageExplorerPartAccessor;
 	private WorkingSetDropAdapter fAdapter;
+	private ILogListener expectNoLogging= (status, plugin) -> {throw new AssertionError(status.getMessage(), status.getException());};
 
-
-	@Override
-	protected void setUp() throws Exception {
-		super.setUp();
+	@BeforeEach
+	public void setUp() throws Exception {
+		Platform.addLogListener(expectNoLogging);
 		fProject= JavaProjectHelper.createJavaProject("Test", "bin");
 		IWorkbenchPage activePage= PlatformUI.getWorkbench().getActiveWorkbenchWindow().getActivePage();
 		fPackageExplorer= (PackageExplorerPart)activePage.showView(JavaUI.ID_PACKAGES);
@@ -65,21 +74,23 @@ public class WorkingSetDropAdapterTest extends TestCase {
 		fAdapter= new WorkingSetDropAdapter(fPackageExplorer);
 	}
 
-	@Override
-	protected void tearDown() throws Exception {
+	@AfterEach
+	public void tearDown() throws Exception {
 		JavaProjectHelper.delete(fProject);
 		IWorkbenchPage activePage= PlatformUI.getWorkbench().getActiveWorkbenchWindow().getActivePage();
 		activePage.hideView(fPackageExplorer);
 		assertTrue(fPackageExplorer.getTreeViewer().getTree().isDisposed());
-		super.tearDown();
+		Platform.removeLogListener(expectNoLogging);
 	}
 
+	@Test
 	public void testInvalidTarget2() throws Exception {
 		ITreeSelection selection= createSelection(fProject, null);
 
 		performDnD(DND.DROP_NONE, selection, fProject);
 	}
 
+	@Test
 	public void testInvalidSource1() throws Exception {
 		IPackageFragmentRoot root= JavaProjectHelper.addSourceContainer(fProject, "src");
 
@@ -89,6 +100,7 @@ public class WorkingSetDropAdapterTest extends TestCase {
 		performDnD(DND.DROP_NONE, selection, target);
 	}
 
+	@Test
 	public void testInvalidSource2() throws Exception {
 		JavaProjectHelper.addSourceContainer(fProject, "src");
 		IFolder folder= fProject.getProject().getFolder("folder");
@@ -100,6 +112,7 @@ public class WorkingSetDropAdapterTest extends TestCase {
 		performDnD(DND.DROP_NONE, selection, target);
 	}
 
+	@Test
 	public void testAddProject() throws Exception {
 		ITreeSelection selection= createSelection(fProject, null);
 
@@ -111,6 +124,7 @@ public class WorkingSetDropAdapterTest extends TestCase {
 		assertEquals(fProject, elements[0]);
 	}
 
+	@Test
 	public void testMoveProject() throws Exception {
 		IWorkingSet source= PlatformUI.getWorkbench().getWorkingSetManager().createWorkingSet(
 			"Source", new IAdaptable[] {fProject});
@@ -128,6 +142,7 @@ public class WorkingSetDropAdapterTest extends TestCase {
 		assertEquals(0, elements.length);
 	}
 
+	@Test
 	public void testMoveToOthersProject() throws Exception {
 		IWorkingSet source= PlatformUI.getWorkbench().getWorkingSetManager().createWorkingSet(
 			"Source", new IAdaptable[] {fProject});
@@ -147,6 +162,7 @@ public class WorkingSetDropAdapterTest extends TestCase {
 		assertEquals(0, elements.length);
 	}
 
+	@Test
 	public void testRearrange1() throws Exception {
 		IWorkingSet workingSets[]= createJavaWorkingSets(new String[] { "ws1", "ws2", "ws3" });
 
@@ -161,8 +177,8 @@ public class WorkingSetDropAdapterTest extends TestCase {
 
 	private static IWorkingSet[] createJavaWorkingSets(String[] names) {
 		IWorkingSetManager workingSetManager= PlatformUI.getWorkbench().getWorkingSetManager();
-		for (int i= 0; i < names.length; i++) {
-			IWorkingSet workingSet= workingSetManager.getWorkingSet(names[i]);
+		for (String name : names) {
+			IWorkingSet workingSet= workingSetManager.getWorkingSet(name);
 			if (workingSet != null)
 				workingSetManager.removeWorkingSet(workingSet);
 		}
@@ -176,6 +192,7 @@ public class WorkingSetDropAdapterTest extends TestCase {
 		return sets;
 	}
 
+	@Test
 	public void testRearrange2() throws Exception {
 		IWorkingSet workingSets[]= createJavaWorkingSets(new String[] { "ws1", "ws2", "ws3" });
 
@@ -188,6 +205,7 @@ public class WorkingSetDropAdapterTest extends TestCase {
 		assertEquals(workingSets[1], actual[2]);
 	}
 
+	@Test
 	public void testRearrange3() throws Exception {
 		IWorkingSet workingSets[]= createJavaWorkingSets(new String[] { "ws1", "ws2", "ws3" });
 
@@ -226,14 +244,14 @@ public class WorkingSetDropAdapterTest extends TestCase {
 	}
 	private void performDnD(int validateResult, ITreeSelection selection, Object target, int location) throws Exception {
 		try {
-			LocalSelectionTransfer.getInstance().setSelection(selection);
+			LocalSelectionTransfer.getTransfer().setSelection(selection);
 			fAdapter.internalTestSetLocation(location);
 			int result= fAdapter.internalTestValidateTarget(target, DND.DROP_DEFAULT);
 			assertEquals(validateResult, result);
 			if (validateResult != DND.DROP_NONE)
-				fAdapter.internalTestDrop(target, result);
+				fAdapter.internalTestDrop(result);
 		} finally {
-			LocalSelectionTransfer.getInstance().setSelection(null);
+			LocalSelectionTransfer.getTransfer().setSelection(null);
 		}
 	}
 }

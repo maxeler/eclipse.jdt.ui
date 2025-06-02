@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -37,6 +40,9 @@ import org.eclipse.jface.action.Action;
 import org.eclipse.jface.action.IAction;
 import org.eclipse.jface.action.IMenuManager;
 import org.eclipse.jface.action.Separator;
+import org.eclipse.jface.bindings.TriggerSequence;
+import org.eclipse.jface.bindings.keys.KeySequence;
+import org.eclipse.jface.bindings.keys.SWTKeySupport;
 import org.eclipse.jface.resource.ImageDescriptor;
 import org.eclipse.jface.resource.JFaceResources;
 import org.eclipse.jface.viewers.AbstractTreeViewer;
@@ -46,18 +52,16 @@ import org.eclipse.jface.viewers.TreeViewer;
 import org.eclipse.jface.viewers.Viewer;
 import org.eclipse.jface.viewers.ViewerFilter;
 
-import org.eclipse.ui.IDecoratorManager;
 import org.eclipse.ui.IEditorPart;
 import org.eclipse.ui.IWorkbenchPage;
 import org.eclipse.ui.PlatformUI;
-import org.eclipse.ui.keys.KeySequence;
-import org.eclipse.ui.keys.SWTKeySupport;
+import org.eclipse.ui.views.WorkbenchViewerSetup;
 
-import org.eclipse.jdt.core.IClassFile;
 import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IMember;
 import org.eclipse.jdt.core.IMethod;
+import org.eclipse.jdt.core.IOrdinaryClassFile;
 import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.core.ITypeHierarchy;
 import org.eclipse.jdt.core.ITypeRoot;
@@ -68,7 +72,6 @@ import org.eclipse.jdt.internal.corext.util.MethodOverrideTester;
 import org.eclipse.jdt.internal.corext.util.SuperTypeHierarchyCache;
 
 import org.eclipse.jdt.ui.JavaElementLabels;
-import org.eclipse.jdt.ui.OverrideIndicatorLabelDecorator;
 import org.eclipse.jdt.ui.ProblemsLabelDecorator;
 import org.eclipse.jdt.ui.StandardJavaElementContentProvider;
 
@@ -80,7 +83,7 @@ import org.eclipse.jdt.internal.ui.actions.CategoryFilterActionGroup;
 import org.eclipse.jdt.internal.ui.typehierarchy.AbstractHierarchyViewerSorter;
 import org.eclipse.jdt.internal.ui.viewsupport.AppearanceAwareLabelProvider;
 import org.eclipse.jdt.internal.ui.viewsupport.ColoredViewersManager;
-import org.eclipse.jdt.internal.ui.viewsupport.ColoringLabelProvider;
+import org.eclipse.jdt.internal.ui.viewsupport.DecoratingJavaLabelProvider;
 import org.eclipse.jdt.internal.ui.viewsupport.FocusDescriptor;
 import org.eclipse.jdt.internal.ui.viewsupport.MemberFilter;
 
@@ -117,7 +120,7 @@ public class JavaOutlineInformationControl extends AbstractInformationControl {
 		private boolean fShowDefiningType;
 
 		private OutlineLabelProvider() {
-			super(AppearanceAwareLabelProvider.DEFAULT_TEXTFLAGS |  JavaElementLabels.F_APP_TYPE_SIGNATURE | JavaElementLabels.ALL_CATEGORY | JavaElementLabels.P_COMPRESSED, AppearanceAwareLabelProvider.DEFAULT_IMAGEFLAGS);
+			super(AppearanceAwareLabelProvider.DEFAULT_TEXTFLAGS |  JavaElementLabels.F_APP_TYPE_SIGNATURE | JavaElementLabels.ALL_CATEGORY2 | JavaElementLabels.P_COMPRESSED, AppearanceAwareLabelProvider.DEFAULT_IMAGEFLAGS);
 		}
 
 		/*
@@ -133,7 +136,7 @@ public class JavaOutlineInformationControl extends AbstractInformationControl {
 				try {
 					IType type= getDefiningType(element);
 					if (type != null) {
-						StringBuffer buf= new StringBuffer(super.getText(type));
+						StringBuilder buf= new StringBuilder(super.getText(type));
 						buf.append(JavaElementLabels.CONCAT_STRING);
 						buf.append(text);
 						return buf.toString();
@@ -161,10 +164,10 @@ public class JavaOutlineInformationControl extends AbstractInformationControl {
 					} else {
 						do {
 							je= je.getAncestor(IJavaElement.CLASS_FILE);
-							if (fInput.equals(je) || je == null) {
+							if (fInput.equals(je) || je == null || !(je instanceof IOrdinaryClassFile)) {
 								return null;
 							}
-							je= ((IClassFile) je).getType().getDeclaringType();
+							je= ((IOrdinaryClassFile) je).getType().getDeclaringType();
 						} while (je != null);
 					}
 				}
@@ -226,15 +229,15 @@ public class JavaOutlineInformationControl extends AbstractInformationControl {
 
 		@Override
 		protected Object[] getFilteredChildren(Object parent) {
-			Object[] result = getRawChildren(parent);
+			Object[] result= getRawChildren(parent);
 			int unfilteredChildren= result.length;
-			ViewerFilter[] filters = getFilters();
+			ViewerFilter[] filters= getFilters();
 			if (filters != null) {
-				for (int i= 0; i < filters.length; i++) {
+				for (ViewerFilter filter : filters) {
 					if (parent instanceof TreePath) {
-						result = filters[i].filter(this, (TreePath) parent, result);
+						result= filter.filter(this, (TreePath) parent, result);
 					} else {
-						result = filters[i].filter(this, parent, result);
+						result= filter.filter(this, parent, result);
 					}
 				}
 			}
@@ -351,11 +354,9 @@ public class JavaOutlineInformationControl extends AbstractInformationControl {
 
 					ITypeHierarchy th= getSuperTypeHierarchy(type);
 					if (th != null) {
-						List<Object> children= new ArrayList<>();
-						IType[] superClasses= th.getAllSupertypes(type);
-						children.addAll(Arrays.asList(super.getChildren(type)));
-						for (int i= 0, scLength= superClasses.length; i < scLength; i++)
-							children.addAll(Arrays.asList(super.getChildren(superClasses[i])));
+						List<Object> children= new ArrayList<>(Arrays.asList(super.getChildren(type)));
+						for (IType superClass : th.getAllSupertypes(type))
+							children.addAll(Arrays.asList(super.getChildren(superClass)));
 						return children.toArray();
 					}
 				}
@@ -392,7 +393,7 @@ public class JavaOutlineInformationControl extends AbstractInformationControl {
 			setToolTipText(TextMessages.JavaOutlineInformationControl_GoIntoTopLevelType_tooltip);
 			setDescription(TextMessages.JavaOutlineInformationControl_GoIntoTopLevelType_description);
 
-			JavaPluginImages.setLocalImageDescriptors(this, "gointo_toplevel_type.png"); //$NON-NLS-1$
+			JavaPluginImages.setLocalImageDescriptors(this, "gointo_toplevel_type.svg"); //$NON-NLS-1$
 
 			PlatformUI.getWorkbench().getHelpSystem().setHelp(this, IJavaHelpContextIds.GO_INTO_TOP_LEVEL_TYPE_ACTION);
 
@@ -475,7 +476,7 @@ public class JavaOutlineInformationControl extends AbstractInformationControl {
 			setToolTipText(TextMessages.JavaOutlineInformationControl_LexicalSortingAction_tooltip);
 			setDescription(TextMessages.JavaOutlineInformationControl_LexicalSortingAction_description);
 
-			JavaPluginImages.setLocalImageDescriptors(this, "alphab_sort_co.png"); //$NON-NLS-1$
+			JavaPluginImages.setLocalImageDescriptors(this, "alphab_sort_co.svg"); //$NON-NLS-1$
 
 			fOutlineViewer= outlineViewer;
 
@@ -491,12 +492,7 @@ public class JavaOutlineInformationControl extends AbstractInformationControl {
 
 		private void valueChanged(final boolean on, boolean store) {
 			setChecked(on);
-			BusyIndicator.showWhile(fOutlineViewer.getControl().getDisplay(), new Runnable() {
-				@Override
-				public void run() {
-					fOutlineViewer.refresh(false);
-				}
-			});
+			BusyIndicator.showWhile(fOutlineViewer.getControl().getDisplay(), () -> fOutlineViewer.refresh(false));
 
 			if (store)
 				getDialogSettings().put(STORE_LEXICAL_SORTING_CHECKED, on);
@@ -520,7 +516,7 @@ public class JavaOutlineInformationControl extends AbstractInformationControl {
 			setDescription(TextMessages.JavaOutlineInformationControl_SortByDefiningTypeAction_description);
 			setToolTipText(TextMessages.JavaOutlineInformationControl_SortByDefiningTypeAction_tooltip);
 
-			JavaPluginImages.setLocalImageDescriptors(this, "definingtype_sort_co.png"); //$NON-NLS-1$
+			JavaPluginImages.setLocalImageDescriptors(this, "definingtype_sort_co.svg"); //$NON-NLS-1$
 
 			fOutlineViewer= outlineViewer;
 
@@ -536,20 +532,17 @@ public class JavaOutlineInformationControl extends AbstractInformationControl {
 		 */
 		@Override
 		public void run() {
-			BusyIndicator.showWhile(fOutlineViewer.getControl().getDisplay(), new Runnable() {
-				@Override
-				public void run() {
-					fInnerLabelProvider.setShowDefiningType(isChecked());
-					getDialogSettings().put(STORE_SORT_BY_DEFINING_TYPE_CHECKED, isChecked());
+			BusyIndicator.showWhile(fOutlineViewer.getControl().getDisplay(), () -> {
+				fInnerLabelProvider.setShowDefiningType(isChecked());
+				getDialogSettings().put(STORE_SORT_BY_DEFINING_TYPE_CHECKED, isChecked());
 
-					setMatcherString(fPattern, false);
-					fOutlineViewer.refresh(true);
+				setMatcherString(fPattern, false);
+				fOutlineViewer.refresh(true);
 
-					// reveal selection
-					Object selectedElement= getSelectedElement();
-					if (selectedElement != null)
-						fOutlineViewer.reveal(selectedElement);
-				}
+				// reveal selection
+				Object selectedElement= getSelectedElement();
+				if (selectedElement != null)
+					fOutlineViewer.reveal(selectedElement);
 			});
 		}
 	}
@@ -581,6 +574,7 @@ public class JavaOutlineInformationControl extends AbstractInformationControl {
 		tree.setLayoutData(gd);
 
 		final TreeViewer treeViewer= new OutlineTreeViewer(tree);
+		WorkbenchViewerSetup.setupViewer(treeViewer);
 
 		// Hard-coded filters
 		treeViewer.addFilter(new NamePatternFilter());
@@ -588,11 +582,7 @@ public class JavaOutlineInformationControl extends AbstractInformationControl {
 
 		fInnerLabelProvider= new OutlineLabelProvider();
 		fInnerLabelProvider.addLabelDecorator(new ProblemsLabelDecorator(null));
-		IDecoratorManager decoratorMgr= PlatformUI.getWorkbench().getDecoratorManager();
-		if (decoratorMgr.getEnabled("org.eclipse.jdt.ui.override.decorator")) //$NON-NLS-1$
-			fInnerLabelProvider.addLabelDecorator(new OverrideIndicatorLabelDecorator(null));
-
-		treeViewer.setLabelProvider(new ColoringLabelProvider(fInnerLabelProvider));
+		treeViewer.setLabelProvider(new DecoratingJavaLabelProvider(fInnerLabelProvider));
 
 		fLexicalSortingAction= new LexicalSortingAction(treeViewer);
 		fSortByDefiningTypeAction= new SortByDefiningTypeAction(treeViewer);
@@ -613,7 +603,7 @@ public class JavaOutlineInformationControl extends AbstractInformationControl {
 
 	@Override
 	protected String getStatusFieldText() {
-		KeySequence[] sequences= getInvokingCommandKeySequences();
+		TriggerSequence[] sequences= getInvokingCommandKeySequences();
 		if (sequences == null || sequences.length == 0)
 			return ""; //$NON-NLS-1$
 
@@ -659,11 +649,11 @@ public class JavaOutlineInformationControl extends AbstractInformationControl {
 				public void keyPressed(KeyEvent e) {
 					int accelerator = SWTKeySupport.convertEventToUnmodifiedAccelerator(e);
 					KeySequence keySequence = KeySequence.getInstance(SWTKeySupport.convertAcceleratorToKeyStroke(accelerator));
-					KeySequence[] sequences= getInvokingCommandKeySequences();
+					TriggerSequence[] sequences= getInvokingCommandKeySequences();
 					if (sequences == null)
 						return;
-					for (int i= 0; i < sequences.length; i++) {
-						if (sequences[i].equals(keySequence)) {
+					for (TriggerSequence sequence : sequences) {
+						if (sequence.equals(keySequence)) {
 							e.doit= false;
 							toggleShowInheritedMembers();
 							return;
@@ -723,7 +713,7 @@ public class JavaOutlineInformationControl extends AbstractInformationControl {
 			while (p != null && !(p instanceof IType)) {
 				p= p.getParent();
 			}
-			if (!(p instanceof IType))
+			if (p == null)
 				return new IJavaElement[] {fInput};
 
 			ITypeHierarchy hierarchy= getSuperTypeHierarchy((IType)p);
@@ -746,9 +736,7 @@ public class JavaOutlineInformationControl extends AbstractInformationControl {
 			IProgressMonitor monitor = getProgressMonitor();
 			try {
 				th= SuperTypeHierarchyCache.getTypeHierarchy(type, monitor);
-			} catch (JavaModelException e) {
-				return null;
-			} catch (OperationCanceledException e) {
+			} catch (JavaModelException | OperationCanceledException e) {
 				return null;
 			} finally {
 				monitor.done();

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -14,7 +17,6 @@ import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Iterator;
 import java.util.List;
 
 import org.eclipse.core.runtime.CoreException;
@@ -23,7 +25,6 @@ import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.OperationCanceledException;
 import org.eclipse.core.runtime.Status;
-import org.eclipse.core.runtime.SubProgressMonitor;
 
 import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IResource;
@@ -51,6 +52,7 @@ import org.eclipse.jdt.internal.ui.JavaPluginImages;
 import org.eclipse.jdt.internal.ui.actions.ActionMessages;
 import org.eclipse.jdt.internal.ui.actions.WorkbenchRunnableAdapter;
 import org.eclipse.jdt.internal.ui.packageview.PackageFragmentRootContainer;
+import org.eclipse.jdt.internal.ui.util.Progress;
 
 /**
  * Action for refreshing the workspace from the local file system for
@@ -92,13 +94,10 @@ public class RefreshAction extends SelectionDispatchAction {
 		}
 
 		private void addWorkingSetResources(List<IResource> selectedResources) {
-			Object[] elements= getStructuredSelection().toArray();
-			for (int i= 0; i < elements.length; i++) {
-				Object curr= elements[i];
+			for (Object curr : getStructuredSelection().toArray()) {
 				if (curr instanceof IWorkingSet) {
-					IAdaptable[] members= ((IWorkingSet) curr).getElements();
-					for (int k= 0; k < members.length; k++) {
-						IResource adapted= members[k].getAdapter(IResource.class);
+					for (IAdaptable member : ((IWorkingSet) curr).getElements()) {
+						IResource adapted= member.getAdapter(IResource.class);
 						if (adapted != null) {
 							selectedResources.add(adapted);
 						}
@@ -136,7 +135,7 @@ public class RefreshAction extends SelectionDispatchAction {
 		super(site);
 		setText(ActionMessages.RefreshAction_label);
 		setToolTipText(ActionMessages.RefreshAction_toolTip);
-		JavaPluginImages.setLocalImageDescriptors(this, "refresh.png");//$NON-NLS-1$
+		JavaPluginImages.setLocalImageDescriptors(this, "refresh.svg");//$NON-NLS-1$
 		PlatformUI.getWorkbench().getHelpSystem().setHelp(this, IJavaHelpContextIds.REFRESH_ACTION);
 	}
 
@@ -150,16 +149,10 @@ public class RefreshAction extends SelectionDispatchAction {
 			return true;
 
 		boolean okToRefresh= false;
-		for (Iterator<?> iter= selection.iterator(); iter.hasNext();) {
-			Object element= iter.next();
-			if (element instanceof IWorkingSet) {
-				// don't inspect working sets any deeper.
-				okToRefresh= true;
-			} else if (element instanceof IPackageFragmentRoot) {
-				// on internal folders/JARs we do a normal refresh, and Java archive refresh on external
-				okToRefresh= true;
-			} else if (element instanceof PackageFragmentRootContainer) {
-				// too expensive to look at children. assume we can refresh
+		for (Object element : selection) {
+			if ((element instanceof IWorkingSet) // Don't inspect working sets any deeper.
+					|| (element instanceof IPackageFragmentRoot) // On internal folders/JARs we do a normal refresh, and Java archive refresh on external
+					|| (element instanceof PackageFragmentRootContainer)) { // Too expensive to look at children. assume we can refresh
 				okToRefresh= true;
 			} else if (element instanceof IAdaptable) { // test for IAdaptable last (types before are IAdaptable as well)
 				IResource resource= ((IAdaptable)element).getAdapter(IResource.class);
@@ -173,12 +166,7 @@ public class RefreshAction extends SelectionDispatchAction {
 
 	@Override
 	public void run(final IStructuredSelection selection) {
-		IWorkspaceRunnable operation= new IWorkspaceRunnable() {
-			@Override
-			public void run(IProgressMonitor monitor) throws CoreException {
-				performRefresh(selection, monitor);
-			}
-		};
+		IWorkspaceRunnable operation= monitor -> performRefresh(selection, monitor);
 		new WorkbenchRunnableAdapter(operation).runAsUserJob(ActionMessages.RefreshAction_refresh_operation_label, null);
 	}
 
@@ -187,29 +175,26 @@ public class RefreshAction extends SelectionDispatchAction {
 
 		WrappedWorkbenchRefreshAction workbenchAction= new WrappedWorkbenchRefreshAction(getSite());
 		workbenchAction.selectionChanged(selection);
-		workbenchAction.run(new SubProgressMonitor(monitor, 1));
-		refreshJavaElements(selection, new SubProgressMonitor(monitor, 1));
+		workbenchAction.run(Progress.subMonitor(monitor, 1));
+		refreshJavaElements(selection, Progress.subMonitor(monitor, 1));
 	}
 
 	private void refreshJavaElements(IStructuredSelection selection, IProgressMonitor monitor) throws JavaModelException {
-		Object[] selectedElements= selection.toArray();
 		ArrayList<IJavaElement> javaElements= new ArrayList<>();
-		for (int i= 0; i < selectedElements.length; i++) {
-			Object curr= selectedElements[i];
+		for (Object curr : selection.toArray()) {
 			if (curr instanceof IPackageFragmentRoot) {
 				javaElements.add((IPackageFragmentRoot) curr);
 			} else if (curr instanceof PackageFragmentRootContainer) {
 				javaElements.addAll(Arrays.asList(((PackageFragmentRootContainer) curr).getPackageFragmentRoots()));
 			} else if (curr instanceof IWorkingSet) {
-				IAdaptable[] members= ((IWorkingSet) curr).getElements();
-				for (int k= 0; k < members.length; k++) {
-					IJavaElement adapted= members[k].getAdapter(IJavaElement.class);
+				for (IAdaptable member : ((IWorkingSet) curr).getElements()) {
+					IJavaElement adapted= member.getAdapter(IJavaElement.class);
 					if (adapted instanceof IPackageFragmentRoot) {
 						javaElements.add(adapted);
 					}
 				}
 			}
- 		}
+		}
 		if (!javaElements.isEmpty()) {
 			IJavaModel model= JavaCore.create(ResourcesPlugin.getWorkspace().getRoot());
 			model.refreshExternalArchives(javaElements.toArray(new IJavaElement[javaElements.size()]), monitor);

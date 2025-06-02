@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,7 +14,6 @@
 package org.eclipse.jdt.internal.ui.dnd;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 
 import org.eclipse.swt.dnd.DND;
@@ -46,10 +48,9 @@ import org.eclipse.jdt.internal.ui.JavaUIMessages;
 import org.eclipse.jdt.internal.ui.util.SWTUtil;
 
 /**
- * A drag adapter that transfers the current selection as </code>
- * IResource</code>. Only those elements in the selection are part
- * of the transfer which can be converted into an <code>IResource
- * </code>.
+ * A drag adapter that transfers the current selection as <code>IResource</code>. Only those
+ * elements in the selection are part of the transfer which can be converted into an
+ * <code>IResource</code>.
  */
 public class ResourceTransferDragAdapter extends DragSourceAdapter implements TransferDragSourceListener {
 
@@ -100,8 +101,7 @@ public class ResourceTransferDragAdapter extends DragSourceAdapter implements Tr
 			return EMPTY_LIST;
 		IStructuredSelection selection= (IStructuredSelection)s;
 		List<IResource> result= new ArrayList<>(selection.size());
-		for (Iterator<?> iter= selection.iterator(); iter.hasNext();) {
-			Object element= iter.next();
+		for (Object element : selection) {
 			IResource resource= null;
 			if (element instanceof IJavaElement) {
 				// don't use IAdaptable as for members only the top level type adapts
@@ -122,8 +122,7 @@ public class ResourceTransferDragAdapter extends DragSourceAdapter implements Tr
 			JavaUIMessages.ResourceTransferDragAdapter_cannot_delete_resource,
 			null);
 		List<IResource> resources= convertSelection();
-		for (Iterator<IResource> iter= resources.iterator(); iter.hasNext();) {
-			IResource resource= iter.next();
+		for (IResource resource : resources) {
 			try {
 				resource.delete(true, null);
 			} catch (CoreException e) {

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2005, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -20,6 +23,7 @@ import org.eclipse.core.runtime.CoreException;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.IPackageFragmentRoot;
+import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
 
 /**
@@ -83,19 +87,26 @@ public class JavaElementPropertyTester extends PropertyTester {
 	 */
 	public static final String PROJECT_OPTION = "projectOption"; //$NON-NLS-1$
 
-
 	@Override
 	public boolean test(Object receiver, String method, Object[] args, Object expectedValue) {
+		return JavaCore.callReadOnly(() -> testCached(receiver, method, args, expectedValue));
+	}
+
+	private boolean testCached(Object receiver, String method, Object[] args, Object expectedValue) {
 		if (!(receiver instanceof IJavaElement)) {
 			return false;
 		}
 		IJavaElement res = (IJavaElement) receiver;
-		if (method.equals(NAME)) {
+		switch (method) {
+		case NAME:
 			return Pattern.matches(toString(expectedValue), res.getElementName());
-		} else if (method.equals(IS_IN_JAVA_PROJECT)) {
+		case IS_IN_JAVA_PROJECT:
+		{
 			IJavaProject javaProject= res.getJavaProject();
 			return javaProject != null && javaProject.exists() && javaProject.getProject().isOpen();
-		} else if (method.equals(IS_IN_JAVA_PROJECT_WITH_NATURE)) {
+		}
+		case IS_IN_JAVA_PROJECT_WITH_NATURE:
+		{
 			IJavaProject javaProject= res.getJavaProject();
 			if (javaProject != null && javaProject.exists() && javaProject.getProject().isOpen() ) {
 				if (expectedValue != null) {
@@ -107,13 +118,17 @@ public class JavaElementPropertyTester extends PropertyTester {
 				}
 			}
 			return false;
-		} else if (method.equals(IS_ON_CLASSPATH)) {
+		}
+		case IS_ON_CLASSPATH:
+		{
 			IJavaProject javaProject= res.getJavaProject();
 			if (javaProject != null && javaProject.exists()) {
 				return javaProject.isOnClasspath(res);
 			}
 			return false;
-		} else if (method.equals(IN_SOURCE_FOLDER)) {
+		}
+		case IN_SOURCE_FOLDER:
+		{
 			IJavaElement root= res.getAncestor(IJavaElement.PACKAGE_FRAGMENT_ROOT);
 			if (root != null) {
 				try {
@@ -123,19 +138,25 @@ public class JavaElementPropertyTester extends PropertyTester {
 				}
 			}
 			return false;
-		} else if (method.equals(IN_ARCHIVE)) {
+		}
+		case IN_ARCHIVE:
+		{
 			IJavaElement root= res.getAncestor(IJavaElement.PACKAGE_FRAGMENT_ROOT);
 			if (root != null) {
 				return ((IPackageFragmentRoot) root).isArchive();
 			}
 			return false;
-		} else if (method.equals(IN_EXTERNAL_ARCHIVE)) {
+		}
+		case IN_EXTERNAL_ARCHIVE:
+		{
 			IJavaElement root= res.getAncestor(IJavaElement.PACKAGE_FRAGMENT_ROOT);
 			if (root != null) {
 				return ((IPackageFragmentRoot) root).isExternal();
 			}
 			return false;
-		} else if (method.equals(PROJECT_OPTION)) {
+		}
+		case PROJECT_OPTION:
+		{
 			IJavaProject project= res.getJavaProject();
 			if (project != null) {
 				if (args.length == 2) {
@@ -146,7 +167,9 @@ public class JavaElementPropertyTester extends PropertyTester {
 				}
 			}
 			return false;
-		} else if (method.equals(HAS_TYPE_ON_CLASSPATH)) {
+		}
+		case HAS_TYPE_ON_CLASSPATH:
+		{
 			IJavaProject javaProject= res.getJavaProject();
 			if (javaProject != null && javaProject.exists()) {
 				try {
@@ -154,7 +177,10 @@ public class JavaElementPropertyTester extends PropertyTester {
 				} catch (JavaModelException e) {
 					return false;
 				}
-			}
+			}	break;
+		}
+		default:
+			break;
 		}
 		return false;
 	}

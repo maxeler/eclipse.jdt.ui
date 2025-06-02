@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -45,21 +48,13 @@ public class UserInterfaceManager {
 		if (tuple == null)
 			return null;
 		try {
-			UserInterfaceStarter starter= tuple.starter.newInstance();
+			UserInterfaceStarter starter= tuple.starter.getDeclaredConstructor().newInstance();
 			Class<? extends RefactoringWizard> wizardClass= tuple.wizard;
-			Constructor<? extends RefactoringWizard> constructor= wizardClass.getConstructor(new Class[] {Refactoring.class});
-			RefactoringWizard wizard= constructor.newInstance(new Object[] {refactoring});
+			Constructor<? extends RefactoringWizard> constructor= wizardClass.getConstructor(Refactoring.class);
+			RefactoringWizard wizard= constructor.newInstance(refactoring);
 			starter.initialize(wizard);
 			return starter;
-		} catch (NoSuchMethodException e) {
-			return null;
-		} catch (IllegalAccessException e) {
-			return null;
-		} catch (InstantiationException e) {
-			return null;
-		} catch (IllegalArgumentException e) {
-			return null;
-		} catch (InvocationTargetException e) {
+		} catch (NoSuchMethodException | IllegalAccessException | InstantiationException | IllegalArgumentException | InvocationTargetException e) {
 			return null;
 		}
 	}

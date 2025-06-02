@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2008, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *   Stephan Herrmann (stephan@cs.tu-berlin.de):
@@ -26,19 +29,24 @@ public class SelectFieldModeAction extends Action {
     private int fMode;
 
     public SelectFieldModeAction(CallHierarchyViewPart v, int mode) {
-        super(null, AS_RADIO_BUTTON);
-        if (mode == IJavaSearchConstants.REFERENCES) {
-            setText(CallHierarchyMessages.SelectFieldModeAction_all_references_label);
-            setDescription(CallHierarchyMessages.SelectFieldModeAction_all_references_description);
-        } else if (mode == IJavaSearchConstants.READ_ACCESSES) {
-            setText(CallHierarchyMessages.SelectFieldModeAction_read_accesses_label);
-            setDescription(CallHierarchyMessages.SelectFieldModeAction_read_accesses_description);
-        } else if (mode == IJavaSearchConstants.WRITE_ACCESSES) {
-            setText(CallHierarchyMessages.SelectFieldModeAction_write_accesses_label);
-            setDescription(CallHierarchyMessages.SelectFieldModeAction_write_accesses_description);
-        } else {
-            Assert.isTrue(false);
-        }
+		super(null, AS_RADIO_BUTTON);
+		switch (mode) {
+			case IJavaSearchConstants.REFERENCES:
+				setText(CallHierarchyMessages.SelectFieldModeAction_all_references_label);
+				setDescription(CallHierarchyMessages.SelectFieldModeAction_all_references_description);
+				break;
+			case IJavaSearchConstants.READ_ACCESSES:
+				setText(CallHierarchyMessages.SelectFieldModeAction_read_accesses_label);
+				setDescription(CallHierarchyMessages.SelectFieldModeAction_read_accesses_description);
+				break;
+			case IJavaSearchConstants.WRITE_ACCESSES:
+				setText(CallHierarchyMessages.SelectFieldModeAction_write_accesses_label);
+				setDescription(CallHierarchyMessages.SelectFieldModeAction_write_accesses_description);
+				break;
+			default:
+				Assert.isTrue(false);
+				break;
+		}
         fView= v;
         fMode= mode;
         // FIXME(stephan) adjust/create new help context

@@ -1,19 +1,33 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.text.tests;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtensionContext;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.osgi.framework.Bundle;
 
 import org.eclipse.jdt.text.tests.performance.EditorTestHelper;
@@ -33,20 +47,14 @@ import org.eclipse.jdt.ui.PreferenceConstants;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.javaeditor.JavaEditor;
 
-import junit.framework.Test;
-import junit.framework.TestCase;
-import junit.framework.TestSuite;
-
-
 /**
  * Tests whether the Java Editor forces the Search plug-in
  * to be loaded (which it should not).
  *
  * @since 3.1
  */
-public class PluginsNotLoadedTest extends TestCase {
-
-	private static String[] NOT_LOADED_BUNDLES= new String[] {
+public class PluginsNotLoadedTest {
+	private static List<String> NOT_LOADED_BUNDLES= List.of(
 			"org.apache.xerces",
 			"org.eclipse.jdt.astview",
 			"org.eclipse.jdt.jeview",
@@ -55,7 +63,7 @@ public class PluginsNotLoadedTest extends TestCase {
 			"org.eclipse.swt.spy",
 			"com.jcraft.jsch",
 			"javax.servlet",
-			"javax.servlet.jsp",
+			"javax.servlet.jsp-api",
 			"org.apache.ant",
 			"org.apache.commons.el",
 			"org.apache.commons.logging",
@@ -71,8 +79,7 @@ public class PluginsNotLoadedTest extends TestCase {
 			"org.eclipse.core.filesystem.win32.x86",
 			"org.eclipse.core.resources.compatibility",
 			"org.eclipse.core.resources.win32",
-			"org.eclipse.core.runtime.compatibility.registry",
-			"org.eclipse.debug.ui",
+//			"org.eclipse.debug.ui", bug 507546: debug code minings
 			"org.eclipse.equinox.http.jetty",
 			"org.eclipse.equinox.http.registry",
 			"org.eclipse.equinox.http.servlet",
@@ -82,12 +89,12 @@ public class PluginsNotLoadedTest extends TestCase {
 			"org.eclipse.help.ui",
 			"org.eclipse.help.webapp",
 			"org.eclipse.jdt",
-			"org.eclipse.jdt.apt.core",
+//			"org.eclipse.jdt.apt.core", loaded for Java 1.8+ projects
 			"org.eclipse.jdt.apt.ui",
 			"org.eclipse.jdt.compiler.apt",
 			"org.eclipse.jdt.compiler.tool",
-			"org.eclipse.jdt.debug",
-			"org.eclipse.jdt.debug.ui",
+//			"org.eclipse.jdt.debug", bug 507546: debug code minings
+//			"org.eclipse.jdt.debug.ui", bug 507546: debug code minings
 			"org.eclipse.jdt.doc.isv",
 			"org.eclipse.jdt.doc.user",
 			"org.eclipse.jdt.junit",
@@ -124,7 +131,7 @@ public class PluginsNotLoadedTest extends TestCase {
 			"org.eclipse.text",
 			"org.eclipse.text.tests",
 			"org.eclipse.ui.cheatsheets",
-			"org.eclipse.ui.console",
+//			"org.eclipse.ui.console", bug 507546: debug code minings
 			"org.eclipse.ui.editors.tests",
 			"org.eclipse.ui.examples.javaeditor",
 			"org.eclipse.ui.examples.rcp.texteditor",
@@ -137,14 +144,12 @@ public class PluginsNotLoadedTest extends TestCase {
 			"org.eclipse.ui.win32",
 			"org.eclipse.ui.workbench.compatibility",
 			"org.eclipse.ui.workbench.texteditor.tests",
-			"org.eclipse.update.core.win32",
-			"org.eclipse.update.core.linux",
 			"org.eclipse.update.ui",
 			"org.junit",
 			"org.junit4",
 			"org.mortbay.jetty",
 			"com.ibm.icu.source",
-			"javax.servlet.jsp.source",
+			"javax.servlet.jsp-api.source",
 			"javax.servlet.source",
 			"org.apache.ant.source",
 			"org.apache.commons.el.source",
@@ -159,7 +164,7 @@ public class PluginsNotLoadedTest extends TestCase {
 			"org.eclipse.equinox.launcher",
 			"org.eclipse.equinox.launcher.win32.win32.x86",
 			"org.eclipse.help.appserver",
-			"org.eclipse.jdt.apt.pluggable.core",
+//			"org.eclipse.jdt.apt.pluggable.core", loaded for Java 1.8+ projects
 			"org.eclipse.jdt.source",
 			"org.eclipse.jsch.ui",
 			"org.eclipse.osgi.util",
@@ -172,20 +177,18 @@ public class PluginsNotLoadedTest extends TestCase {
 			"org.eclipse.rcp.source",
 			"org.eclipse.rcp.source.win32.win32.x86",
 			"org.eclipse.ui.browser",
-			"org.eclipse.ui.presentations.r21",
 			"org.junit.source",
 			"org.mortbay.jetty.source"
-		};
+		);
 
 
 	private JavaEditor fEditor;
 
-
-	public static Test setUpTest(Test someTest) {
-		return new JUnitProjectTestSetup(someTest) {
+	@RegisterExtension
+	public JUnitProjectTestSetup jpts=new JUnitProjectTestSetup() {
 			@Override
-			protected void setUp() throws Exception {
-				super.setUp();
+			public void beforeEach(ExtensionContext context) throws Exception {
+				super.beforeEach(context);
 				/* Since https://bugs.eclipse.org/484795 in EGit 4.2, org.eclipse.egit.ui/plugin.xml contributes:
 				 * <extension point="org.eclipse.ui.services">
 				 *   <sourceProvider provider="org.eclipse.egit.ui.internal.selection.RepositorySourceProvider">
@@ -193,21 +196,18 @@ public class PluginsNotLoadedTest extends TestCase {
 				 * This activates the EGit UI bundle very early.
 				 * Because of that, EGit's org.eclipse.egit.ui.team.MergeTool command's handler class is loaded,
 				 * which in turn activates the org.eclipse.compare bundle on startup.
-				 * 
+				 *
 				 * org.eclipse.pde.ui also contributes a sourceProvider, that's why we don't test for it...
-				 * 
+				 *
 				 * Workaround is to remove org.eclipse.compare iff EGit is present:
 				 */
 				if (Platform.getBundle("org.eclipse.egit.ui") != null) {
 					addLoadedPlugIns("org.eclipse.compare");
 				}
+				addLoadedPlugIns("org.eclipse.core.filebuffers.tests", "org.eclipse.core.variables", "org.eclipse.team.cvs.core", "org.eclipse.test.performance");
 			}
 		};
-	}
 
-	public static Test suite() {
-		return setUpTest(new TestSuite(PluginsNotLoadedTest.class));
-	}
 
 	/**
 	 * If a test suite uses this test and has other tests that cause plug-ins to be loaded then
@@ -218,28 +218,21 @@ public class PluginsNotLoadedTest extends TestCase {
 	 */
 	public static void addLoadedPlugIns(String... loadedPlugins) {
 		Assert.isLegal(loadedPlugins != null);
-		List<String> l= new ArrayList<>(Arrays.asList(NOT_LOADED_BUNDLES));
+		List<String> l= new ArrayList<>(NOT_LOADED_BUNDLES);
 		l.removeAll(Arrays.asList(loadedPlugins));
-		NOT_LOADED_BUNDLES= l.toArray(new String[0]);
+		NOT_LOADED_BUNDLES= l;
 	}
 
-	/*
-	 * @see junit.framework.TestCase#setUp()
-	 * @since 3.1
-	 */
-	@Override
-	protected void setUp() throws Exception {
+	@BeforeEach
+	public void setUp() throws Exception {
+		EditorTestHelper.showView(EditorTestHelper.INTRO_VIEW_ID, false);
 		JavaPlugin.getDefault().getPreferenceStore().setValue(PreferenceConstants.EDITOR_MARK_OCCURRENCES, true);
 		fEditor= openJavaEditor(new Path("/" + JUnitProjectTestSetup.getProject().getElementName() + "/src/junit/framework/TestCase.java"));
 		assertNotNull(fEditor);
 	}
 
-	/*
-	 * @see junit.framework.TestCase#tearDown()
-	 * @since 3.1
-	 */
-	@Override
-	protected void tearDown() throws Exception {
+	@AfterEach
+	public void tearDown() throws Exception {
 		EditorTestHelper.closeAllEditors();
 		fEditor= null;
 	}
@@ -255,20 +248,22 @@ public class PluginsNotLoadedTest extends TestCase {
 		}
 	}
 
-	public void _testPrintNotLoaded() {
+	@Disabled("Author: Dani Megert <dmegert> 2007-11-07 16:13:14 - Test more plug-ins.")
+	@Test
+	public void printNotLoaded() {
 		Bundle bundle= Platform.getBundle("org.eclipse.jdt.text.tests");
-		Bundle[] bundles= bundle.getBundleContext().getBundles();
-		for (int i= 0; i < bundles.length; i++) {
-			if (bundles[i].getState() != Bundle.ACTIVE)
-				System.out.println(bundles[i].getSymbolicName());
+		for (Bundle bundle2 : bundle.getBundleContext().getBundles()) {
+			if (bundle2.getState() != Bundle.ACTIVE)
+				System.out.println(bundle2.getSymbolicName());
 		}
 	}
 
-	public void testPluginsNotLoaded() {
-		StringBuffer buf= new StringBuffer();
-		for (int i= 0; i < NOT_LOADED_BUNDLES.length; i++) {
-			Bundle bundle= Platform.getBundle(NOT_LOADED_BUNDLES[i]);
-			if (NOT_LOADED_BUNDLES[i].contains("org.junit"))
+	@Test
+	public void pluginsNotLoaded() {
+		StringBuilder buf= new StringBuilder();
+		for (String element : NOT_LOADED_BUNDLES) {
+			Bundle bundle= Platform.getBundle(element);
+			if (element.contains("org.junit") || element.startsWith("junit-"))
 				System.out.println();
 			if (bundle == null) {
 				// log bundles that cannot be found:
@@ -277,10 +272,10 @@ public class PluginsNotLoadedTest extends TestCase {
 //				buf.append('\n');
 			} else if (bundle.getState() == Bundle.ACTIVE) {
 				buf.append("- ");
-				buf.append(NOT_LOADED_BUNDLES[i]);
+				buf.append(element);
 				buf.append('\n');
 			}
 		}
-		assertTrue("Wrong bundles loaded:\n" + buf, buf.length() == 0);
+		assertEquals(0, buf.length(), "Wrong bundles loaded:\n" + buf);
 	}
 }

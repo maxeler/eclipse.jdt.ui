@@ -1,16 +1,16 @@
 /*******************************************************************************
- * Copyright (c) 2005, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2005, 2023 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
-/**
- *
- */
 package org.eclipse.jdt.internal.junit.ui;
 
 import java.io.BufferedReader;
@@ -115,10 +115,16 @@ public class TextualTrace {
 
 		String line;
 		String[] patterns = filterPatterns;
+		boolean firstLine= true;
+		boolean stackFrameSeen= false;
 		try {
-			while ((line = bufferedReader.readLine()) != null) {
-				if (!filterLine(patterns, line))
+			while ((line= bufferedReader.readLine()) != null) {
+				if (firstLine || !stackFrameSeen || !filterLine(patterns, line))
 					printWriter.println(line);
+				firstLine= false;
+				if (!(stackFrameSeen)) {
+					stackFrameSeen= isAStackFrame(line.replace('\t', ' '));
+				}
 			}
 		} catch (IOException e) {
 			return stackTrace; // return the stack unfiltered
@@ -128,7 +134,7 @@ public class TextualTrace {
 
 	private boolean isAStackFrame(String itemLabel) {
 		// heuristic for detecting a stack frame - works for JDK
-		return itemLabel.indexOf(" at ") >= 0; //$NON-NLS-1$
+		return itemLabel.contains(" at "); //$NON-NLS-1$
 	}
 
 	private String readLine(BufferedReader bufferedReader) throws IOException {

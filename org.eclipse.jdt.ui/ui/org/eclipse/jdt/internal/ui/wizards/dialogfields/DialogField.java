@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -46,7 +49,7 @@ public class DialogField {
 
 	/**
 	 * Sets the label of the dialog field.
-	 * 
+	 *
 	 * @param labeltext the label text
 	 */
 	public void setLabelText(String labeltext) {
@@ -60,7 +63,7 @@ public class DialogField {
 
 	/**
 	 * Defines the listener for this dialog field.
-	 * 
+	 *
 	 * @param listener the dialog field listener
 	 */
 	public final void setDialogFieldListener(IDialogFieldListener listener) {
@@ -68,7 +71,7 @@ public class DialogField {
 	}
 
 	/**
-	 * Programatical invocation of a dialog field change.
+	 * Programmatical invocation of a dialog field change.
 	 */
 	public void dialogFieldChanged() {
 		if (fDialogFieldListener != null) {
@@ -81,7 +84,7 @@ public class DialogField {
 	/**
 	 * Tries to set the focus to the dialog field. Returns <code>true</code> if the dialog field can
 	 * take focus. To be reimplemented by dialog field implementors.
-	 * 
+	 *
 	 * @return <code>true</code> if the dialog field can take focus
 	 */
 	public boolean setFocus() {
@@ -95,12 +98,7 @@ public class DialogField {
 	public void postSetFocusOnDialogField(Display display) {
 		if (display != null) {
 			display.asyncExec(
-				new Runnable() {
-					@Override
-					public void run() {
-						setFocus();
-					}
-				}
+				this::setFocus
 			);
 		}
 	}
@@ -111,7 +109,7 @@ public class DialogField {
 	 * Creates all controls of the dialog field and fills it to a composite. The composite is
 	 * assumed to have <code>GridLayout</code> as layout. The dialog field will adjust its controls'
 	 * spans to the number of columns given. To be reimplemented by dialog field implementors.
-	 * 
+	 *
 	 * @param parent the parent composite
 	 * @param nColumns number of columns
 	 * @return controls of dialog field
@@ -128,7 +126,7 @@ public class DialogField {
 	/**
 	 * Returns the number of columns of the dialog field. To be reimplemented by dialog field
 	 * implementors.
-	 * 
+	 *
 	 * @return the number of columns of the dialog field
 	 */
 	public int getNumberOfControls() {
@@ -145,7 +143,7 @@ public class DialogField {
 
 	/**
 	 * Creates or returns the created label widget.
-	 * 
+	 *
 	 * @param parent The parent composite or <code>null</code> if the widget has already been
 	 *            created.
 	 * @return the label widget
@@ -170,7 +168,7 @@ public class DialogField {
 
 	/**
 	 * Creates a spacer control.
-	 * 
+	 *
 	 * @param parent The parent composite
 	 * @return the spacer control
 	 */
@@ -181,7 +179,7 @@ public class DialogField {
 	/**
 	 * Creates a spacer control with the given span. The composite is assumed to have
 	 * <code>GridLayout</code> as layout.
-	 * 
+	 *
 	 * @param parent The parent composite
 	 * @param span the given span
 	 * @return the spacer control
@@ -201,7 +199,7 @@ public class DialogField {
 
 	/**
 	 * Tests is the control is not <code>null</code> and not disposed.
-	 * 
+	 *
 	 * @param control the Control
 	 * @return <code>true</code> if the control is not <code>null</code> and not disposed.
 	 */
@@ -213,7 +211,7 @@ public class DialogField {
 
 	/**
 	 * Sets the enable state of the dialog field.
-	 * 
+	 *
 	 * @param enabled enable state
 	 */
 	public final void setEnabled(boolean enabled) {
@@ -243,7 +241,7 @@ public class DialogField {
 
 	/**
 	 * Gets the enable state of the dialog field.
-	 * 
+	 *
 	 * @return the enable state
 	 */
 	public final boolean isEnabled() {

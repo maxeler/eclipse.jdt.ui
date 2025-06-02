@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -43,8 +46,8 @@ import org.eclipse.ui.preferences.IWorkbenchPreferenceContainer;
 import org.eclipse.jdt.core.JavaConventions;
 import org.eclipse.jdt.core.JavaCore;
 
+import org.eclipse.jdt.internal.core.manipulation.util.Strings;
 import org.eclipse.jdt.internal.corext.util.Messages;
-import org.eclipse.jdt.internal.corext.util.Strings;
 
 import org.eclipse.jdt.ui.JavaElementImageDescriptor;
 import org.eclipse.jdt.ui.PreferenceConstants;
@@ -180,8 +183,7 @@ public class NameConventionConfigurationBlock extends OptionsConfigurationBlock 
 		}
 
 		private IStatus validateIdentifiers(String[] values, boolean prefix) {
-			for (int i= 0; i < values.length; i++) {
-				String val= values[i];
+			for (String val : values) {
 				if (val.length() == 0) {
 					if (prefix) {
 						return new StatusInfo(IStatus.ERROR, PreferencesMessages.NameConventionConfigurationBlock_error_emptyprefix);
@@ -190,7 +192,7 @@ public class NameConventionConfigurationBlock extends OptionsConfigurationBlock 
 					}
 				}
 				String name= prefix ? val + "x" : "x" + val; //$NON-NLS-2$ //$NON-NLS-1$
-				IStatus status= JavaConventions.validateIdentifier(name, JavaCore.VERSION_1_3, JavaCore.VERSION_1_3);
+				IStatus status= JavaConventions.validateIdentifier(name, JavaCore.VERSION_1_8, JavaCore.VERSION_1_8);
 				if (status.matches(IStatus.ERROR)) {
 					if (prefix) {
 						return new StatusInfo(IStatus.ERROR, Messages.format(PreferencesMessages.NameConventionConfigurationBlock_error_invalidprefix, val));
@@ -240,7 +242,6 @@ public class NameConventionConfigurationBlock extends OptionsConfigurationBlock 
 				case STATIC_FINAL:
 					return registry.get(new JavaElementImageDescriptor(JavaPluginImages.DESC_FIELD_PUBLIC, JavaElementImageDescriptor.STATIC | JavaElementImageDescriptor.FINAL, JavaElementImageProvider.SMALL_SIZE));
 				case ARGUMENT:
-					return registry.get(JavaPluginImages.DESC_OBJS_LOCAL_VARIABLE);
 				default:
 					return registry.get(JavaPluginImages.DESC_OBJS_LOCAL_VARIABLE);
 			}
@@ -248,22 +249,23 @@ public class NameConventionConfigurationBlock extends OptionsConfigurationBlock 
 		@Override
 		public String getColumnText(Object element, int columnIndex) {
 			NameConventionEntry entry= (NameConventionEntry) element;
-			if (columnIndex == 0) {
+			switch (columnIndex) {
+			case 0:
 				switch (entry.kind) {
-					case FIELD:
-						return PreferencesMessages.NameConventionConfigurationBlock_field_label;
-					case STATIC:
-						return PreferencesMessages.NameConventionConfigurationBlock_static_label;
-					case STATIC_FINAL:
-						return PreferencesMessages.NameConventionConfigurationBlock_static_final_label;
-					case ARGUMENT:
-						return PreferencesMessages.NameConventionConfigurationBlock_arg_label;
-					default:
-						return PreferencesMessages.NameConventionConfigurationBlock_local_label;
+				case FIELD:
+					return PreferencesMessages.NameConventionConfigurationBlock_field_label;
+				case STATIC:
+					return PreferencesMessages.NameConventionConfigurationBlock_static_label;
+				case STATIC_FINAL:
+					return PreferencesMessages.NameConventionConfigurationBlock_static_final_label;
+				case ARGUMENT:
+					return PreferencesMessages.NameConventionConfigurationBlock_arg_label;
+				default:
+					return PreferencesMessages.NameConventionConfigurationBlock_local_label;
 				}
-			} else if (columnIndex == 1) {
+			case 1:
 				return entry.prefix;
-			} else {
+			default:
 				return entry.suffix;
 			}
 		}
@@ -312,7 +314,7 @@ public class NameConventionConfigurationBlock extends OptionsConfigurationBlock 
 		String[] buttons= new String[] {
 			PreferencesMessages.NameConventionConfigurationBlock_list_edit_button
 		};
-		fNameConventionList= new ListDialogField<NameConventionEntry>(adapter, buttons, new NameConventionLabelProvider()) {
+		fNameConventionList= new ListDialogField<>(adapter, buttons, new NameConventionLabelProvider()) {
 			@Override
 			protected int getListStyle() {
 				return super.getListStyle() & ~SWT.MULTI | SWT.SINGLE;
@@ -399,7 +401,7 @@ public class NameConventionConfigurationBlock extends OptionsConfigurationBlock 
 		fUseIsForBooleanGettersBox.doFillIntoGrid(composite, 3);
 
 		fUseOverrideAnnotation.doFillIntoGrid(composite, 3);
-		
+
 		Link seeProblemSeverity= new Link(composite, SWT.WRAP);
 		data= new GridData(SWT.BEGINNING, SWT.CENTER, true, false, 3, 1);
 		seeProblemSeverity.setLayoutData(data);
@@ -418,7 +420,7 @@ public class NameConventionConfigurationBlock extends OptionsConfigurationBlock 
 				}
 			}
 		});
-		
+
 		DialogField.createEmptySpace(composite, 3);
 
 		fExceptionName.doFillIntoGrid(composite, 2);
@@ -444,7 +446,7 @@ public class NameConventionConfigurationBlock extends OptionsConfigurationBlock 
 			setValue(PREF_EXCEPTION_NAME, name);
 
 			// validation
-			IStatus status = JavaConventions.validateIdentifier(name, JavaCore.VERSION_1_3, JavaCore.VERSION_1_3);
+			IStatus status = JavaConventions.validateIdentifier(name, JavaCore.VERSION_1_8, JavaCore.VERSION_1_8);
 			if (!status.isOK()) {
 				fContext.statusChanged(status);
 			} else {

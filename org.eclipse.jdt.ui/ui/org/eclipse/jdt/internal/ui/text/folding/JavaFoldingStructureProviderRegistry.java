@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2025 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -21,6 +24,7 @@ import org.eclipse.core.runtime.IExtensionRegistry;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.Platform;
 import org.eclipse.core.runtime.Status;
+import org.eclipse.core.runtime.preferences.IScopeContext;
 
 import org.eclipse.jface.preference.IPreferenceStore;
 
@@ -84,6 +88,17 @@ public class JavaFoldingStructureProviderRegistry {
 	 * @return the current provider according to the preferences
 	 */
 	public IJavaFoldingStructureProvider getCurrentFoldingProvider() {
+		JavaFoldingStructureProviderDescriptor desc= getCurrentFoldingStructureProviderDescriptor();
+
+		try {
+			return desc.createProvider();
+		} catch (CoreException e) {
+			JavaPlugin.log(e);
+			return null;
+		}
+	}
+
+	private JavaFoldingStructureProviderDescriptor getCurrentFoldingStructureProviderDescriptor() {
 		IPreferenceStore preferenceStore= JavaPlugin.getDefault().getPreferenceStore();
 		String currentProviderId= preferenceStore.getString(PreferenceConstants.EDITOR_FOLDING_PROVIDER);
 		JavaFoldingStructureProviderDescriptor desc= getFoldingProviderDescriptor(currentProviderId);
@@ -100,13 +115,7 @@ public class JavaFoldingStructureProviderRegistry {
 
 			preferenceStore.setToDefault(PreferenceConstants.EDITOR_FOLDING_PROVIDER);
 		}
-
-		try {
-			return desc.createProvider();
-		} catch (CoreException e) {
-			JavaPlugin.log(e);
-			return null;
-		}
+		return desc;
 	}
 
 	/**
@@ -129,9 +138,8 @@ public class JavaFoldingStructureProviderRegistry {
 		IExtensionRegistry registry= Platform.getExtensionRegistry();
 		Map<String, JavaFoldingStructureProviderDescriptor> map= new HashMap<>();
 
-		IConfigurationElement[] elements= registry.getConfigurationElementsFor(JavaPlugin.getPluginId(), EXTENSION_POINT);
-		for (int i= 0; i < elements.length; i++) {
-			JavaFoldingStructureProviderDescriptor desc= new JavaFoldingStructureProviderDescriptor(elements[i]);
+		for (IConfigurationElement element : registry.getConfigurationElementsFor(JavaPlugin.getPluginId(), EXTENSION_POINT)) {
+			JavaFoldingStructureProviderDescriptor desc= new JavaFoldingStructureProviderDescriptor(element);
 			map.put(desc.getId(), desc);
 		}
 
@@ -140,4 +148,11 @@ public class JavaFoldingStructureProviderRegistry {
 		}
 	}
 
+	public synchronized boolean hasProjectSpecificOptions(IScopeContext context) {
+		synchronized(this) {
+			ensureRegistered();
+		}
+
+		return getCurrentFoldingStructureProviderDescriptor().hasProjectSpecificOptions(context);
+    }
 }

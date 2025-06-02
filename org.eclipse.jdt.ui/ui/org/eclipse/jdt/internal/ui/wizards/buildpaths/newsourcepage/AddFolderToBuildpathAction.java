@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -13,7 +16,6 @@ package org.eclipse.jdt.internal.ui.wizards.buildpaths.newsourcepage;
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 
@@ -23,7 +25,6 @@ import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IPath;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.OperationCanceledException;
-import org.eclipse.core.runtime.SubProgressMonitor;
 
 import org.eclipse.core.resources.IContainer;
 import org.eclipse.core.resources.IFolder;
@@ -48,6 +49,7 @@ import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.jdt.core.JavaCore;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.buildpath.BuildpathDelta;
 import org.eclipse.jdt.internal.corext.buildpath.ClasspathModifier;
 import org.eclipse.jdt.internal.corext.util.Messages;
@@ -57,7 +59,7 @@ import org.eclipse.jdt.ui.JavaElementLabels;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.JavaPluginImages;
 import org.eclipse.jdt.internal.ui.dialogs.StatusInfo;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
+import org.eclipse.jdt.internal.ui.util.Progress;
 import org.eclipse.jdt.internal.ui.wizards.NewWizardMessages;
 import org.eclipse.jdt.internal.ui.wizards.buildpaths.BuildPathBasePage;
 import org.eclipse.jdt.internal.ui.wizards.buildpaths.BuildPathsBlock;
@@ -75,7 +77,7 @@ public class AddFolderToBuildpathAction extends BuildpathModifierAction {
 
 	public AddFolderToBuildpathAction(IRunnableContext context, ISetSelectionTarget selectionTarget) {
 		this(null, selectionTarget, context);
-    }
+	}
 
 	private AddFolderToBuildpathAction(IWorkbenchSite site, ISetSelectionTarget selectionTarget, IRunnableContext context) {
 		super(site, selectionTarget, BuildpathModifierAction.ADD_SEL_SF_TO_BP);
@@ -133,7 +135,7 @@ public class AddFolderToBuildpathAction extends BuildpathModifierAction {
 			final IPath newDefaultOutputLocation;
 			final boolean removeOldClassFiles;
 			IPath projPath= project.getProject().getFullPath();
-			if (!(getSelectedElements().size() == 1 && getSelectedElements().get(0) instanceof IJavaProject) && //if only the project should be added, then the query does not need to be executed
+			if (((getSelectedElements().size() != 1) || !(getSelectedElements().get(0) instanceof IJavaProject)) && //if only the project should be added, then the query does not need to be executed
 					(outputLocation.equals(projPath) || defaultOutputLocation.segmentCount() == 1)) {
 
 
@@ -147,11 +149,14 @@ public class AddFolderToBuildpathAction extends BuildpathModifierAction {
 						String message= Messages.format(NewWizardMessages.BuildPathsBlock_RemoveBinariesDialog_description, BasicElementLabels.getPathLabel(projPath, false));
 						MessageDialog dialog= new MessageDialog(shell, title, null, message, MessageDialog.QUESTION, new String[] { IDialogConstants.YES_LABEL, IDialogConstants.NO_LABEL, IDialogConstants.CANCEL_LABEL }, 0);
 						int answer= dialog.open();
-						if (answer == 0) {
+						switch (answer) {
+						case 0:
 							removeOldClassFiles= true;
-						} else if (answer == 1) {
+							break;
+						case 1:
 							removeOldClassFiles= false;
-						} else {
+							break;
+						default:
 							return;
 						}
 					} else {
@@ -167,15 +172,12 @@ public class AddFolderToBuildpathAction extends BuildpathModifierAction {
 			}
 
 			try {
-				final IRunnableWithProgress runnable= new IRunnableWithProgress() {
-					@Override
-					public void run(IProgressMonitor monitor) throws InvocationTargetException, InterruptedException {
-						try {
-							List<IJavaElement> result= addToClasspath(getSelectedElements(), project, newDefaultOutputLocation.makeAbsolute(), removeProjectFromClasspath, removeOldClassFiles, monitor);
-							selectAndReveal(new StructuredSelection(result));
-						} catch (CoreException e) {
-							throw new InvocationTargetException(e);
-						}
+				final IRunnableWithProgress runnable= monitor -> {
+					try {
+						List<IJavaElement> result= addToClasspath(getSelectedElements(), project, newDefaultOutputLocation.makeAbsolute(), removeProjectFromClasspath, removeOldClassFiles, monitor);
+						selectAndReveal(new StructuredSelection(result));
+					} catch (CoreException e) {
+						throw new InvocationTargetException(e);
 					}
 				};
 				fContext.run(false, false, runnable);
@@ -210,10 +212,10 @@ public class AddFolderToBuildpathAction extends BuildpathModifierAction {
 				}
 			}
 
-        	BuildpathDelta delta= new BuildpathDelta(getToolTipText());
+			BuildpathDelta delta= new BuildpathDelta(getToolTipText());
 
 			if (!project.getOutputLocation().equals(outputLocation)) {
-				project.setOutputLocation(outputLocation, new SubProgressMonitor(monitor, 1));
+				project.setOutputLocation(outputLocation, Progress.subMonitor(monitor, 1));
 				delta.setDefaultOutputLocation(outputLocation);
 			} else {
 				monitor.worked(1);
@@ -221,35 +223,34 @@ public class AddFolderToBuildpathAction extends BuildpathModifierAction {
 
 			List<CPListElement> existingEntries= ClasspathModifier.getExistingEntries(project);
 			if (removeProjectFromClasspath) {
-				ClasspathModifier.removeFromClasspath(project, existingEntries, new SubProgressMonitor(monitor, 1));
+				ClasspathModifier.removeFromClasspath(project, existingEntries, Progress.subMonitor(monitor, 1));
 			} else {
 				monitor.worked(1);
 			}
 
 			List<CPListElement> newEntries= new ArrayList<>();
-			for (int i= 0; i < elements.size(); i++) {
-				Object element= elements.get(i);
+			for (Object element : elements) {
 				CPListElement entry;
 				if (element instanceof IResource)
-					entry= ClasspathModifier.addToClasspath((IResource) element, existingEntries, newEntries, project, new SubProgressMonitor(monitor, 1));
+					entry= ClasspathModifier.addToClasspath((IResource) element, existingEntries, newEntries, project, Progress.subMonitor(monitor, 1));
 				else
-					entry= ClasspathModifier.addToClasspath((IJavaElement) element, existingEntries, newEntries, project, new SubProgressMonitor(monitor, 1));
+					entry= ClasspathModifier.addToClasspath((IJavaElement) element, project, Progress.subMonitor(monitor, 1));
 				newEntries.add(entry);
 			}
 
 			Set<CPListElement> modifiedSourceEntries= new HashSet<>();
 			BuildPathBasePage.fixNestingConflicts(newEntries.toArray(new CPListElement[newEntries.size()]), existingEntries.toArray(new CPListElement[existingEntries.size()]), modifiedSourceEntries);
 
-			ClasspathModifier.setNewEntry(existingEntries, newEntries, project, new SubProgressMonitor(monitor, 1));
+			ClasspathModifier.setNewEntry(existingEntries, newEntries, project, Progress.subMonitor(monitor, 1));
 
-			ClasspathModifier.commitClassPath(existingEntries, project, new SubProgressMonitor(monitor, 1));
+			ClasspathModifier.commitClassPath(existingEntries, project, Progress.subMonitor(monitor, 1));
 
-        	delta.setNewEntries(existingEntries.toArray(new CPListElement[existingEntries.size()]));
-        	informListeners(delta);
+			delta.setNewEntries(existingEntries.toArray(new CPListElement[existingEntries.size()]));
+			informListeners(delta);
 
 			List<IJavaElement> result= new ArrayList<>();
-			for (int i= 0; i < newEntries.size(); i++) {
-				IClasspathEntry entry= newEntries.get(i).getClasspathEntry();
+			for (CPListElement newEntrie : newEntries) {
+				IClasspathEntry entry= newEntrie.getClasspathEntry();
 				IJavaElement root;
 				if (entry.getPath().equals(project.getPath()))
 					root= project;
@@ -271,18 +272,17 @@ public class AddFolderToBuildpathAction extends BuildpathModifierAction {
 		if (elements.size() == 0)
 			return false;
 		try {
-			for (Iterator<?> iter= elements.iterator(); iter.hasNext();) {
-				Object element= iter.next();
+			for (Object element : elements) {
 				if (element instanceof IJavaProject) {
 					if (ClasspathModifier.isSourceFolder((IJavaProject)element))
 						return false;
 				} else if (element instanceof IPackageFragment) {
 					IPackageFragment fragment= (IPackageFragment)element;
 					if (ClasspathModifier.isDefaultFragment(fragment))
-	                    return false;
+						return false;
 
 					if (ClasspathModifier.isInExternalOrArchive(fragment))
-	                    return false;
+						return false;
 					IResource res;
 					if ((res= fragment.getResource()) != null && res.isVirtual())
 						return false;

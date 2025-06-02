@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2019 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -19,13 +22,12 @@ import org.eclipse.jface.util.PropertyChangeEvent;
 import org.eclipse.jface.text.IDocument;
 import org.eclipse.jface.text.IDocumentExtension3;
 import org.eclipse.jface.text.IDocumentPartitioner;
-import org.eclipse.jface.text.rules.FastPartitioner;
 import org.eclipse.jface.text.rules.IPartitionTokenScanner;
 import org.eclipse.jface.text.rules.RuleBasedScanner;
 
-import org.eclipse.jdt.internal.ui.text.FastJavaPartitionScanner;
 import org.eclipse.jdt.internal.ui.text.JavaColorManager;
 import org.eclipse.jdt.internal.ui.text.JavaCommentScanner;
+import org.eclipse.jdt.internal.ui.text.JavaPartitionerManager;
 import org.eclipse.jdt.internal.ui.text.SingleTokenJavaScanner;
 import org.eclipse.jdt.internal.ui.text.java.JavaCodeScanner;
 import org.eclipse.jdt.internal.ui.text.javadoc.JavaDocScanner;
@@ -43,18 +45,6 @@ import org.eclipse.jdt.internal.ui.text.javadoc.JavaDocScanner;
  * @noextend This class is not intended to be subclassed by clients.
  */
 public class JavaTextTools {
-
-	/**
-	 * Array with legal content types.
-	 * @since 3.0
-	 */
-	private final static String[] LEGAL_CONTENT_TYPES= new String[] {
-		IJavaPartitions.JAVA_DOC,
-		IJavaPartitions.JAVA_MULTI_LINE_COMMENT,
-		IJavaPartitions.JAVA_SINGLE_LINE_COMMENT,
-		IJavaPartitions.JAVA_STRING,
-		IJavaPartitions.JAVA_CHARACTER
-	};
 
 	/**
 	 * This tools' preference listener.
@@ -92,6 +82,7 @@ public class JavaTextTools {
 	/** The preference change listener */
 	private PreferenceListener fPreferenceListener= new PreferenceListener();
 
+	private JavaPartitionerManager fJavaPartitionerManager;
 
 	/**
 	 * Creates a new Java text tools collection.
@@ -164,12 +155,13 @@ public class JavaTextTools {
 		if (fCorePreferenceStore != null)
 			fCorePreferenceStore.addPropertyChangeListener(fPreferenceListener);
 
-		fColorManager= new JavaColorManager(autoDisposeOnDisplayDispose);
+		fColorManager= new JavaColorManager();
 		fCodeScanner= new JavaCodeScanner(fColorManager, store);
 		fMultilineCommentScanner= new JavaCommentScanner(fColorManager, store, coreStore, IJavaColorConstants.JAVA_MULTI_LINE_COMMENT);
 		fSinglelineCommentScanner= new JavaCommentScanner(fColorManager, store, coreStore, IJavaColorConstants.JAVA_SINGLE_LINE_COMMENT);
 		fStringScanner= new SingleTokenJavaScanner(fColorManager, store, IJavaColorConstants.JAVA_STRING);
 		fJavaDocScanner= new JavaDocScanner(fColorManager, store, coreStore);
+		fJavaPartitionerManager= new JavaPartitionerManager();
 	}
 
 	/**
@@ -199,6 +191,11 @@ public class JavaTextTools {
 
 			fPreferenceListener= null;
 		}
+
+		if (fJavaPartitionerManager != null) {
+			fJavaPartitionerManager.dispose();
+			fJavaPartitionerManager= null;
+		}
 	}
 
 	/**
@@ -214,6 +211,17 @@ public class JavaTextTools {
 	 */
 	public IColorManager getColorManager() {
 		return fColorManager;
+	}
+
+	/**
+	 * Returns a java partitioner manager which is to be
+	 * used for Java text viewers
+	 *
+	 * @return a java partitioner manager
+	 * @since 3.20
+	 */
+	public IJavaPartitionerManager getJavaPartitionerManager() {
+		return fJavaPartitionerManager;
 	}
 
 	/**
@@ -285,7 +293,7 @@ public class JavaTextTools {
 	 * @return a Java partition scanner
 	 */
 	public IPartitionTokenScanner getPartitionScanner() {
-		return new FastJavaPartitionScanner();
+		return fJavaPartitionerManager.getPartitionScanner();
 	}
 
 	/**
@@ -296,7 +304,7 @@ public class JavaTextTools {
 	 * @return a newly created Java document partitioner
 	 */
 	public IDocumentPartitioner createDocumentPartitioner() {
-		return new FastPartitioner(getPartitionScanner(), LEGAL_CONTENT_TYPES);
+		return fJavaPartitionerManager.createDocumentPartitioner();
 	}
 
 	/**

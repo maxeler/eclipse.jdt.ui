@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2021 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -15,7 +18,6 @@ package org.eclipse.jdt.internal.junit;
 
 import java.io.File;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 
 import org.osgi.framework.Bundle;
@@ -49,7 +51,7 @@ public class JUnitCorePlugin extends Plugin {
 	private static JUnitCorePlugin fgPlugin= null;
 
 	public static final String CORE_PLUGIN_ID= "org.eclipse.jdt.junit.core"; //$NON-NLS-1$
-	
+
 	/**
 	 * Plug-in ID of the <b>UI</b> plug-in ("org.eclipse.jdt.junit").
 	 * @see #CORE_PLUGIN_ID
@@ -60,6 +62,11 @@ public class JUnitCorePlugin extends Plugin {
 
 	public final static String TEST_SUPERCLASS_NAME= "junit.framework.TestCase"; //$NON-NLS-1$
 	public final static String TEST_INTERFACE_NAME= "junit.framework.Test"; //$NON-NLS-1$
+
+	public final static String JUNIT5_TESTABLE_ANNOTATION_NAME= "org.junit.platform.commons.annotation.Testable"; //$NON-NLS-1$
+	public final static String JUNIT5_SUITE_ANNOTATION_NAME= "org.junit.platform.suite.api.Suite"; //$NON-NLS-1$
+	public final static String JUNIT5_JUPITER_TEST_ANNOTATION_NAME= "org.junit.jupiter.api.Test"; //$NON-NLS-1$
+	public final static String JUNIT5_JUPITER_NESTED_ANNOTATION_NAME= "org.junit.jupiter.api.Nested"; //$NON-NLS-1$
 
 	public final static String JUNIT4_ANNOTATION_NAME= "org.junit.Test"; //$NON-NLS-1$
 	public static final String SIMPLE_TEST_INTERFACE_NAME= "Test"; //$NON-NLS-1$
@@ -145,7 +152,7 @@ public class JUnitCorePlugin extends Plugin {
 
 	/**
 	 * Returns a service with the specified name or <code>null</code> if none.
-	 * 
+	 *
 	 * @param serviceName name of service
 	 * @return service object or <code>null</code> if none
 	 * @since 3.5
@@ -177,16 +184,15 @@ public class JUnitCorePlugin extends Plugin {
 		}
 		IConfigurationElement[] configs= extensionPoint.getConfigurationElements();
 		MultiStatus status= new MultiStatus(CORE_PLUGIN_ID, IStatus.OK, "Could not load some testRunner extension points", null); //$NON-NLS-1$
-
-		for (int i= 0; i < configs.length; i++) {
+		for (IConfigurationElement config : configs) {
 			try {
-				Object testRunListener= configs[i].createExecutableExtension("class"); //$NON-NLS-1$
+				Object testRunListener= config.createExecutableExtension("class"); //$NON-NLS-1$
 				if (testRunListener instanceof TestRunListener) {
 					fNewTestRunListeners.add((TestRunListener) testRunListener);
 				} else if (testRunListener instanceof org.eclipse.jdt.junit.ITestRunListener) {
 					fLegacyTestRunListeners.add((org.eclipse.jdt.junit.ITestRunListener) testRunListener);
 				}
-			} catch (CoreException e) {
+			}catch (CoreException e) {
 				status.add(e.getStatus());
 			}
 		}
@@ -233,8 +239,8 @@ public class JUnitCorePlugin extends Plugin {
 			return bundles;
 
 		// Accessing unresolved bundle
-		ServiceReference<?> serviceRef= fBundleContext.getServiceReference(PackageAdmin.class.getName());
-		PackageAdmin admin= (PackageAdmin)fBundleContext.getService(serviceRef);
+		ServiceReference<PackageAdmin> serviceRef= fBundleContext.getServiceReference(PackageAdmin.class);
+		PackageAdmin admin= fBundleContext.getService(serviceRef);
 		bundles= admin.getBundles(bundleName, version);
 		if (bundles != null && bundles.length > 0)
 			return bundles;
@@ -250,8 +256,7 @@ public class JUnitCorePlugin extends Plugin {
 	public void addTestRunListener(org.eclipse.jdt.junit.ITestRunListener newListener) {
 		loadTestRunListeners();
 
-		for (Iterator<org.eclipse.jdt.junit.ITestRunListener> iter= fLegacyTestRunListeners.iterator(); iter.hasNext();) {
-			org.eclipse.jdt.junit.ITestRunListener o= iter.next();
+		for (org.eclipse.jdt.junit.ITestRunListener o : fLegacyTestRunListeners) {
 			if (o == newListener)
 				return;
 		}
@@ -274,7 +279,7 @@ public class JUnitCorePlugin extends Plugin {
 	 */
 	public ListenerList<TestRunListener> getNewTestRunListeners() {
 		loadTestRunListeners();
-		
+
 		return fNewTestRunListeners;
 	}
 

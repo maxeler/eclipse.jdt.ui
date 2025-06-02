@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2006, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -60,51 +63,44 @@ public class NLSSearchTestHelper {
 
 	private static void assertNumberResults(NLSSearchResult result, int expected) {
 		int is= result.getElements().length;
-		Assert.assertTrue("Expected number of results is " + expected + " but was " + is, is == expected);
+		Assert.assertEquals("Expected number of results is " + expected + " but was " + is, expected, is);
 	}
 
 	private static void assertResultHasUndefinedKey(String key, IFile file, boolean isAccessor, NLSSearchResult result) throws CoreException {
-		Match[] matches= result.getFileMatchAdapter().computeContainedMatches(result, file);
-
-		for (int i= 0; i < matches.length; i++) {
-			Match match= matches[i];
+		for (Match match : result.getFileMatchAdapter().computeContainedMatches(result, file)) {
 			if (match.getElement() instanceof ICompilationUnit) {
 				ICompilationUnit unit= (ICompilationUnit)match.getElement();
 				String field= unit.getSource().substring(match.getOffset(), match.getOffset() + match.getLength());
-				if ((isAccessor && field.indexOf(key) != -1) || (!isAccessor && field.equals(key)))
+				if ((isAccessor && field.contains(key)) || (!isAccessor && field.equals(key)))
 					return;
 			}
 		}
 
-		Assert.assertTrue("No undefined key problem found for " + key + " in " + file.getName(), false);
+		Assert.fail("No undefined key problem found for " + key + " in " + file.getName());
 	}
 
 	private static void assertResultHasUnusedKey(String key, IFile file, boolean isAccessor, NLSSearchResult result) throws IOException, CoreException {
-		Match[] matches= result.getFileMatchAdapter().computeContainedMatches(result, file);
-
-		for (int i= 0; i < matches.length; i++) {
-			Match match= matches[i];
+		for (Match match : result.getFileMatchAdapter().computeContainedMatches(result, file)) {
 			if (match.getElement() instanceof CompilationUnitEntry) {
 				ICompilationUnit unit= ((CompilationUnitEntry)match.getElement()).getCompilationUnit();
 				String field= unit.getSource().substring(match.getOffset(), match.getOffset() + match.getLength());
-				if ((isAccessor && field.indexOf(key) != -1) || (!isAccessor && field.equals(key)))
+				if ((isAccessor && field.contains(key)) || (!isAccessor && field.equals(key)))
 					return;
 			} else if (match.getElement() instanceof FileEntry) {
 				FileEntry entry= (FileEntry)match.getElement();
 				String content= getContent(entry.getPropertiesFile());
 				String propkey= content.substring(match.getOffset(), match.getOffset() + match.getLength());
-				if ((isAccessor && propkey.indexOf(key) != -1) || (!isAccessor && propkey.equals(key)))
+				if ((isAccessor && propkey.contains(key)) || (!isAccessor && propkey.equals(key)))
 					return;
 			}
 		}
 
-		Assert.assertTrue("No unused key problem found for " + key + " in " + file.getName(), false);
+		Assert.fail("No unused key problem found for " + key + " in " + file.getName());
 	}
 
 	private static String getContent(IFile entry) throws CoreException, IOException {
-		StringBuffer buf= new StringBuffer();
-		InputStream contents= entry.getContents();
-		try {
+		StringBuilder buf= new StringBuilder();
+		try (InputStream contents= entry.getContents()) {
 			char ch= (char)contents.read();
 			int avilable= contents.available();
 			while (avilable > 0 && ch != -1) {
@@ -113,16 +109,11 @@ public class NLSSearchTestHelper {
 				avilable--;
 			}
 			return buf.toString();
-		} finally {
-			contents.close();
 		}
 	}
 
 	private static void assertResultHasDuplicateKey(String key, IFile file, NLSSearchResult result) throws CoreException, IOException {
-		Match[] matches= result.getFileMatchAdapter().computeContainedMatches(result, file);
-
-		for (int i= 0; i < matches.length; i++) {
-			Match match= matches[i];
+		for (Match match : result.getFileMatchAdapter().computeContainedMatches(result, file)) {
 			if (match.getElement() instanceof FileEntry) {
 				FileEntry entry= (FileEntry)match.getElement();
 				String content= getContent(entry.getPropertiesFile());
@@ -132,6 +123,6 @@ public class NLSSearchTestHelper {
 			}
 		}
 
-		Assert.assertTrue("No duplicate key problem found for " + key + " in " + file.getName(), false);
+		Assert.fail("No duplicate key problem found for " + key + " in " + file.getName());
 	}
 }

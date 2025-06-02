@@ -1,18 +1,28 @@
 /*******************************************************************************
- * Copyright (c) 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     Stephan Herrmann - Contribution for Bug 403917 - [1.8] Render TYPE_USE annotations in Javadoc hover/view
  *******************************************************************************/
 package org.eclipse.jdt.ui.tests.core;
 
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
+
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 
 import org.eclipse.core.runtime.CoreException;
+
+import org.eclipse.jface.preference.IPreferenceStore;
 
 import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IJavaElement;
@@ -22,49 +32,49 @@ import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.core.ITypeParameter;
 import org.eclipse.jdt.core.JavaModelException;
-import org.eclipse.jdt.core.dom.AST;
 import org.eclipse.jdt.core.dom.ASTParser;
 import org.eclipse.jdt.core.dom.IBinding;
 import org.eclipse.jdt.core.dom.ITypeBinding;
 
 import org.eclipse.jdt.ui.JavaElementLabels;
+import org.eclipse.jdt.ui.PreferenceConstants;
+import org.eclipse.jdt.ui.tests.core.rules.ProjectTestSetup;
 
+import org.eclipse.jdt.internal.ui.util.ASTHelper;
 import org.eclipse.jdt.internal.ui.viewsupport.JavaElementLinks;
-
-import junit.framework.Test;
-import junit.framework.TestSuite;
-
 
 /**
  * This test suite is copied and adjusted from {@link JavaElementLabelsTest}
  */
 public class BindingLabelsTest extends AbstractBindingLabelsTest {
 
-	private static final Class<BindingLabelsTest> THIS= BindingLabelsTest.class;
+	@Rule
+	public ProjectTestSetup pts= new ProjectTestSetup();
 
+	@Before
+	public void setUp() throws Exception {
+		fJProject1= pts.getProject();
 
-	public BindingLabelsTest(String name) {
-		super(name);
+		IPreferenceStore store= PreferenceConstants.getPreferenceStore();
+		store.setValue(PreferenceConstants.APPEARANCE_COMPRESS_PACKAGE_NAMES, false);
 	}
 
-	public static Test suite() {
-		return setUpTest(new TestSuite(THIS));
+	@After
+	public void tearDown() throws Exception {
+		JavaProjectHelper.clear(fJProject1, pts.getDefaultClasspath());
 	}
 
-	public static Test setUpTest(Test test) {
-		return new ProjectTestSetup(test);
-	}
-
+	@Test
 	public void testTypeLabelOuter() throws Exception {
 
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("org.test", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package org.test;\n");
-		buf.append("public class Outer {\n");
-		buf.append("}\n");
-		String content= buf.toString();
+		String content= """
+			package org.test;
+			public class Outer {
+			}
+			""";
 		ICompilationUnit cu= pack1.createCompilationUnit("Outer.java", content, false, null);
 
 		IJavaElement elem= cu.getElementAt(content.indexOf("Outer"));
@@ -86,23 +96,24 @@ public class BindingLabelsTest extends AbstractBindingLabelsTest {
  */
 	}
 
+	@Test
 	public void testTypeLabelInner() throws Exception {
 
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("org.test", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package org.test;\n");
-		buf.append("import java.util.Vector;\n");
-		buf.append("public class Outer {\n");
-		buf.append("    public void foo(Vector vec) {\n");
-		buf.append("    }\n");
-		buf.append("    public class Inner {\n");
-		buf.append("        public int inner(Vector vec) {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String content= buf.toString();
+		String content= """
+			package org.test;
+			import java.util.Vector;
+			public class Outer {
+			    public void foo(Vector vec) {
+			    }
+			    public class Inner {
+			        public int inner(Vector vec) {
+			        }
+			    }
+			}
+			""";
 		ICompilationUnit cu= pack1.createCompilationUnit("Outer.java", content, false, null);
 
 		IJavaElement elem= cu.getElementAt(content.indexOf("Inner"));
@@ -124,21 +135,22 @@ public class BindingLabelsTest extends AbstractBindingLabelsTest {
  */
 	}
 
+	@Test
 	public void testTypeLabelLocal() throws Exception {
 
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("org.test", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package org.test;\n");
-		buf.append("import java.util.Vector;\n");
-		buf.append("public class Outer {\n");
-		buf.append("    public void foo(Vector vec) {\n");
-		buf.append("        public class Local {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String content= buf.toString();
+		String content= """
+			package org.test;
+			import java.util.Vector;
+			public class Outer {
+			    public void foo(Vector vec) {
+			        public class Local {
+			        }
+			    }
+			}
+			""";
 		ICompilationUnit cu= pack1.createCompilationUnit("Outer.java", content, false, null);
 
 		IJavaElement elem= cu.getElementAt(content.indexOf("Local"));
@@ -160,18 +172,19 @@ public class BindingLabelsTest extends AbstractBindingLabelsTest {
  */
 	}
 
+	@Test
 	public void testTypeParameterLabelType() throws Exception {
 
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("org.test", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package org.test;\n");
-		buf.append("import java.util.*;\n");
-		buf.append("import java.io.Serializable;\n");
-		buf.append("public class TypeParams<Q extends ArrayList<? extends Number>, Element extends Map<String, Integer> & Serializable, NoBound> {\n");
-		buf.append("}\n");
-		String content= buf.toString();
+		String content= """
+			package org.test;
+			import java.util.*;
+			import java.io.Serializable;
+			public class TypeParams<Q extends ArrayList<? extends Number>, Element extends Map<String, Integer> & Serializable, NoBound> {
+			}
+			""";
 		ICompilationUnit cu= pack1.createCompilationUnit("TypeParams.java", content, false, null);
 
 		IType typeParams= (IType)cu.getElementAt(content.indexOf("TypeParams"));
@@ -209,8 +222,8 @@ public class BindingLabelsTest extends AbstractBindingLabelsTest {
 		lab= JavaElementLabels.getTextLabel(e, JavaElementLabels.ALL_POST_QUALIFIED);
 		assertEqualString(lab, "E - java.util.ArrayList");
  */
-		
-		
+
+
 		lab= getBindingLabel(typeParams, 0);
 		assertEqualString(lab, "TypeParams");
 		lab= getBindingLabel(typeParams, JavaElementLabels.ALL_DEFAULT);
@@ -221,20 +234,21 @@ public class BindingLabelsTest extends AbstractBindingLabelsTest {
  */
 	}
 
+	@Test
 	public void testTypeParameterLabelMethod() throws Exception {
 
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("org.test", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package org.test;\n");
-		buf.append("import java.util.*;\n");
-		buf.append("public class X {\n");
-		buf.append("    <Q extends ArrayList<? extends Number>, Element extends Map<String, Integer>, NoBound> Q method(Element e, NoBound n) {\n");
-		buf.append("        return null;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String content= buf.toString();
+		String content= """
+			package org.test;
+			import java.util.*;
+			public class X {
+			    <Q extends ArrayList<? extends Number>, Element extends Map<String, Integer>, NoBound> Q method(Element e, NoBound n) {
+			        return null;
+			    }
+			}
+			""";
 		ICompilationUnit cu= pack1.createCompilationUnit("X.java", content, false, null);
 
 		IMethod method= (IMethod)cu.getElementAt(content.indexOf("method"));
@@ -259,21 +273,22 @@ public class BindingLabelsTest extends AbstractBindingLabelsTest {
 		assertLinkMatch(lab, "NoBound - {{org.test.X}}.{{org.test.X|method}}({{org.test.X.method(...)|Element}}, NoBound)");
 	}
 
+	@Test
 	public void testTypeLabelAnonymous() throws Exception {
 
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("org.test", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package org.test;\n");
-		buf.append("import java.util.Vector;\n");
-		buf.append("public class Outer {\n");
-		buf.append("    public void foo(Vector vec) {\n");
-		buf.append("        new Object() {\n");
-		buf.append("        };\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String content= buf.toString();
+		String content= """
+			package org.test;
+			import java.util.Vector;
+			public class Outer {
+			    public void foo(Vector vec) {
+			        new Object() {
+			        };
+			    }
+			}
+			""";
 		ICompilationUnit cu= pack1.createCompilationUnit("Outer.java", content, false, null);
 
 		IJavaElement elem= cu.getElementAt(content.indexOf("Object"));
@@ -295,42 +310,45 @@ public class BindingLabelsTest extends AbstractBindingLabelsTest {
  */
 	}
 
+	@Test
 	public void testTypeLabelAnonymousInAnonymous() throws Exception {
 
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("org.test", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package org.test;\n");
-		buf.append("import java.util.Vector;\n");
-		buf.append("import java.io.Serializable;\n");
-		buf.append("public class Outer {\n");
-		buf.append("    public void foo(Vector vec) {\n");
-		buf.append("        new Object() {\n");
-		buf.append("            public void xoo() {\n");
-		buf.append("                new Serializable() {\n");
-		buf.append("                };\n");
-		buf.append("            }\n");
-		buf.append("        };\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String content= buf.toString();
+		String content= """
+			package org.test;
+			import java.util.Vector;
+			import java.io.Serializable;
+			public class Outer {
+			    public void foo(Vector vec) {
+			        new Object() {
+			            public void xoo() {
+			                new Serializable() {
+			                };
+			            }
+			        };
+			    }
+			}
+			""";
 		ICompilationUnit cu= pack1.createCompilationUnit("Outer.java", content, false, null);
 
 		IJavaElement elem= cu.getElementAt(content.indexOf("Serializable()"));
 		String lab= getBindingLabel(elem, JavaElementLabels.T_FULLY_QUALIFIED);
-		assertLinkMatch(lab, "{{org.test.Outer}}.{{org.test.Outer|foo}}(...).{{org.test.Outer.foo(...)|new Object() {...}}}." +
-								"{{org.test.Outer.foo(...).new Object() {...}|xoo}}()" +
-								".new Serializable() {...}");
+		assertLinkMatch(lab, """
+			{{org.test.Outer}}.{{org.test.Outer|foo}}(...).{{org.test.Outer.foo(...)|new Object() {...}}}.\
+			{{org.test.Outer.foo(...).new Object() {...}|xoo}}()\
+			.new Serializable() {...}""");
 
 		lab= getBindingLabel(elem, JavaElementLabels.T_CONTAINER_QUALIFIED);
 		assertLinkMatch(lab, "{{org.test|Outer}}.{{org.test.Outer|foo}}(...).{{org.test.Outer.foo(...)|new Object() {...}}}." +
 								"{{org.test.Outer.foo(...).new Object() {...}|xoo}}().new Serializable() {...}");
 
 		lab= getBindingLabel(elem, JavaElementLabels.T_POST_QUALIFIED);
-		assertLinkMatch(lab, "new Serializable() {...} - " +
-								"{{org.test.Outer}}.{{org.test.Outer|foo}}(...).{{org.test.Outer.foo(...)|new Object() {...}}}." +
-								"{{org.test.Outer.foo(...).new Object() {...}|xoo}}()");
+		assertLinkMatch(lab, """
+			new Serializable() {...} - \
+			{{org.test.Outer}}.{{org.test.Outer|foo}}(...).{{org.test.Outer.foo(...)|new Object() {...}}}.\
+			{{org.test.Outer.foo(...).new Object() {...}|xoo}}()""");
 
 /* *_ROOT_PATH is not relevant for javadoc hover/view
 		lab= JavaElementLabels.getTextLabel(elem, JavaElementLabels.T_FULLY_QUALIFIED | JavaElementLabels.APPEND_ROOT_PATH);
@@ -341,19 +359,20 @@ public class BindingLabelsTest extends AbstractBindingLabelsTest {
  */
 	}
 
+	@Test
 	public void testTypeLabelAnonymousInFieldInitializer() throws Exception {
 
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("org.test", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package org.test;\n");
-		buf.append("import java.util.Vector;\n");
-		buf.append("public class Outer {\n");
-		buf.append("    Object o= new Thread() {\n");
-		buf.append("    };\n");
-		buf.append("}\n");
-		String content= buf.toString();
+		String content= """
+			package org.test;
+			import java.util.Vector;
+			public class Outer {
+			    Object o= new Thread() {
+			    };
+			}
+			""";
 		ICompilationUnit cu= pack1.createCompilationUnit("Outer.java", content, false, null);
 
 		IJavaElement elem= cu.getElementAt(content.indexOf("Thread"));
@@ -375,21 +394,22 @@ public class BindingLabelsTest extends AbstractBindingLabelsTest {
  */
 	}
 
+	@Test
 	public void testTypeLabelAnonymousInInitializer() throws Exception {
 
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("org.test", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package org.test;\n");
-		buf.append("import java.util.Vector;\n");
-		buf.append("public class Outer {\n");
-		buf.append("    static {\n");
-		buf.append("        new Object() {\n");
-		buf.append("        };\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String content= buf.toString();
+		String content= """
+			package org.test;
+			import java.util.Vector;
+			public class Outer {
+			    static {
+			        new Object() {
+			        };
+			    }
+			}
+			""";
 		ICompilationUnit cu= pack1.createCompilationUnit("Outer.java", content, false, null);
 
 		IJavaElement elem= cu.getElementAt(content.indexOf("Object"));
@@ -411,19 +431,20 @@ public class BindingLabelsTest extends AbstractBindingLabelsTest {
  */
 	}
 
+	@Test
 	public void testTypeLabelWildcards() throws Exception {
 
 			IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 			IPackageFragment pack1= sourceFolder.createPackageFragment("org.test", false, null);
-			StringBuffer buf= new StringBuffer();
-			buf.append("package org.test;\n");
-			buf.append("public class Wildcards<T> {\n");
-			buf.append("	Wildcards<? extends Number> upper;\n");
-			buf.append("	Wildcards<? super Number> lower;\n");
-			buf.append("	Wildcards<?> wild;\n");
-			buf.append("}\n");
-			String content= buf.toString();
+			String content= """
+				package org.test;
+				public class Wildcards<T> {
+					Wildcards<? extends Number> upper;
+					Wildcards<? super Number> lower;
+					Wildcards<?> wild;
+				}
+				""";
 			ICompilationUnit cu= pack1.createCompilationUnit("Wildcards.java", content, false, null);
 
 			IJavaElement elem= cu.getElementAt(content.indexOf("upper"));
@@ -440,6 +461,7 @@ public class BindingLabelsTest extends AbstractBindingLabelsTest {
 
 		}
 
+	@Test
 	public void testPackageLabels() throws Exception {
 
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
@@ -448,28 +470,28 @@ public class BindingLabelsTest extends AbstractBindingLabelsTest {
 		IPackageFragment packOrg= sourceFolder.createPackageFragment("org", false, null);
 //		IPackageFragment packOrgTest= sourceFolder.createPackageFragment("org.test", false, null);
 		IPackageFragment packOrgTestLongname= sourceFolder.createPackageFragment("org.test.longname", false, null);
-		
+
 		// to obtain an IPackageBinding go via imported types to their #package:
 		packOrg.createCompilationUnit("T1.java", "package org;\npublic class T1 {}\n", false, null);
 		packOrgTestLongname.createCompilationUnit("T2.java", "package org.test.longname;\npublic class T2 {}\n", false, null);
-		
-		StringBuffer buf= new StringBuffer();
-		buf.append("import org.T1;\n");
-		buf.append("import org.test.longname.T2;\n");
-		buf.append("public class Main {\n");
-		buf.append("}\n");
-		String content= buf.toString();
+
+		String content= """
+			import org.T1;
+			import org.test.longname.T2;
+			public class Main {
+			}
+			""";
 		ICompilationUnit cu= packDefault.createCompilationUnit("Main.java", content, false, null);
 
 		IJavaElement main= cu.getElementAt(content.indexOf("Main"));
 		IJavaElement t1= cu.getElementAt(content.indexOf("T1"));
 		IJavaElement t2= cu.getElementAt(content.indexOf("T2"));
 
-		ASTParser parser= ASTParser.newParser(AST.JLS8);
+		ASTParser parser= ASTParser.newParser(ASTHelper.JLS8);
 		parser.setResolveBindings(true);
 		parser.setProject(fJProject1);
 		IBinding[] bindings= parser.createBindings(new IJavaElement[]{main, t1, t2}, null);
-		
+
 		String lab= JavaElementLinks.getBindingLabel(((ITypeBinding)bindings[0]).getPackage(), main.getAncestor(IJavaElement.PACKAGE_FRAGMENT), JavaElementLabels.ALL_DEFAULT, true);
 		assertEqualString(lab, "(default package)");
 		lab= JavaElementLinks.getBindingLabel(((ITypeBinding)bindings[1]).getPackage(), t1.getAncestor(IJavaElement.PACKAGE_FRAGMENT), JavaElementLabels.ALL_DEFAULT, true);
@@ -520,23 +542,23 @@ public class BindingLabelsTest extends AbstractBindingLabelsTest {
 
 
 			store.setValue(PreferenceConstants.APPEARANCE_ABBREVIATE_PACKAGE_NAMES, true);
-			
+
 			assertExpectedLabel(packOrgTestLongname, "org.te*.longname", JavaElementLabels.P_COMPRESSED);
-			
+
 			store.setValue(PreferenceConstants.APPEARANCE_PKG_NAME_ABBREVIATION_PATTERN_FOR_PKG_VIEW, "#com=@C\norg=@O");
-			
+
 			assertExpectedLabel(packDefault, "(default package)", JavaElementLabels.P_COMPRESSED);
 			assertExpectedLabel(packOrg, "@O", JavaElementLabels.P_COMPRESSED);
 			assertExpectedLabel(packOrgTest, "@O.test", JavaElementLabels.P_COMPRESSED);
 			assertExpectedLabel(packOrgTestLongname, "@O.te*.longname", JavaElementLabels.P_COMPRESSED);
-			
+
 			store.setValue(PreferenceConstants.APPEARANCE_PKG_NAME_ABBREVIATION_PATTERN_FOR_PKG_VIEW, "org=@O\n\norg.test=@OT\n");
-			
+
 			assertExpectedLabel(packDefault, "(default package)", JavaElementLabels.P_COMPRESSED);
 			assertExpectedLabel(packOrg, "@O", JavaElementLabels.P_COMPRESSED);
 			assertExpectedLabel(packOrgTest, "@OT", JavaElementLabels.P_COMPRESSED);
 			assertExpectedLabel(packOrgTestLongname, "@OT.longname", JavaElementLabels.P_COMPRESSED);
-			
+
 		} finally {
 			store.setToDefault(PreferenceConstants.APPEARANCE_PKG_NAME_PATTERN_FOR_PKG_VIEW);
 			store.setValue(PreferenceConstants.APPEARANCE_COMPRESS_PACKAGE_NAMES, false);
@@ -546,22 +568,23 @@ public class BindingLabelsTest extends AbstractBindingLabelsTest {
  */
 	}
 
+	@Test
 	public void testMethodLabelVarargsDeclaration() throws Exception {
-		
+
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
-		
+
 		IPackageFragment pack1= sourceFolder.createPackageFragment("org.test", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package org.test;\n");
-		buf.append("public class Varargs {\n");
-		buf.append("    public void foo(int i, String... varargs) {\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String content= buf.toString();
+		String content= """
+			package org.test;
+			public class Varargs {
+			    public void foo(int i, String... varargs) {
+			    }
+			}
+			""";
 		ICompilationUnit cu= pack1.createCompilationUnit("Varargs.java", content, false, null);
 
 		IJavaElement elem= cu.getElementAt(content.indexOf("foo"));
-		
+
 		String lab= getBindingLabel(elem, JavaElementLabels.ALL_DEFAULT);
 		assertLinkMatch(lab, "foo(int, {{java.lang|String}}...)");
 
@@ -570,67 +593,71 @@ public class BindingLabelsTest extends AbstractBindingLabelsTest {
 
 		lab= getBindingLabel(elem, JavaElementLabels.M_PARAMETER_TYPES);
 		assertLinkMatch(lab, "foo(int, {{java.lang|String}}...)");
-		
+
 		lab= getBindingLabel(elem, JavaElementLabels.M_PARAMETER_NAMES | JavaElementLabels.M_PARAMETER_TYPES);
 		assertLinkMatch(lab, "foo(int i, {{java.lang|String}}... varargs)");
-		
+
 		lab= getBindingLabel(elem, JavaElementLabels.M_PARAMETER_TYPES | JavaElementLabels.USE_RESOLVED);
 		assertLinkMatch(lab, "foo(int, {{java.lang|String}}...)");
 	}
 
+	@Test
 	public void testMethodLabelVarargsReference0() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
-		
+
 		IPackageFragment pack1= sourceFolder.createPackageFragment("org.test", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package org.test;\n");
-		buf.append("import java.util.Arrays;\n");
-		buf.append("public class Varargs {\n");
-		buf.append("    void foo() {\n");
-		buf.append("        Arrays.asList();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String content= buf.toString();
+		String content= """
+			package org.test;
+			import java.util.Arrays;
+			public class Varargs {
+			    void foo() {
+			        Arrays.asList();
+			    }
+			}
+			""";
 		ICompilationUnit cu= pack1.createCompilationUnit("Varargs.java", content, false, null);
-		
+
 		IJavaElement elem= cu.codeSelect(content.indexOf("asList"), 0)[0];
-		
+
 		String lab= getBindingLabel(elem, JavaElementLabels.ALL_DEFAULT);
 		assertLinkMatch(lab, "asList({{java.util.Arrays.asList(...)|T}}...) <{{java.util.Arrays.asList(...)|T}}>");
-		
+
 		lab= getBindingLabel(elem, JavaElementLabels.M_PARAMETER_NAMES);
 		assertEqualString(lab, "asList(arg0)");
-		
+
 		lab= getBindingLabel(elem, JavaElementLabels.M_PARAMETER_TYPES);
 		assertLinkMatch(lab, "asList({{java.util.Arrays.asList(...)|T}}...)");
-		
+
 		lab= getBindingLabel(elem, JavaElementLabels.M_PARAMETER_NAMES | JavaElementLabels.M_PARAMETER_TYPES);
 		assertLinkMatch(lab, "asList({{java.util.Arrays.asList(...)|T}}... arg0)");
-		
+
 		lab= getBindingLabel(elem, JavaElementLabels.ALL_DEFAULT | JavaElementLabels.USE_RESOLVED);
 		assertLinkMatch(lab, "asList({{java.lang|Object}}...) <{{java.lang|Object}}>");
-		
+
 		lab= getBindingLabel(elem, JavaElementLabels.M_PARAMETER_TYPES | JavaElementLabels.USE_RESOLVED);
 		assertLinkMatch(lab, "asList({{java.lang|Object}}...)");
 	}
 
+	@Test
 	public void testMethodLabelVarargsReference1() throws Exception {
 		assertMethodLabelVarargsReference("1");
 	}
-	
+
+	@Test
 	public void testMethodLabelVarargsReference2() throws Exception {
 		assertMethodLabelVarargsReference("1, 2");
 	}
-	
+
+	@Test
 	public void testMethodLabelVarargsReference3() throws Exception {
-		assertMethodLabelVarargsReference("1, 2, new Integer(3)");
+		assertMethodLabelVarargsReference("1, 2, Integer.valueOf(3)");
 	}
-	
+
 	private void assertMethodLabelVarargsReference(String args) throws CoreException, JavaModelException {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("org.test", false, null);
-		StringBuffer buf= new StringBuffer();
+		StringBuilder buf= new StringBuilder();
 		buf.append("package org.test;\n");
 		buf.append("import java.util.Arrays;\n");
 		buf.append("public class Varargs {\n");
@@ -642,7 +669,7 @@ public class BindingLabelsTest extends AbstractBindingLabelsTest {
 		ICompilationUnit cu= pack1.createCompilationUnit("Varargs.java", content, false, null);
 
 		IJavaElement elem= cu.codeSelect(content.indexOf("asList"), 0)[0];
-		
+
 		String lab= getBindingLabel(elem, JavaElementLabels.ALL_DEFAULT);
 		assertLinkMatch(lab, "asList({{java.util.Arrays.asList(...)|T}}...) <{{java.util.Arrays.asList(...)|T}}>");
 
@@ -651,45 +678,45 @@ public class BindingLabelsTest extends AbstractBindingLabelsTest {
 
 		lab= getBindingLabel(elem, JavaElementLabels.M_PARAMETER_TYPES);
 		assertLinkMatch(lab, "asList({{java.util.Arrays.asList(...)|T}}...)");
-		
+
 		lab= getBindingLabel(elem, JavaElementLabels.M_PARAMETER_NAMES | JavaElementLabels.M_PARAMETER_TYPES);
 		assertLinkMatch(lab, "asList({{java.util.Arrays.asList(...)|T}}... arg0)");
-		
+
 		lab= getBindingLabel(elem, JavaElementLabels.ALL_DEFAULT | JavaElementLabels.USE_RESOLVED);
 		assertLinkMatch(lab, "asList({{java.lang|Integer}}...) <{{java.lang|Integer}}>");
-		
+
 		lab= getBindingLabel(elem, JavaElementLabels.M_PARAMETER_TYPES | JavaElementLabels.USE_RESOLVED);
 		assertLinkMatch(lab, "asList({{java.lang|Integer}}...)");
 	}
-	
-	
+
+	@Test
 	public void testMethodLabelAnnotatedParameters() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 		IPackageFragment pack1= sourceFolder.createPackageFragment("org.test", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package org.test;\n");
-		buf.append("\n");
-		buf.append("import java.lang.annotation.Retention;\n");
-		buf.append("import java.lang.annotation.RetentionPolicy;\n");
-		buf.append("\n");
-		buf.append("public class Annotations {\n");
-		buf.append("    void foo(@Outer(a=@Ann(\"Hello world\\r\\n\\t\\\"<'#@%^&\")) String param) { }\n");
-		buf.append("    \n");
-		buf.append("    void foo2(@Ann(value=\"\", cl=Annotations.class, ints={1, 2, -19},\n");
-		buf.append("            ch='\\0', sh= 0x7FFF, r= @Retention(RetentionPolicy.SOURCE)) String param) { }\n");
-		buf.append("}\n");
-		buf.append("@interface Ann {\n");
-		buf.append("    String value();\n");
-		buf.append("    Class<?> cl() default Ann.class;\n");
-		buf.append("    int[] ints() default {1, 2};\n");
-		buf.append("    char ch() default 'a';\n");
-		buf.append("    short sh() default 1;\n");
-		buf.append("    Retention r() default @Retention(RetentionPolicy.CLASS);\n");
-		buf.append("}\n");
-		buf.append("@interface Outer {\n");
-		buf.append("    Ann a();\n");
-		buf.append("}\n");
-		String content= buf.toString();
+		String content= """
+			package org.test;
+			
+			import java.lang.annotation.Retention;
+			import java.lang.annotation.RetentionPolicy;
+			
+			public class Annotations {
+			    void foo(@Outer(a=@Ann("Hello world\\r\\n\\t\\"<'#@%^&")) String param) { }
+			   \s
+			    void foo2(@Ann(value="", cl=Annotations.class, ints={1, 2, -19},
+			            ch='\\0', sh= 0x7FFF, r= @Retention(RetentionPolicy.SOURCE)) String param) { }
+			}
+			@interface Ann {
+			    String value();
+			    Class<?> cl() default Ann.class;
+			    int[] ints() default {1, 2};
+			    char ch() default 'a';
+			    short sh() default 1;
+			    Retention r() default @Retention(RetentionPolicy.CLASS);
+			}
+			@interface Outer {
+			    Ann a();
+			}
+			""";
 		ICompilationUnit cu= pack1.createCompilationUnit("Annotations.java", content, false, null);
 
 		IJavaElement foo= cu.getElementAt(content.indexOf("foo"));
@@ -700,28 +727,29 @@ public class BindingLabelsTest extends AbstractBindingLabelsTest {
 		lab= getBindingLabel(foo2, JavaElementLabels.ALL_DEFAULT | JavaElementLabels.ALL_FULLY_QUALIFIED | JavaElementLabels.M_PARAMETER_ANNOTATIONS);
 		assertLinkMatch(lab, "{{org.test.Annotations}}.foo2(@{{Ann}}({{value}}=\"\", {{cl}}={{Annotations}}.class, {{ints}}={1, 2, -19}, {{ch}}='\\u0000', {{sh}}=32767, {{r}}=@{{Retention}}({{value}}={{RetentionPolicy}}.{{SOURCE}})) {{String}})");
 	}
-	
+
 	// disabled, because we cannot retrieve a binding for the selected element: local variable inside instance initializer
+	@Test
 	public void testLocalClassInInitializer() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
-		
+
 		IPackageFragment pack1= sourceFolder.createPackageFragment("org.test", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package org.test;\n");
-		buf.append("public class LambdaTests {\n");
-		buf.append("    {\n");
-		buf.append("        class Local implements Function<Integer, String> {\n");
-		buf.append("            @Override\n");
-		buf.append("            public String apply(Integer t) {\n");
-		buf.append("                return t.toString();\n");
-		buf.append("            }\n");
-		buf.append("        }\n");
-		buf.append("\n");
-		buf.append("        Local toStringL = new Local();\n");
-		buf.append("        System.out.println(toStringL.apply(123));\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String content= buf.toString();
+		String content= """
+			package org.test;
+			public class LambdaTests {
+			    {
+			        class Local implements Function<Integer, String> {
+			            @Override
+			            public String apply(Integer t) {
+			                return t.toString();
+			            }
+			        }
+			
+			        Local toStringL = new Local();
+			        System.out.println(toStringL.apply(123));
+			    }
+			}
+			""";
 		ICompilationUnit cu= pack1.createCompilationUnit("LambdaTests.java", content, false, null);
 
 		IJavaElement foo= cu.getElementAt(content.indexOf("Local implements"));
@@ -731,33 +759,34 @@ public class BindingLabelsTest extends AbstractBindingLabelsTest {
 		IJavaElement foo2= cu.codeSelect(content.indexOf("toStringL"), 9)[0];
 		lab= getBindingLabel(foo2, JavaElementLabels.ALL_DEFAULT | JavaElementLabels.ALL_POST_QUALIFIED | JavaElementLabels.F_PRE_TYPE_SIGNATURE);
 		assertLinkMatch(lab, "{{org.test.LambdaTests.{...}|Local}} toStringL - {{org}}.{{test}}.{{LambdaTests}}.{...}");
-		
+
 // can't select the constructor, only the type (label computation works fine once we find the binding)
 //		IJavaElement ctor= cu.codeSelect(content.indexOf("Local()"), 0)[0];
 //		lab= getBindingLabel(ctor, JavaElementLabels.ALL_DEFAULT | JavaElementLabels.ALL_FULLY_QUALIFIED);
 //		assertLinkMatch(lab, "{{org.test.LambdaTests}}.{...}.{{org.test.LambdaTests.{...}.|Local}}.Local()");
 	}
 
+	@Test
 	public void testLocalClassInStaticInitializer() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
-		
+
 		IPackageFragment pack1= sourceFolder.createPackageFragment("org.test", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package org.test;\n");
-		buf.append("public class LambdaTests {\n");
-		buf.append("    static {\n");
-		buf.append("        class Local implements Function<Integer, String> {\n");
-		buf.append("            @Override\n");
-		buf.append("            public String apply(Integer t) {\n");
-		buf.append("                return t.toString();\n");
-		buf.append("            }\n");
-		buf.append("        }\n");
-		buf.append("\n");
-		buf.append("        Local toStringL = new Local();\n");
-		buf.append("        System.out.println(toStringL.apply(123));\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String content= buf.toString();
+		String content= """
+			package org.test;
+			public class LambdaTests {
+			    static {
+			        class Local implements Function<Integer, String> {
+			            @Override
+			            public String apply(Integer t) {
+			                return t.toString();
+			            }
+			        }
+			
+			        Local toStringL = new Local();
+			        System.out.println(toStringL.apply(123));
+			    }
+			}
+			""";
 		ICompilationUnit cu= pack1.createCompilationUnit("LambdaTests.java", content, false, null);
 
 		IJavaElement foo= cu.getElementAt(content.indexOf("Local implements"));
@@ -769,16 +798,17 @@ public class BindingLabelsTest extends AbstractBindingLabelsTest {
 		assertLinkMatch(lab, "{{org.test.LambdaTests.{...}|Local}} toStringL - {{org}}.{{test}}.{{LambdaTests}}.{...}");
 	}
 
+	@Test
 	public void testRecursiveType() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
-		
+
 		IPackageFragment pack1= sourceFolder.createPackageFragment("org.test", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package org.test;\n");
-		buf.append("public interface TypeTest {\n");
-		buf.append("    public <V extends Comparable<? super V>> boolean compare(V t);\n");
-		buf.append("}\n");
-		String content= buf.toString();
+		String content= """
+			package org.test;
+			public interface TypeTest {
+			    public <V extends Comparable<? super V>> boolean compare(V t);
+			}
+			""";
 		ICompilationUnit cu= pack1.createCompilationUnit("TypeTest.java", content, false, null);
 
 		IJavaElement compare= cu.getElementAt(content.indexOf("compare"));
@@ -793,17 +823,18 @@ public class BindingLabelsTest extends AbstractBindingLabelsTest {
 		assertLinkMatch(lab, "V extends {{java.lang|Comparable}}<? super V> - {{org.test.TypeTest}}.{{org.test.TypeTest|compare}}(V)");
 	}
 
+	@Test
 	public void testMultipleTypeVariables() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
-		
+
 		IPackageFragment pack1= sourceFolder.createPackageFragment("org.test", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package org.test;\n");
-		buf.append("class Two<B extends Number, A extends B> { }\n");
-		buf.append("public class Three<E extends Number> {\n");
-		buf.append("	<F extends E> void foo() { }\n");
-		buf.append("}\n");
-		String content= buf.toString();
+		String content= """
+			package org.test;
+			class Two<B extends Number, A extends B> { }
+			public class Three<E extends Number> {
+				<F extends E> void foo() { }
+			}
+			""";
 		ICompilationUnit cu= pack1.createCompilationUnit("Three.java", content, false, null);
 
 		IJavaElement two= cu.getElementAt(content.indexOf("Two"));

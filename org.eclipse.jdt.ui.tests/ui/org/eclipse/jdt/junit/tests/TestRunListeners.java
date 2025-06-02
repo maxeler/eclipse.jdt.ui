@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2006, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -26,7 +29,7 @@ import org.eclipse.jdt.junit.tests.AbstractTestRunListenerTest.TestRunLog;
 public class TestRunListeners {
 
 	public static class SequenceTest extends TestRunListener {
-		private TestRunLog fLog;
+		private final TestRunLog fLog;
 		public SequenceTest(TestRunLog log) {
 			fLog= log;
 		}
@@ -50,7 +53,7 @@ public class TestRunListeners {
 	}
 
 	public static class TreeTest extends TestRunListener {
-		private TestRunLog fLog;
+		private final TestRunLog fLog;
 		private int fStep;
 		public TreeTest(TestRunLog log, int step) {
 			fLog= log;
@@ -65,9 +68,8 @@ public class TestRunListeners {
 		private void logElement(ITestElement elem, int indent) {
 			fLog.add(asString(elem, indent));
 			if (elem instanceof ITestElementContainer) {
-				ITestElement[] children= ((ITestElementContainer) elem).getChildren();
-				for (int i= 0; i < children.length; i++) {
-					logElement(children[i], indent + 1);
+				for (ITestElement child : ((ITestElementContainer) elem).getChildren()) {
+					logElement(child, indent + 1);
 				}
 			}
 		}
@@ -81,9 +83,11 @@ public class TestRunListeners {
 		public void sessionFinished(ITestRunSession session) {
 			process(session);
 			if (fLog.getLog().length == 0) {
-				fLog.add("<empty>\n\n"
-						+ "To see why the test log finished early, try to reduce\n"
-						+ "the step number passed to new TreeTest(..., step).");
+				fLog.add("""
+					<empty>
+					
+					To see why the test log finished early, try to reduce
+					the step number passed to new TreeTest(..., step).""");
 			}
 			fLog.setDone();
 		}
@@ -98,7 +102,7 @@ public class TestRunListeners {
 	}
 
 	public static String sessionAsString(String sessionName, ProgressState state, Result result, int indent) {
-		StringBuffer buf= new StringBuffer();
+		StringBuilder buf= new StringBuilder();
 		buf.append(startIndent(indent));
 		buf.append("sessionName: ").append(sessionName).append(separator(indent));
 		buf.append("state: ").append(state).append(separator(indent));
@@ -124,7 +128,7 @@ public class TestRunListeners {
 	}
 
 	public static String testCaseAsString(String methodName, String className, ProgressState state, Result result, FailureTrace trace, int indent) {
-		StringBuffer buf= new StringBuffer();
+		StringBuilder buf= new StringBuilder();
 		buf.append(startIndent(indent));
 		buf.append("testCaseMethod: ").append(methodName).append(separator(indent));
 		buf.append("class: ").append(className).append(separator(indent));
@@ -139,7 +143,7 @@ public class TestRunListeners {
 	}
 
 	public static String suiteAsString(String suiteName, ProgressState state, Result result, FailureTrace trace, int indent) {
-		StringBuffer buf= new StringBuffer();
+		StringBuilder buf= new StringBuilder();
 		buf.append(startIndent(indent));
 		buf.append("testSuiteClass: ").append(suiteName).append(separator(indent));
 		buf.append("state: ").append(state).append(separator(indent));

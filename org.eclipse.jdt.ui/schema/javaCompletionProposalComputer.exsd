@@ -109,6 +109,18 @@ and must have a public 0-argument constructor.
                </documentation>
             </annotation>
          </attribute>
+         <attribute name="requiresUIThread" type="boolean" use="default" value="true">
+            <annotation>
+               <documentation>
+                  Whether the given extension requires to run in UI Thread. If extension doesn&apos;t require to run in UI Thread to work, this should be set to &quot;false&quot;. It&apos;s recommended for an extension to not require UI Thread and have this set to &quot;false&quot; in order to improve performance.
+
+If &quot;false&quot;, the completion proposal may run in a non-UI Thread, in parallel with other completion computers.
+If &quot;true&quot;, the completion proposal will run in UI Thread, freezing the UI while computing, and in sequence with other completion computers that also require UI Thread. 
+
+@since 3.16
+               </documentation>
+            </annotation>
+         </attribute>
       </complexType>
    </element>
 
@@ -138,6 +150,8 @@ and must have a public 0-argument constructor.
                   <enumeration value="__java_string">
                   </enumeration>
                   <enumeration value="__java_character">
+                  </enumeration>
+                  <enumeration value="__java_multiline_string">
                   </enumeration>
                </restriction>
             </simpleType>
@@ -227,7 +241,10 @@ and must have a public 0-argument constructor.
       </appInfo>
       <documentation>
          Copyright (c) 2006, 2013 IBM Corporation and others.&lt;br&gt;
-All rights reserved. This program and the accompanying materials are made available under the terms of the Eclipse Public License v1.0 which accompanies this distribution, and is available at &lt;a href=&quot;http://www.eclipse.org/legal/epl-v10.html&quot;&gt;http://www.eclipse.org/legal/epl-v10.html&lt;/a&gt;
+
+This program and the accompanying materials are made available under the terms of the Eclipse Public License 2.0 which accompanies this distribution, and is available at &lt;a href=&quot;https://www.eclipse.org/legal/epl-2.0&quot;&gt;https://www.eclipse.org/legal/epl-v20.html&lt;/a&gt;/
+
+SPDX-License-Identifier: EPL-2.0
       </documentation>
    </annotation>
 

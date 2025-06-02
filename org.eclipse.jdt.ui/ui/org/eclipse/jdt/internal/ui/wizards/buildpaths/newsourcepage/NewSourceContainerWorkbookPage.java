@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2018 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -57,7 +60,6 @@ import org.eclipse.jdt.internal.ui.wizards.buildpaths.BuildPathsBlock;
 import org.eclipse.jdt.internal.ui.wizards.buildpaths.CPListElement;
 import org.eclipse.jdt.internal.ui.wizards.buildpaths.CPListElementAttribute;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.DialogField;
-import org.eclipse.jdt.internal.ui.wizards.dialogfields.IDialogFieldListener;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.LayoutUtil;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.ListDialogField;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.SelectionButtonDialogField;
@@ -72,7 +74,7 @@ public class NewSourceContainerWorkbookPage extends BuildPathBasePage implements
     private HintTextGroup fHintTextGroup;
     private DialogPackageExplorer fPackageExplorer;
     private SelectionButtonDialogField fUseFolderOutputs;
-	private final StringDialogField fOutputLocationField;
+    private final StringDialogField fOutputLocationField;
 	private DialogPackageExplorerActionGroup fActionGroup;
 
 	private IJavaProject fJavaProject;
@@ -88,10 +90,7 @@ public class NewSourceContainerWorkbookPage extends BuildPathBasePage implements
      * containing hyperlinks that perform the same actions as those in the toolbar but
      * additionally with some short description.
      *
-     * @param classPathList
-     * @param outputLocationField
      * @param context a runnable context, can be <code>null</code>
-     * @param buildPathsBlock
      */
     public NewSourceContainerWorkbookPage(ListDialogField<CPListElement> classPathList, StringDialogField outputLocationField, IRunnableContext context, BuildPathsBlock buildPathsBlock) {
         fClassPathList= classPathList;
@@ -102,6 +101,7 @@ public class NewSourceContainerWorkbookPage extends BuildPathBasePage implements
         fUseFolderOutputs= new SelectionButtonDialogField(SWT.CHECK);
         fUseFolderOutputs.setSelection(false);
         fUseFolderOutputs.setLabelText(NewWizardMessages.SourceContainerWorkbookPage_folders_check);
+
 
 		fPackageExplorer= new DialogPackageExplorer();
 		fHintTextGroup= new HintTextGroup();
@@ -126,12 +126,7 @@ public class NewSourceContainerWorkbookPage extends BuildPathBasePage implements
 		if (Display.getCurrent() != null) {
 			doUpdateUI();
 		} else {
-			Display.getDefault().asyncExec(new Runnable() {
-				@Override
-				public void run() {
-					doUpdateUI();
-				}
-			});
+			Display.getDefault().asyncExec(this::doUpdateUI);
 		}
     }
 
@@ -151,7 +146,7 @@ public class NewSourceContainerWorkbookPage extends BuildPathBasePage implements
 		fUseFolderOutputs.setSelection(useFolderOutputs);
     }
 
-    public void dispose() {
+	public void dispose() {
     	if (fActionGroup != null) {
     		fActionGroup.removeBuildpathModifierListener(this);
     		fActionGroup= null;
@@ -212,28 +207,25 @@ public class NewSourceContainerWorkbookPage extends BuildPathBasePage implements
         excomposite.setClient(fHintTextGroup.createControl(excomposite));
         fUseFolderOutputs.doFillIntoGrid(body, 1);
 
-        fActionGroup= new DialogPackageExplorerActionGroup(fHintTextGroup, fContext, fPackageExplorer, this);
+		fActionGroup= new DialogPackageExplorerActionGroup(fHintTextGroup, fContext, fPackageExplorer, this);
 		fActionGroup.addBuildpathModifierListener(this);
 
 
-        fUseFolderOutputs.setDialogFieldListener(new IDialogFieldListener() {
-            @Override
-			public void dialogFieldChanged(DialogField field) {
-                boolean isUseFolders= fUseFolderOutputs.isSelected();
-                if (!isUseFolders) {
-                	ResetAllOutputFoldersAction action= new ResetAllOutputFoldersAction(fContext, fJavaProject, fPackageExplorer) {
-                		@Override
-						public void run() {
-                    		commitDefaultOutputFolder();
-                    	    super.run();
-                    	}
-                	};
-                	action.addBuildpathModifierListener(NewSourceContainerWorkbookPage.this);
-                	action.run();
-                }
-				fPackageExplorer.showOutputFolders(isUseFolders);
-            }
-        });
+        fUseFolderOutputs.setDialogFieldListener(field -> {
+		    boolean isUseFolders= fUseFolderOutputs.isSelected();
+		    if (!isUseFolders) {
+		    	ResetAllOutputFoldersAction action= new ResetAllOutputFoldersAction(fContext, fJavaProject, fPackageExplorer) {
+		    		@Override
+					public void run() {
+		        		commitDefaultOutputFolder();
+		        	    super.run();
+		        	}
+		    	};
+		    	action.addBuildpathModifierListener(NewSourceContainerWorkbookPage.this);
+		    	action.run();
+		    }
+			fPackageExplorer.showOutputFolders(isUseFolders);
+		});
 
         Composite outputLocation= new Composite(body, SWT.NONE);
         outputLocation.setLayout(new GridLayout(2, false));
@@ -296,13 +288,11 @@ public class NewSourceContainerWorkbookPage extends BuildPathBasePage implements
      */
     private ScrolledPageContent getParentScrolledComposite(Control control) {
        Control parent= control.getParent();
-       while (!(parent instanceof ScrolledPageContent)) {
+       while (!(parent instanceof ScrolledPageContent) && parent != null) {
            parent= parent.getParent();
        }
-       if (parent instanceof ScrolledPageContent) {
-           return (ScrolledPageContent) parent;
-       }
-       return null;
+
+       return (ScrolledPageContent) parent;
    }
 
     @Override
@@ -339,7 +329,7 @@ public class NewSourceContainerWorkbookPage extends BuildPathBasePage implements
 	public void setSelection(List<?> selection, boolean expand) {
 		// page switch
 
-        if (selection.size() == 0)
+        if (selection.isEmpty())
             return;
 
 		List<CPListElement> cpEntries= new ArrayList<>();
@@ -412,8 +402,6 @@ public class NewSourceContainerWorkbookPage extends BuildPathBasePage implements
 				}
 			}
 	        fJavaProject.setOutputLocation(path, null);
-        } catch (JavaModelException e) {
-	     	JavaPlugin.log(e);
         } catch (CoreException e) {
 	        JavaPlugin.log(e);
         }

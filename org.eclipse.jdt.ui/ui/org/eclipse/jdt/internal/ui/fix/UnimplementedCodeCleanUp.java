@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2007, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2007, 2018 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -25,10 +28,10 @@ import org.eclipse.jdt.core.compiler.IProblem;
 import org.eclipse.jdt.core.dom.ASTNode;
 import org.eclipse.jdt.core.dom.CompilationUnit;
 
+import org.eclipse.jdt.internal.core.manipulation.CodeTemplateContext;
+import org.eclipse.jdt.internal.core.manipulation.CodeTemplateContextType;
 import org.eclipse.jdt.internal.corext.fix.CleanUpConstants;
-import org.eclipse.jdt.internal.corext.fix.UnimplementedCodeFix;
-import org.eclipse.jdt.internal.corext.template.java.CodeTemplateContext;
-import org.eclipse.jdt.internal.corext.template.java.CodeTemplateContextType;
+import org.eclipse.jdt.internal.corext.fix.UnimplementedCodeFixCore;
 
 import org.eclipse.jdt.ui.PreferenceConstants;
 import org.eclipse.jdt.ui.cleanup.CleanUpRequirements;
@@ -62,26 +65,28 @@ public class UnimplementedCodeCleanUp extends AbstractMultiFix {
 
 	@Override
 	public String getPreview() {
-		StringBuffer buf= new StringBuffer();
+		StringBuilder bld= new StringBuilder();
 
 		if (isEnabled(MAKE_TYPE_ABSTRACT)) {
-			buf.append("public abstract class Face implements IFace {\n"); //$NON-NLS-1$
+			bld.append("public abstract class Face implements IFace {\n"); //$NON-NLS-1$
 		} else {
-			buf.append("public class Face implements IFace {\n"); //$NON-NLS-1$
+			bld.append("public class Face implements IFace {\n"); //$NON-NLS-1$
 		}
 		if (isEnabled(CleanUpConstants.ADD_MISSING_METHODES)) {
-			boolean createComments= Boolean.valueOf(PreferenceConstants.getPreference(PreferenceConstants.CODEGEN_ADD_COMMENTS, null)).booleanValue();
+			boolean createComments= Boolean.parseBoolean(PreferenceConstants.getPreference(PreferenceConstants.CODEGEN_ADD_COMMENTS, null));
 			if (createComments)
-				buf.append(indent(getOverridingMethodComment(), "    ")); //$NON-NLS-1$
+				bld.append(indent(getOverridingMethodComment(), "    ")); //$NON-NLS-1$
 
-			buf.append("    @Override\n"); //$NON-NLS-1$
-			buf.append("    public void method() {\n"); //$NON-NLS-1$
-			buf.append(indent(getMethodBody(), "        ")); //$NON-NLS-1$
-			buf.append("    }\n"); //$NON-NLS-1$
+			bld.append("    @Override\n"); //$NON-NLS-1$
+			bld.append("    public void method() {\n"); //$NON-NLS-1$
+			bld.append(indent(getMethodBody(), "        ")); //$NON-NLS-1$
+			bld.append("    }\n"); //$NON-NLS-1$
+			bld.append("}\n"); //$NON-NLS-1$
+		} else {
+			bld.append("}\n\n\n\n\n\n"); //$NON-NLS-1$
 		}
-		buf.append("}\n"); //$NON-NLS-1$
 
-		return buf.toString();
+		return bld.toString();
 	}
 
 	@Override
@@ -95,15 +100,13 @@ public class UnimplementedCodeCleanUp extends AbstractMultiFix {
 	@Override
 	protected ICleanUpFix createFix(CompilationUnit unit) throws CoreException {
 		IProblemLocation[] problemLocations= convertProblems(unit.getProblems());
-		problemLocations= filter(problemLocations, new int[] { IProblem.AbstractMethodMustBeImplemented, IProblem.EnumConstantMustImplementAbstractMethod });
-
-		return UnimplementedCodeFix.createCleanUp(unit, isEnabled(CleanUpConstants.ADD_MISSING_METHODES), isEnabled(MAKE_TYPE_ABSTRACT), problemLocations);
+		return createFix(unit, problemLocations);
 	}
 
 	@Override
 	protected ICleanUpFix createFix(CompilationUnit unit, IProblemLocation[] problems) throws CoreException {
 		IProblemLocation[] problemLocations= filter(problems, new int[] { IProblem.AbstractMethodMustBeImplemented, IProblem.EnumConstantMustImplementAbstractMethod });
-		return UnimplementedCodeFix.createCleanUp(unit, isEnabled(CleanUpConstants.ADD_MISSING_METHODES), isEnabled(MAKE_TYPE_ABSTRACT), problemLocations);
+		return UnimplementedCodeFixCore.createCleanUp(unit, isEnabled(CleanUpConstants.ADD_MISSING_METHODES), isEnabled(MAKE_TYPE_ABSTRACT), problemLocations);
 	}
 
 	@Override
@@ -123,8 +126,8 @@ public class UnimplementedCodeCleanUp extends AbstractMultiFix {
 		IProblemLocation[] locations= filter(convertProblems(compilationUnit.getProblems()), new int[] { IProblem.AbstractMethodMustBeImplemented, IProblem.EnumConstantMustImplementAbstractMethod });
 
 		HashSet<ASTNode> types= new HashSet<>();
-		for (int i= 0; i < locations.length; i++) {
-			ASTNode type= UnimplementedCodeFix.getSelectedTypeNode(compilationUnit, locations[i]);
+		for (IProblemLocation location : locations) {
+			ASTNode type= UnimplementedCodeFixCore.getSelectedTypeNode(compilationUnit, location);
 			if (type != null) {
 				types.add(type);
 			}
@@ -174,10 +177,7 @@ public class UnimplementedCodeCleanUp extends AbstractMultiFix {
 		TemplateBuffer buffer;
 		try {
 			buffer= context.evaluate(template);
-		} catch (BadLocationException e) {
-			JavaPlugin.log(e);
-			return ""; //$NON-NLS-1$
-		} catch (TemplateException e) {
+		} catch (BadLocationException | TemplateException e) {
 			JavaPlugin.log(e);
 			return ""; //$NON-NLS-1$
 		}
@@ -191,12 +191,12 @@ public class UnimplementedCodeCleanUp extends AbstractMultiFix {
 		if (code.length() == 0)
 			return code;
 
-		StringBuffer buf= new StringBuffer();
+		StringBuilder buf= new StringBuilder();
 		buf.append(indent);
 		char[] codeArray= code.toCharArray();
-		for (int i= 0; i < codeArray.length; i++) {
-			buf.append(codeArray[i]);
-			if (codeArray[i] == '\n')
+		for (char element : codeArray) {
+			buf.append(element);
+			if (element == '\n')
 				buf.append(indent);
 		}
 		buf.append("\n"); //$NON-NLS-1$

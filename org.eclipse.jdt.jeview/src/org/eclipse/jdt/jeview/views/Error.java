@@ -1,16 +1,19 @@
 /*******************************************************************************
  * Copyright (c) 2005, 2007 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.jeview.views;
 
-
+import java.util.Objects;
 
 public class Error extends JEAttribute {
 	public static final String ERROR= "ERROR";
@@ -37,39 +40,30 @@ public class Error extends JEAttribute {
 		if (obj == null || !obj.getClass().equals(getClass())) {
 			return false;
 		}
-		
+
 		Error other= (Error) obj;
-		if (fParent == null) {
-			if (other.fParent != null)
-				return false;
-		} else if (! fParent.equals(other.fParent)) {
+		if (!Objects.equals(fParent, other.fParent)) {
 			return false;
 		}
-		
-		if (fName == null) {
-			if (other.fName != null)
-				return false;
-		} else if (! fName.equals(other.fName)) {
+
+		if (!Objects.equals(fName, other.fName)) {
 			return false;
 		}
-		
-		if (fException == null) {
-			if (other.fException != null)
-				return false;
-		} else if (! fException.equals(other.fException)) {
+
+		if (!Objects.equals(fException, other.fException)) {
 			return false;
 		}
-		
+
 		return true;
 	}
-	
+
 	@Override
 	public int hashCode() {
 		return (fParent != null ? fParent.hashCode() : 0)
 				+ (fName != null ? fName.hashCode() : 0)
 				+ (fException != null ? fException.hashCode() : 0);
 	}
-	
+
 	@Override
 	public JEAttribute[] getChildren() {
 		return EMPTY;
@@ -83,7 +77,7 @@ public class Error extends JEAttribute {
 	public Exception getException() {
 		return fException;
 	}
-	
+
 	@Override
 	public Object getWrappedObject() {
 		return fException;

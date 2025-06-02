@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2007, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -58,9 +61,7 @@ public class SWTTemplateCompletionProposalComputer extends AbstractTemplateCompl
 			if (javaProject == null)
 				return;
 
-			IJavaElementDelta[] children= event.getDelta().getChangedChildren();
-			for (int i= 0; i < children.length; i++) {
-				IJavaElementDelta child= children[i];
+			for (IJavaElementDelta child : event.getDelta().getChangedChildren()) {
 				if (javaProject.equals(child.getElement())) {
 					if (isClasspathChange(child)) {
 						setCachedJavaProject(null);
@@ -80,10 +81,10 @@ public class SWTTemplateCompletionProposalComputer extends AbstractTemplateCompl
 				return true;
 
 			if ((flags & IJavaElementDelta.F_CHILDREN) != 0) {
-				IJavaElementDelta[] children= delta.getAffectedChildren();
-				for (int i= 0; i < children.length; i++) {
-					if (isClasspathChangeFlag(children[i].getFlags()))
+				for (IJavaElementDelta child : delta.getAffectedChildren()) {
+					if (isClasspathChangeFlag(child.getFlags())) {
 						return true;
+					}
 				}
 			}
 
@@ -175,7 +176,7 @@ public class SWTTemplateCompletionProposalComputer extends AbstractTemplateCompl
 
 	/**
 	 * Tells whether SWT is on the given project's class path.
-	 * 
+	 *
 	 * @param javaProject the Java project
 	 * @return <code>true</code> if the given project's class path
 	 */

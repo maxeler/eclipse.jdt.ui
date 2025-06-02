@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -13,10 +16,10 @@ package org.eclipse.jdt.text.tests.performance;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
-import java.text.SimpleDateFormat;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Date;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 
@@ -58,8 +61,8 @@ public class TextPerformanceTestCase extends TestCase {
 		}
 	}
 	static boolean DEBUG= false;
-	
-	private static final SimpleDateFormat DATE_FORMAT= new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", Locale.US);
+
+	private static final DateTimeFormatter DATE_FORMAT= DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS Z", Locale.US).withZone(ZoneId.systemDefault());
 
 
 	/** containing plug-in id */
@@ -125,7 +128,7 @@ public class TextPerformanceTestCase extends TestCase {
 		EditorsUI.getPreferenceStore().putValue(SpellingService.PREFERENCE_SPELLING_ENABLED, IPreferenceStore.FALSE);
 
 		if (DEBUG)
-			System.out.println(DATE_FORMAT.format(new Date()) + ": " + getClass().getName() + "." + getName());
+			System.out.println(DATE_FORMAT.format(Instant.now()) + ": " + getClass().getName() + "." + getName());
 	}
 
 	/*
@@ -136,8 +139,8 @@ public class TextPerformanceTestCase extends TestCase {
 		super.tearDown();
 		EditorsUI.getPreferenceStore().setToDefault(SpellingService.PREFERENCE_SPELLING_ENABLED);
 		if (fPerformanceMeters != null)
-			for (Iterator<PerformanceMeter> iter= fPerformanceMeters.iterator(); iter.hasNext();)
-				iter.next().dispose();
+			for (PerformanceMeter performanceMeter : fPerformanceMeters)
+				performanceMeter.dispose();
 
 //		if (DEBUG)
 //			System.out.println(DATE_FORMAT.format(new Date()) + ": tearDown " + getClass().getName() + "." + getName());
@@ -362,8 +365,8 @@ public class TextPerformanceTestCase extends TestCase {
 	 */
 	protected final void commitAllMeasurements() {
 		if (fPerformanceMeters != null)
-			for (Iterator<PerformanceMeter> iter= fPerformanceMeters.iterator(); iter.hasNext();)
-				iter.next().commit();
+			for (PerformanceMeter performanceMeter : fPerformanceMeters)
+				performanceMeter.commit();
 	}
 
 	/**
@@ -386,8 +389,8 @@ public class TextPerformanceTestCase extends TestCase {
 	 */
 	protected final void assertAllPerformance() {
 		if (fPerformanceMeters != null)
-			for (Iterator<PerformanceMeter> iter= fPerformanceMeters.iterator(); iter.hasNext();)
-				assertPerformance(iter.next());
+			for (PerformanceMeter performanceMeter : fPerformanceMeters)
+				assertPerformance(performanceMeter);
 	}
 
 	/**
@@ -457,7 +460,7 @@ public class TextPerformanceTestCase extends TestCase {
 	private static int intValueOf(String stringValue, int defaultValue) {
 		try {
 			if (stringValue != null)
-				return Integer.valueOf(stringValue).intValue();
+				return Integer.valueOf(stringValue);
 		} catch (NumberFormatException e) {
 			// use default
 		}

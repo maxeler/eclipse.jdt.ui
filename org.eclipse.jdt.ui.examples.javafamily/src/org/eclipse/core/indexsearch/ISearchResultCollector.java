@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2003, 2005 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -18,7 +21,7 @@ import org.eclipse.core.runtime.CoreException;
  * query to a <code>SearchEngine</code>. Clients must implement this interface and pass
  * an instance to the <code>search(...)</code> methods.
  * <p>
- * The order of the results is unspecified. Clients must not rely on this order to display results, 
+ * The order of the results is unspecified. Clients must not rely on this order to display results,
  * but they should sort these results.
  * <p>
  * Clients may implement this interface.
@@ -27,7 +30,7 @@ import org.eclipse.core.runtime.CoreException;
  * @see SearchEngine#search
  */
 public interface ISearchResultCollector {
-	
+
 	/**
 	 * Accepts the given search result.
 	 *

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -14,10 +17,10 @@ import java.io.File;
 import java.io.IOException;
 import java.io.Reader;
 import java.net.URL;
+import java.text.BreakIterator;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
-
-import com.ibm.icu.text.BreakIterator;
 
 import org.eclipse.help.HelpSystem;
 import org.eclipse.help.IContext;
@@ -100,13 +103,12 @@ public class JavadocHelpContext implements IContext2 {
 		List<IHelpResource> helpResources= new ArrayList<>();
 
 		String javadocSummary= null;
-		for (int i= 0; i < elements.length; i++) {
-			if (elements[i] instanceof IJavaElement) {
-				IJavaElement element= (IJavaElement) elements[i];
+		for (Object e : elements) {
+			if (e instanceof IJavaElement) {
+				IJavaElement element= (IJavaElement) e;
 				// if element isn't on the build path skip it
 				if (!ActionUtil.isOnBuildPath(element))
 					continue;
-
 				// Create Javadoc summary
 				if (BUG_85721_FIXED) {
 					if (javadocSummary == null) {
@@ -121,7 +123,6 @@ public class JavadocHelpContext implements IContext2 {
 						javadocSummary= ""; // no Javadoc summary for multiple selection //$NON-NLS-1$
 					}
 				}
-
 				URL url= JavaUI.getJavadocLocation(element, true);
 				if (url == null || doesNotExist(url)) {
 					IPackageFragmentRoot root= JavaModelUtil.getPackageFragmentRoot(element);
@@ -146,9 +147,7 @@ public class JavadocHelpContext implements IContext2 {
 		if (context != null) {
 			IHelpResource[] resources= context.getRelatedTopics();
 			if (resources != null) {
-				for (int j= 0; j < resources.length; j++) {
-					helpResources.add(resources[j]);
-				}
+				helpResources.addAll(Arrays.asList(resources));
 			}
 		}
 
@@ -183,7 +182,7 @@ public class JavadocHelpContext implements IContext2 {
 	}
 
 	private boolean doesNotExist(URL url) {
-		if (url.getProtocol().equals("file")) { //$NON-NLS-1$
+		if ("file".equals(url.getProtocol())) { //$NON-NLS-1$
 			File file= new File(url.getFile());
 			return !file.exists();
 		}
@@ -191,15 +190,19 @@ public class JavadocHelpContext implements IContext2 {
 	}
 
 	private String retrieveText(IJavaElement elem) throws JavaModelException {
-		if (elem instanceof IMember) {
-			Reader reader= JavadocContentAccess.getHTMLContentReader((IMember)elem, true, true);
-			if (reader != null)
-				reader= new HTML2TextReader(reader, null);
-			if (reader != null) {
-				String str= getString(reader);
-				BreakIterator breakIterator= BreakIterator.getSentenceInstance();
-				breakIterator.setText(str);
-				return str.substring(0, breakIterator.next());
+		if (elem instanceof IMember mem) {
+			try (Reader contenReader= JavadocContentAccess.getHTMLContentReader(mem, true, true)) {
+				if (contenReader == null) {
+					return ""; //$NON-NLS-1$
+				}
+				try (Reader reader= new HTML2TextReader(contenReader, null)) {
+					String str= getString(reader);
+					BreakIterator breakIterator= BreakIterator.getSentenceInstance();
+					breakIterator.setText(str);
+					return str.substring(0, breakIterator.next());
+				}
+			} catch (IOException e) {
+				throw new RuntimeException(e);
 			}
 		}
 		return ""; //$NON-NLS-1$
@@ -212,7 +215,7 @@ public class JavadocHelpContext implements IContext2 {
 	 * @return the string
 	 */
 	private static String getString(Reader reader) {
-		StringBuffer buf= new StringBuffer();
+		StringBuilder buf= new StringBuilder();
 		char[] buffer= new char[1024];
 		int count;
 		try {

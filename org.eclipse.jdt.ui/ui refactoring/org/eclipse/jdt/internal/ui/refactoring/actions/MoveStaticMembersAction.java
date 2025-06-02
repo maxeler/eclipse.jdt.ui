@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,7 +15,6 @@ package org.eclipse.jdt.internal.ui.refactoring.actions;
 
 import java.util.Arrays;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 
@@ -92,9 +94,10 @@ public class MoveStaticMembersAction extends SelectionDispatchAction{
 	public void run(IStructuredSelection selection) {
 		try {
 			IMember[] members= getSelectedMembers(selection);
-			for (int index= 0; index < members.length; index++) {
-				if (!ActionUtil.isEditable(getShell(), members[index]))
+			for (IMember member : members) {
+				if (!ActionUtil.isEditable(getShell(), member)) {
 					return;
+				}
 			}
 			if (RefactoringAvailabilityTester.isMoveStaticMembersAvailable(members))
 				RefactoringExecutionStarter.startMoveStaticMembersRefactoring(members, getShell());
@@ -124,8 +127,8 @@ public class MoveStaticMembersAction extends SelectionDispatchAction{
 		if (selection.isEmpty())
 			return null;
 
-		for  (final Iterator<?> iterator= selection.iterator(); iterator.hasNext(); ) {
-			if (! (iterator.next() instanceof IMember))
+		for (Object member : selection) {
+			if (! (member instanceof IMember))
 				return null;
 		}
 		Set<IMember> memberSet= new HashSet<>();

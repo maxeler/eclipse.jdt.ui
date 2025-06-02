@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -45,7 +48,7 @@ import org.eclipse.jdt.internal.ui.wizards.dialogfields.ListDialogField;
 
 public class HistoryListAction extends Action {
 
-	private class HistoryListDialog extends StatusDialog {
+	private static class HistoryListDialog extends StatusDialog {
 
 		private ListDialogField<IJavaElement[]> fHistoryList;
 		private IStatus fHistoryStatus;
@@ -59,7 +62,7 @@ public class HistoryListAction extends Action {
 				TypeHierarchyMessages.HistoryListDialog_remove_button,
 			};
 
-			IListAdapter<IJavaElement[]> adapter= new IListAdapter<IJavaElement[]>() {
+			IListAdapter<IJavaElement[]> adapter= new IListAdapter<>() {
 				@Override
 				public void customButtonPressed(ListDialogField<IJavaElement[]> field, int index) {
 					doCustomButtonPressed();
@@ -107,7 +110,7 @@ public class HistoryListAction extends Action {
 				public Image getImage(Object element) {
 					IJavaElement[] elem= (IJavaElement[])element;
 					return super.getImage(elem[0]);
-					
+
 				}
 			};
 
@@ -179,7 +182,7 @@ public class HistoryListAction extends Action {
 			} else {
 				fResult= selected.get(0);
 			}
-			fHistoryList.enableButton(0, fHistoryList.getSize() > selected.size() && selected.size() != 0);
+			fHistoryList.enableButton(0, fHistoryList.getSize() > selected.size() && !selected.isEmpty());
 			fHistoryStatus= status;
 			updateStatus(status);
 		}
@@ -190,7 +193,7 @@ public class HistoryListAction extends Action {
 
 		/**
 		 * Gets the remaining elements in the list.
-		 * 
+		 *
 		 * @return the remaining elements in the list
 		 * @since 3.7
 		 */

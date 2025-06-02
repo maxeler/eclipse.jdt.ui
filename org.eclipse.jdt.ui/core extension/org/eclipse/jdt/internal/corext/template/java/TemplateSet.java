@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -17,7 +20,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 
 import javax.xml.parsers.DocumentBuilder;
@@ -26,7 +28,6 @@ import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.transform.OutputKeys;
 import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerException;
-import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
 
@@ -49,6 +50,8 @@ import org.eclipse.jface.text.templates.ContextTypeRegistry;
 import org.eclipse.jface.text.templates.Template;
 import org.eclipse.jface.text.templates.TemplateContextType;
 import org.eclipse.jface.text.templates.TemplateException;
+
+import org.eclipse.jdt.internal.ui.util.XmlProcessorFactoryJdtUi;
 
 /**
  * <code>TemplateSet</code> manages a collection of templates and makes them
@@ -78,29 +81,17 @@ public class TemplateSet {
 
 	/**
 	 * Convenience method for reading templates from a file.
-	 * 
+	 *
 	 * @param file the file
 	 * @param allowDuplicates <code>true</code> if duplicates are allowed
 	 * @throws CoreException if reading fails
 	 * @see #addFromStream(InputStream, boolean)
 	 */
 	public void addFromFile(File file, boolean allowDuplicates) throws CoreException {
-		InputStream stream= null;
-
-		try {
-			stream= new FileInputStream(file);
+		try (InputStream stream= new FileInputStream(file)) {
 			addFromStream(stream, allowDuplicates);
-
 		} catch (IOException e) {
 			throwReadException(e);
-
-		} finally {
-			try {
-				if (stream != null)
-					stream.close();
-			} catch (IOException e) {
-				// just exit
-			}
 		}
 	}
 
@@ -111,14 +102,14 @@ public class TemplateSet {
 
 	/**
 	 * Reads templates from a XML stream and adds them to the templates
-	 * 
+	 *
 	 * @param stream the input stream
 	 * @param allowDuplicates <code>true</code> if duplicates are allowed
 	 * @throws CoreException if reading fails
 	 */
 	public void addFromStream(InputStream stream, boolean allowDuplicates) throws CoreException {
 		try {
-			DocumentBuilderFactory factory= DocumentBuilderFactory.newInstance();
+			DocumentBuilderFactory factory= XmlProcessorFactoryJdtUi.createDocumentBuilderFactoryWithErrorOnDOCTYPE();
 			DocumentBuilder parser= factory.newDocumentBuilder();
 			parser.setErrorHandler(new DefaultHandler());
 			Document document= parser.parse(new InputSource(stream));
@@ -143,7 +134,7 @@ public class TemplateSet {
 				if (context == null)
 					throw new SAXException(JavaTemplateMessages.TemplateSet_error_missing_attribute);
 
-				StringBuffer buffer= new StringBuffer();
+				StringBuilder buffer= new StringBuilder();
 				NodeList children= node.getChildNodes();
 				for (int j= 0; j != children.getLength(); j++) {
 					String value= children.item(j).getNodeValue();
@@ -157,9 +148,8 @@ public class TemplateSet {
 				String message= validateTemplate(template);
 				if (message == null) {
 					if (!allowDuplicates) {
-						Template[] templates= getTemplates(name);
-						for (int k= 0; k < templates.length; k++) {
-							remove(templates[k]);
+						for (Template t : getTemplates(name)) {
+							remove(t);
 						}
 					}
 					add(template);
@@ -167,11 +157,7 @@ public class TemplateSet {
 					throwReadException(null);
 				}
 			}
-		} catch (ParserConfigurationException e) {
-			throwReadException(e);
-		} catch (IOException e) {
-			throwReadException(e);
-		} catch (SAXException e) {
+		} catch (ParserConfigurationException | IOException | SAXException e) {
 			throwReadException(e);
 		}
 	}
@@ -205,22 +191,10 @@ public class TemplateSet {
 	 * @see #saveToStream(OutputStream)
 	 */
 	public void saveToFile(File file) throws CoreException {
-		OutputStream stream= null;
-
-		try {
-			stream= new FileOutputStream(file);
+		try (OutputStream stream= new FileOutputStream(file)) {
 			saveToStream(stream);
-
 		} catch (IOException e) {
 			throwWriteException(e);
-
-		} finally {
-			try {
-				if (stream != null)
-					stream.close();
-			} catch (IOException e) {
-				// just exit
-			}
 		}
 	}
 
@@ -232,16 +206,14 @@ public class TemplateSet {
 	 */
 	public void saveToStream(OutputStream stream) throws CoreException {
 		try {
-			DocumentBuilderFactory factory= DocumentBuilderFactory.newInstance();
+			DocumentBuilderFactory factory= XmlProcessorFactoryJdtUi.createDocumentBuilderFactoryWithErrorOnDOCTYPE();
 			DocumentBuilder builder= factory.newDocumentBuilder();
 			Document document= builder.newDocument();
 
 			Node root= document.createElement("templates"); //$NON-NLS-1$
 			document.appendChild(root);
 
-			for (int i= 0; i != fTemplates.size(); i++) {
-				Template template= fTemplates.get(i);
-
+			for (Template template : fTemplates) {
 				Node node= document.createElement(getTemplateTag());
 				root.appendChild(node);
 
@@ -264,7 +236,7 @@ public class TemplateSet {
 			}
 
 
-			Transformer transformer=TransformerFactory.newInstance().newTransformer();
+			Transformer transformer= XmlProcessorFactoryJdtUi.createTransformerFactoryWithErrorOnDOCTYPE().newTransformer();
 			transformer.setOutputProperty(OutputKeys.METHOD, "xml"); //$NON-NLS-1$
 			transformer.setOutputProperty(OutputKeys.ENCODING, "UTF-8"); //$NON-NLS-1$
 			DOMSource source = new DOMSource(document);
@@ -272,9 +244,7 @@ public class TemplateSet {
 
 			transformer.transform(source, result);
 
-		} catch (ParserConfigurationException e) {
-			throwWriteException(e);
-		} catch (TransformerException e) {
+		} catch (ParserConfigurationException | TransformerException e) {
 			throwWriteException(e);
 		}
 	}
@@ -310,14 +280,7 @@ public class TemplateSet {
 	}
 
 	private boolean exists(Template template) {
-		for (Iterator<Template> iterator = fTemplates.iterator(); iterator.hasNext();) {
-			Template anotherTemplate = iterator.next();
-
-			if (template.equals(anotherTemplate))
-				return true;
-		}
-
-		return false;
+		return fTemplates.contains(template);
 	}
 
 	/**
@@ -353,8 +316,7 @@ public class TemplateSet {
 	 */
 	public Template[] getTemplates(String name) {
 		ArrayList<Template> res= new ArrayList<>();
-		for (Iterator<Template> iterator= fTemplates.iterator(); iterator.hasNext();) {
-			Template curr= iterator.next();
+		for (Template curr : fTemplates) {
 			if (curr.getName().equals(name)) {
 				res.add(curr);
 			}
@@ -369,8 +331,7 @@ public class TemplateSet {
 	 * @return the first template with the given name
 	 */
 	public Template getFirstTemplate(String name) {
-		for (Iterator<Template> iterator= fTemplates.iterator(); iterator.hasNext();) {
-			Template curr= iterator.next();
+		for (Template curr : fTemplates) {
 			if (curr.getName().equals(name)) {
 				return curr;
 			}

@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2007, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2007, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -17,8 +20,7 @@ import org.eclipse.jdt.core.dom.AST;
 import org.eclipse.jdt.core.dom.ASTNode;
 import org.eclipse.jdt.core.dom.CompilationUnit;
 import org.eclipse.jdt.core.dom.rewrite.ASTRewrite;
-
-import org.eclipse.jdt.internal.ui.JavaPlugin;
+import org.eclipse.jdt.core.manipulation.CoreASTProvider;
 
 
 /**
@@ -28,15 +30,16 @@ import org.eclipse.jdt.internal.ui.JavaPlugin;
  * <p>For performance reasons, not more than one AST should be kept in memory at a time. Therefore, clients must
  * not keep any references to the shared AST or its nodes or bindings.
  * </p>
- * <p>Clients can make the following assumptions about the AST:
- * <dl>
+ * <p>Clients can make the following assumptions about the AST:</p>
+ * <ul>
  *    <li>the AST has a {@link ITypeRoot} as source: {@link CompilationUnit#getTypeRoot()} is not null.</li>
- *    <li>the {@link AST#apiLevel() AST API level} is {@link AST#JLS8 API level 8} or higher</li>
+ *    <li>the {@link AST#apiLevel() AST API level} is {@link AST#JLS17 API level 17} or higher</li>
  *    <li>the AST has bindings resolved ({@link AST#hasResolvedBindings()})</li>
  *    <li>{@link AST#hasStatementsRecovery() statement} and {@link AST#hasBindingsRecovery() bindings}
  *           recovery are enabled
  *    </li>
- * </dl>
+ * </ul>
+ * <p>
  * It is possible that in the future a higher API level is used, or that future options will be enabled.
  * </p>
  * <p>
@@ -51,7 +54,9 @@ import org.eclipse.jdt.internal.ui.JavaPlugin;
  * @since 3.4
  *
  * @noinstantiate This class is not intended to be instantiated by clients.
+ * @deprecated Use {@link org.eclipse.jdt.core.manipulation.SharedASTProviderCore} instead.
  */
+@Deprecated
 public final class SharedASTProvider {
 
 	/**
@@ -109,12 +114,12 @@ public final class SharedASTProvider {
 	 * <p>
 	 * Clients are not allowed to modify the AST and must not keep any references.
 	 * </p>
-	 * 
+	 *
 	 * @param element the {@link ITypeRoot}, must not be <code>null</code>
 	 * @param waitFlag {@link #WAIT_YES}, {@link #WAIT_NO} or {@link #WAIT_ACTIVE_ONLY}
 	 * @param progressMonitor the progress monitor or <code>null</code>
 	 * @return the AST or <code>null</code>.
-	 *         <dl>
+	 *         <ul>
 	 *         <li>If {@link #WAIT_NO} has been specified <code>null</code> is returned if the
 	 *         element is not input of the current Java editor or no AST is available</li>
 	 *         <li>If {@link #WAIT_ACTIVE_ONLY} has been specified <code>null</code> is returned if
@@ -122,10 +127,18 @@ public final class SharedASTProvider {
 	 *         <li>If {@link #WAIT_YES} has been specified either the shared AST is returned or a
 	 *         new AST is created.</li>
 	 *         <li><code>null</code> will be returned if the operation gets canceled.</li>
-	 *         </dl>
+	 *         </ul>
 	 */
 	public static CompilationUnit getAST(ITypeRoot element, WAIT_FLAG waitFlag, IProgressMonitor progressMonitor) {
-		return JavaPlugin.getDefault().getASTProvider().getAST(element, waitFlag, progressMonitor);
+		CoreASTProvider.WAIT_FLAG finalWaitFlag = null;
+		if (waitFlag == WAIT_ACTIVE_ONLY) {
+			finalWaitFlag = CoreASTProvider.WAIT_ACTIVE_ONLY;
+		} else if (waitFlag == WAIT_NO) {
+			finalWaitFlag= CoreASTProvider.WAIT_NO;
+		} else if (waitFlag == WAIT_YES) {
+			finalWaitFlag= CoreASTProvider.WAIT_YES;
+		}
+		return CoreASTProvider.getInstance().getAST(element, finalWaitFlag, progressMonitor);
 	}
 
 	private SharedASTProvider() {

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *   Jesper Kamstrup Linnet (eclipse@kamstrup-linnet.dk) - initial API and implementation
@@ -12,8 +15,6 @@
 package org.eclipse.jdt.internal.ui.callhierarchy;
 
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.events.ModifyEvent;
-import org.eclipse.swt.events.ModifyListener;
 import org.eclipse.swt.events.SelectionAdapter;
 import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.layout.GridData;
@@ -39,7 +40,9 @@ class FiltersDialog extends StatusDialog {
     private Button fFilterOnNames;
     private Text fNames;
     private Text fMaxCallDepth;
-
+    private Button fShowAll;
+    private Button fHideTest;
+    private Button fShowTest;
 
     protected FiltersDialog(Shell parentShell) {
         super(parentShell);
@@ -51,7 +54,7 @@ class FiltersDialog extends StatusDialog {
         newShell.setText(CallHierarchyMessages.FiltersDialog_filter);
         PlatformUI.getWorkbench().getHelpSystem().setHelp(newShell, IJavaHelpContextIds.CALL_HIERARCHY_FILTERS_DIALOG);
     }
-    
+
     @Override
 	protected boolean isResizable() {
     	return true;
@@ -61,6 +64,7 @@ class FiltersDialog extends StatusDialog {
 	protected Control createDialogArea(Composite parent) {
     	Composite composite= (Composite) super.createDialogArea(parent);
 
+        createTestCodeArea(composite);
         createNamesArea(composite);
         new Label(composite, SWT.NONE);         // Filler
         createMaxCallDepthArea(composite);
@@ -84,12 +88,7 @@ class FiltersDialog extends StatusDialog {
         fMaxCallDepth = new Text(composite, SWT.SINGLE | SWT.BORDER);
         fMaxCallDepth.setFont(composite.getFont());
         fMaxCallDepth.setTextLimit(6);
-        fMaxCallDepth.addModifyListener(new ModifyListener() {
-                @Override
-				public void modifyText(ModifyEvent e) {
-                    validateInput();
-                }
-            });
+        fMaxCallDepth.addModifyListener(e -> validateInput());
 
         GridData gridData = new GridData();
         gridData.widthHint = convertWidthInCharsToPixels(10);
@@ -102,12 +101,7 @@ class FiltersDialog extends StatusDialog {
 
         fNames= new Text(parent, SWT.SINGLE | SWT.BORDER);
         fNames.setFont(parent.getFont());
-        fNames.addModifyListener(new ModifyListener() {
-                @Override
-				public void modifyText(ModifyEvent e) {
-                    validateInput();
-                }
-            });
+        fNames.addModifyListener(e -> validateInput());
 
         GridData gridData = new GridData(GridData.HORIZONTAL_ALIGN_FILL | GridData.GRAB_HORIZONTAL);
         gridData.widthHint = convertWidthInCharsToPixels(60);
@@ -116,6 +110,36 @@ class FiltersDialog extends StatusDialog {
         fNamesHelpText= new Label(parent, SWT.LEFT);
         fNamesHelpText.setFont(parent.getFont());
         fNamesHelpText.setText(CallHierarchyMessages.FiltersDialog_filterOnNamesSubCaption);
+    }
+
+    private void createTestCodeArea(Composite parent) {
+		Composite radioGroup= new Composite(parent, SWT.NONE);
+		GridLayout layout= new GridLayout();
+		layout.numColumns= 1;
+		radioGroup.setLayout(layout);
+
+		fShowAll= new Button(radioGroup, SWT.RADIO);
+		fShowAll.setText(CallHierarchyMessages.FiltersDialog_ShowAllCode);
+
+		fHideTest= new Button(radioGroup, SWT.RADIO);
+		fHideTest.setText(CallHierarchyMessages.FiltersDialog_HideTestCode);
+
+		fShowTest= new Button(radioGroup, SWT.RADIO);
+		fShowTest.setText(CallHierarchyMessages.FiltersDialog_TestCodeOnly);
+		setSelection();
+
+		GridData gridData= new GridData();
+		gridData.horizontalIndent= 0;
+		fShowAll.setLayoutData(gridData);
+		fHideTest.setLayoutData(gridData);
+		fShowTest.setLayoutData(gridData);
+	}
+
+    private void setSelection() {
+		fShowAll.setSelection(CallHierarchy.getDefault().isShowAll());
+		fHideTest.setSelection(CallHierarchy.getDefault().isHideTestCode());
+		fShowTest.setSelection(CallHierarchy.getDefault().isShowTestCode());
+
     }
 
     /**
@@ -158,25 +182,33 @@ class FiltersDialog extends StatusDialog {
     }
 
     /**
-     * Updates the given filter from the UI state.
-     */
-    private void updateFilterFromUI() {
-        int maxCallDepth = Integer.parseInt(this.fMaxCallDepth.getText());
+	 * Updates the given filter from the UI state.
+	 */
+	private void updateFilterFromUI() {
+		int maxCallDepth= Integer.parseInt(this.fMaxCallDepth.getText());
 
-        CallHierarchyUI.getDefault().setMaxCallDepth(maxCallDepth);
-        CallHierarchy.getDefault().setFilters(fNames.getText());
-        CallHierarchy.getDefault().setFilterEnabled(fFilterOnNames.getSelection());
-    }
+		CallHierarchyUI.getDefault().setMaxCallDepth(maxCallDepth);
+		CallHierarchy.getDefault().setFilters(fNames.getText());
+		CallHierarchy.getDefault().setFilterEnabled(fFilterOnNames.getSelection());
 
-    /**
-     * Updates the UI state from the given filter.
-     */
-    private void updateUIFromFilter() {
-      fMaxCallDepth.setText(String.valueOf(CallHierarchyUI.getDefault().getMaxCallDepth()));
-      fNames.setText(CallHierarchy.getDefault().getFilters());
-      fFilterOnNames.setSelection(CallHierarchy.getDefault().isFilterEnabled());
-      updateEnabledState();
-    }
+		CallHierarchy.getDefault().setShowAll(fShowAll.getSelection());
+		CallHierarchy.getDefault().setHideTestCode(fHideTest.getSelection());
+		CallHierarchy.getDefault().setShowTestCode(fShowTest.getSelection());
+	}
+
+	/**
+	 * Updates the UI state from the given filter.
+	 */
+	private void updateUIFromFilter() {
+		fMaxCallDepth.setText(String.valueOf(CallHierarchyUI.getDefault().getMaxCallDepth()));
+		fNames.setText(CallHierarchy.getDefault().getFilters());
+		fFilterOnNames.setSelection(CallHierarchy.getDefault().isFilterEnabled());
+
+		setSelection();
+		
+		updateEnabledState();
+	}
+
 
 	/**
      * Updates the filter from the UI state.

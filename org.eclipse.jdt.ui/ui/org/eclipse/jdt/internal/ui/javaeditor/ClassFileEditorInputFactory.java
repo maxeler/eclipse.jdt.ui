@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2009 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -19,6 +22,7 @@ import org.eclipse.ui.IMemento;
 import org.eclipse.jdt.core.IClassFile;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IJavaProject;
+import org.eclipse.jdt.core.IOrdinaryClassFile;
 import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
@@ -41,17 +45,17 @@ public class ClassFileEditorInputFactory implements IElementFactory {
 	@Override
 	public IAdaptable createElement(IMemento memento) {
 		String identifier= memento.getString(KEY);
-		if (identifier == null)
+		if (identifier == null) {
 			return null;
-
+		}
 		IJavaElement element= JavaCore.create(identifier);
 		try {
-			if (!element.exists() && element instanceof IClassFile) {
+			if (!element.exists() && element instanceof IOrdinaryClassFile) {
 				/*
 				 * Let's try to find the class file,
 				 * see https://bugs.eclipse.org/bugs/show_bug.cgi?id=83221
 				 */
-				IClassFile cf= (IClassFile)element;
+				IOrdinaryClassFile cf= (IOrdinaryClassFile)element;
 				IType type= cf.getType();
 				IJavaProject project= element.getJavaProject();
 				if (project != null) {

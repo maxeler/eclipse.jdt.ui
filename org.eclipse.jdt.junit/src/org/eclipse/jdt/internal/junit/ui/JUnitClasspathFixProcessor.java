@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2007, 2010 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2007, 2025 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -27,7 +30,6 @@ import org.eclipse.jdt.core.IJavaProject;
 
 import org.eclipse.jdt.internal.junit.JUnitCorePlugin;
 import org.eclipse.jdt.internal.junit.buildpath.BuildPathSupport;
-import org.eclipse.jdt.internal.junit.util.JUnitStubUtility;
 
 import org.eclipse.jdt.ui.ISharedImages;
 import org.eclipse.jdt.ui.JavaUI;
@@ -37,18 +39,21 @@ public class JUnitClasspathFixProcessor extends ClasspathFixProcessor {
 
 	private static class JUnitClasspathFixProposal extends ClasspathFixProposal {
 
-		private final boolean fIsJunit4;
+		private final int fJunitVersion;
 		private final int fRelevance;
 		private final IJavaProject fProject;
-		public JUnitClasspathFixProposal(IJavaProject project, boolean isJunit4, int relevance) {
+		public JUnitClasspathFixProposal(IJavaProject project, int junitVersion, int relevance) {
 			fProject= project;
-			fIsJunit4= isJunit4;
+			fJunitVersion= junitVersion;
 			fRelevance= relevance;
 		}
 
 		@Override
 		public String getAdditionalProposalInfo() {
-			if (fIsJunit4) {
+			if (fJunitVersion == 5) {
+				return JUnitMessages.JUnitAddLibraryProposal_junit5_info;
+			}
+			if (fJunitVersion == 4) {
 				return JUnitMessages.JUnitAddLibraryProposal_junit4_info;
 			}
 			return JUnitMessages.JUnitAddLibraryProposal_info;
@@ -62,16 +67,21 @@ public class JUnitClasspathFixProcessor extends ClasspathFixProcessor {
 			monitor.beginTask(JUnitMessages.JUnitClasspathFixProcessor_progress_desc, 1);
 			try {
 				IClasspathEntry entry= null;
-				if (fIsJunit4) {
+				switch (fJunitVersion) {
+				case 5:
+					entry= BuildPathSupport.getJUnit5ClasspathEntry();
+					break;
+				case 4:
 					entry= BuildPathSupport.getJUnit4ClasspathEntry();
-				} else {
+					break;
+				default:
 					entry= BuildPathSupport.getJUnit3ClasspathEntry();
+					break;
 				}
 				IClasspathEntry[] oldEntries= fProject.getRawClasspath();
 				ArrayList<IClasspathEntry> newEntries= new ArrayList<>(oldEntries.length + 1);
 				boolean added= false;
-				for (int i= 0; i < oldEntries.length; i++) {
-					IClasspathEntry curr= oldEntries[i];
+				for (IClasspathEntry curr : oldEntries) {
 					if (curr.getEntryKind() == IClasspathEntry.CPE_CONTAINER) {
 						IPath path= curr.getPath();
 						if (path.equals(entry.getPath())) {
@@ -116,7 +126,10 @@ public class JUnitClasspathFixProcessor extends ClasspathFixProcessor {
 
 		@Override
 		public String getDisplayString() {
-			if (fIsJunit4) {
+			if (fJunitVersion == 5) {
+				return JUnitMessages.JUnitAddLibraryProposa_junit5_label;
+			}
+			if (fJunitVersion == 4) {
 				return JUnitMessages.JUnitAddLibraryProposa_junit4_label;
 			}
 			return JUnitMessages.JUnitAddLibraryProposal_label;
@@ -135,28 +148,47 @@ public class JUnitClasspathFixProcessor extends ClasspathFixProcessor {
 
 	private static final int JUNIT3= 1;
 	private static final int JUNIT4= 2;
+	private static final int JUNIT5= 4;
 
 
 	@Override
 	public ClasspathFixProposal[] getFixImportProposals(IJavaProject project, String missingType) throws CoreException {
 		String s= missingType;
 		int res= 0;
-		if (s.startsWith("org.junit.")) { //$NON-NLS-1$
+		if (s.startsWith("org.junit.jupiter") || s.startsWith("org.junit.platform")) { //$NON-NLS-1$ //$NON-NLS-2$
+			res= JUNIT5;
+		} else if (s.startsWith("org.junit.")) { //$NON-NLS-1$
 			res= JUNIT4;
-		} else if (s.equals("TestCase") || s.equals("TestSuite") || s.startsWith("junit.")) { //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+		} else if ("TestCase".equals(s) || "TestSuite".equals(s) || s.startsWith("junit.")) { //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
 			res= JUNIT3;
-		} else if (s.equals("Test")) { //$NON-NLS-1$
-			res= JUNIT3 | JUNIT4;
-		} else if (s.equals("RunWith")) { //$NON-NLS-1$
-			res= JUNIT4;
-		}
+		} else
+			switch (s) {
+				case "Test": //$NON-NLS-1$
+					res= JUNIT3 | JUNIT4 | JUNIT5;
+					break;
+				case "TestFactory": //$NON-NLS-1$
+				case "Testable": //$NON-NLS-1$
+				case "TestTemplate": //$NON-NLS-1$
+				case "ParameterizedTest": //$NON-NLS-1$
+				case "RepeatedTest": //$NON-NLS-1$
+					res= JUNIT5;
+					break;
+				case "RunWith": //$NON-NLS-1$
+					res= JUNIT4;
+					break;
+				default:
+					break;
+			}
 		if (res != 0) {
 			ArrayList<JUnitClasspathFixProposal> proposals= new ArrayList<>();
-			if ((res & JUNIT4) != 0 && JUnitStubUtility.is50OrHigher(project)) {
-				proposals.add(new JUnitClasspathFixProposal(project, true, 15));
+			if ((res & JUNIT5) != 0) {
+				proposals.add(new JUnitClasspathFixProposal(project, 5, 15));
+			}
+			if ((res & JUNIT4) != 0) {
+				proposals.add(new JUnitClasspathFixProposal(project, 4, 15));
 			}
 			if ((res & JUNIT3) != 0) {
-				proposals.add(new JUnitClasspathFixProposal(project, false, 15));
+				proposals.add(new JUnitClasspathFixProposal(project, 3, 15));
 			}
 			return proposals.toArray(new ClasspathFixProposal[proposals.size()]);
 		}

@@ -1,17 +1,23 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.ui.tests.refactoring;
 
-import junit.framework.Test;
-import junit.framework.TestSuite;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Test;
 
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 
@@ -26,30 +32,22 @@ import org.eclipse.jdt.core.JavaCore;
 
 import org.eclipse.jdt.internal.corext.refactoring.changes.RenameSourceFolderChange;
 
+import org.eclipse.jdt.ui.tests.refactoring.rules.RefactoringTestSetup;
 
-public class RenameSourceFolderChangeTests extends RefactoringTest {
+public class RenameSourceFolderChangeTests extends GenericRefactoringTest {
 
-	private static final Class<RenameSourceFolderChangeTests> clazz= RenameSourceFolderChangeTests.class;
-
-	public RenameSourceFolderChangeTests(String name){
-		super(name);
+	public RenameSourceFolderChangeTests() {
+		rts= new RefactoringTestSetup();
 	}
 
-	public static Test suite() {
-		return new RefactoringTestSetup(new TestSuite(clazz));
-	}
-
-	public static Test setUpTest(Test test) {
-		return new RefactoringTestSetup(test);
-	}
-
+	@Test
 	public void test0() throws Exception {
 		String oldName= "oldName";
 		String newName= "newName";
 
 		try{
-			IJavaProject testProject= RefactoringTestSetup.getProject();
-			IPackageFragmentRoot oldRoot= JavaProjectHelper.addSourceContainer(RefactoringTestSetup.getProject(), oldName);
+			IJavaProject testProject= rts.getProject();
+			IPackageFragmentRoot oldRoot= JavaProjectHelper.addSourceContainer(rts.getProject(), oldName);
 
 			assertTrue("old folder should exist here", oldRoot.exists());
 
@@ -57,17 +55,18 @@ public class RenameSourceFolderChangeTests extends RefactoringTest {
 			change.initializeValidationData(new NullProgressMonitor());
 			performChange(change);
 
-			assertTrue("old folder should not exist", ! oldRoot.exists());
+			assertFalse("old folder should not exist", oldRoot.exists());
 			assertEquals("expected 3 pfr's", 3, testProject.getPackageFragmentRoots().length);
 			IPackageFragmentRoot[] newRoots= testProject.getPackageFragmentRoots();
 			for (int i= 0; i < newRoots.length; i++){
 				assertTrue("should exist " + i, newRoots[i].exists());
 			}
 		} finally{
-			JavaProjectHelper.removeSourceContainer(RefactoringTestSetup.getProject(), newName);
+			JavaProjectHelper.removeSourceContainer(rts.getProject(), newName);
 		}
 	}
 
+	@Test
 	public void test1() throws Exception {
 		String oldName1= "oldName1";
 		String oldName2= "oldName2";
@@ -75,9 +74,9 @@ public class RenameSourceFolderChangeTests extends RefactoringTest {
 
 		try{
 
-			IJavaProject testProject= RefactoringTestSetup.getProject();
-			IPackageFragmentRoot oldRoot1= JavaProjectHelper.addSourceContainer(RefactoringTestSetup.getProject(), oldName1);
-			IPackageFragmentRoot oldRoot2= JavaProjectHelper.addSourceContainer(RefactoringTestSetup.getProject(), oldName2);
+			IJavaProject testProject= rts.getProject();
+			IPackageFragmentRoot oldRoot1= JavaProjectHelper.addSourceContainer(rts.getProject(), oldName1);
+			IPackageFragmentRoot oldRoot2= JavaProjectHelper.addSourceContainer(rts.getProject(), oldName2);
 
 			assertTrue("old folder should exist here", oldRoot1.exists());
 			assertTrue("old folder 2 should exist here", oldRoot2.exists());
@@ -86,7 +85,7 @@ public class RenameSourceFolderChangeTests extends RefactoringTest {
 			change.initializeValidationData(new NullProgressMonitor());
 			performChange(change);
 
-			assertTrue("old folder should not exist", ! oldRoot1.exists());
+			assertFalse("old folder should not exist", oldRoot1.exists());
 			assertEquals("expected 4 pfr's", 4, testProject.getPackageFragmentRoots().length);
 			IPackageFragmentRoot[] newRoots= testProject.getPackageFragmentRoots();
 			for (int i= 0; i < newRoots.length; i++){
@@ -96,11 +95,12 @@ public class RenameSourceFolderChangeTests extends RefactoringTest {
 					assertEquals("3rd position should be:" + newName1, newName1, newRoots[i].getElementName());
 			}
 		}finally{
-			JavaProjectHelper.removeSourceContainer(RefactoringTestSetup.getProject(), newName1);
-			JavaProjectHelper.removeSourceContainer(RefactoringTestSetup.getProject(), oldName2);
+			JavaProjectHelper.removeSourceContainer(rts.getProject(), newName1);
+			JavaProjectHelper.removeSourceContainer(rts.getProject(), oldName2);
 		}
 	}
 
+	@Test
 	public void testBug129991() throws Exception {
 		IJavaProject project= JavaProjectHelper.createJavaProject("RenameSourceFolder", "bin");
 
@@ -115,7 +115,7 @@ public class RenameSourceFolderChangeTests extends RefactoringTest {
 			change.initializeValidationData(new NullProgressMonitor());
 			performChange(change);
 
-			assertTrue("src should not exist", ! src.exists());
+			assertFalse("src should not exist", src.exists());
 			assertEquals("expected 2 pfr's", 2, project.getPackageFragmentRoots().length);
 
 			IClasspathEntry[] rawClasspath= project.getRawClasspath();
@@ -127,6 +127,4 @@ public class RenameSourceFolderChangeTests extends RefactoringTest {
 			JavaProjectHelper.delete(project.getProject());
 		}
 	}
-
 }
-

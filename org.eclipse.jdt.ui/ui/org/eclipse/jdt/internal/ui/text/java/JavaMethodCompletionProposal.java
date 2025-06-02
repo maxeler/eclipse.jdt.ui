@@ -1,10 +1,13 @@
 /*******************************************************************************
- * Copyright (c) 2005, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2005, 2021 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
- * 
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *     Tom Eicher <eclipse@tom.eicher.name> - [content assist] prefix complete casted method proposals - https://bugs.eclipse.org/bugs/show_bug.cgi?id=247547
@@ -21,7 +24,13 @@ import org.eclipse.jface.text.TextUtilities;
 import org.eclipse.jface.text.contentassist.IContextInformation;
 
 import org.eclipse.jdt.core.CompletionProposal;
+import org.eclipse.jdt.core.ICompilationUnit;
+import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IJavaProject;
+import org.eclipse.jdt.core.ILocalVariable;
+import org.eclipse.jdt.core.IMember;
+import org.eclipse.jdt.core.ISourceRange;
+import org.eclipse.jdt.core.JavaModelException;
 import org.eclipse.jdt.core.Signature;
 import org.eclipse.jdt.core.compiler.CharOperation;
 import org.eclipse.jdt.core.formatter.CodeFormatter;
@@ -33,6 +42,7 @@ import org.eclipse.jdt.ui.PreferenceConstants;
 import org.eclipse.jdt.ui.text.java.JavaContentAssistInvocationContext;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
+import org.eclipse.jdt.internal.ui.preferences.formatter.FormatterProfileManager;
 
 
 public class JavaMethodCompletionProposal extends LazyJavaCompletionProposal {
@@ -75,7 +85,7 @@ public class JavaMethodCompletionProposal extends LazyJavaCompletionProposal {
 			return fProposal.getRequiredProposals()[0].getReplaceStart();
 		return super.getPrefixCompletionStart(document, completionOffset);
 	}
-	
+
 	@Override
 	public CharSequence getPrefixCompletionText(IDocument document, int completionOffset) {
 		if (hasArgumentList() || fProposal.getKind() == CompletionProposal.CONSTRUCTOR_INVOCATION) {
@@ -129,15 +139,126 @@ public class JavaMethodCompletionProposal extends LazyJavaCompletionProposal {
 		return fHasParameters;
 	}
 
+	public enum State {
+		NORMAL, SEEN_SLASH, IN_LINE_COMMENT, IN_BLOCK_COMMENT, SEEN_ASTERISK
+	}
+
 	/**
 	 * Returns whether we automatically complete the method with a semicolon.
-	 * 
+	 *
 	 * @return <code>true</code> if the return type of the method is void, <code>false</code>
 	 *         otherwise
 	 * @since 3.9
 	 */
 	protected final boolean canAutomaticallyAppendSemicolon() {
-		return !fProposal.isConstructor() && CharOperation.equals(new char[] { Signature.C_VOID }, Signature.getReturnType(fProposal.getSignature()));
+		if (!fProposal.isConstructor() && CharOperation.equals(new char[] { Signature.C_VOID }, Signature.getReturnType(fProposal.getSignature()))) {
+			try {
+				// don't want to add semicolon if we are completing a method parameter
+				ICompilationUnit cu= fInvocationContext.getCompilationUnit();
+				if (cu != null) {
+					IJavaElement element= cu.getElementAt(getReplacementOffset());
+					if (element instanceof IMember) {
+						// check if parentheses' are matched
+						return areParenthesesMatched(cu, (IMember)element);
+					} else if (element instanceof ILocalVariable) {
+						ILocalVariable localVar= (ILocalVariable)element;
+						return !localVar.isParameter();
+					}
+				}
+			} catch (JavaModelException e) {
+				return false;
+			}
+			return true;
+		}
+		return false;
+	}
+
+	// Simple member parser to see if we are not in matched parentheses and thus might be in a parameter list
+	private boolean areParenthesesMatched(ICompilationUnit cu, IMember element) throws JavaModelException {
+		String source= cu.getSource();
+		ISourceRange sourceRange= element.getSourceRange();
+		int cnt= 0;
+		State state= State.NORMAL;
+		for (int i= sourceRange.getOffset(); i < getReplacementOffset(); ++i) {
+			char c= source.charAt(i);
+			switch (c) {
+				case '/':
+					switch (state) {
+						case SEEN_SLASH:
+							state= State.IN_LINE_COMMENT;
+							break;
+						case NORMAL:
+							state= State.SEEN_SLASH;
+							break;
+						case SEEN_ASTERISK:
+							state= State.NORMAL;
+							break;
+						case IN_BLOCK_COMMENT:
+						case IN_LINE_COMMENT:
+						default:
+							// no change
+							break;
+					}
+					break;
+				case '*':
+					switch (state) {
+						case SEEN_SLASH:
+							state= State.IN_BLOCK_COMMENT;
+							break;
+						case IN_BLOCK_COMMENT:
+							state= State.SEEN_ASTERISK;
+							break;
+						case SEEN_ASTERISK:
+						case NORMAL:
+						case IN_LINE_COMMENT:
+						default:
+							// no change
+							break;
+					}
+					break;
+				case '(':
+				case ')':
+					switch (state) {
+						case SEEN_SLASH:
+						case SEEN_ASTERISK:
+							state= State.NORMAL;
+							break;
+						case NORMAL:
+							if (c == '(') {
+								++cnt;
+							} else {
+								--cnt;
+							}
+							break;
+						case IN_BLOCK_COMMENT:
+						case IN_LINE_COMMENT:
+						default:
+							// no change
+							break;
+					}
+					break;
+				case '\n':
+					switch (state) {
+						case SEEN_SLASH:
+						case IN_LINE_COMMENT:
+							state= State.NORMAL;
+							break;
+						case SEEN_ASTERISK:
+							state= State.IN_BLOCK_COMMENT;
+							break;
+						case IN_BLOCK_COMMENT:
+						case NORMAL:
+						default:
+							// no change
+							break;
+					}
+					break;
+				default:
+					// do nothing
+					break;
+			}
+		}
+		return cnt == 0;
 	}
 
 	private boolean computeHasParameters() throws IllegalArgumentException {
@@ -224,7 +345,7 @@ public class JavaMethodCompletionProposal extends LazyJavaCompletionProposal {
 		if (fProposal.getKind() == CompletionProposal.METHOD_REF_WITH_CASTED_RECEIVER) {
 			String coreCompletion= String.valueOf(fProposal.getCompletion());
 			String lineDelimiter= TextUtilities.getDefaultLineDelimiter(getTextViewer().getDocument());
-			String replacement= CodeFormatterUtil.format(CodeFormatter.K_EXPRESSION, coreCompletion, 0, lineDelimiter, fInvocationContext.getProject());
+			String replacement= CodeFormatterUtil.format(CodeFormatter.K_EXPRESSION, coreCompletion, 0, lineDelimiter, FormatterProfileManager.getProjectSettings(fInvocationContext.getProject()));
 			buffer.append(replacement.substring(0, replacement.lastIndexOf('.') + 1));
 		}
 
@@ -260,7 +381,7 @@ public class JavaMethodCompletionProposal extends LazyJavaCompletionProposal {
 		char[] name= fProposal.getName();
 		char[] parameterList= Signature.toCharArray(fProposal.getSignature(), null, null, false, false);
 		int parameterCount= Signature.getParameterCount(fProposal.getSignature()) % 10; // we don't care about insane methods with >9 parameters
-		StringBuffer buf= new StringBuffer(name.length + 2 + parameterList.length);
+		StringBuilder buf= new StringBuilder(name.length + 2 + parameterList.length);
 
 		buf.append(name);
 		buf.append('\0'); // separator

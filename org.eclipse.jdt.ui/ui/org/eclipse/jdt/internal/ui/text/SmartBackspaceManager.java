@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -90,8 +93,8 @@ public class SmartBackspaceManager {
 			Assert.isLegal(lives >= 0);
 			Assert.isLegal(edits != null);
 			Assert.isLegal(edits.length > 0);
-			for (int i= 0; i < edits.length; i++) {
-				Assert.isLegal(edits[i] != null);
+			for (TextEdit edit : edits) {
+				Assert.isLegal(edit != null);
 			}
 
 			this.triggerOffset= triggerOffset;
@@ -116,16 +119,13 @@ public class SmartBackspaceManager {
 				if (spec != null) {
 					try {
 						beginChange();
-						for (int i= 0; i < spec.undoEdits.length; i++) {
-							spec.undoEdits[i].apply(getDocument(), TextEdit.UPDATE_REGIONS);
+						for (TextEdit undoEdit : spec.undoEdits) {
+							undoEdit.apply(getDocument(), TextEdit.UPDATE_REGIONS);
 						}
 						fViewer.setSelectedRange(spec.selection.getOffset(), spec.selection.getLength());
 						if (spec.child != null)
 							register(spec.child);
-					} catch (MalformedTreeException e) {
-						// fall back to standard bs
-						return;
-					} catch (BadLocationException e) {
+					} catch (MalformedTreeException | BadLocationException e) {
 						// fall back to standard bs
 						return;
 					} finally {
@@ -186,12 +186,12 @@ public class SmartBackspaceManager {
 	}
 
 	private void addEdit(UndoSpec spec) {
-		Integer i= new Integer(spec.triggerOffset);
+		Integer i= spec.triggerOffset;
 		fSpecs.put(i, spec);
 	}
 
 	private UndoSpec removeEdit(int offset) {
-		Integer i= new Integer(offset);
+		Integer i= offset;
 		UndoSpec spec= fSpecs.remove(i);
 		return spec;
 	}
@@ -224,7 +224,7 @@ public class SmartBackspaceManager {
 
 	/**
 	 * Installs the receiver on a text viewer.
-	 * 
+	 *
 	 * @param viewer the text viewer
 	 */
 	public void install(ITextViewer viewer) {

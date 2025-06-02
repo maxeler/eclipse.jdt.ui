@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -24,13 +27,13 @@ import org.eclipse.jface.viewers.ViewerComparator;
 import org.eclipse.jface.viewers.ViewerFilter;
 
 import org.eclipse.ui.ISharedImages;
-import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.dialogs.ISelectionStatusValidator;
+
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.JavaPluginImages;
 import org.eclipse.jdt.internal.ui.dialogs.StatusInfo;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 import org.eclipse.jdt.internal.ui.viewsupport.FilteredElementTreeSelectionDialog;
 
 /**
@@ -71,7 +74,7 @@ public class JARFileSelectionDialog extends FilteredElementTreeSelectionDialog {
 
 
 	private static class FileLabelProvider extends LabelProvider {
-		private final Image IMG_FOLDER= PlatformUI.getWorkbench().getSharedImages().getImage(ISharedImages.IMG_OBJ_FOLDER);
+		private final Image IMG_FOLDER= ISharedImages.get().getImage(ISharedImages.IMG_OBJ_FOLDER);
 		private final Image IMG_JAR=  JavaPlugin.getDefault().getImageRegistry().get(JavaPluginImages.IMG_OBJS_EXTJAR);
 
 		@Override
@@ -157,8 +160,8 @@ public class JARFileSelectionDialog extends FilteredElementTreeSelectionDialog {
 				} else {
 					File[] listFiles= file.listFiles();
 					if (listFiles != null) {
-						for (int i= 0; i < listFiles.length; i++) {
-							if (select(viewer, file, listFiles[i])) {
+						for (File f : listFiles) {
+							if (select(viewer, file, f)) {
 								return true;
 							}
 						}
@@ -202,8 +205,7 @@ public class JARFileSelectionDialog extends FilteredElementTreeSelectionDialog {
 			if (nSelected == 0 || (nSelected > 1 && !fMultiSelect)) {
 				return new StatusInfo(IStatus.ERROR, "");  //$NON-NLS-1$
 			}
-			for (int i= 0; i < selection.length; i++) {
-				Object curr= selection[i];
+			for (Object curr : selection) {
 				if (curr instanceof File) {
 					File file= (File) curr;
 					if (!fAcceptFolders && !file.isFile()) {

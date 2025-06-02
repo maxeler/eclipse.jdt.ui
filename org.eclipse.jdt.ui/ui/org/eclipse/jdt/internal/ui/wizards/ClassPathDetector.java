@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2017 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -14,6 +17,7 @@ package org.eclipse.jdt.internal.ui.wizards;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -22,7 +26,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 
-import com.ibm.icu.text.Collator;
+import java.text.Collator;
 
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IPath;
@@ -51,17 +55,15 @@ import org.eclipse.jdt.core.dom.PackageDeclaration;
 import org.eclipse.jdt.core.util.IClassFileReader;
 import org.eclipse.jdt.core.util.ISourceAttribute;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
+import org.eclipse.jdt.internal.corext.dom.IASTSharedValues;
 import org.eclipse.jdt.internal.corext.util.JavaConventionsUtil;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
 import org.eclipse.jdt.ui.PreferenceConstants;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
-import org.eclipse.jdt.internal.ui.javaeditor.ASTProvider;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 
-/**
-  */
 public class ClassPathDetector implements IResourceProxyVisitor {
 
 	private HashMap<IPath, List<IPath>> fSourceFolders;
@@ -113,7 +115,7 @@ public class ClassPathDetector implements IResourceProxyVisitor {
 
 	/**
 	 * Method detectClasspath.
-	 * 
+	 *
 	 * @param monitor The progress monitor (not null)
 	 * @throws CoreException in case of any failure
 	 */
@@ -150,9 +152,7 @@ public class ClassPathDetector implements IResourceProxyVisitor {
 				return;
 			}
 			IClasspathEntry[] jreEntries= PreferenceConstants.getDefaultJRELibrary();
-			for (int i= 0; i < jreEntries.length; i++) {
-				cpEntries.add(jreEntries[i]);
-			}
+			cpEntries.addAll(0, Arrays.asList(jreEntries));
 
 			IClasspathEntry[] entries= cpEntries.toArray(new IClasspathEntry[cpEntries.size()]);
 			if (!JavaConventions.validateClasspath(JavaCore.create(fProject), entries, outputLocation).isOK()) {
@@ -181,22 +181,15 @@ public class ClassPathDetector implements IResourceProxyVisitor {
 	private IPath detectOutputFolder() throws CoreException {
 		HashSet<IPath> classFolders= new HashSet<>();
 
-		for (Iterator<IResource> iter= fClassFiles.iterator(); iter.hasNext();) {
-			IFile file= (IFile) iter.next();
+		for (IResource iResource : fClassFiles) {
+			IFile file= (IFile) iResource;
 			IClassFileReader reader= null;
-			InputStream content= null;
-			try {
-				content= file.getContents();
+			try (InputStream content= file.getContents()) {
 				reader= ToolFactory.createDefaultClassFileReader(content, IClassFileReader.CLASSFILE_ATTRIBUTES);
-			} finally {
-				try {
-					if (content != null)
-						content.close();
-				} catch (IOException e) {
-					throw new CoreException(new Status(IStatus.ERROR, JavaPlugin.getPluginId(), IStatus.ERROR,
-						Messages.format(NewWizardMessages.ClassPathDetector_error_closing_file, BasicElementLabels.getPathLabel(file.getFullPath(), false)),
-						e));
-				}
+			} catch (IOException e) {
+				throw new CoreException(new Status(IStatus.ERROR, JavaPlugin.getPluginId(), IStatus.ERROR,
+					Messages.format(NewWizardMessages.ClassPathDetector_error_closing_file, BasicElementLabels.getPathLabel(file.getFullPath(), false)),
+					e));
 			}
 			if (reader == null) {
 				continue; // problematic class file
@@ -244,8 +237,7 @@ public class ClassPathDetector implements IResourceProxyVisitor {
 	private void detectLibraries(ArrayList<IClasspathEntry> cpEntries, IPath outputLocation) {
 		ArrayList<IClasspathEntry> res= new ArrayList<>();
 		Set<IPath> sourceFolderSet= fSourceFolders.keySet();
-		for (Iterator<IPath> iter= fJARFiles.iterator(); iter.hasNext();) {
-			IPath path= iter.next();
+		for (IPath path : fJARFiles) {
 			if (isNested(path, sourceFolderSet.iterator())) {
 				continue;
 			}
@@ -263,11 +255,9 @@ public class ClassPathDetector implements IResourceProxyVisitor {
 	private void detectSourceFolders(ArrayList<IClasspathEntry> resEntries) {
 		ArrayList<IClasspathEntry> res= new ArrayList<>();
 		Set<IPath> sourceFolderSet= fSourceFolders.keySet();
-		for (Iterator<IPath> iter= sourceFolderSet.iterator(); iter.hasNext();) {
-			IPath path= iter.next();
+		for (IPath path : sourceFolderSet) {
 			ArrayList<IPath> excluded= new ArrayList<>();
-			for (Iterator<IPath> inner= sourceFolderSet.iterator(); inner.hasNext();) {
-				IPath other= inner.next();
+			for (IPath other : sourceFolderSet) {
 				if (!path.equals(other) && path.isPrefixOf(other)) {
 					IPath pathToExclude= other.removeFirstSegments(path.segmentCount()).addTrailingSeparator();
 					excluded.add(pathToExclude);
@@ -284,12 +274,12 @@ public class ClassPathDetector implements IResourceProxyVisitor {
 	private void visitCompilationUnit(IFile file) {
 		ICompilationUnit cu= JavaCore.createCompilationUnitFrom(file);
 		if (cu != null) {
-			ASTParser parser= ASTParser.newParser(ASTProvider.SHARED_AST_LEVEL);
+			ASTParser parser= ASTParser.newParser(IASTSharedValues.SHARED_AST_LEVEL);
 			parser.setSource(cu);
 			parser.setFocalPosition(0);
 			CompilationUnit root= (CompilationUnit)parser.createAST(null);
 			PackageDeclaration packDecl= root.getPackage();
-			
+
 			IPath packPath= file.getParent().getFullPath();
 			String cuName= file.getName();
 			if (packDecl == null) {

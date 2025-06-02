@@ -1,17 +1,20 @@
 /*******************************************************************************
  * Copyright (c) 2007, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.text.tests.performance;
 
-import java.io.InputStream;
-import java.io.InputStreamReader;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Iterator;
 
 import org.eclipse.core.runtime.preferences.IEclipsePreferences;
@@ -25,8 +28,6 @@ import org.eclipse.jface.text.Document;
 import org.eclipse.jface.text.IDocument;
 import org.eclipse.jface.text.source.Annotation;
 import org.eclipse.jface.text.source.IAnnotationModel;
-
-import org.eclipse.ui.internal.editors.text.EditorsPlugin;
 
 import org.eclipse.ui.texteditor.AbstractTextEditor;
 import org.eclipse.ui.texteditor.AnnotationPreference;
@@ -65,7 +66,7 @@ public abstract class ScrollVerticalRulerTest extends ScrollEditorTest {
 	protected void setUp() throws Exception {
 		super.setUp();
 
-		PreferenceConstants.getPreferenceStore().putValue(PreferenceConstants.SPELLING_PROBLEMS_THRESHOLD, new Integer(100000).toString());
+		PreferenceConstants.getPreferenceStore().putValue(PreferenceConstants.SPELLING_PROBLEMS_THRESHOLD, Integer.toString(100000));
 
 		boolean isInstalled= EditorsUI.getSpellingService().getSpellingEngineDescriptors().length > 0;
 		assertTrue("No spelling engine installed", isInstalled);
@@ -75,7 +76,8 @@ public abstract class ScrollVerticalRulerTest extends ScrollEditorTest {
 
 		IEclipsePreferences editorsNode= InstanceScope.INSTANCE.getNode(EditorsUI.PLUGIN_ID);
 
-		MarkerAnnotationPreferences markerAnnotationPreferences= EditorsPlugin.getDefault().getMarkerAnnotationPreferences();
+		@SuppressWarnings("restriction")
+		MarkerAnnotationPreferences markerAnnotationPreferences= org.eclipse.ui.internal.editors.text.EditorsPlugin.getDefault().getMarkerAnnotationPreferences();
 		Iterator<AnnotationPreference> iterator= markerAnnotationPreferences.getAnnotationPreferences().iterator();
 		while (iterator.hasNext()) {
 			AnnotationPreference pref= iterator.next();
@@ -97,7 +99,8 @@ public abstract class ScrollVerticalRulerTest extends ScrollEditorTest {
 
 		IEclipsePreferences editorsNode= InstanceScope.INSTANCE.getNode(EditorsUI.PLUGIN_ID);
 
-		MarkerAnnotationPreferences markerAnnotationPreferences= EditorsPlugin.getDefault().getMarkerAnnotationPreferences();
+		@SuppressWarnings("restriction")
+		MarkerAnnotationPreferences markerAnnotationPreferences= org.eclipse.ui.internal.editors.text.EditorsPlugin.getDefault().getMarkerAnnotationPreferences();
 		Iterator<AnnotationPreference> iterator= markerAnnotationPreferences.getAnnotationPreferences().iterator();
 		while (iterator.hasNext()) {
 			AnnotationPreference pref= iterator.next();
@@ -117,7 +120,7 @@ public abstract class ScrollVerticalRulerTest extends ScrollEditorTest {
 	protected AbstractTextEditor openEditor(ScrollingMode mode) throws Exception {
 		IFile file= ResourceTestHelper.getProject(PerformanceTestSetup.PROJECT).getFile("faust.txt");
 		if (!file.exists()) {
-			file.create(getFaustInputStream(), true, null);
+			file.create(new ByteArrayInputStream(AbstractDocumentLineDifferTest.getFaust().getBytes(StandardCharsets.UTF_8)), true, null);
 		}
 
 		AbstractTextEditor result= (AbstractTextEditor) EditorTestHelper.openInEditor(file, true);
@@ -131,15 +134,11 @@ public abstract class ScrollVerticalRulerTest extends ScrollEditorTest {
 	}
 
 	private String getFaust(int numberOfLines) throws Exception {
-		String faust= FileTool.read(new InputStreamReader(getFaustInputStream())).toString();
+		String faust= AbstractDocumentLineDifferTest.getFaust();
 
 		IDocument document= new Document(faust);
 		int lineOffset= document.getLineOffset(numberOfLines);
 		return document.get(0, lineOffset);
-	}
-
-	private InputStream getFaustInputStream() {
-		return AbstractDocumentPerformanceTest.class.getResourceAsStream("faust1.txt");
 	}
 
 	/*

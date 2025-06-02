@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -23,11 +26,8 @@ import org.eclipse.core.filesystem.URIUtil;
 import org.eclipse.core.runtime.Assert;
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IPath;
-import org.eclipse.core.runtime.IProgressMonitor;
-import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.NullProgressMonitor;
 import org.eclipse.core.runtime.OperationCanceledException;
-import org.eclipse.core.runtime.SubProgressMonitor;
 
 import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IWorkspaceRoot;
@@ -45,6 +45,7 @@ import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.internal.ui.IJavaHelpContextIds;
 import org.eclipse.jdt.internal.ui.preferences.NewJavaProjectPreferencePage;
 import org.eclipse.jdt.internal.ui.util.BusyIndicatorRunnableContext;
+import org.eclipse.jdt.internal.ui.util.Progress;
 import org.eclipse.jdt.internal.ui.wizards.IStatusChangeListener;
 import org.eclipse.jdt.internal.ui.wizards.NewWizardMessages;
 import org.eclipse.jdt.internal.ui.wizards.buildpaths.BuildPathsBlock;
@@ -92,12 +93,7 @@ public class NewJavaProjectWizardPage extends NewElementWizardPage {
 		setDescription(NewWizardMessages.NewJavaProjectWizardPage_description);
 
 		fMainPage= mainpage;
-		IStatusChangeListener listener= new IStatusChangeListener() {
-			@Override
-			public void statusChanged(IStatus status) {
-				updateStatus(status);
-			}
-		};
+		IStatusChangeListener listener= this::updateStatus;
 
 		fBuildPathsBlock= new BuildPathsBlock(new BusyIndicatorRunnableContext(), listener, 0, false, null);
 
@@ -306,33 +302,30 @@ public class NewJavaProjectWizardPage extends NewElementWizardPage {
 	 * @return the runnable
 	 */
 	public IRunnableWithProgress getRunnable() {
-		return new IRunnableWithProgress() {
-			@Override
-			public void run(IProgressMonitor monitor) throws InvocationTargetException, InterruptedException {
-				if (monitor == null) {
-					monitor= new NullProgressMonitor();
-				}
-				monitor.beginTask(NewWizardMessages.NewJavaProjectWizardPage_op_desc, 10);
-				// initialize if needed
-				if (fProjectModified || isNewProjectHandle()) {
-					initBuildPaths();
-				}
+		return monitor -> {
+			if (monitor == null) {
+				monitor= new NullProgressMonitor();
+			}
+			monitor.beginTask(NewWizardMessages.NewJavaProjectWizardPage_op_desc, 10);
+			// initialize if needed
+			if (fProjectModified || isNewProjectHandle()) {
+				initBuildPaths();
+			}
 
-				// create the project
-				try {
-					IPath locationPath= getLocationPath();
-					BuildPathsBlock.createProject(getProjectHandle(),
-						locationPath != null ? URIUtil.toURI(locationPath) : null,
-						new SubProgressMonitor(monitor, 2));
-					BuildPathsBlock.addJavaNature(getProjectHandle(), new SubProgressMonitor(monitor, 2));
-					fBuildPathsBlock.configureJavaProject(new SubProgressMonitor(monitor, 6));
-				} catch (CoreException e) {
-					throw new InvocationTargetException(e);
-				} catch (OperationCanceledException e) {
-					throw new InterruptedException();
-				} finally {
-					monitor.done();
-				}
+			// create the project
+			try {
+				IPath locationPath= getLocationPath();
+				BuildPathsBlock.createProject(getProjectHandle(),
+					locationPath != null ? URIUtil.toURI(locationPath) : null,
+					Progress.subMonitor(monitor, 2));
+				BuildPathsBlock.addJavaNature(getProjectHandle(), Progress.subMonitor(monitor, 2));
+				fBuildPathsBlock.configureJavaProject(Progress.subMonitor(monitor, 6));
+			} catch (CoreException e1) {
+				throw new InvocationTargetException(e1);
+			} catch (OperationCanceledException e2) {
+				throw new InterruptedException();
+			} finally {
+				monitor.done();
 			}
 		};
 	}

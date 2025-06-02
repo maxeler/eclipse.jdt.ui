@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *   Jesper Kamstrup Linnet (eclipse@kamstrup-linnet.dk) - initial API and implementation
@@ -38,7 +41,7 @@ class HistoryDropDownAction extends Action implements IMenuCreator {
 
 		/**
 		 * Creates a clear history action.
-		 * 
+		 *
 		 * @param view the Call Hierarchy view part
 		 */
 		public ClearHistoryAction(CallHierarchyViewPart view) {
@@ -59,7 +62,7 @@ class HistoryDropDownAction extends Action implements IMenuCreator {
         fView = view;
         fMenu = null;
         setToolTipText(CallHierarchyMessages.HistoryDropDownAction_tooltip);
-        JavaPluginImages.setLocalImageDescriptors(this, "history_list.png"); //$NON-NLS-1$
+        JavaPluginImages.setLocalImageDescriptors(this, "history_list.svg"); //$NON-NLS-1$
 
         PlatformUI.getWorkbench().getHelpSystem().setHelp(this, IJavaHelpContextIds.CALL_HIERARCHY_HISTORY_DROP_DOWN_ACTION);
 

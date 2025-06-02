@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -34,9 +37,10 @@ public abstract class NonInitialTypingTest extends TextPerformanceTestCase {
 
 	private static final String FILE= PerformanceTestSetup.STYLED_TEXT;
 
-	private static final char[] METHOD= ("public int foobar(int iParam, Object oParam) {\r" +
-			"return 42;\r" +
-			"}\r").toCharArray();
+	private static final char[] METHOD= ("""
+		public int foobar(int iParam, Object oParam) {\r\
+		return 42;\r\
+		}\r""").toCharArray();
 
 	private static final int WARM_UP_RUNS= 3;
 
@@ -99,7 +103,7 @@ public abstract class NonInitialTypingTest extends TextPerformanceTestCase {
 
 	/**
 	 * Measures the time to type in one single method into a large file.
-	 * 
+	 *
 	 * @throws BadLocationException if the insert position can't be detected
 	 */
 	public void testTypeAMethod() throws BadLocationException {
@@ -117,8 +121,8 @@ public abstract class NonInitialTypingTest extends TextPerformanceTestCase {
 			if (i >= warmUpRuns)
 				fMeter.start();
 
-			for (int j= 0; j < METHOD.length; j++) {
-				keyboardProbe.pressChar(METHOD[j], display);
+			for (char element : METHOD) {
+				keyboardProbe.pressChar(element, display);
 				EditorTestHelper.runEventQueue();
 			}
 

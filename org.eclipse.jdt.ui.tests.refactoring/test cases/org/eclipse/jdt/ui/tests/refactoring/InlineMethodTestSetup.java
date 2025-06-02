@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,6 +14,7 @@
 package org.eclipse.jdt.ui.tests.refactoring;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URL;
 import java.util.Enumeration;
 
@@ -30,8 +34,7 @@ import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.JavaCore;
 
 import org.eclipse.jdt.ui.tests.refactoring.infra.RefactoringTestPlugin;
-
-import junit.framework.Test;
+import org.eclipse.jdt.ui.tests.refactoring.rules.RefactoringTestSetup;
 
 public class InlineMethodTestSetup extends RefactoringTestSetup {
 
@@ -50,14 +53,11 @@ public class InlineMethodTestSetup extends RefactoringTestSetup {
 	private IPackageFragment fGeneric;
 	private IPackageFragment fBinary;
 	private IPackageFragment fOperator;
-
-	public InlineMethodTestSetup(Test test) {
-		super(test);
-	}
+	private IPackageFragment fWarning;
 
 	@Override
-	protected void setUp() throws Exception {
-		super.setUp();
+	public void before() throws Exception {
+		super.before();
 
 		IPackageFragmentRoot root= getDefaultSourceFolder();
 		fInvalid= root.createPackageFragment("invalid", true, null);
@@ -75,6 +75,7 @@ public class InlineMethodTestSetup extends RefactoringTestSetup {
 		fGeneric= root.createPackageFragment("generic_in", true, null);
 		fBinary= root.createPackageFragment("binary_in", true, null);
 		fOperator= root.createPackageFragment("operator_in", true, null);
+		fWarning= root.createPackageFragment("warning_in", true, null);
 
 		IJavaProject javaProject= getProject();
 		IProject project= javaProject.getProject();
@@ -90,60 +91,62 @@ public class InlineMethodTestSetup extends RefactoringTestSetup {
 
 		fImport.createCompilationUnit(
 			"Provider.java",
-			"package import_in;\n" +
-			"\n" +
-			"import import_use.List;\n" +
-			"import java.io.File;\n" +
-			"import java.util.ArrayList;\n" +
-			"import java.util.Map;\n" +
-			"import static java.lang.Math.PI;\n" +
-			"\n" +
-			"public class Provider {\n" +
-			"	public File useAsReturn() {\n" +
-			"		return null;\n" +
-			"	}\n" +
-			"	public void useInArgument(File file) {\n" +
-			"		file= null;\n" +
-			"	}\n" +
-			"	public void useInDecl() {\n" +
-			"		List list= null;\n" +
-			"	}\n" +
-			"	public int useInDecl2() {\n" +
-		  	"		return new ArrayList().size();\n" +
-			"	}\n" +
-			"	public Object useInDecl3() {\n" +
-		  	"		return new java.util.HashMap();\n" +
-			"	}\n" +
-			"	public void useInClassLiteral() {\n" +
-			"		Class clazz= File.class;\n" +
-			"	}\n" +
-			"	public void useArray() {\n" +
-			"		List[] lists= null;\n" +
-			"	}\n" +
-			"	public void useInLocalClass() {\n" +
-			"		class Local extends File {\n" +
-			"			private static final long serialVersionUID = 1L;\n" +
-			"			public Local(String s) {\n" +
-			"				super(s);\n" +
-			"			}\n" +
-			"			public void foo(Map map) {\n" +
-			"			}\n" +
-			"			public void bar(Byte b) {\n" +
-			"			}\n" +
-			"		}\n" +
-			"	}\n" +
-			"	public void useStaticImport() {\n" +
-			"		double i= PI;\n" +
-			"	}\n" +
-			"}\n",
+			"""
+				package import_in;
+				
+				import import_use.List;
+				import java.io.File;
+				import java.util.ArrayList;
+				import java.util.Map;
+				import static java.lang.Math.PI;
+				
+				public class Provider {
+					public File useAsReturn() {
+						return null;
+					}
+					public void useInArgument(File file) {
+						file= null;
+					}
+					public void useInDecl() {
+						List list= null;
+					}
+					public int useInDecl2() {
+						return new ArrayList().size();
+					}
+					public Object useInDecl3() {
+						return new java.util.HashMap();
+					}
+					public void useInClassLiteral() {
+						Class clazz= File.class;
+					}
+					public void useArray() {
+						List[] lists= null;
+					}
+					public void useInLocalClass() {
+						class Local extends File {
+							private static final long serialVersionUID = 1L;
+							public Local(String s) {
+								super(s);
+							}
+							public void foo(Map map) {
+							}
+							public void bar(Byte b) {
+							}
+						}
+					}
+					public void useStaticImport() {
+						double i= PI;
+					}
+				}
+				""",
 			true, null);
 
 			IPackageFragment importUse= root.createPackageFragment("import_use", true, null);
 			importUse.createCompilationUnit("List.java",
-			"package import_use;" +
-			"" +
-			"public class List {" +
-			"}",
+			"""
+				package import_use;\
+				public class List {\
+				}""",
 			true, null);
 
 	}
@@ -165,7 +168,9 @@ public class InlineMethodTestSetup extends RefactoringTestSetup {
 			String fileName= urlFile.substring(urlFile.lastIndexOf('/') + 1);
 
 			IFile file= folder.getFile(new Path(fileName));
-			file.create(classUrl.openStream(), true, null);
+			try (InputStream openStream= classUrl.openStream()) {
+				file.create(openStream, true, null);
+			}
 		}
 	}
 
@@ -227,5 +232,9 @@ public class InlineMethodTestSetup extends RefactoringTestSetup {
 
 	public IPackageFragment getOperatorPackage() {
 		return fOperator;
+	}
+
+	public IPackageFragment getWarningPackage() {
+		return fWarning;
 	}
 }

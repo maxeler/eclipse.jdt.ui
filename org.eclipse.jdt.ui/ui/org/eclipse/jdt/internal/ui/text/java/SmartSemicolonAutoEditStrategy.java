@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -93,9 +96,9 @@ public class SmartSemicolonAutoEditStrategy implements IAutoEditStrategy {
 		if (command.text == null)
 			return;
 
-		if (command.text.equals(SEMICOLON))
+		if (SEMICOLON.equals(command.text))
 			fCharacter= SEMICHAR;
-		else if (command.text.equals(BRACE))
+		else if (BRACE.equals(command.text))
 			fCharacter= BRACECHAR;
 		else
 			return;
@@ -177,9 +180,7 @@ public class SmartSemicolonAutoEditStrategy implements IAutoEditStrategy {
 			command.text= insertion;
 			command.doit= true;
 			command.owner= null;
-		} catch (MalformedTreeException e) {
-			JavaPlugin.log(e);
-		} catch (BadLocationException e) {
+		} catch (MalformedTreeException | BadLocationException e) {
 			JavaPlugin.log(e);
 		}
 
@@ -267,21 +268,25 @@ public class SmartSemicolonAutoEditStrategy implements IAutoEditStrategy {
 		if (text == null)
 			return 0;
 
+		if (!isDefaultPartition(document, offset + line.getOffset(),partitioning)) {
+			return -1;
+		}
+
 		int insertPos;
-		if (character == BRACECHAR) {
-
+		switch (character) {
+		case BRACECHAR:
 			insertPos= computeArrayInitializationPos(document, line, offset, partitioning);
-
 			if (insertPos == -1) {
 				insertPos= computeAfterTryDoElse(document, line, offset);
 			}
-
+			if (insertPos == -1) {
+				insertPos= computeAfterLambdaArrow(document, line, offset, partitioning);
+			}
 			if (insertPos == -1) {
 				insertPos= computeAfterParenthesis(document, line, offset, partitioning);
 			}
-
-		} else if (character == SEMICHAR) {
-
+			break;
+		case SEMICHAR:
 			if (isForStatement(text, offset)) {
 				insertPos= -1; // don't do anything in for statements, as semis are vital part of these
 			} else {
@@ -299,8 +304,8 @@ public class SmartSemicolonAutoEditStrategy implements IAutoEditStrategy {
 					}
 				}
 			}
-
-		} else {
+			break;
+		default:
 			Assert.isTrue(false);
 			return -1;
 		}
@@ -377,6 +382,31 @@ public class SmartSemicolonAutoEditStrategy implements IAutoEditStrategy {
 				|| looksLike(doc, p, "finally")  //$NON-NLS-1$
 				|| looksLike(doc, p, "else"))  //$NON-NLS-1$
 			return p + 1 - line.getOffset();
+
+		return -1;
+	}
+
+	/**
+	 * Computes an insert position for an opening brace if <code>offset</code> maps to a position immediately after a lambda arrow.
+	 *
+	 * @param doc the document being modified
+	 * @param line the current line under investigation
+	 * @param offset the offset of the caret position, relative to the line start.
+	 * @param partitioning the document partitioning
+	 * @return an insert position relative to the line start if <code>line</code> contains a lambda arrow at or before <code>offset</code>, -1 otherwise
+	 */
+	private static int computeAfterLambdaArrow(IDocument doc, ITextSelection line, int offset, String partitioning)  {
+		int absoluteOffset= offset + line.getOffset();
+		int p= firstNonWhitespaceBackward(doc, absoluteOffset - 1, partitioning, -1);
+		if (p <= 0)
+			return -1;
+
+		try {
+			if ("->".equals(doc.get(p - 1, 2))) { //$NON-NLS-1$
+				return offset;
+			}
+		} catch (BadLocationException e) {
+		}
 
 		return -1;
 	}
@@ -702,7 +732,7 @@ public class SmartSemicolonAutoEditStrategy implements IAutoEditStrategy {
 		try {
 			// don't use getPartition2 since we're interested in the scanned character's partition
 			ITypedRegion region= TextUtilities.getPartition(document, partitioning, position, false);
-			return region.getType().equals(IDocument.DEFAULT_CONTENT_TYPE);
+			return IDocument.DEFAULT_CONTENT_TYPE.equals(region.getType());
 
 		} catch (BadLocationException e) {
 		}
@@ -955,6 +985,8 @@ public class SmartSemicolonAutoEditStrategy implements IAutoEditStrategy {
 	private static int getValidPositionForPartition(IDocument doc, ITypedRegion partition, int maxOffset) {
 		final int INVALID= -1;
 
+		if (IJavaPartitions.JAVA_MARKDOWN_COMMENT.equals(partition.getType()))
+			return INVALID;
 		if (IJavaPartitions.JAVA_DOC.equals(partition.getType()))
 			return INVALID;
 		if (IJavaPartitions.JAVA_MULTI_LINE_COMMENT.equals(partition.getType()))

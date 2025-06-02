@@ -1,17 +1,20 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2018 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
+ *     Red Hat Inc. - add setting to specify focus selection - Bug 539919
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.wizards.dialogfields;
 
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.events.ModifyEvent;
 import org.eclipse.swt.events.ModifyListener;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.widgets.Composite;
@@ -84,16 +87,33 @@ public class StringDialogField extends DialogField {
 
 	// ------- focus methods
 
-	/*
-	 * @see DialogField#setFocus
+	/**
+	 * Tries to set the focus to the string dialog field.
+	 *
+	 * @param selectText <code>true</code> if the text should be selected in the string dialog
+	 *            field. Otherwise, the text is left unselected and the caret is placed at the end
+	 *            of the text
+	 * @return <code>true</code> if the dialog field can take focus
+	 * @see StringDialogField#setFocus()
+	 */
+	public boolean setFocus(boolean selectText) {
+		if (isOkToUse(fTextControl)) {
+			fTextControl.setFocus();
+			if (selectText) {
+				fTextControl.setSelection(0, fTextControl.getText().length());
+			} else {
+				fTextControl.setSelection(fTextControl.getText().length());
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * @see StringDialogField#setFocus(boolean)
 	 */
 	@Override
 	public boolean setFocus() {
-		if (isOkToUse(fTextControl)) {
-			fTextControl.setFocus();
-			fTextControl.setSelection(0, fTextControl.getText().length());
-		}
-		return true;
+		return setFocus(true);
 	}
 
 	// ------- ui creation
@@ -107,12 +127,7 @@ public class StringDialogField extends DialogField {
 	public Text getTextControl(Composite parent) {
 		if (fTextControl == null) {
 			assertCompositeNotNull(parent);
-			fModifyListener= new ModifyListener() {
-				@Override
-				public void modifyText(ModifyEvent e) {
-					doModifyText();
-				}
-			};
+			fModifyListener= e -> doModifyText();
 
 			fTextControl= createTextControl(parent);
 			// moved up due to 1GEUNW2
@@ -130,7 +145,7 @@ public class StringDialogField extends DialogField {
 
 	/**
 	 * Creates and returns a new text control.
-	 * 
+	 *
 	 * @param parent the parent
 	 * @return the text control
 	 * @since 3.6

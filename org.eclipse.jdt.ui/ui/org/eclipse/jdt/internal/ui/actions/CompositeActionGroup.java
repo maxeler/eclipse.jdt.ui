@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -51,8 +54,8 @@ public class CompositeActionGroup extends ActionGroup {
 		super.dispose();
 		if (fGroups == null)
 			return;
-		for (int i= 0; i < fGroups.length; i++) {
-			fGroups[i].dispose();
+		for (ActionGroup group : fGroups) {
+			group.dispose();
 		}
 	}
 
@@ -61,8 +64,8 @@ public class CompositeActionGroup extends ActionGroup {
 		super.fillActionBars(actionBars);
 		if (fGroups == null)
 			return;
-		for (int i= 0; i < fGroups.length; i++) {
-			fGroups[i].fillActionBars(actionBars);
+		for (ActionGroup group : fGroups) {
+			group.fillActionBars(actionBars);
 		}
 	}
 
@@ -71,8 +74,8 @@ public class CompositeActionGroup extends ActionGroup {
 		super.fillContextMenu(menu);
 		if (fGroups == null)
 			return;
-		for (int i= 0; i < fGroups.length; i++) {
-			fGroups[i].fillContextMenu(menu);
+		for (ActionGroup group : fGroups) {
+			group.fillContextMenu(menu);
 		}
 	}
 
@@ -81,8 +84,8 @@ public class CompositeActionGroup extends ActionGroup {
 		super.setContext(context);
 		if (fGroups == null)
 			return;
-		for (int i= 0; i < fGroups.length; i++) {
-			fGroups[i].setContext(context);
+		for (ActionGroup group : fGroups) {
+			group.setContext(context);
 		}
 	}
 
@@ -91,8 +94,8 @@ public class CompositeActionGroup extends ActionGroup {
 		super.updateActionBars();
 		if (fGroups == null)
 			return;
-		for (int i= 0; i < fGroups.length; i++) {
-			fGroups[i].updateActionBars();
+		for (ActionGroup group : fGroups) {
+			group.updateActionBars();
 		}
 	}
 }

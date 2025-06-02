@@ -1,18 +1,28 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2009 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.text.tests;
 
-import junit.framework.Test;
-import junit.framework.TestCase;
-import junit.framework.TestSuite;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
 
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 import org.eclipse.jdt.text.tests.performance.EditorTestHelper;
@@ -45,39 +55,41 @@ import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.javaeditor.JavaEditor;
 
-
 /**
  * Tests that Java model operations can be undone in one group.
  * <p>
  * For details see https://bugs.eclipse.org/bugs/show_bug.cgi?id=262389
  * </p>
- * 
+ *
  * @since 3.5
  */
-public class JavaModelOpCompundUndoTest extends TestCase {
+public class JavaModelOpCompundUndoTest {
+	private String testName;
+
+	@BeforeEach
+	void init(TestInfo testInfo) {
+		this.testName= testInfo.getDisplayName();
+	}
 
 	private static final String SRC= "src";
 	private static final String SEP= "/";
 
 	private static final String CU_NAME= "Bug75423.java";
-	private static final String CU_CONTENTS= "package com.example.bugs;\n" +
-				"\n" +
-			"public class Bug75423 {\n" +
-				"\n" +
-			"    void foo() {\n" +
-				"        \n" +
-				"    }\n" +
-			"    \n" +
-			"    void bar() {\n" +
-				"        \n" +
-				"    }\n" +
-				"    \n" +
-				"}\n";
+	private static final String CU_CONTENTS= """
+		package com.example.bugs;
 
-	public static Test suite() {
-		TestSuite suite= new TestSuite(JavaModelOpCompundUndoTest.class);
-		return suite;
-	}
+		public class Bug75423 {
+
+		    void foo() {
+		       \s
+		    }
+		   \s
+		    void bar() {
+		       \s
+		    }
+		   \s
+		}
+		""";
 
 	private JavaEditor fEditor;
 	private IDocument fDocument;
@@ -85,22 +97,22 @@ public class JavaModelOpCompundUndoTest extends TestCase {
 	private ICompilationUnit fCompilationUnit;
 	private IUndoManager fUndoManager;
 
-	private void setUpProject(String sourceLevel) throws CoreException, JavaModelException {
-		fProject= JavaProjectHelper.createJavaProject(getName(), "bin");
-		fProject.setOption(JavaCore.COMPILER_SOURCE, sourceLevel);
+	private void setUpProject() throws CoreException, JavaModelException {
+		fProject= JavaProjectHelper.createJavaProject(testName, "bin");
+		fProject.setOption(JavaCore.COMPILER_SOURCE, JavaCore.VERSION_1_8);
 		JavaProjectHelper.addSourceContainer(fProject, SRC);
-		IPackageFragment fragment= fProject.findPackageFragment(new Path(SEP + getName() + SEP + SRC));
+		IPackageFragment fragment= fProject.findPackageFragment(new Path(SEP + testName + SEP + SRC));
 		fCompilationUnit= fragment.createCompilationUnit(CU_NAME, CU_CONTENTS, true, new NullProgressMonitor());
 	}
 
-	@Override
-	protected void setUp() throws Exception {
-		setUpProject(JavaCore.VERSION_1_5);
+	@BeforeEach
+	public void setUp() throws Exception {
+		setUpProject();
 		setUpEditor();
 	}
 
 	private void setUpEditor() {
-		fEditor= openJavaEditor(new Path(SEP + getName() + SEP + SRC + SEP + CU_NAME));
+		fEditor= openJavaEditor(new Path(SEP + testName + SEP + SRC + SEP + CU_NAME));
 		assertNotNull(fEditor);
 		fUndoManager= ((ITextViewerExtension6)fEditor.getViewer()).getUndoManager();
 		assertNotNull(fUndoManager);
@@ -111,7 +123,8 @@ public class JavaModelOpCompundUndoTest extends TestCase {
 
 	private JavaEditor openJavaEditor(IPath path) {
 		IFile file= ResourcesPlugin.getWorkspace().getRoot().getFile(path);
-		assertTrue(file != null && file.exists());
+		assertNotNull(file);
+		assertTrue(file.exists());
 		try {
 			return (JavaEditor)EditorTestHelper.openInEditor(file, true);
 		} catch (PartInitException e) {
@@ -120,8 +133,8 @@ public class JavaModelOpCompundUndoTest extends TestCase {
 		}
 	}
 
-	@Override
-	protected void tearDown() throws Exception {
+	@AfterEach
+	public void tearDown() throws Exception {
 		EditorTestHelper.closeEditor(fEditor);
 		fEditor= null;
 		if (fProject != null) {
@@ -130,6 +143,7 @@ public class JavaModelOpCompundUndoTest extends TestCase {
 		}
 	}
 
+	@Test
 	public void test1() throws Exception {
 
 		assertEquals(CU_CONTENTS, fDocument.get());
@@ -141,20 +155,18 @@ public class JavaModelOpCompundUndoTest extends TestCase {
 		model.delete(new IJavaElement[] { foo, bar }, true, null);
 
 		fUndoManager.endCompoundChange();
-		assertFalse(CU_CONTENTS.equals(fDocument.get()));
+		assertNotEquals(CU_CONTENTS, fDocument.get());
 
 		fUndoManager.undo();
 		assertEquals(CU_CONTENTS, fDocument.get());
 
 	}
 
+	@Test
 	public void test2() throws Exception {
-		setUpProject(JavaCore.VERSION_1_5);
-		setUpEditor();
-
 		assertEquals(CU_CONTENTS, fDocument.get());
 		fUndoManager.beginCompoundChange();
-		
+
 		IMethod foo= JavaModelUtil.findMethod("foo", new String[0], false, fCompilationUnit.findPrimaryType());
 		IMethod bar= JavaModelUtil.findMethod("bar", new String[0], false, fCompilationUnit.findPrimaryType());
 		IJavaModel model= JavaCore.create(JavaPlugin.getWorkspace().getRoot());
@@ -162,10 +174,9 @@ public class JavaModelOpCompundUndoTest extends TestCase {
 		model.delete(new IJavaElement[] { bar }, true, null);
 
 		fUndoManager.endCompoundChange();
-		assertFalse(CU_CONTENTS.equals(fDocument.get()));
+		assertNotEquals(CU_CONTENTS, fDocument.get());
 
 		fUndoManager.undo();
 		assertEquals(CU_CONTENTS, fDocument.get());
-		
 	}
 }

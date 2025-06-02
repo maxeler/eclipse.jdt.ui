@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,7 +15,6 @@
 package org.eclipse.jdt.internal.ui.wizards.buildpaths.newsourcepage;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 
 import org.eclipse.swt.widgets.Control;
@@ -130,8 +132,7 @@ public class ClasspathModifierDropDownAction extends BuildpathModifierAction imp
      * @param menu the menu to be populated
      */
     private void createEntries(Menu menu) {
-        for(int i= 0; i < fActions.size(); i++) {
-            IAction action= fActions.get(i);
+        for (BuildpathModifierAction action : fActions) {
             addActionToMenu(menu, action);
         }
     }
@@ -151,16 +152,15 @@ public class ClasspathModifierDropDownAction extends BuildpathModifierAction imp
     }
 
 	private void update() {
-		for (Iterator<BuildpathModifierAction> iterator= fActions.iterator(); iterator.hasNext();) {
-	        BuildpathModifierAction action= iterator.next();
-	        if (action.isEnabled()) {
-	        	if (action != fFirstValidAction) {
-	        		updateButton(action);
-	        	}
-	        	fFirstValidAction= action;
-	        	return;
-	        }
-        }
+		for (BuildpathModifierAction action : fActions) {
+			if (action.isEnabled()) {
+				if (action != fFirstValidAction) {
+					updateButton(action);
+				}
+				fFirstValidAction= action;
+				return;
+			}
+		}
 		if (fFirstValidAction != null) {
 			if (fActions.size() > 0) {
 				updateButton(fActions.get(0));

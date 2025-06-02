@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -35,10 +38,12 @@ import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.formatter.DefaultCodeFormatterConstants;
 
 import org.eclipse.jdt.internal.corext.util.CodeFormatterUtil;
+import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 
 import org.eclipse.jdt.ui.PreferenceConstants;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
+import org.eclipse.jdt.internal.ui.actions.IndentAction;
 
 
 /**
@@ -46,8 +51,10 @@ import org.eclipse.jdt.internal.ui.JavaPlugin;
  */
 public class JavaStringAutoIndentStrategy extends DefaultIndentLineAutoEditStrategy {
 
-	private String fPartitioning;
-	private IJavaProject fProject;
+	protected String fPartitioning;
+	protected IJavaProject fProject;
+
+	private JavaMultiLineStringAutoIndentStrategy jmlsStrategy;
 
 	/**
 	 * The input string doesn't contain any line delimiter.
@@ -57,41 +64,35 @@ public class JavaStringAutoIndentStrategy extends DefaultIndentLineAutoEditStrat
 	 * @param delimiter the line delimiter
 	 * @return the display string
 	 */
-	private String displayString(String inputString, String indentation, String delimiter) {
+	protected String displayString(String inputString, String indentation, String delimiter, boolean escapeNonAscii) {
 
 		int length = inputString.length();
-		StringBuffer buffer = new StringBuffer(length);
+		StringBuilder buffer = new StringBuilder(length);
 		StringTokenizer tokenizer= new StringTokenizer(inputString, "\n\r", true); //$NON-NLS-1$
 		while (tokenizer.hasMoreTokens()){
 
 			String token = tokenizer.nextToken();
-			if (token.equals("\r")) { //$NON-NLS-1$
+			if ("\r".equals(token)) { //$NON-NLS-1$
 				buffer.append("\\r"); //$NON-NLS-1$
 				if (tokenizer.hasMoreTokens()) {
 					token = tokenizer.nextToken();
-					if (token.equals("\n")) { //$NON-NLS-1$
+					if ("\n".equals(token)) { //$NON-NLS-1$
 						buffer.append("\\n"); //$NON-NLS-1$
-						buffer.append("\" + " + delimiter); //$NON-NLS-1$
-						buffer.append(indentation);
-						buffer.append("\""); //$NON-NLS-1$
+						appendToBuffer(buffer, indentation, delimiter);
 						continue;
 					} else {
-						buffer.append("\" + " + delimiter); //$NON-NLS-1$
-						buffer.append(indentation);
-						buffer.append("\""); //$NON-NLS-1$
+						appendToBuffer(buffer, indentation, delimiter);
 					}
 				} else {
 					continue;
 				}
-			} else if (token.equals("\n")) { //$NON-NLS-1$
+			} else if ("\n".equals(token)) { //$NON-NLS-1$
 				buffer.append("\\n"); //$NON-NLS-1$
-				buffer.append("\" + " + delimiter); //$NON-NLS-1$
-				buffer.append(indentation);
-				buffer.append("\""); //$NON-NLS-1$
+				appendToBuffer(buffer, indentation, delimiter);
 				continue;
 			}
 
-			StringBuffer tokenBuffer = new StringBuffer();
+			StringBuilder tokenBuffer = new StringBuilder();
 			for (int i = 0; i < token.length(); i++){
 				char c = token.charAt(i);
 				switch (c) {
@@ -118,7 +119,17 @@ public class JavaStringAutoIndentStrategy extends DefaultIndentLineAutoEditStrat
 						tokenBuffer.append("\\\\"); //$NON-NLS-1$
 						break;
 					default :
-						tokenBuffer.append(c);
+						if(escapeNonAscii && (c < 0x20 || c >= 0x80)) {
+							String hex= "0123456789ABCDEF"; //$NON-NLS-1$
+							tokenBuffer.append('\\');
+							tokenBuffer.append('u');
+							tokenBuffer.append(hex.charAt((c >> 12) & 0xF));
+							tokenBuffer.append(hex.charAt((c >> 8) & 0xF));
+							tokenBuffer.append(hex.charAt((c >> 4) & 0xF));
+							tokenBuffer.append(hex.charAt(c & 0xF));
+						} else {
+							tokenBuffer.append(c);
+						}
 				}
 			}
 			buffer.append(tokenBuffer);
@@ -126,7 +137,20 @@ public class JavaStringAutoIndentStrategy extends DefaultIndentLineAutoEditStrat
 		return buffer.toString();
 	}
 
-	/**
+	private void appendToBuffer(StringBuilder buffer, String indentation, String delimiter) {
+		if (buffer != null) {
+			if (isWrappingBeforeBinaryOperator()) {
+				buffer.append("\"" + delimiter); //$NON-NLS-1$
+				buffer.append(indentation + "+ \""); //$NON-NLS-1$
+			} else {
+				buffer.append("\" + " + delimiter); //$NON-NLS-1$
+				buffer.append(indentation);
+				buffer.append("\""); //$NON-NLS-1$
+			}
+		}
+	}
+
+ 	/**
 	 * Creates a new Java string auto indent strategy for the given document partitioning.
 	 *
 	 * @param partitioning the document partitioning
@@ -138,14 +162,14 @@ public class JavaStringAutoIndentStrategy extends DefaultIndentLineAutoEditStrat
 		fProject= project;
 	}
 
-	private boolean isLineDelimiter(IDocument document, String text) {
+	protected boolean isLineDelimiter(IDocument document, String text) {
 		String[] delimiters= document.getLegalLineDelimiters();
 		if (delimiters != null)
 			return TextUtilities.equals(delimiters, text) > -1;
 		return false;
 	}
 
-	private String getLineIndentation(IDocument document, int offset) throws BadLocationException {
+	protected String getLineIndentation(IDocument document, int offset) throws BadLocationException {
 
 		// find start of line
 		int adjustedOffset= (offset == document.getLength() ? offset  - 1 : offset);
@@ -158,8 +182,8 @@ public class JavaStringAutoIndentStrategy extends DefaultIndentLineAutoEditStrat
 		return document.get(start, end - start);
 	}
 
-	private String getModifiedText(String string, String indentation, String delimiter) {
-		return displayString(string, indentation, delimiter);
+	protected String getModifiedText(String string, String indentation, String delimiter, boolean escapeNonAscii) {
+		return displayString(string, indentation, delimiter, escapeNonAscii);
 	}
 
 	private void javaStringIndentAfterNewLine(IDocument document, DocumentCommand command) throws BadLocationException {
@@ -176,10 +200,16 @@ public class JavaStringAutoIndentStrategy extends DefaultIndentLineAutoEditStrat
 
 		IRegion line= document.getLineInformationOfOffset(offset);
 		String string= document.get(line.getOffset(), offset - line.getOffset()).trim();
-		if (string.length() != 0 && !string.equals("+")) //$NON-NLS-1$
-			indentation += getExtraIndentAfterNewLine();
-		
 		boolean isLineDelimiter= isLineDelimiter(document, command.text);
+		boolean isTextBlock= JavaModelUtil.is15OrHigher(fProject) && string.endsWith(IndentAction.POTENTIAL_TEXT_BLOCK_STR) && isLineDelimiter;
+		if (isTextBlock) {
+			JavaMultiLineStringAutoIndentStrategy mlsStrategy= getMultiLineStringAutoIndentStrategy();
+			mlsStrategy.customizeDocumentCommand(document, command);
+			return;
+		}
+		if (string.length() != 0 && !"+".equals(string)) //$NON-NLS-1$
+			indentation += getExtraIndentAfterNewLine();
+
 		if (isEditorWrapStrings() && isLineDelimiter) {
 			if (isWrappingBeforeBinaryOperator()) {
 				command.text= "\"" + command.text + indentation + "+ \"";  //$NON-NLS-1$//$NON-NLS-2$
@@ -187,19 +217,25 @@ public class JavaStringAutoIndentStrategy extends DefaultIndentLineAutoEditStrat
 				command.text= "\" +" + command.text + indentation + "\"";  //$NON-NLS-1$//$NON-NLS-2$
 			}
 		} else if (command.text.length() > 1 && !isLineDelimiter && isEditorEscapeStrings()) {
-			command.text= getModifiedText(command.text, indentation, delimiter);
+			command.text= getModifiedText(command.text, indentation, delimiter, isEditorEscapeStringsNonAscii());
 		}
 	}
 
-	private boolean isEditorWrapStrings() {
+	protected boolean isEditorWrapStrings() {
 		IPreferenceStore preferenceStore= JavaPlugin.getDefault().getPreferenceStore();
 		return preferenceStore.getBoolean(PreferenceConstants.EDITOR_WRAP_STRINGS);
 	}
 
-	private boolean isEditorEscapeStrings() {
+	protected boolean isEditorEscapeStrings() {
 		IPreferenceStore preferenceStore= JavaPlugin.getDefault().getPreferenceStore();
 		return preferenceStore.getBoolean(PreferenceConstants.EDITOR_ESCAPE_STRINGS);
 	}
+
+	protected boolean isEditorEscapeStringsNonAscii() {
+		IPreferenceStore preferenceStore= JavaPlugin.getDefault().getPreferenceStore();
+		return preferenceStore.getBoolean(PreferenceConstants.EDITOR_ESCAPE_STRINGS_NON_ASCII);
+	}
+
 
 	private String getCoreFormatterOption(String key) {
 		if (fProject == null)
@@ -209,7 +245,7 @@ public class JavaStringAutoIndentStrategy extends DefaultIndentLineAutoEditStrat
 
 	private boolean isWrappingBeforeBinaryOperator() {
 		return DefaultCodeFormatterConstants.TRUE.equals(getCoreFormatterOption(
-				DefaultCodeFormatterConstants.FORMATTER_WRAP_BEFORE_BINARY_OPERATOR));
+				DefaultCodeFormatterConstants.FORMATTER_WRAP_BEFORE_STRING_CONCATENATION));
 	}
 
 	private int getContinuationIndentationSize() {
@@ -222,10 +258,10 @@ public class JavaStringAutoIndentStrategy extends DefaultIndentLineAutoEditStrat
 		}
 		return formatterContinuationIndentationSize;
 	}
-	
+
 	private int getBinaryOperatorAlignmentStyle() {
 		String binaryAlignmentValue= getCoreFormatterOption(
-				DefaultCodeFormatterConstants.FORMATTER_ALIGNMENT_FOR_BINARY_EXPRESSION);
+				DefaultCodeFormatterConstants.FORMATTER_ALIGNMENT_FOR_STRING_CONCATENATION);
 		return DefaultCodeFormatterConstants.getIndentStyle(binaryAlignmentValue);
 	}
 
@@ -235,11 +271,11 @@ public class JavaStringAutoIndentStrategy extends DefaultIndentLineAutoEditStrat
 	 *
 	 * @return two tabs or equivalent number of spaces
 	 */
-	private String getExtraIndentAfterNewLine() {
+	protected String getExtraIndentAfterNewLine() {
 		// read settings
 		int formatterContinuationIndentationSize= getContinuationIndentationSize();
 		int binaryAlignmentValue= getBinaryOperatorAlignmentStyle();
-		
+
 		// work out indent
 		int indentSize= formatterContinuationIndentationSize;
 		if (binaryAlignmentValue == DefaultCodeFormatterConstants.INDENT_BY_ONE) {
@@ -247,12 +283,12 @@ public class JavaStringAutoIndentStrategy extends DefaultIndentLineAutoEditStrat
 		} else if (binaryAlignmentValue == DefaultCodeFormatterConstants.INDENT_ON_COLUMN) {
 			// there is no obvious way to work out the current column indent
 		}
-		
+
 		// generate indentation string with correct size
 		return CodeFormatterUtil.createIndentString(indentSize, fProject);
 	}
 
-	private boolean isSmartMode() {
+	protected boolean isSmartMode() {
 		IWorkbenchPage page= JavaPlugin.getActivePage();
 		if (page != null)  {
 			IEditorPart part= page.getActiveEditor();
@@ -276,5 +312,12 @@ public class JavaStringAutoIndentStrategy extends DefaultIndentLineAutoEditStrat
 				javaStringIndentAfterNewLine(document, command);
 		} catch (BadLocationException e) {
 		}
+	}
+
+	private JavaMultiLineStringAutoIndentStrategy getMultiLineStringAutoIndentStrategy() {
+		if (jmlsStrategy != null) {
+			return jmlsStrategy;
+		}
+		return new JavaMultiLineStringAutoIndentStrategy(fPartitioning, fProject);
 	}
 }

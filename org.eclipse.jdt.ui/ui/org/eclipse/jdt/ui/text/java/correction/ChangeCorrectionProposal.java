@@ -1,18 +1,21 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2014 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2018 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
+ *     Red Hat Inc. - change to extend ChangeCorrectionProposalCore
  *******************************************************************************/
 package org.eclipse.jdt.ui.text.java.correction;
 
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.StyledText;
-import org.eclipse.swt.events.TraverseEvent;
 import org.eclipse.swt.events.TraverseListener;
 import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.graphics.Point;
@@ -20,7 +23,6 @@ import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Display;
 
 import org.eclipse.core.runtime.CoreException;
-import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.NullProgressMonitor;
 import org.eclipse.core.runtime.Status;
@@ -45,6 +47,8 @@ import org.eclipse.ltk.core.refactoring.NullChange;
 import org.eclipse.ltk.core.refactoring.RefactoringCore;
 import org.eclipse.ltk.core.refactoring.RefactoringStatus;
 
+import org.eclipse.jdt.core.manipulation.ChangeCorrectionProposalCore;
+
 import org.eclipse.jdt.internal.corext.util.Messages;
 
 import org.eclipse.jdt.ui.text.java.IJavaCompletionProposal;
@@ -60,22 +64,18 @@ import org.eclipse.jdt.internal.ui.util.ExceptionHandler;
  * Implementation of a Java completion proposal to be used for quick fix and quick assist proposals
  * that are based on a {@link Change}. The proposal offers additional proposal information (based on
  * the {@link Change}).
- * 
+ *
  * @since 3.8
  */
-public class ChangeCorrectionProposal implements IJavaCompletionProposal, ICommandAccess, ICompletionProposalExtension5, ICompletionProposalExtension6 {
+public class ChangeCorrectionProposal extends ChangeCorrectionProposalCore implements IJavaCompletionProposal, ICommandAccess, ICompletionProposalExtension5, ICompletionProposalExtension6 {
 
 	private static final NullChange COMPUTING_CHANGE= new NullChange("ChangeCorrectionProposal computing..."); //$NON-NLS-1$
-	
-	private Change fChange;
-	private String fName;
-	private int fRelevance;
+
 	private Image fImage;
-	private String fCommandId;
 
 	/**
 	 * Constructs a change correction proposal.
-	 * 
+	 *
 	 * @param name the name that is displayed in the proposal selection dialog
 	 * @param change the change that is executed when the proposal is applied or <code>null</code>
 	 *            if the change will be created by implementors of {@link #createChange()}
@@ -84,19 +84,13 @@ public class ChangeCorrectionProposal implements IJavaCompletionProposal, IComma
 	 *            is desired
 	 */
 	public ChangeCorrectionProposal(String name, Change change, int relevance, Image image) {
-		if (name == null) {
-			throw new IllegalArgumentException("Name must not be null"); //$NON-NLS-1$
-		}
-		fName= name;
-		fChange= change;
-		fRelevance= relevance;
+		super(name, change, relevance);
 		fImage= image;
-		fCommandId= null;
 	}
 
 	/**
 	 * Constructs a change correction proposal. Uses the default image for this proposal.
-	 * 
+	 *
 	 * @param name The name that is displayed in the proposal selection dialog.
 	 * @param change The change that is executed when the proposal is applied or <code>null</code>
 	 *            if the change will be created by implementors of {@link #createChange()}.
@@ -122,7 +116,7 @@ public class ChangeCorrectionProposal implements IJavaCompletionProposal, IComma
 	 * Performs the change associated with this proposal.
 	 * <p>
  	 * Subclasses may extend, but must call the super implementation.
-	 * 
+	 *
 	 * @param activeEditor the editor currently active or <code>null</code> if no editor is active
 	 * @param document the document of the editor currently active or <code>null</code> if no editor
 	 *            is visible
@@ -131,7 +125,7 @@ public class ChangeCorrectionProposal implements IJavaCompletionProposal, IComma
 	protected void performChange(IEditorPart activeEditor, IDocument document) throws CoreException {
 		StyledText disabledStyledText= null;
 		TraverseListener traverseBlocker= null;
-		
+
 		Change change= null;
 		IRewriteTarget rewriteTarget= null;
 		try {
@@ -151,7 +145,7 @@ public class ChangeCorrectionProposal implements IJavaCompletionProposal, IComma
 					 * widget has focus. When that happens and the user e.g. pressed a key, the event is prematurely
 					 * delivered to the text widget and screws up the document. Change execution fails or performs
 					 * wrong changes.
-					 * 
+					 *
 					 * The fix is to temporarily disable the text widget.
 					 */
 					Object control= activeEditor.getAdapter(Control.class);
@@ -159,12 +153,9 @@ public class ChangeCorrectionProposal implements IJavaCompletionProposal, IComma
 						disabledStyledText= (StyledText) control;
 						if (disabledStyledText.getEditable()) {
 							disabledStyledText.setEditable(false);
-							traverseBlocker= new TraverseListener() {
-								@Override
-								public void keyTraversed(TraverseEvent e) {
-									e.doit= true;
-									e.detail= SWT.TRAVERSE_NONE;
-								}
+							traverseBlocker= e -> {
+								e.doit= true;
+								e.detail= SWT.TRAVERSE_NONE;
 							};
 							disabledStyledText.addTraverseListener(traverseBlocker);
 						} else {
@@ -201,7 +192,7 @@ public class ChangeCorrectionProposal implements IJavaCompletionProposal, IComma
 				disabledStyledText.setEditable(true);
 				disabledStyledText.removeTraverseListener(traverseBlocker);
 				// Workaround to fix bug 434791 during 4.4 RC2. Will be replaced by official API during 4.5.
-				ITextOperationTarget textOperationTarget= activeEditor.getAdapter(ITextOperationTarget.class);
+				ITextOperationTarget textOperationTarget= activeEditor == null ? null : activeEditor.getAdapter(ITextOperationTarget.class);
 				if (textOperationTarget != null && textOperationTarget.canDoOperation(-100))
 					textOperationTarget.doOperation(-100);
 			}
@@ -222,33 +213,6 @@ public class ChangeCorrectionProposal implements IJavaCompletionProposal, IComma
 	public String getAdditionalProposalInfo() {
 		Object info= getAdditionalProposalInfo(new NullProgressMonitor());
 		return info == null ? null : info.toString();
-	}
-
-	/*
-	 * @see org.eclipse.jface.text.contentassist.ICompletionProposalExtension5#getAdditionalProposalInfo(org.eclipse.core.runtime.IProgressMonitor)
-	 */
-	@Override
-	public Object getAdditionalProposalInfo(IProgressMonitor monitor) {
-		StringBuffer buf= new StringBuffer();
-		buf.append("<p>"); //$NON-NLS-1$
-		try {
-			Change change= getChange();
-			if (change != null) {
-				String name= change.getName();
-				if (name.length() == 0) {
-					return null;
-				}
-				buf.append(name);
-			} else {
-				return null;
-			}
-		} catch (CoreException e) {
-			buf.append("Unexpected error when accessing this proposal:<p><pre>"); //$NON-NLS-1$
-			buf.append(e.getLocalizedMessage());
-			buf.append("</pre>"); //$NON-NLS-1$
-		}
-		buf.append("</p>"); //$NON-NLS-1$
-		return buf.toString();
 	}
 
 	/*
@@ -283,15 +247,6 @@ public class ChangeCorrectionProposal implements IJavaCompletionProposal, IComma
 		return str;
 	}
 
-	/**
-	 * Returns the name of the proposal.
-	 *
-	 * @return the name of the proposal
-	 */
-	public String getName() {
-		return fName;
-	}
-
 	/*
 	 * @see ICompletionProposal#getImage()
 	 */
@@ -320,16 +275,17 @@ public class ChangeCorrectionProposal implements IJavaCompletionProposal, IComma
 	/**
 	 * Returns the change that will be executed when the proposal is applied.
 	 * This method calls {@link #createChange()} to compute the change.
-	 * 
+	 *
 	 * @return the change for this proposal, can be <code>null</code> in rare cases if creation of
 	 *         the change failed
 	 * @throws CoreException when the change could not be created
 	 */
+	@Override
 	public final Change getChange() throws CoreException {
 		if (Util.isGtk()) {
 			// workaround for https://bugs.eclipse.org/bugs/show_bug.cgi?id=293995 :
 			// [Widgets] Deadlock while UI thread displaying/computing a change proposal and non-UI thread creating image
-			
+
 			// Solution is to create the change outside a 'synchronized' block.
 			// Synchronization is achieved by polling fChange, using "fChange == COMPUTING_CHANGE" as barrier.
 			// Timeout of 10s for safety reasons (should not be reached).
@@ -370,13 +326,13 @@ public class ChangeCorrectionProposal implements IJavaCompletionProposal, IComma
 					return change;
 				}
 			} while (System.currentTimeMillis() < end);
-			
+
 			synchronized (this) {
 				if (fChange == COMPUTING_CHANGE) {
 					return null; //failed
 				}
 			}
-			
+
 		} else {
 			synchronized (this) {
 				if (fChange == null) {
@@ -386,62 +342,4 @@ public class ChangeCorrectionProposal implements IJavaCompletionProposal, IComma
 		}
 		return fChange;
 	}
-
-	/**
-	 * Creates the change for this proposal.
-	 * This method is only called once and only when no change has been passed in
- 	 * {@link #ChangeCorrectionProposal(String, Change, int, Image)}.
- 	 *
- 	 * Subclasses may override.
- 	 * 
-	 * @return the created change
-	 * @throws CoreException if the creation of the change failed
-	 */
-	protected Change createChange() throws CoreException {
-		return new NullChange();
-	}
-
-	/**
-	 * Sets the display name.
-	 *
-	 * @param name the name to set
-	 */
-	public void setDisplayName(String name) {
-		if (name == null) {
-			throw new IllegalArgumentException("Name must not be null"); //$NON-NLS-1$
-		}
-		fName= name;
-	}
-
-	@Override
-	public int getRelevance() {
-		return fRelevance;
-	}
-
-	/**
-	 * Sets the relevance.
-	 * 
-	 * @param relevance the relevance to set
-	 * 
-	 * @see #getRelevance()
-	 */
-	public void setRelevance(int relevance) {
-		fRelevance= relevance;
-	}
-
-	@Override
-	public String getCommandId() {
-		return fCommandId;
-	}
-
-	/**
-	 * Set the proposal id to allow assigning a shortcut to the correction proposal.
-	 *
-	 * @param commandId The proposal id for this proposal or <code>null</code> if no command
-	 * should be assigned to this proposal.
-	 */
-	public void setCommandId(String commandId) {
-		fCommandId= commandId;
-	}
-
 }

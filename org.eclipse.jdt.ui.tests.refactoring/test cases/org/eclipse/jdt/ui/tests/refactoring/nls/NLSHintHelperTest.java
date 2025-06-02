@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2009 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,12 +14,19 @@
 
 package org.eclipse.jdt.ui.tests.refactoring.nls;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+
 import java.io.File;
 import java.util.Properties;
 
-import junit.framework.Test;
-import junit.framework.TestCase;
-import junit.framework.TestSuite;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
 
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 import org.eclipse.jdt.testplugin.JavaTestPlugin;
@@ -48,39 +58,36 @@ import org.eclipse.jdt.core.dom.CompilationUnit;
 import org.eclipse.jdt.core.dom.ITypeBinding;
 import org.eclipse.jdt.core.dom.NodeFinder;
 import org.eclipse.jdt.core.dom.TypeDeclaration;
+import org.eclipse.jdt.core.manipulation.SharedASTProviderCore;
 
 import org.eclipse.jdt.internal.corext.refactoring.nls.AccessorClassReference;
 import org.eclipse.jdt.internal.corext.refactoring.nls.NLSHintHelper;
 
-import org.eclipse.jdt.ui.SharedASTProvider;
-import org.eclipse.jdt.ui.tests.core.ProjectTestSetup;
-
+import org.eclipse.jdt.ui.tests.core.rules.ProjectTestSetup;
 
 /**
  * Tests the NLSHintHelper.
  *
  * @since 3.1
  */
-public class NLSHintHelperTest extends TestCase {
-
+public class NLSHintHelperTest {
 	private IJavaProject fJProject;
 	private IPackageFragmentRoot fLibrary;
 
+	@Rule
+	public ProjectTestSetup pts= new ProjectTestSetup();
 
-	public static Test suite() {
-		return new ProjectTestSetup(new TestSuite(NLSHintHelperTest.class));
-	}
-
-
-	@Override
-	protected void setUp() throws Exception {
-		fJProject= ProjectTestSetup.getProject();
+	@Before
+	public void setUp() throws Exception {
+		fJProject= pts.getProject();
 		File lib= JavaTestPlugin.getDefault().getFileInPlugin(JavaProjectHelper.NLS_LIB);
-		assertTrue("lib does not exist",  lib != null && lib.exists());
+		assertNotNull("lib does not exist", lib);
+		assertTrue("lib does not exist", lib.exists());
 		fLibrary= JavaProjectHelper.addLibrary(fJProject, Path.fromOSString(lib.getPath())); // add library to project
 	}
 
-	public void testFindInJAR() {
+	@Test
+	public void findInJAR() {
 		try {
 			assertNotNull(NLSHintHelper.getResourceBundle(fLibrary, "pkg", "Messages.properties"));
 		} catch (JavaModelException e) {
@@ -89,7 +96,7 @@ public class NLSHintHelperTest extends TestCase {
 		IPackageFragment pkg= fLibrary.getPackageFragment("pkg");
 		IClassFile classFile= pkg.getClassFile("Client.class");
 		IRegion region= new Region(648, 4);
-		CompilationUnit ast= SharedASTProvider.getAST(classFile, SharedASTProvider.WAIT_YES, null);
+		CompilationUnit ast= SharedASTProviderCore.getAST(classFile, SharedASTProviderCore.WAIT_YES, null);
 		AccessorClassReference accessor= NLSHintHelper.getAccessorClassReference(ast, region);
 		assertNotNull(accessor);
 		Properties properties= NLSHintHelper.getProperties(fJProject, accessor);
@@ -100,10 +107,10 @@ public class NLSHintHelperTest extends TestCase {
 		} catch (JavaModelException e1) {
 			fail();
 		}
-
 	}
 
-	public void testDoNotFindInJAR() {
+	@Test
+	public void doNotFindInJAR() {
 		try {
 			assertNull(NLSHintHelper.getResourceBundle(fJProject, "pkg", "Messages.properties"));
 		} catch (JavaModelException e) {
@@ -111,7 +118,8 @@ public class NLSHintHelperTest extends TestCase {
 		}
 	}
 
-	public void testFindInDirtyBuffer() {
+	@Test
+	public void findInDirtyBuffer() {
 		ITextFileBufferManager manager= FileBuffers.getTextFileBufferManager();
 		assertNotNull(manager);
 
@@ -139,7 +147,8 @@ public class NLSHintHelperTest extends TestCase {
 		}
 	}
 
-	public void testDoNotFindDirtyBuffer() {
+	@Test
+	public void doNotFindDirtyBuffer() {
 		ITextFileBufferManager manager= FileBuffers.getTextFileBufferManager();
 		assertNotNull(manager);
 
@@ -157,7 +166,7 @@ public class NLSHintHelperTest extends TestCase {
 
 			Properties properties= NLSHintHelper.getProperties(nonExistentFile);
 			String newValue= properties.getProperty("nonExistingValue");
-			assertEquals(newValue, null);
+			assertNull(newValue);
 		} finally {
 			try {
 				manager.disconnect(nonExistentPath, LocationKind.NORMALIZE, null);
@@ -167,7 +176,8 @@ public class NLSHintHelperTest extends TestCase {
 		}
 	}
 
-	public void testFindInFile() {
+	@Test
+	public void findInFile() {
 		ITextFileBufferManager manager= FileBuffers.getTextFileBufferManager();
 		assertNotNull(manager);
 
@@ -188,7 +198,7 @@ public class NLSHintHelperTest extends TestCase {
 			fJProject.getProject().refreshLocal(IResource.DEPTH_ONE, null);
 
 			IFile existentFile= ResourcesPlugin.getWorkspace().getRoot().getFile(nonExistentPath);
-			assertEquals(true, existentFile.exists());
+			assertTrue(existentFile.exists());
 
 			Properties properties= NLSHintHelper.getProperties(existentFile);
 			String newValue= properties.getProperty("newKey");
@@ -204,7 +214,8 @@ public class NLSHintHelperTest extends TestCase {
 		}
 	}
 
-	public void testDoNotFindInFile() {
+	@Test
+	public void doNotFindInFile() {
 		ITextFileBufferManager manager= FileBuffers.getTextFileBufferManager();
 		assertNotNull(manager);
 
@@ -224,11 +235,11 @@ public class NLSHintHelperTest extends TestCase {
 			fJProject.getProject().refreshLocal(IResource.DEPTH_ONE, null);
 
 			IFile existentFile= ResourcesPlugin.getWorkspace().getRoot().getFile(nonExistentPath);
-			assertEquals(true, existentFile.exists());
+			assertTrue(existentFile.exists());
 
 			Properties properties= NLSHintHelper.getProperties(existentFile);
 			String newValue= properties.getProperty("nonExistingValue");
-			assertEquals(newValue, null);
+			assertNull(newValue);
 		} catch (CoreException ex) {
 			fail();
 		} finally {
@@ -240,172 +251,205 @@ public class NLSHintHelperTest extends TestCase {
 		}
 	}
 
-	public void testFindResourceBundleName1f() throws Exception {
+	@Test
+	public void findResourceBundleName1f() throws Exception {
 	    String source=
-			"package test;\n" +
-			"public class TestMessages {\n" +
-			"	private static final String BUNDLE_NAME = \"test.test\";\n" +
-			"	public static String getString(String s) {" +
-			"		return \"\";\n" +
-			"	}\n" +
-			"}\n";
+			"""
+			package test;
+			public class TestMessages {
+				private static final String BUNDLE_NAME = "test.test";
+				public static String getString(String s) {\
+					return "";
+				}
+			}
+			""";
 
 
 	    assertEquals("test.test", getResourceBundleName(source, "TestMessages", "test"));
 	}
 
-	public void testFindResourceBundleName1s() throws Exception {
+	@Test
+	public void findResourceBundleName1s() throws Exception {
 	    String source=
-			"package test;\n" +
-			"public class TestMessages {\n" +
-			"	private static String BUNDLE_NAME;\n" +
-			"   static {\n" +
-			"		BUNDLE_NAME= \"test.test\";\n" +
-			"   }\n" +
-			"	public static String getString(String s) {" +
-			"		return \"\";\n" +
-			"	}\n" +
-			"}\n";
+			"""
+			package test;
+			public class TestMessages {
+				private static String BUNDLE_NAME;
+			   static {
+					BUNDLE_NAME= "test.test";
+			   }
+				public static String getString(String s) {\
+					return "";
+				}
+			}
+			""";
 
 
 	    assertEquals("test.test", getResourceBundleName(source, "TestMessages", "test"));
 	}
 
-	public void testFindResourceBundleName2f() throws Exception {
+	@Test
+	public void findResourceBundleName2f() throws Exception {
 	    String source=
-			"package test;\n" +
-			"public class TestMessages {\n" +
-			"	private static final String BUNDLE_NAME = TestMessages.class.getName();\n" +
-			"	public static String getString(String s) {\n" +
-			"		return \"\";\n" +
-			"	}\n" +
-			"}\n";
+			"""
+			package test;
+			public class TestMessages {
+				private static final String BUNDLE_NAME = TestMessages.class.getName();
+				public static String getString(String s) {
+					return "";
+				}
+			}
+			""";
 
 	    assertEquals("test.TestMessages", getResourceBundleName(source, "TestMessages", "test"));
 	}
 
-	public void testFindResourceBundleName2s() throws Exception {
+	@Test
+	public void findResourceBundleName2s() throws Exception {
 	    String source=
-			"package test;\n" +
-			"public class TestMessages {\n" +
-			"	private static String BUNDLE_NAME;\n" +
-			"   static {\n" +
-			"		BUNDLE_NAME = TestMessages.class.getName();\n" +
-			"   }\n" +
-			"	public static String getString(String s) {\n" +
-			"		return \"\";\n" +
-			"	}\n" +
-			"}\n";
+			"""
+			package test;
+			public class TestMessages {
+				private static String BUNDLE_NAME;
+			   static {
+					BUNDLE_NAME = TestMessages.class.getName();
+			   }
+				public static String getString(String s) {
+					return "";
+				}
+			}
+			""";
 
 	    assertEquals("test.TestMessages", getResourceBundleName(source, "TestMessages", "test"));
 	}
 
-	public void testFindResourceBundleName3f() throws Exception {
+	@Test
+	public void findResourceBundleName3f() throws Exception {
 	    String source=
-			"package test;\n" +
-			"import java.util.ResourceBundle;\n" +
-			"public class TestMessages {\n" +
-			"	private static final ResourceBundle b= ResourceBundle.getBundle(TestMessages.class.getName());\n" +
-			"	public static String getString(String s) {\n" +
-			"		return \"\";\n" +
-			"	}\n" +
-			"}\n";
+			"""
+			package test;
+			import java.util.ResourceBundle;
+			public class TestMessages {
+				private static final ResourceBundle b= ResourceBundle.getBundle(TestMessages.class.getName());
+				public static String getString(String s) {
+					return "";
+				}
+			}
+			""";
 
 	    assertEquals("test.TestMessages", getResourceBundleName(source, "TestMessages", "test"));
 	}
 
-	public void testFindResourceBundleName3s() throws Exception {
+	@Test
+	public void findResourceBundleName3s() throws Exception {
 	    String source=
-			"package test;\n" +
-			"import java.util.ResourceBundle;\n" +
-			"public class TestMessages {\n" +
-			"	private static ResourceBundle b;\n" +
-			"   static {\n" +
-			"		b= ResourceBundle.getBundle(TestMessages.class.getName());\n" +
-			"   }\n" +
-			"	public static String getString(String s) {\n" +
-			"		return \"\";\n" +
-			"	}\n" +
-			"}\n";
+			"""
+			package test;
+			import java.util.ResourceBundle;
+			public class TestMessages {
+				private static ResourceBundle b;
+			   static {
+					b= ResourceBundle.getBundle(TestMessages.class.getName());
+			   }
+				public static String getString(String s) {
+					return "";
+				}
+			}
+			""";
 
 	    assertEquals("test.TestMessages", getResourceBundleName(source, "TestMessages", "test"));
 	}
 
-	public void testFindResourceBundleName4f() throws Exception {
+	@Test
+	public void findResourceBundleName4f() throws Exception {
 	    String source=
-			"package test;\n" +
-			"import java.util.ResourceBundle;\n" +
-			"public class TestMessages {\n" +
-			"	private static final ResourceBundle b= ResourceBundle.getBundle(\"test.test\");\n" +
-			"	public static String getString(String s) {\n" +
-			"		return \"\";\n" +
-			"	}\n" +
-			"}\n";
+			"""
+			package test;
+			import java.util.ResourceBundle;
+			public class TestMessages {
+				private static final ResourceBundle b= ResourceBundle.getBundle("test.test");
+				public static String getString(String s) {
+					return "";
+				}
+			}
+			""";
 
 	    assertEquals("test.test", getResourceBundleName(source, "TestMessages", "test"));
 	}
 
-	public void testFindResourceBundleName4s() throws Exception {
+	@Test
+	public void findResourceBundleName4s() throws Exception {
 	    String source=
-			"package test;\n" +
-			"import java.util.ResourceBundle;\n" +
-			"public class TestMessages {\n" +
-			"	private static ResourceBundle b;\n" +
-			"   static {\n" +
-			"		b= ResourceBundle.getBundle(\"test.test\");\n" +
-			"   }\n" +
-			"	public static String getString(String s) {\n" +
-			"		return \"\";\n" +
-			"	}\n" +
-			"}\n";
+			"""
+			package test;
+			import java.util.ResourceBundle;
+			public class TestMessages {
+				private static ResourceBundle b;
+			   static {
+					b= ResourceBundle.getBundle("test.test");
+			   }
+				public static String getString(String s) {
+					return "";
+				}
+			}
+			""";
 
 	    assertEquals("test.test", getResourceBundleName(source, "TestMessages", "test"));
 	}
 
-	public void testFindResourceBundleName5f() throws Exception {
+	@Test
+	public void findResourceBundleName5f() throws Exception {
 	    String source=
-			"package test;\n" +
-			"import java.util.ResourceBundle;\n" +
-			"public class TestMessages {\n" +
-			"	private static final String RESOURCE_BUNDLE= TestMessages.class.getName();\n" +
-			"	private static final ResourceBundle b= ResourceBundle.getBundle(RESOURCE_BUNDLE);\n" +
-			"	public static String getString(String s) {\n" +
-			"		return \"\";\n" +
-			"	}\n" +
-			"}\n";
+			"""
+			package test;
+			import java.util.ResourceBundle;
+			public class TestMessages {
+				private static final String RESOURCE_BUNDLE= TestMessages.class.getName();
+				private static final ResourceBundle b= ResourceBundle.getBundle(RESOURCE_BUNDLE);
+				public static String getString(String s) {
+					return "";
+				}
+			}
+			""";
 
 	    assertEquals("test.TestMessages", getResourceBundleName(source, "TestMessages", "test"));
 	}
 
-	public void testFindResourceBundleName5s() throws Exception {
+	@Test
+	public void findResourceBundleName5s() throws Exception {
 	    String source=
-			"package test;\n" +
-			"import java.util.ResourceBundle;\n" +
-			"public class TestMessages {\n" +
-			"	private static final String RESOURCE_BUNDLE= TestMessages.class.getName();\n" +
-			"	private static ResourceBundle b;\n" +
-			"   static {\n" +
-			"		b= ResourceBundle.getBundle(RESOURCE_BUNDLE);\n" +
-			"   }\n" +
-			"	public static String getString(String s) {\n" +
-			"		return \"\";\n" +
-			"	}\n" +
-			"}\n";
+			"""
+			package test;
+			import java.util.ResourceBundle;
+			public class TestMessages {
+				private static final String RESOURCE_BUNDLE= TestMessages.class.getName();
+				private static ResourceBundle b;
+			   static {
+					b= ResourceBundle.getBundle(RESOURCE_BUNDLE);
+			   }
+				public static String getString(String s) {
+					return "";
+				}
+			}
+			""";
 
 	    assertEquals("test.TestMessages", getResourceBundleName(source, "TestMessages", "test"));
 	}
 
-	public void testFindResourceBundleName6() throws Exception {
+	@Test
+	public void findResourceBundleName6() throws Exception {
 	    String source=
-			"package test;\n" +
-			"import java.util.ResourceBundle;\n" +
-			"public class TestMessages {\n" +
-			"	private static final String RESOURCE_BUNDLE= TestMessages.class.getName();\n" +
-			"	private static ResourceBundle fgResourceBundle= ResourceBundle.getBundle(RESOURCE_BUNDLE);\n" +
-			"	public static String getString(String s) {\n" +
-			"		return \"\";\n" +
-			"	}\n" +
-			"}\n";
+			"""
+			package test;
+			import java.util.ResourceBundle;
+			public class TestMessages {
+				private static final String RESOURCE_BUNDLE= TestMessages.class.getName();
+				private static ResourceBundle fgResourceBundle= ResourceBundle.getBundle(RESOURCE_BUNDLE);
+				public static String getString(String s) {
+					return "";
+				}
+			}
+			""";
 
 	    assertEquals("test.TestMessages", getResourceBundleName(source, "TestMessages", "test"));
 	}
@@ -417,15 +461,15 @@ public class NLSHintHelperTest extends TestCase {
         ICompilationUnit  cu= pack.createCompilationUnit(className + ".java", source, false, null);
 
         // Get type binding
-        CompilationUnit ast= SharedASTProvider.getAST(cu, SharedASTProvider.WAIT_YES, null);
+        CompilationUnit ast= SharedASTProviderCore.getAST(cu, SharedASTProviderCore.WAIT_YES, null);
         ASTNode node= NodeFinder.perform(ast, cu.getType(className).getSourceRange());
         ITypeBinding typeBinding= ((TypeDeclaration)node).resolveBinding();
 
         return  NLSHintHelper.getResourceBundleName(typeBinding);
 	}
 
-	@Override
-	protected void tearDown() throws Exception {
-		JavaProjectHelper.clear(fJProject, ProjectTestSetup.getDefaultClasspath());
+	@After
+	public void tearDown() throws Exception {
+		JavaProjectHelper.clear(fJProject, pts.getDefaultClasspath());
 	}
 }

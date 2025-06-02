@@ -1,56 +1,46 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.ui.tests.core;
 
-import junit.framework.Test;
-import junit.framework.TestSuite;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Rule;
+import org.junit.Test;
 
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 
+import org.eclipse.text.templates.TemplatePersistenceData;
+
 import org.eclipse.jface.text.templates.Template;
-import org.eclipse.jface.text.templates.persistence.TemplatePersistenceData;
 
 import org.eclipse.jdt.core.IJavaProject;
 
-import org.eclipse.jdt.internal.corext.template.java.CodeTemplateContextType;
+import org.eclipse.jdt.internal.core.manipulation.CodeTemplateContextType;
+import org.eclipse.jdt.internal.core.manipulation.ProjectTemplateStore;
 
-import org.eclipse.jdt.internal.ui.viewsupport.ProjectTemplateStore;
+import org.eclipse.jdt.ui.tests.core.rules.ProjectTestSetup;
 
 public class TemplateStoreTest extends CoreTests {
 
-	private static final Class<TemplateStoreTest> THIS= TemplateStoreTest.class;
+	@Rule
+	public ProjectTestSetup pts= new ProjectTestSetup();
 
 	private IJavaProject fJProject1;
-
-	public TemplateStoreTest(String name) {
-		super(name);
-	}
-
-	public static Test suite() {
-		return setUpTest(new TestSuite(THIS));
-	}
-
-	public static Test setUpTest(Test test) {
-		return new ProjectTestSetup(test);
-	}
-
-
-	@Override
-	protected void setUp() throws Exception {
-	}
-
-
-	@Override
-	protected void tearDown() throws Exception {
-	}
 
 	private static final String[] ALL_CODE_TEMPLATES= new String[] {
 		CodeTemplateContextType.CATCHBLOCK_ID,
@@ -64,6 +54,7 @@ public class TemplateStoreTest extends CoreTests {
 		CodeTemplateContextType.CLASSBODY_ID,
 		CodeTemplateContextType.INTERFACEBODY_ID,
 		CodeTemplateContextType.ENUMBODY_ID,
+		CodeTemplateContextType.RECORDBODY_ID,
 		CodeTemplateContextType.ANNOTATIONBODY_ID,
 		CodeTemplateContextType.FIELDCOMMENT_ID,
 		CodeTemplateContextType.METHODCOMMENT_ID,
@@ -72,29 +63,30 @@ public class TemplateStoreTest extends CoreTests {
 		CodeTemplateContextType.DELEGATECOMMENT_ID,
 		CodeTemplateContextType.GETTERCOMMENT_ID,
 		CodeTemplateContextType.SETTERCOMMENT_ID,
+		CodeTemplateContextType.MODULECOMMENT_ID,
 	};
 
 	private TemplatePersistenceData find(String id, TemplatePersistenceData[] templateData) {
-		for (int i= 0; i < templateData.length; i++) {
-			if (templateData[i].getId().equals(id)) {
-				return templateData[i];
+		for (TemplatePersistenceData t : templateData) {
+			if (t.getId().equals(id)) {
+				return t;
 			}
 		}
 		return null;
 	}
 
+	@Test
 	public void testInstanceCodeTemplates() throws Exception {
 		ProjectTemplateStore store= new ProjectTemplateStore(null);
 		store.load();
 		TemplatePersistenceData[] allTemplateDatas= store.getTemplateData();
 		assertEquals(ALL_CODE_TEMPLATES.length, allTemplateDatas.length);
-		for (int i= 0; i < ALL_CODE_TEMPLATES.length; i++) {
+		for (String t : ALL_CODE_TEMPLATES) {
 			// get it from the array
-			TemplatePersistenceData fromArray=  find(ALL_CODE_TEMPLATES[i], allTemplateDatas);
+			TemplatePersistenceData fromArray= find(t, allTemplateDatas);
 			assertNotNull(fromArray);
-
 			// get it from the store by id
-			Template fromStore=  store.findTemplateById(ALL_CODE_TEMPLATES[i]);
+			Template fromStore= store.findTemplateById(t);
 			assertNotNull(fromStore);
 			assertEquals(fromArray.getTemplate().getPattern(), fromStore.getPattern());
 		}
@@ -106,14 +98,15 @@ public class TemplateStoreTest extends CoreTests {
 		currData.setTemplate(new Template(oldTemplate.getName(), oldTemplate.getDescription(), oldTemplate.getContextTypeId(), newComment, oldTemplate.isAutoInsertable()));
 
 		Template currTempl= store.findTemplateById(templateId);
-		assertTrue(currTempl.getPattern().equals(newComment));
+		assertEquals(currTempl.getPattern(), newComment);
 
 		store.restoreDefaults(); // restore
 		currTempl= store.findTemplateById(templateId);
-		assertFalse(currTempl.getPattern().equals(newComment));
+		assertNotEquals(currTempl.getPattern(), newComment);
 	}
 
 
+	@Test
 	public void testProjectCodeTemplates1() throws Exception {
 		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "bin");
 		try {
@@ -125,17 +118,16 @@ public class TemplateStoreTest extends CoreTests {
 
 			TemplatePersistenceData[] allTemplateDatas= projectStore.getTemplateData();
 			assertEquals(ALL_CODE_TEMPLATES.length, allTemplateDatas.length);
-			for (int i= 0; i < ALL_CODE_TEMPLATES.length; i++) {
+			for (String t : ALL_CODE_TEMPLATES) {
 				// get it from the array
-				TemplatePersistenceData fromArray=  find(ALL_CODE_TEMPLATES[i], allTemplateDatas);
+				TemplatePersistenceData fromArray= find(t, allTemplateDatas);
 				assertNotNull(fromArray);
 				// get it from the store by id
-				Template fromStore=  projectStore.findTemplateById(ALL_CODE_TEMPLATES[i]);
+				Template fromStore= projectStore.findTemplateById(t);
 				assertNotNull(fromStore);
 				assertEquals(fromArray.getTemplate().getPattern(), fromStore.getPattern());
-
 				// equal to instance
-				Template fromInstance=  instanceStore.findTemplateById(ALL_CODE_TEMPLATES[i]);
+				Template fromInstance= instanceStore.findTemplateById(t);
 				assertNotNull(fromInstance);
 				assertEquals(fromInstance.getPattern(), fromStore.getPattern());
 			}
@@ -154,18 +146,18 @@ public class TemplateStoreTest extends CoreTests {
 			currData.setTemplate(new Template(oldTemplate.getName(), oldTemplate.getDescription(), oldTemplate.getContextTypeId(), newComment, oldTemplate.isAutoInsertable()));
 
 			Template currTempl= projectStore.findTemplateById(templateId);
-			assertTrue(currTempl.getPattern().equals(newComment));
+			assertEquals(currTempl.getPattern(), newComment);
 
 			Template instanceElem= instanceStore.findTemplateById(templateId);
-			assertFalse(instanceElem.getPattern().equals(currTempl.getPattern()));
+			assertNotEquals(instanceElem.getPattern(), currTempl.getPattern());
 
 			// remove project specific
 			projectStore.setProjectSpecific(templateId, false);
 			assertFalse(projectStore.isProjectSpecific(templateId));
 
 			currTempl= projectStore.findTemplateById(templateId);
-			assertFalse(currTempl.getPattern().equals(newComment));
-			assertTrue(instanceElem.getPattern().equals(currTempl.getPattern()));
+			assertNotEquals(currTempl.getPattern(), newComment);
+			assertEquals(instanceElem.getPattern(), currTempl.getPattern());
 
 			// make project specific again and restore defaults
 			projectStore.setProjectSpecific(templateId, true);
@@ -174,14 +166,15 @@ public class TemplateStoreTest extends CoreTests {
 			projectStore.restoreDefaults(); // restore
 
 			currTempl= projectStore.findTemplateById(templateId);
-			assertFalse(currTempl.getPattern().equals(newComment));
-			assertTrue(currTempl.getPattern().equals(instanceElem.getPattern()));
+			assertNotEquals(currTempl.getPattern(), newComment);
+			assertEquals(currTempl.getPattern(), instanceElem.getPattern());
 		} finally {
 			JavaProjectHelper.delete(fJProject1);
 		}
 	}
 
 
+	@Test
 	public void testProjectCodeTemplates2() throws Exception {
 		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "bin");
 		try {
@@ -206,7 +199,7 @@ public class TemplateStoreTest extends CoreTests {
 			projectStore.load();
 
 			Template currTempl= projectStore.findTemplateById(templateId);
-			assertTrue(currTempl.getPattern().equals(newComment));
+			assertEquals(currTempl.getPattern(), newComment);
 
 			// remove project specific
 			projectStore.setProjectSpecific(templateId, false);
@@ -215,13 +208,12 @@ public class TemplateStoreTest extends CoreTests {
 			projectStore= new ProjectTemplateStore(fJProject1.getProject());
 			projectStore.load();
 			currTempl= projectStore.findTemplateById(templateId);
-			assertFalse(currTempl.getPattern().equals(newComment));
+			assertNotEquals(currTempl.getPattern(), newComment);
 
 
 		} finally {
 			JavaProjectHelper.delete(fJProject1);
 		}
 	}
-
 
 }

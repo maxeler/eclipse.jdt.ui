@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2023 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -15,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Objects;
 
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.NullProgressMonitor;
@@ -44,17 +48,17 @@ import org.eclipse.jdt.core.dom.ITypeBinding;
 import org.eclipse.jdt.core.dom.IVariableBinding;
 import org.eclipse.jdt.core.dom.Modifier;
 import org.eclipse.jdt.core.dom.VariableDeclarationFragment;
+import org.eclipse.jdt.core.manipulation.SharedASTProviderCore;
 
 import org.eclipse.jdt.internal.corext.codemanipulation.AddCustomConstructorOperation;
 import org.eclipse.jdt.internal.corext.codemanipulation.CodeGenerationSettings;
-import org.eclipse.jdt.internal.corext.codemanipulation.StubUtility2;
+import org.eclipse.jdt.internal.corext.codemanipulation.StubUtility2Core;
 import org.eclipse.jdt.internal.corext.dom.ASTNodes;
 import org.eclipse.jdt.internal.corext.dom.Bindings;
 import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 import org.eclipse.jdt.internal.corext.util.JdtFlags;
 
 import org.eclipse.jdt.ui.JavaUI;
-import org.eclipse.jdt.ui.SharedASTProvider;
 
 import org.eclipse.jdt.internal.ui.IJavaHelpContextIds;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
@@ -131,7 +135,7 @@ public class GenerateNewConstructorUsingFieldsAction extends SelectionDispatchAc
 
 		if ((selection.size() == 1) && (selection.getFirstElement() instanceof IType)) {
 			IType type= (IType) selection.getFirstElement();
-			return type.getCompilationUnit() != null && !type.isInterface() && !type.isAnnotation() && !type.isAnonymous();
+			return type.getCompilationUnit() != null && !type.isInterface() && !type.isAnnotation() && !type.isAnonymous() && !type.isRecord();
 		}
 
 		if ((selection.size() == 1) && (selection.getFirstElement() instanceof ICompilationUnit))
@@ -142,8 +146,8 @@ public class GenerateNewConstructorUsingFieldsAction extends SelectionDispatchAc
 
 	private boolean canRunOn(IField[] fields) throws JavaModelException {
 		if (fields != null && fields.length > 0) {
-			for (int index= 0; index < fields.length; index++) {
-				if (JdtFlags.isEnum(fields[index])) {
+			for (IField field : fields) {
+				if (JdtFlags.isEnum(field)) {
 					MessageDialog.openInformation(getShell(), ActionMessages.GenerateConstructorUsingFieldsAction_error_title, ActionMessages.GenerateConstructorUsingFieldsAction_enum_not_applicable);
 					return false;
 				}
@@ -175,7 +179,7 @@ public class GenerateNewConstructorUsingFieldsAction extends SelectionDispatchAc
 						if (unit == null) {
 							return null;
 						}
-					} else if (!unit.equals(field.getCompilationUnit())) {
+					} else if (!Objects.equals(unit, field.getCompilationUnit())) {
 						// all fields must be in the same CU
 						return null;
 					}
@@ -233,20 +237,27 @@ public class GenerateNewConstructorUsingFieldsAction extends SelectionDispatchAc
 			}
 			Object firstElement= selection.getFirstElement();
 
+			IType typeToProcess= null;
 			if (firstElement instanceof IType) {
-				run((IType) firstElement, new IField[0], false);
+				typeToProcess= (IType)firstElement;
 			} else if (firstElement instanceof ICompilationUnit) {
-				IType type= ((ICompilationUnit) firstElement).findPrimaryType();
-				if (type.isAnnotation()) {
+				typeToProcess= ((ICompilationUnit) firstElement).findPrimaryType();
+			}
+			if (typeToProcess != null) {
+				if (typeToProcess.isAnnotation()) {
 					MessageDialog.openInformation(getShell(), ActionMessages.GenerateConstructorUsingFieldsAction_error_title, ActionMessages.GenerateConstructorUsingFieldsAction_annotation_not_applicable);
 					notifyResult(false);
 					return;
-				} else if (type.isInterface()) {
+				} else if (typeToProcess.isInterface()) {
 					MessageDialog.openInformation(getShell(), ActionMessages.GenerateConstructorUsingFieldsAction_error_title, ActionMessages.GenerateConstructorUsingFieldsAction_interface_not_applicable);
 					notifyResult(false);
 					return;
+				} else if (typeToProcess.isRecord()) {
+					MessageDialog.openInformation(getShell(), ActionMessages.GenerateConstructorUsingFieldsAction_error_title, ActionMessages.GenerateConstructorUsingFieldsAction_record_not_applicable);
+					notifyResult(false);
+					return;
 				} else
-					run(((ICompilationUnit) firstElement).findPrimaryType(), new IField[0], false);
+					run(typeToProcess, new IField[0], false);
 			}
 		} catch (CoreException exception) {
 			ExceptionHandler.handle(exception, getShell(), ActionMessages.GenerateConstructorUsingFieldsAction_error_title, ActionMessages.GenerateConstructorUsingFieldsAction_error_actionfailed);
@@ -263,17 +274,22 @@ public class GenerateNewConstructorUsingFieldsAction extends SelectionDispatchAc
 			IJavaElement[] elements= SelectionConverter.codeResolveForked(fEditor, true);
 			if (elements.length == 1 && (elements[0] instanceof IField)) {
 				IField field= (IField) elements[0];
-				run(field.getDeclaringType(), new IField[] { field}, false);
+				IType type= field.getDeclaringType();
+				if (type != null && type.isRecord()) {
+					MessageDialog.openInformation(getShell(), ActionMessages.GenerateConstructorUsingFieldsAction_error_title, ActionMessages.GenerateConstructorUsingFieldsAction_record_not_applicable);
+				} else {
+					run(type, new IField[] { field}, false);
+				}
 				return;
 			}
 			IJavaElement element= SelectionConverter.getElementAtOffset(fEditor);
 			if (element != null) {
 				IType type= (IType) element.getAncestor(IJavaElement.TYPE);
 				if (type != null) {
-					if (type.getFields().length > 0) {
-						run(type, new IField[0], true);
+					if (type.isRecord()) {
+						MessageDialog.openInformation(getShell(), ActionMessages.GenerateConstructorUsingFieldsAction_error_title, ActionMessages.GenerateConstructorUsingFieldsAction_record_not_applicable);
 					} else {
-						MessageDialog.openInformation(getShell(), ActionMessages.GenerateConstructorUsingFieldsAction_error_title, ActionMessages.GenerateConstructorUsingFieldsAction_typeContainsNoFields_message);
+						run(type, new IField[0], true);
 					}
 					return;
 				}
@@ -310,7 +326,7 @@ public class GenerateNewConstructorUsingFieldsAction extends SelectionDispatchAc
 
 		List<IField> allSelected= Arrays.asList(selectedFields);
 
-		CompilationUnit astRoot= SharedASTProvider.getAST(cu, SharedASTProvider.WAIT_YES, new NullProgressMonitor());
+		CompilationUnit astRoot= SharedASTProviderCore.getAST(cu, SharedASTProviderCore.WAIT_YES, new NullProgressMonitor());
 		ITypeBinding typeBinding= ASTNodes.getTypeBinding(astRoot, type);
 		if (typeBinding == null) {
 			MessageDialog.openInformation(getShell(), ActionMessages.GenerateConstructorUsingFieldsAction_error_title, ActionMessages.GenerateNewConstructorUsingFieldsAction_error_not_a_source_file);
@@ -321,9 +337,7 @@ public class GenerateNewConstructorUsingFieldsAction extends SelectionDispatchAc
 		HashMap<IJavaElement, IVariableBinding> fieldsToBindings= new HashMap<>();
 		ArrayList<IVariableBinding> selected= new ArrayList<>();
 
-		IVariableBinding[] candidates= typeBinding.getDeclaredFields();
-		for (int i= 0; i < candidates.length; i++) {
-			IVariableBinding curr= candidates[i];
+		for (IVariableBinding curr : typeBinding.getDeclaredFields()) {
 			if (curr.isSynthetic()) {
 				continue;
 			}
@@ -342,16 +356,10 @@ public class GenerateNewConstructorUsingFieldsAction extends SelectionDispatchAc
 				selected.add(curr);
 			}
 		}
-		if (fieldsToBindings.isEmpty()) {
-			MessageDialog.openInformation(getShell(), ActionMessages.GenerateConstructorUsingFieldsAction_error_title, ActionMessages.GenerateConstructorUsingFieldsAction_typeContainsNoFields_message);
-			notifyResult(false);
-			return;
-		}
 
 		ArrayList<IVariableBinding> fields= new ArrayList<>();
-		IField[] allFields= type.getFields();
-		for (int i= 0; i < allFields.length; i++) {
-			IVariableBinding fieldBinding= fieldsToBindings.remove(allFields[i]);
+		for (IField field : type.getFields()) {
+			IVariableBinding fieldBinding= fieldsToBindings.remove(field);
 			if (fieldBinding != null) {
 				fields.add(fieldBinding);
 			}
@@ -369,7 +377,7 @@ public class GenerateNewConstructorUsingFieldsAction extends SelectionDispatchAc
 		if (typeBinding.isEnum()) {
 			bindings= new IMethodBinding[] {getObjectConstructor(astRoot.getAST())};
 		} else {
-			bindings= StubUtility2.getVisibleConstructors(typeBinding, false, true);
+			bindings= StubUtility2Core.getVisibleConstructors(typeBinding, false, true);
 			if (bindings.length == 0) {
 				MessageDialog.openInformation(getShell(), ActionMessages.GenerateConstructorUsingFieldsAction_error_title, ActionMessages.GenerateConstructorUsingFieldsAction_error_nothing_found);
 				notifyResult(false);
@@ -395,9 +403,10 @@ public class GenerateNewConstructorUsingFieldsAction extends SelectionDispatchAc
 				return;
 			}
 			ArrayList<IVariableBinding> result= new ArrayList<>(elements.length);
-			for (int index= 0; index < elements.length; index++) {
-				if (elements[index] instanceof IVariableBinding)
-					result.add((IVariableBinding) elements[index]);
+			for (Object element : elements) {
+				if (element instanceof IVariableBinding) {
+					result.add((IVariableBinding) element);
+				}
 			}
 			IVariableBinding[] variables= result.toArray(new IVariableBinding[result.size()]);
 

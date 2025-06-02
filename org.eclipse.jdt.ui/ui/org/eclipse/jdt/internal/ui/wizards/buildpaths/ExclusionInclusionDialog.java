@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -44,7 +47,7 @@ import org.eclipse.jdt.internal.corext.util.Messages;
 import org.eclipse.jdt.internal.ui.IJavaHelpContextIds;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.JavaPluginImages;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.ui.viewsupport.ImageDescriptorRegistry;
 import org.eclipse.jdt.internal.ui.wizards.NewWizardMessages;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.DialogField;
@@ -154,8 +157,8 @@ public class ExclusionInclusionDialog extends StatusDialog {
 		IPath[] pattern= (IPath[]) entryToEdit.getAttribute(key);
 
 		ArrayList<String> elements= new ArrayList<>(pattern.length);
-		for (int i= 0; i < pattern.length; i++) {
-			elements.add(pattern[i].toString());
+		for (IPath p : pattern) {
+			elements.add(p.toString());
 		}
 		patternList.setElements(elements);
 		patternList.selectFirstElement();
@@ -196,12 +199,18 @@ public class ExclusionInclusionDialog extends StatusDialog {
 	}
 
 	protected void doCustomButtonPressed(ListDialogField<String> field, int index) {
-		if (index == IDX_ADD) {
+		switch (index) {
+		case IDX_ADD:
 			addEntry(field);
-		} else if (index == IDX_EDIT) {
+			break;
+		case IDX_EDIT:
 			editEntry(field);
-		} else if (index == IDX_ADD_MULTIPLE) {
+			break;
+		case IDX_ADD_MULTIPLE:
 			addMultipleEntries(field);
+			break;
+		default:
+			break;
 		}
 	}
 
@@ -327,8 +336,8 @@ public class ExclusionInclusionDialog extends StatusDialog {
 
 		IPath[] res= ExclusionInclusionEntryDialog.chooseExclusionPattern(getShell(), fCurrSourceFolder, title, message, null, true);
 		if (res != null) {
-			for (int i= 0; i < res.length; i++) {
-				field.addElement(res[i].toString());
+			for (IPath p : res) {
+				field.addElement(p.toString());
 			}
 		}
 	}

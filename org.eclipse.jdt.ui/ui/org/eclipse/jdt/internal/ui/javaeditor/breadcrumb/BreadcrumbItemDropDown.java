@@ -1,12 +1,16 @@
 /*******************************************************************************
- * Copyright (c) 2008, 2014 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2008, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
+ *     Fabio Zadrozny - Bug 465666
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.javaeditor.breadcrumb;
 
@@ -14,8 +18,6 @@ import org.eclipse.swt.SWT;
 import org.eclipse.swt.events.ControlAdapter;
 import org.eclipse.swt.events.ControlEvent;
 import org.eclipse.swt.events.ControlListener;
-import org.eclipse.swt.events.DisposeEvent;
-import org.eclipse.swt.events.DisposeListener;
 import org.eclipse.swt.events.KeyEvent;
 import org.eclipse.swt.events.KeyListener;
 import org.eclipse.swt.events.MouseAdapter;
@@ -28,6 +30,8 @@ import org.eclipse.swt.graphics.Color;
 import org.eclipse.swt.graphics.GC;
 import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.graphics.ImageData;
+import org.eclipse.swt.graphics.ImageDataProvider;
+import org.eclipse.swt.graphics.ImageGcDrawer;
 import org.eclipse.swt.graphics.Point;
 import org.eclipse.swt.graphics.RGB;
 import org.eclipse.swt.graphics.Rectangle;
@@ -36,10 +40,8 @@ import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Display;
-import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.Item;
 import org.eclipse.swt.widgets.Listener;
-import org.eclipse.swt.widgets.Monitor;
 import org.eclipse.swt.widgets.Shell;
 import org.eclipse.swt.widgets.ToolBar;
 import org.eclipse.swt.widgets.Tree;
@@ -54,14 +56,12 @@ import org.eclipse.jface.action.Action;
 import org.eclipse.jface.action.ToolBarManager;
 import org.eclipse.jface.dialogs.IDialogSettings;
 import org.eclipse.jface.resource.CompositeImageDescriptor;
-import org.eclipse.jface.util.Geometry;
 import org.eclipse.jface.util.OpenStrategy;
-import org.eclipse.jface.viewers.IOpenListener;
+import org.eclipse.jface.util.Util;
 import org.eclipse.jface.viewers.ISelection;
 import org.eclipse.jface.viewers.ISelectionProvider;
 import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.jface.viewers.ITreeViewerListener;
-import org.eclipse.jface.viewers.OpenEvent;
 import org.eclipse.jface.viewers.StructuredSelection;
 import org.eclipse.jface.viewers.TreeExpansionEvent;
 import org.eclipse.jface.viewers.TreeViewer;
@@ -90,73 +90,66 @@ class BreadcrumbItemDropDown {
 	 * mode. If <code>ltr</code> is true the arrow points to the right, otherwise it
 	 * points to the left.
 	 */
-	private final class AccessibelArrowImage extends CompositeImageDescriptor {
+	private final class AccessibleArrowImage extends CompositeImageDescriptor {
 
 		private final static int ARROW_SIZE= 5;
 
 		private final boolean fLTR;
 
-		public AccessibelArrowImage(boolean ltr) {
+		public AccessibleArrowImage(boolean ltr) {
 			fLTR= ltr;
 		}
 
-		/*
-		 * @see org.eclipse.jface.resource.CompositeImageDescriptor#drawCompositeImage(int, int)
-		 */
 		@Override
 		protected void drawCompositeImage(int width, int height) {
 			Display display= fParentComposite.getDisplay();
 
-			Image image= new Image(display, ARROW_SIZE, ARROW_SIZE * 2);
+			ImageDataProvider imageProvider= zoom -> {
+				ImageGcDrawer drawer = new ImageGcDrawer() {
+				    @Override
+				    public void drawOn(GC gc, int iWidth, int iHeight) {
+				    		gc.setAntialias(SWT.ON);
+						Color triangleColor= createColor(SWT.COLOR_LIST_FOREGROUND, SWT.COLOR_LIST_BACKGROUND, 20, display);
+						gc.setBackground(triangleColor);
+						gc.fillPolygon(new int[] { 0, 0, ARROW_SIZE, ARROW_SIZE, 0, ARROW_SIZE * 2 });
+						triangleColor.dispose();
+				    }
 
-			GC gc= new GC(image);
+				    @Override
+				    public int getGcStyle() {
+				        return fLTR ? SWT.LEFT_TO_RIGHT : SWT.RIGHT_TO_LEFT;
+				    }
+				};
+				Image image= new Image(display, drawer, ARROW_SIZE, ARROW_SIZE * 2);
 
-			Color triangle= createColor(SWT.COLOR_LIST_FOREGROUND, SWT.COLOR_LIST_BACKGROUND, 20, display);
-			Color aliasing= createColor(SWT.COLOR_LIST_FOREGROUND, SWT.COLOR_LIST_BACKGROUND, 30, display);
-			gc.setBackground(triangle);
-
-			if (fLTR) {
-				gc.fillPolygon(new int[] { mirror(0), 0, mirror(ARROW_SIZE), ARROW_SIZE, mirror(0), ARROW_SIZE * 2 });
-			} else {
-				gc.fillPolygon(new int[] { ARROW_SIZE, 0, 0, ARROW_SIZE, ARROW_SIZE, ARROW_SIZE * 2 });
-			}
-
-			gc.setForeground(aliasing);
-			gc.drawLine(mirror(0), 1, mirror(ARROW_SIZE - 1), ARROW_SIZE);
-			gc.drawLine(mirror(ARROW_SIZE - 1), ARROW_SIZE, mirror(0), ARROW_SIZE * 2 - 1);
-
-			gc.dispose();
-			triangle.dispose();
-			aliasing.dispose();
-
-			ImageData imageData= image.getImageData();
-			for (int y= 1; y < ARROW_SIZE; y++) {
-				for (int x= 0; x < y; x++) {
-					imageData.setAlpha(mirror(x), y, 255);
+				ImageData imageData= image.getImageData(zoom);
+				image.dispose();
+				int zoomedArrowSize= ARROW_SIZE * zoom / 100;
+				for (int y1= 0; y1 < zoomedArrowSize; y1++) {
+					// set opaque pixels for top half of the breadcrumb arrow
+					for (int x1= 0; x1 <= y1; x1++) {
+						imageData.setAlpha(fLTR ? x1 : zoomedArrowSize - x1 - 1, y1, 255);
+					}
+					// set transparent pixels for top half of the breadcrumbe arrow
+					for (int x1= y1+1; x1 < zoomedArrowSize; x1++) {
+						imageData.setAlpha(fLTR ? x1 : zoomedArrowSize - x1 - 1, y1, 0);
+					}
 				}
-			}
-			for (int y= 0; y < ARROW_SIZE; y++) {
-				for (int x= 0; x <= y; x++) {
-					imageData.setAlpha(mirror(x), ARROW_SIZE * 2 - y - 1, 255);
+				for (int y2= 0; y2 < zoomedArrowSize; y2++) {
+					// set opaque pixels for bottom half of the breadcrumb arrow
+					for (int x2= 0; x2 <= y2; x2++) {
+						imageData.setAlpha(fLTR ? x2 : zoomedArrowSize - x2 - 1, zoomedArrowSize * 2 - y2 - 1, 255);
+					}
+					// set transparent pixels for bottom half of the breadcrumbe arrow
+					for (int x2= y2+1; x2 < zoomedArrowSize; x2++) {
+						imageData.setAlpha(fLTR ? x2 : zoomedArrowSize - x2 - 1, zoomedArrowSize * 2 - y2 - 1, 0);
+					}
 				}
-			}
-
-			int offset= fLTR ? 0 : -1;
-			drawImage(imageData, (width / 2) - (ARROW_SIZE / 2) + offset, (height / 2) - ARROW_SIZE - 1);
-
-			image.dispose();
+				return imageData;
+			};
+			drawImage(imageProvider, (width / 2) - (ARROW_SIZE / 2), (height / 2) - ARROW_SIZE);
 		}
 
-		private int mirror(int x) {
-			if (fLTR)
-				return x;
-
-			return ARROW_SIZE - x - 1;
-		}
-
-		/*
-		 * @see org.eclipse.jface.resource.CompositeImageDescriptor#getSize()
-		 */
 		@Override
 		protected Point getSize() {
 			return new Point(10, 16);
@@ -174,7 +167,7 @@ class BreadcrumbItemDropDown {
 
 	private static final int DROP_DOWN_MIN_WIDTH= 250;
 	private static final int DROP_DOWN_MAX_WIDTH= 500;
-	
+
 	private static final int DROP_DOWN_DEFAULT_MIN_HEIGHT= 200;
 	private static final int DROP_DOWN_DEFAULT_MAX_HEIGHT= 300;
 
@@ -219,7 +212,7 @@ class BreadcrumbItemDropDown {
 			}
 		};
 
-		showDropDownMenuAction.setImageDescriptor(new AccessibelArrowImage(isLTR()));
+		showDropDownMenuAction.setImageDescriptor(new AccessibleArrowImage(isLTR()));
 		showDropDownMenuAction.setToolTipText(BreadcrumbMessages.BreadcrumbItemDropDown_showDropDownMenu_action_toolTip);
 		manager.add(showDropDownMenuAction);
 
@@ -233,6 +226,7 @@ class BreadcrumbItemDropDown {
 				}
 			});
 		}
+		fToolBar.setData("org.eclipse.e4.ui.css.id", "BreadcrumbItemDropDownToolBar"); //$NON-NLS-1$ //$NON-NLS-2$
 	}
 
 	/**
@@ -328,7 +322,7 @@ class BreadcrumbItemDropDown {
 		fDropDownViewer.setInput(input);
 
 		setShellBounds(fShell);
-		
+
 		fShell.addControlListener(new ControlAdapter() {
 			/*
 			 * @see org.eclipse.swt.events.ControlAdapter#controlResized(org.eclipse.swt.events.ControlEvent)
@@ -337,28 +331,25 @@ class BreadcrumbItemDropDown {
 			public void controlResized(ControlEvent e) {
 				if (isResizingProgrammatically)
 					return;
-				
+
 				Point size= fShell.getSize();
 				getDialogSettings().put(DIALOG_HEIGHT, size.y);
 			}
 		});
 
-		fDropDownViewer.addOpenListener(new IOpenListener() {
-			@Override
-			public void open(OpenEvent event) {
-				if (JavaPlugin.DEBUG_BREADCRUMB_ITEM_DROP_DOWN)
-					System.out.println("BreadcrumbItemDropDown.showMenu()$treeViewer>open"); //$NON-NLS-1$
+		fDropDownViewer.addOpenListener(event -> {
+			if (JavaPlugin.DEBUG_BREADCRUMB_ITEM_DROP_DOWN)
+				System.out.println("BreadcrumbItemDropDown.showMenu()$treeViewer>open"); //$NON-NLS-1$
 
-				ISelection selection= event.getSelection();
-				if (!(selection instanceof IStructuredSelection))
-					return;
+			ISelection selection= event.getSelection();
+			if (!(selection instanceof IStructuredSelection))
+				return;
 
-				Object element= ((IStructuredSelection) selection).getFirstElement();
-				if (element == null)
-					return;
+			Object element= ((IStructuredSelection) selection).getFirstElement();
+			if (element == null)
+				return;
 
-				openElement(element);
-			}
+			openElement(element);
 		});
 
 		tree.addMouseListener(new MouseListener() {
@@ -395,11 +386,11 @@ class BreadcrumbItemDropDown {
 			@Override
 			public void mouseMove(MouseEvent e) {
 				if (tree.equals(e.getSource())) {
-					Object o= tree.getItem(new Point(e.x, e.y));
+					TreeItem o= tree.getItem(new Point(e.x, e.y));
 					if ((o != null && !o.equals(fLastItem)) || (fLastItem != null && o == null)) {
 						boolean showHandPointer= false;
-						if (o instanceof TreeItem) {
-							Object itemData= ((TreeItem)o).getData();
+						if (o != null) {
+							Object itemData= o.getData();
 							if (itemData instanceof IJavaElement) {
 								int elementType= ((IJavaElement)itemData).getElementType();
 								if (elementType != IJavaElement.JAVA_PROJECT && elementType != IJavaElement.PACKAGE_FRAGMENT && elementType != IJavaElement.PACKAGE_FRAGMENT_ROOT) {
@@ -413,16 +404,16 @@ class BreadcrumbItemDropDown {
 						}
 						tree.setCursor(showHandPointer ? tree.getDisplay().getSystemCursor(SWT.CURSOR_HAND) : null);
 					}
-					if (o instanceof TreeItem) {
+					if (o != null) {
 						Rectangle clientArea = tree.getClientArea();
-						TreeItem currentItem= (TreeItem) o;
+						TreeItem currentItem= o;
 						if (!o.equals(fLastItem)) {
-							fLastItem= (TreeItem) o;
+							fLastItem= o;
 							tree.setSelection(new TreeItem[] { fLastItem });
 						} else if (e.y - clientArea.y < tree.getItemHeight() / 4) {
 							// Scroll up
 							if (currentItem.getParentItem() == null) {
-								int index= tree.indexOf((TreeItem) o);
+								int index= tree.indexOf(o);
 								if (index < 1)
 									return;
 
@@ -439,7 +430,7 @@ class BreadcrumbItemDropDown {
 						} else if (clientArea.y + clientArea.height - e.y < tree.getItemHeight() / 4) {
 							// Scroll down
 							if (currentItem.getParentItem() == null) {
-								int index= tree.indexOf((TreeItem) o);
+								int index= tree.indexOf(o);
 								if (index >= tree.getItemCount() - 1)
 									return;
 
@@ -454,7 +445,7 @@ class BreadcrumbItemDropDown {
 								}
 							}
 						}
-					} else if (o == null) {
+					} else {
 						fLastItem= null;
 					}
 				}
@@ -490,17 +481,14 @@ class BreadcrumbItemDropDown {
 			@Override
 			public void treeExpanded(TreeExpansionEvent event) {
 				tree.setRedraw(false);
-				fShell.getDisplay().asyncExec(new Runnable() {
-					@Override
-					public void run() {
-						if (fShell.isDisposed())
-							return;
+				fShell.getDisplay().asyncExec(() -> {
+					if (fShell.isDisposed())
+						return;
 
-						try {
-							resizeShell(fShell);
-						} finally {
-							tree.setRedraw(true);
-						}
+					try {
+						resizeShell(fShell);
+					} finally {
+						tree.setRedraw(true);
 					}
 				});
 			}
@@ -570,39 +558,36 @@ class BreadcrumbItemDropDown {
 	 * @param shell the shell to install the closer to
 	 */
 	private void installCloser(final Shell shell) {
-		final Listener focusListener= new Listener() {
-			@Override
-			public void handleEvent(Event event) {
-				Widget focusElement= event.widget;
-				boolean isFocusBreadcrumbTreeFocusWidget= focusElement == shell || focusElement instanceof Tree && ((Tree)focusElement).getShell() == shell;
-				boolean isFocusWidgetParentShell= focusElement instanceof Control && ((Control)focusElement).getShell().getParent() == shell;
+		final Listener focusListener= event -> {
+			Widget focusElement= event.widget;
+			boolean isFocusBreadcrumbTreeFocusWidget= focusElement == shell || focusElement instanceof Tree && ((Tree)focusElement).getShell() == shell;
+			boolean isFocusWidgetParentShell= focusElement instanceof Control && ((Control)focusElement).getShell().getParent() == shell;
 
-				switch (event.type) {
-					case SWT.FocusIn:
+			switch (event.type) {
+				case SWT.FocusIn:
+					if (JavaPlugin.DEBUG_BREADCRUMB_ITEM_DROP_DOWN)
+						System.out.println("focusIn - is breadcrumb tree: " + isFocusBreadcrumbTreeFocusWidget); //$NON-NLS-1$
+
+					if (!isFocusBreadcrumbTreeFocusWidget && !isFocusWidgetParentShell) {
 						if (JavaPlugin.DEBUG_BREADCRUMB_ITEM_DROP_DOWN)
-							System.out.println("focusIn - is breadcrumb tree: " + isFocusBreadcrumbTreeFocusWidget); //$NON-NLS-1$
+							System.out.println("==> closing shell since focus in other widget"); //$NON-NLS-1$
+						shell.close();
+					}
+					break;
 
-						if (!isFocusBreadcrumbTreeFocusWidget && !isFocusWidgetParentShell) {
-							if (JavaPlugin.DEBUG_BREADCRUMB_ITEM_DROP_DOWN)
-								System.out.println("==> closing shell since focus in other widget"); //$NON-NLS-1$
-							shell.close();
-						}
-						break;
+				case SWT.FocusOut:
+					if (JavaPlugin.DEBUG_BREADCRUMB_ITEM_DROP_DOWN)
+						System.out.println("focusOut - is breadcrumb tree: " + isFocusBreadcrumbTreeFocusWidget); //$NON-NLS-1$
 
-					case SWT.FocusOut:
+					if (event.display.getActiveShell() == null) {
 						if (JavaPlugin.DEBUG_BREADCRUMB_ITEM_DROP_DOWN)
-							System.out.println("focusOut - is breadcrumb tree: " + isFocusBreadcrumbTreeFocusWidget); //$NON-NLS-1$
+							System.out.println("==> closing shell since event.display.getActiveShell() == null"); //$NON-NLS-1$
+						shell.close();
+					}
+					break;
 
-						if (event.display.getActiveShell() == null) {
-							if (JavaPlugin.DEBUG_BREADCRUMB_ITEM_DROP_DOWN)
-								System.out.println("==> closing shell since event.display.getActiveShell() == null"); //$NON-NLS-1$
-							shell.close();
-						}
-						break;
-
-					default:
-						Assert.isTrue(false);
-				}
+				default:
+					Assert.isTrue(false);
 			}
 		};
 
@@ -623,18 +608,15 @@ class BreadcrumbItemDropDown {
 		};
 		fToolBar.getShell().addControlListener(controlListener);
 
-		shell.addDisposeListener(new DisposeListener() {
-			@Override
-			public void widgetDisposed(DisposeEvent e) {
-				if (JavaPlugin.DEBUG_BREADCRUMB_ITEM_DROP_DOWN)
-					System.out.println("==> shell disposed"); //$NON-NLS-1$
+		shell.addDisposeListener(e -> {
+			if (JavaPlugin.DEBUG_BREADCRUMB_ITEM_DROP_DOWN)
+				System.out.println("==> shell disposed"); //$NON-NLS-1$
 
-				display.removeFilter(SWT.FocusIn, focusListener);
-				display.removeFilter(SWT.FocusOut, focusListener);
+			display.removeFilter(SWT.FocusIn, focusListener);
+			display.removeFilter(SWT.FocusOut, focusListener);
 
-				if (!fToolBar.isDisposed()) {
-					fToolBar.getShell().removeControlListener(controlListener);
-				}
+			if (!fToolBar.isDisposed()) {
+				fToolBar.getShell().removeControlListener(controlListener);
 			}
 		});
 		shell.addShellListener(new ShellListener() {
@@ -675,7 +657,7 @@ class BreadcrumbItemDropDown {
 			settings= javaSettings.addNewSection(DIALOG_SETTINGS);
 		return settings;
 	}
-	
+
 	private int getMaxHeight() {
 		try {
 			return getDialogSettings().getInt(DIALOG_HEIGHT);
@@ -683,7 +665,7 @@ class BreadcrumbItemDropDown {
 			return DROP_DOWN_DEFAULT_MAX_HEIGHT;
 		}
 	}
-	
+
 	/**
 	 * Calculates a useful size for the given shell.
 	 *
@@ -712,7 +694,7 @@ class BreadcrumbItemDropDown {
 		Point pt= new Point(x, rect.y + rect.height);
 		pt= fParentComposite.toDisplay(pt);
 
-		Rectangle monitor= getClosestMonitor(shell.getDisplay(), pt).getClientArea();
+		Rectangle monitor= Util.getClosestMonitor(shell.getDisplay(), pt).getClientArea();
 		int overlap= (pt.x + width) - (monitor.x + monitor.width);
 		if (overlap > 0)
 			pt.x-= overlap;
@@ -721,41 +703,6 @@ class BreadcrumbItemDropDown {
 
 		shell.setLocation(pt);
 		shell.setSize(width, height);
-	}
-
-	/**
-	 * Returns the monitor whose client area contains the given point. If no monitor contains the
-	 * point, returns the monitor that is closest to the point.
-	 * <p>
-	 * Copied from <code>org.eclipse.jface.window.Window.getClosestMonitor(Display, Point)</code>
-	 * </p>
-	 *
-	 * @param display the display showing the monitors
-	 * @param point point to find (display coordinates)
-	 * @return the monitor closest to the given point
-	 */
-	private static Monitor getClosestMonitor(Display display, Point point) {
-		int closest= Integer.MAX_VALUE;
-
-		Monitor[] monitors= display.getMonitors();
-		Monitor result= monitors[0];
-
-		for (int i= 0; i < monitors.length; i++) {
-			Monitor current= monitors[i];
-
-			Rectangle clientArea= current.getClientArea();
-
-			if (clientArea.contains(point))
-				return current;
-
-			int distance= Geometry.distanceSquared(Geometry.centerPoint(clientArea), point);
-			if (distance < closest) {
-				closest= distance;
-				result= current;
-			}
-		}
-
-		return result;
 	}
 
 	/**
@@ -770,7 +717,7 @@ class BreadcrumbItemDropDown {
 		int currentHeight= size.y;
 
 		int maxHeight= getMaxHeight();
-		
+
 		if (currentHeight >= maxHeight && currentWidth >= DROP_DOWN_MAX_WIDTH)
 			return;
 

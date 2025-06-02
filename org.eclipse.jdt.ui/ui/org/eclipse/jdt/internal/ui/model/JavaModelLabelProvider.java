@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2005, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -91,7 +94,7 @@ public final class JavaModelLabelProvider extends AppearanceAwareLabelProvider {
 			final IFolder folder= (IFolder) element;
 			if (!isInJavaProject(folder))
 				return null;
-			if (folder.getName().equals(NAME_SETTINGS_FOLDER)) {
+			if (NAME_SETTINGS_FOLDER.equals(folder.getName())) {
 				if (fSettingsImage == null || fSettingsImage.isDisposed())
 					fSettingsImage= JavaPluginImages.DESC_OBJS_PROJECT_SETTINGS.createImage();
 				return decorateImage(fSettingsImage, element);
@@ -99,10 +102,10 @@ public final class JavaModelLabelProvider extends AppearanceAwareLabelProvider {
 		}
 		Image image= super.getImage(element);
 		if (image == null) {
-			if (element instanceof RefactoringHistory)
+			if (element instanceof RefactoringHistory
+					|| element instanceof RefactoringDescriptorProxy) {
 				image= fHistoryLabelProvider.getImage(element);
-			else if (element instanceof RefactoringDescriptorProxy)
-				image= fHistoryLabelProvider.getImage(element);
+			}
 			return decorateImage(image, element);
 		}
 		return image;
@@ -114,7 +117,7 @@ public final class JavaModelLabelProvider extends AppearanceAwareLabelProvider {
 			final IFolder folder= (IFolder) element;
 			if (!isInJavaProject(folder))
 				return null;
-			if (folder.getName().equals(NAME_SETTINGS_FOLDER))
+			if (NAME_SETTINGS_FOLDER.equals(folder.getName()))
 				return decorateText(fPreferencesLabel, element);
 		}
 		String text= super.getText(element);
@@ -130,14 +133,14 @@ public final class JavaModelLabelProvider extends AppearanceAwareLabelProvider {
 
 	/**
 	 * Tells whether the folder's project is a Java project.
-	 * 
+	 *
 	 * @param folder the folder
 	 * @return <code>true</code> if the folder is in a Java project
 	 * @since 3.6
 	 */
 	private static boolean isInJavaProject(IFolder folder) {
 		try {
-			return folder.getProject().getNature(JavaCore.NATURE_ID) != null;
+			return folder.getProject().hasNature(JavaCore.NATURE_ID);
 		} catch (CoreException e) {
 			return false;
 		}

@@ -1,24 +1,27 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.text.tests;
 
-import junit.framework.TestCase;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import com.ibm.icu.text.BreakIterator;
+import java.text.BreakIterator;
 
 
 /**
  * @since 3.0
  */
-public class BreakIteratorTest extends TestCase {
+public class BreakIteratorTest {
 
 	protected BreakIterator fBreakIterator;
 
@@ -30,15 +33,14 @@ public class BreakIteratorTest extends TestCase {
 		fBreakIterator.setText(ci.toString());
 
 		// test next()
-		for (int i = 0; i < positions.length; i++) {
+		for (int position : positions) {
 			int pos= fBreakIterator.next();
-			assertEquals(positions[i], pos);
+			assertEquals(position, pos);
 		}
 
 		// test following()
 		int idx= 0;
-		for (int i = 0; i < positions.length; i++) {
-			int position= positions[i];
+		for (int position : positions) {
 			while (idx < position) {
 				if (!illegalPos(ci, idx))
 					assertEquals(position, fBreakIterator.following(idx));

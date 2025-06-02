@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2023 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -58,6 +61,13 @@ import org.eclipse.jdt.internal.ui.util.StringMatcher;
 
 
 class NLSSearchResultRequestor extends SearchRequestor {
+
+	/**
+	 * Warning-free alias for <code>ITerminalSymbols.TokenNameIdentifier</code>.
+	 */
+	@SuppressWarnings("deprecation")
+	protected static final int InternalTokenNameIdentifier= ITerminalSymbols.TokenNameIdentifier;
+
 	/*
 	 * Matches are added to fResult. Element (group key) is IJavaElement or FileEntry.
 	 */
@@ -69,11 +79,12 @@ class NLSSearchResultRequestor extends SearchRequestor {
 	 * @see #findKey(Position, IJavaElement)
 	 * @since 3.6
 	 */
-	private static final String NO_KEY= new String();
+	private static final String NO_KEY= ""; //$NON-NLS-1$
 
 	private NLSSearchResult fResult;
 	private IFile fPropertiesFile;
 	private Properties fProperties;
+	private Properties fSpecifiedAsUsedProperties;
 	private HashSet<String> fUsedPropertyNames;
 
 	public NLSSearchResultRequestor(IFile propertiesFile, NLSSearchResult result) {
@@ -126,7 +137,7 @@ class NLSSearchResultRequestor extends SearchRequestor {
 		if (javaElement instanceof ISourceReference) {
 			String source= ((ISourceReference) javaElement).getSource();
 			if (source != null) {
-				if (source.indexOf("NLS.initializeMessages") != -1) //$NON-NLS-1$
+				if (source.contains("NLS.initializeMessages")) //$NON-NLS-1$
 					return;
 			}
 		}
@@ -155,7 +166,7 @@ class NLSSearchResultRequestor extends SearchRequestor {
 
 		for (Enumeration<?> enumeration= fProperties.propertyNames(); enumeration.hasMoreElements();) {
 			String propertyName= (String) enumeration.nextElement();
-			if (!fUsedPropertyNames.contains(propertyName)) {
+			if (!fUsedPropertyNames.contains(propertyName) && !fSpecifiedAsUsedProperties.containsKey(propertyName)) {
 				addMatch(groupElement, propertyName);
 				hasUnused= true;
 			}
@@ -198,7 +209,7 @@ class NLSSearchResultRequestor extends SearchRequestor {
 	 * @return <code>true</code> if the key is defined, <code>false</code> otherwise
 	 */
 	private boolean isKeyDefined(String key) {
-		if (key == NO_KEY)
+		if (NO_KEY.equals(key))
 			return false;
 
 		fUsedPropertyNames.add(key);
@@ -216,11 +227,15 @@ class NLSSearchResultRequestor extends SearchRequestor {
 		return fUsedPropertyNames.contains(key);
 	}
 
+	public boolean isSpecifiedAsUsed(String key) {
+		return fSpecifiedAsUsedProperties.containsKey(key);
+	}
+
 	/**
 	 * Finds the key defined by the given match. The assumption is that the key is the only argument
 	 * and it is a string literal i.e. quoted ("...") or a string constant i.e. 'static final
 	 * String' defined in the same class.
-	 * 
+	 *
 	 * @param keyPositionResult reference parameter: will be filled with the position of the found
 	 *            key
 	 * @param enclosingElement enclosing java element
@@ -253,7 +268,7 @@ class NLSSearchResultRequestor extends SearchRequestor {
 			if (scanner.getNextToken() != ITerminalSymbols.TokenNameDOT)
 				return null;
 
-			if (scanner.getNextToken() != ITerminalSymbols.TokenNameIdentifier)
+			if (scanner.getNextToken() != InternalTokenNameIdentifier) // assuming that unit is not module-info.java
 				return null;
 
 			String src= new String(scanner.getCurrentTokenSource());
@@ -264,14 +279,14 @@ class NLSSearchResultRequestor extends SearchRequestor {
 				// Old school
 				// next must be key string. Ignore methods which do not take a single String parameter (Bug 295040).
 				int nextToken= scanner.getNextToken();
-				if (nextToken != ITerminalSymbols.TokenNameStringLiteral && nextToken != ITerminalSymbols.TokenNameIdentifier)
+				if (nextToken != ITerminalSymbols.TokenNameStringLiteral && nextToken != InternalTokenNameIdentifier)
 					return null;
 
 				tokenStart= scanner.getCurrentTokenStartPosition();
 				tokenEnd= scanner.getCurrentTokenEndPosition();
 				int token;
 				while ((token= scanner.getNextToken()) == ITerminalSymbols.TokenNameDOT) {
-					if ((nextToken= scanner.getNextToken()) != ITerminalSymbols.TokenNameIdentifier) {
+					if ((nextToken= scanner.getNextToken()) != InternalTokenNameIdentifier) {
 							return null;
 					}
 					tokenStart= scanner.getCurrentTokenStartPosition();
@@ -279,22 +294,22 @@ class NLSSearchResultRequestor extends SearchRequestor {
 				}
 				if (token != ITerminalSymbols.TokenNameRPAREN)
 					return null;
-				
+
 				if (nextToken == ITerminalSymbols.TokenNameStringLiteral) {
 					keyPositionResult.setOffset(tokenStart + 1);
 					keyPositionResult.setLength(tokenEnd - tokenStart - 1);
 					return source.substring(tokenStart + 1, tokenEnd);
-				} else if (nextToken == ITerminalSymbols.TokenNameIdentifier) {
+				} else if (nextToken == InternalTokenNameIdentifier) {
 					keyPositionResult.setOffset(tokenStart);
 					keyPositionResult.setLength(tokenEnd - tokenStart + 1);
 					IType parentClass= (IType)enclosingElement.getAncestor(IJavaElement.TYPE);
-					IField[] fields= parentClass.getFields();
 					String identifier= source.substring(tokenStart, tokenEnd + 1);
-					for (int i= 0; i < fields.length; i++) {
-						if (fields[i].getElementName().equals(identifier)) {
-							if (!Signature.getSignatureSimpleName(fields[i].getTypeSignature()).equals("String")) //$NON-NLS-1$
+					for (IField field : parentClass.getFields()) {
+						if (field.getElementName().equals(identifier)) {
+							if (!"String".equals(Signature.getSignatureSimpleName(field.getTypeSignature()))) { //$NON-NLS-1$
 								return null;
-							Object obj= fields[i].getConstant();
+							}
+							Object obj= field.getConstant();
 							return obj instanceof String ? ((String)obj).substring(1, ((String)obj).length() - 1) : NO_KEY;
 						}
 					}
@@ -325,33 +340,14 @@ class NLSSearchResultRequestor extends SearchRequestor {
 	 */
 	private int findPropertyNameStartPosition(String propertyName) {
 		// Fix for http://dev.eclipse.org/bugs/show_bug.cgi?id=19319
-		InputStream stream= null;
-		LineReader lineReader= null;
 		String encoding;
 		try {
 			encoding= fPropertiesFile.getCharset();
 		} catch (CoreException e1) {
 			encoding= "ISO-8859-1";  //$NON-NLS-1$
 		}
-		try {
-			stream= createInputStream(fPropertiesFile);
-			lineReader= new LineReader(stream, encoding);
-		} catch (CoreException cex) {
-			// failed to get input stream
-			JavaPlugin.log(cex);
-			return -1;
-		} catch (IOException e) {
-			if (stream != null) {
-				try {
-					stream.close();
-				} catch (IOException ce) {
-					JavaPlugin.log(ce);
-				}
-			}
-			return -1;
-		}
-		int start= 0;
-		try {
+		try (InputStream stream= createInputStream(fPropertiesFile); LineReader lineReader= new LineReader(stream, encoding)) {
+			int start= 0;
 			StringBuffer buf= new StringBuffer(80);
 			int eols= lineReader.readLine(buf);
 			int keyLength= propertyName.length();
@@ -361,54 +357,55 @@ class NLSSearchResultRequestor extends SearchRequestor {
 				int charPos= i + keyLength;
 				char terminatorChar= 0;
 				boolean hasNoValue= (charPos >= line.length());
-				if (i > -1 && !hasNoValue)
+				if (i > -1 && !hasNoValue) {
 					terminatorChar= line.charAt(charPos);
+				}
 				if (line.trim().startsWith(propertyName) &&
 						(hasNoValue || Character.isWhitespace(terminatorChar) || terminatorChar == '=')) {
-					start += line.indexOf(propertyName);
+					start+= line.indexOf(propertyName);
 					eols= -17; // found key
 				} else {
-					start += line.length() + eols;
+					start+= line.length() + eols;
 					buf.setLength(0);
 					eols= lineReader.readLine(buf);
 				}
 			}
-			if (eols != -17)
+			if (eols != -17) {
 				start= -1; //key not found in file. See bug 63794. This can happen if the key contains escaped characters.
-		} catch (IOException ex) {
+			}
+			return start;
+		} catch (CoreException | IOException ex) {
 			JavaPlugin.log(ex);
 			return -1;
-		} finally {
-			try {
-				lineReader.close();
-			} catch (IOException ex) {
-				JavaPlugin.log(ex);
-			}
 		}
-		return start;
 	}
 
 	private void loadProperties() {
 		Set<Object> duplicateKeys= new HashSet<>();
 		fProperties= new Properties(duplicateKeys);
-		InputStream stream;
-		try {
-			stream= new BufferedInputStream(createInputStream(fPropertiesFile));
-		} catch (CoreException ex) {
-			fProperties= new Properties();
-			return;
-		}
-		try {
+		Set<Object> duplicateKeys2= new HashSet<>();
+		fSpecifiedAsUsedProperties= new Properties(duplicateKeys2);
+		try (InputStream stream= new BufferedInputStream(createInputStream(fPropertiesFile))) {
 			fProperties.load(stream);
-		} catch (IOException ex) {
+		} catch (CoreException | IOException ex) {
 			fProperties= new Properties();
 			return;
 		} finally {
-			try {
-				stream.close();
-			} catch (IOException ex) {
-			}
 			reportDuplicateKeys(duplicateKeys);
+		}
+		if (!"properties".equalsIgnoreCase(fPropertiesFile.getFileExtension())) { //$NON-NLS-1$
+			return;
+		}
+		String propertyFileName= fPropertiesFile.getName();
+		String ignorePropertyFileName=
+				propertyFileName.substring(0, propertyFileName.length() - ".properties".length()).concat(NLSSearchQuery.NLS_USED_PROPERTIES_EXT); //$NON-NLS-1$
+		IFile ignoredPropertiesFile= (IFile) fPropertiesFile.getParent().findMember(ignorePropertyFileName);
+		if (ignoredPropertiesFile != null) {
+			try (InputStream stream= new BufferedInputStream(createInputStream(ignoredPropertiesFile))) {
+				fSpecifiedAsUsedProperties.load(stream);
+			} catch (CoreException | IOException ex) {
+				fSpecifiedAsUsedProperties= new Properties();
+			}
 		}
 	}
 
@@ -425,7 +422,7 @@ class NLSSearchResultRequestor extends SearchRequestor {
 	}
 
 	private void reportDuplicateKeys(Set<Object> duplicateKeys) {
-		if (duplicateKeys.size() == 0)
+		if (duplicateKeys.isEmpty())
 			return;
 
 		FileEntry groupElement= new FileEntry(fPropertiesFile, NLSSearchMessages.NLSSearchResultCollector_duplicateKeys);

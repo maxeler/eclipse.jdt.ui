@@ -1,19 +1,27 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.text.tests;
 
-import junit.extensions.TestSetup;
-import junit.framework.Test;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+
+import org.junit.jupiter.api.extension.AfterEachCallback;
+import org.junit.jupiter.api.extension.BeforeEachCallback;
+import org.junit.jupiter.api.extension.ExtensionContext;
 
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
+
+import org.eclipse.core.runtime.CoreException;
 
 import org.eclipse.jdt.core.IJavaProject;
 
@@ -28,7 +36,7 @@ import org.eclipse.jdt.core.IJavaProject;
  *
  * @since 3.1
  */
-public class JUnitProjectTestSetup extends TestSetup {
+public class JUnitProjectTestSetup implements BeforeEachCallback, AfterEachCallback {
 
 	private static IJavaProject fgProject;
 
@@ -37,28 +45,20 @@ public class JUnitProjectTestSetup extends TestSetup {
 		return fgProject;
 	}
 
-	public JUnitProjectTestSetup(Test test) {
-		super(test);
-	}
-
-	/*
-	 * @see junit.framework.TestCase#setUp()
-	 * @since 3.1
-	 */
 	@Override
-	protected void setUp() throws Exception {
+	public void beforeEach(ExtensionContext context) throws Exception {
 		String projectName= "JUnit_" + System.currentTimeMillis();
 		fgProject= JavaProjectHelper.createJavaProjectWithJUnitSource(projectName, "src", "bin");
 	}
 
-	/*
-	 * @see junit.framework.TestCase#tearDown()
-	 * @since 3.1
-	 */
 	@Override
-	protected void tearDown() throws Exception {
+	public void afterEach(ExtensionContext context) {
 		if (fgProject != null) {
-			JavaProjectHelper.delete(fgProject);
+			try {
+				JavaProjectHelper.delete(fgProject);
+			} catch (CoreException e) {
+				e.printStackTrace();
+			}
 			fgProject= null;
 		}
 	}

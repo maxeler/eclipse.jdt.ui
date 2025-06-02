@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2014 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -20,6 +23,7 @@ import org.eclipse.core.runtime.IPath;
 import org.eclipse.core.resources.IFile;
 import org.eclipse.core.resources.IProject;
 
+import org.eclipse.jface.preference.IPreferenceStore;
 import org.eclipse.jface.resource.ImageDescriptor;
 
 import org.eclipse.ui.ISharedImages;
@@ -42,6 +46,7 @@ import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 import org.eclipse.jdt.internal.corext.util.JdtFlags;
 
 import org.eclipse.jdt.ui.JavaElementImageDescriptor;
+import org.eclipse.jdt.ui.PreferenceConstants;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.JavaPluginImages;
@@ -75,15 +80,19 @@ public class JavaElementImageProvider {
 	private static ImageDescriptor DESC_OBJ_PROJECT_CLOSED;
 	private static ImageDescriptor DESC_OBJ_PROJECT;
 	{
-		ISharedImages images= JavaPlugin.getDefault().getWorkbench().getSharedImages();
+		ISharedImages images= ISharedImages.get();
 		DESC_OBJ_PROJECT_CLOSED= images.getImageDescriptor(IDE.SharedImages.IMG_OBJ_PROJECT_CLOSED);
 		DESC_OBJ_PROJECT= 		 images.getImageDescriptor(IDE.SharedImages.IMG_OBJ_PROJECT);
 	}
 
 	private ImageDescriptorRegistry fRegistry;
 
+	private boolean fDecorateTestCodeContainerIcons;
+
 	public JavaElementImageProvider() {
 		fRegistry= null; // lazy initialization
+		IPreferenceStore store= PreferenceConstants.getPreferenceStore();
+		fDecorateTestCodeContainerIcons= store.getBoolean(PreferenceConstants.DECORATE_TEST_CODE_CONTAINER_ICONS);
 	}
 
 	/**
@@ -230,7 +239,6 @@ public class JavaElementImageProvider {
 
 				case IJavaElement.TYPE: {
 					IType type= (IType) element;
-
 					IType declType= type.getDeclaringType();
 					boolean isInner= declType != null;
 					boolean isInInterfaceOrAnnotation= isInner && JavaModelUtil.isInterfaceOrAnnotation(declType);
@@ -240,30 +248,52 @@ public class JavaElementImageProvider {
 				case IJavaElement.PACKAGE_FRAGMENT_ROOT: {
 					IPackageFragmentRoot root= (IPackageFragmentRoot) element;
 					IPath attach= root.getSourceAttachmentPath();
+					boolean isTest= fDecorateTestCodeContainerIcons && root.getResolvedClasspathEntry().isTest();
 					if (root.getKind() == IPackageFragmentRoot.K_BINARY) {
 						if (root.isArchive()) {
 							if (root.isExternal()) {
 								if (attach == null) {
-									return JavaPluginImages.DESC_OBJS_EXTJAR;
+									if(isTest)
+										return JavaPluginImages.DESC_OBJS_EXTJAR_TEST;
+									else
+										return JavaPluginImages.DESC_OBJS_EXTJAR;
 								} else {
-									return JavaPluginImages.DESC_OBJS_EXTJAR_WSRC;
+									if(isTest)
+										return JavaPluginImages.DESC_OBJS_EXTJAR_WSRC_TEST;
+									else
+										return JavaPluginImages.DESC_OBJS_EXTJAR_WSRC;
 								}
 							} else {
 								if (attach == null) {
-									return JavaPluginImages.DESC_OBJS_JAR;
+									if(isTest)
+										return JavaPluginImages.DESC_OBJS_JAR_TEST;
+									else
+										return JavaPluginImages.DESC_OBJS_JAR;
 								} else {
-									return JavaPluginImages.DESC_OBJS_JAR_WSRC;
+									if(isTest)
+										return JavaPluginImages.DESC_OBJS_JAR_WSRC_TEST;
+									else
+										return JavaPluginImages.DESC_OBJS_JAR_WSRC;
 								}
 							}
 						} else {
 							if (attach == null) {
-								return JavaPluginImages.DESC_OBJS_CLASSFOLDER;
+								if(isTest)
+									return JavaPluginImages.DESC_OBJS_CLASSFOLDER_TEST;
+								else
+									return JavaPluginImages.DESC_OBJS_CLASSFOLDER;
 							} else {
-								return JavaPluginImages.DESC_OBJS_CLASSFOLDER_WSRC;
+								if(isTest)
+									return JavaPluginImages.DESC_OBJS_CLASSFOLDER_WSRC_TEST;
+								else
+									return JavaPluginImages.DESC_OBJS_CLASSFOLDER_WSRC;
 							}
 						}
 					} else {
-						return JavaPluginImages.DESC_OBJS_PACKFRAG_ROOT;
+						if(isTest)
+							return JavaPluginImages.DESC_OBJS_PACKFRAG_ROOT_TESTSOURCES;
+						else
+							return JavaPluginImages.DESC_OBJS_PACKFRAG_ROOT;
 					}
 				}
 
@@ -308,6 +338,9 @@ public class JavaElementImageProvider {
 
 				case IJavaElement.ANNOTATION:
 					return JavaPluginImages.DESC_OBJS_ANNOTATION;
+
+				case IJavaElement.JAVA_MODULE:
+					return JavaPluginImages.DESC_OBJS_MODULE;
 
 				default:
 					// ignore. Must be a new, yet unknown Java element
@@ -369,6 +402,14 @@ public class JavaElementImageProvider {
 					if (JdtFlags.isStatic(member))
 						flags|= JavaElementImageDescriptor.STATIC;
 
+					if (isInterfaceOrClassType(member)) {
+						if (Flags.isSealed(modifiers)) {
+							flags|= JavaElementImageDescriptor.SEALED;
+						}
+						if (Flags.isNonSealed(modifiers)) {
+							flags|= JavaElementImageDescriptor.NON_SEALED;
+						}
+					}
 					if (Flags.isDeprecated(modifiers))
 						flags|= JavaElementImageDescriptor.DEPRECATED;
 
@@ -417,6 +458,17 @@ public class JavaElementImageProvider {
 		return true;
 	}
 
+	private static boolean isInterfaceOrClassType(IMember element) throws JavaModelException {
+		//check if the type is interface or class
+		boolean val= false;
+		if (element instanceof IType) {
+			IType type= (IType) element;
+			if (type.isInterface() || type.isClass()) {
+				val= true;
+			}
+		}
+		return val;
+	}
 	private static boolean isInterfaceOrAnnotationField(IMember element) throws JavaModelException {
 		// always show the final symbol on interface fields
 		if (element.getElementType() == IJavaElement.FIELD) {
@@ -433,12 +485,14 @@ public class JavaElementImageProvider {
 	}
 
 	public static ImageDescriptor getMethodImageDescriptor(boolean isInInterfaceOrAnnotation, int flags) {
-		if (Flags.isPublic(flags) || isInInterfaceOrAnnotation)
+		if (Flags.isPublic(flags))
 			return JavaPluginImages.DESC_MISC_PUBLIC;
 		if (Flags.isProtected(flags))
 			return JavaPluginImages.DESC_MISC_PROTECTED;
 		if (Flags.isPrivate(flags))
 			return JavaPluginImages.DESC_MISC_PRIVATE;
+		if (isInInterfaceOrAnnotation)
+			return JavaPluginImages.DESC_MISC_PUBLIC;
 
 		return JavaPluginImages.DESC_MISC_DEFAULT;
 	}
@@ -479,6 +533,14 @@ public class JavaElementImageProvider {
 				return getInnerInterfaceImageDescriptor(isInInterfaceOrAnnotation, flags);
 			}
 			return getInterfaceImageDescriptor(flags);
+		} else if (Flags.isRecord(flags)) {
+			if (useLightIcons) {
+				return JavaPluginImages.DESC_OBJS_RECORD_ALT;
+			}
+			if (isInner) {
+				return getInnerRecordImageDescriptor(isInInterfaceOrAnnotation, flags);
+			}
+			return getRecordImageDescriptor(flags);
 		} else {
 			if (useLightIcons) {
 				return JavaPluginImages.DESC_OBJS_CLASSALT;
@@ -539,6 +601,13 @@ public class JavaElementImageProvider {
 			return JavaPluginImages.DESC_OBJS_ANNOTATION_DEFAULT;
 	}
 
+	private static ImageDescriptor getRecordImageDescriptor(int flags) {
+		if (Flags.isPublic(flags) || Flags.isProtected(flags) || Flags.isPrivate(flags))
+			return JavaPluginImages.DESC_OBJS_RECORD;
+		else
+			return JavaPluginImages.DESC_OBJS_RECORD_DEFAULT;
+	}
+
 	private static ImageDescriptor getInnerAnnotationImageDescriptor(boolean isInInterfaceOrAnnotation, int flags) {
 		if (Flags.isPublic(flags) || isInInterfaceOrAnnotation)
 			return JavaPluginImages.DESC_OBJS_ANNOTATION;
@@ -548,6 +617,17 @@ public class JavaElementImageProvider {
 			return JavaPluginImages.DESC_OBJS_ANNOTATION_PROTECTED;
 		else
 			return JavaPluginImages.DESC_OBJS_ANNOTATION_DEFAULT;
+	}
+
+	private static ImageDescriptor getInnerRecordImageDescriptor(boolean isInInterfaceOrAnnotation, int flags) {
+		if (Flags.isPublic(flags) || isInInterfaceOrAnnotation)
+			return JavaPluginImages.DESC_OBJS_RECORD;
+		else if (Flags.isPrivate(flags))
+			return JavaPluginImages.DESC_OBJS_RECORD_PRIVATE;
+		else if (Flags.isProtected(flags))
+			return JavaPluginImages.DESC_OBJS_RECORD_PROTECTED;
+		else
+			return JavaPluginImages.DESC_OBJS_RECORD_DEFAULT;
 	}
 
 	private static ImageDescriptor getInterfaceImageDescriptor(int flags) {

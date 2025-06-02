@@ -1,22 +1,20 @@
 /*******************************************************************************
  * Copyright (c) 2005, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.text.tests.performance;
 
-import java.io.IOException;
-import java.io.InputStreamReader;
 import java.util.Arrays;
 import java.util.Random;
-
-import junit.framework.Test;
-import junit.framework.TestSuite;
 
 import org.eclipse.test.performance.PerformanceMeter;
 
@@ -24,6 +22,8 @@ import org.eclipse.jface.text.BadLocationException;
 import org.eclipse.jface.text.DefaultLineTracker;
 import org.eclipse.jface.text.ILineTracker;
 
+import junit.framework.Test;
+import junit.framework.TestSuite;
 
 /**
  *
@@ -35,15 +35,9 @@ public class LineTrackerPerformanceTest extends TextPerformanceTestCase {
 	protected static final String FAUST500;
 
 	static {
-		String faust;
-		try {
-			faust= FileTool.read(new InputStreamReader(AbstractDocumentLineDifferTest.class.getResourceAsStream("faust1.txt"))).toString();
-		} catch (IOException x) {
-			faust= "";
-			x.printStackTrace();
-		}
-		FAUST1= faust;
-		FAUST500= faust.substring(0, 500);
+		FAUST1 = AbstractDocumentLineDifferTest.getFaust();
+
+		FAUST500= FAUST1.substring(0, 500);
 	}
 
 
@@ -148,9 +142,9 @@ public class LineTrackerPerformanceTest extends TextPerformanceTestCase {
 
 		meter.start();
 		for (int times= 0; times < 300; times++) {
-			for (int i= 0; i < indices.length; i++) {
-				fLineTracker.replace(indices[i], 100, null);
-				fLineTracker.replace(indices[i], 0, replace);
+			for (int index : indices) {
+				fLineTracker.replace(index, 100, null);
+				fLineTracker.replace(index, 0, replace);
 			}
 		}
 		meter.stop();

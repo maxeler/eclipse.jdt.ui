@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2008, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -70,22 +73,30 @@ public class ImagesOnFileSystemRegistry {
 
 	private void delete(File file) {
 		if (file.isDirectory()) {
-			File[] listFiles= file.listFiles();
-			for (int i= 0; i < listFiles.length; i++) {
-				delete(listFiles[i]);
+			for (File f : file.listFiles()) {
+				delete(f);
 			}
 		}
 		file.delete();
 	}
 
 	public URL getImageURL(IJavaElement element) {
+		return getImageURL(element,100);
+	}
+
+	public URL getImageURL(IJavaElement element, int zoom) {
 		ImageDescriptor descriptor= fImageProvider.getJavaImageDescriptor(element, JavaElementImageProvider.OVERLAY_ICONS | JavaElementImageProvider.SMALL_ICONS);
 		if (descriptor == null)
 			return null;
-		return getImageURL(descriptor);
+		return getImageURL(descriptor, zoom);
 	}
 
+
 	public URL getImageURL(ImageDescriptor descriptor) {
+		return getImageURL(descriptor,100);
+	}
+
+	public URL getImageURL(ImageDescriptor descriptor, int zoom) {
 		if (fTempDir == null)
 			return null;
 
@@ -94,7 +105,7 @@ public class ImagesOnFileSystemRegistry {
 			return url;
 
 		File imageFile= getNewFile();
-		ImageData imageData= descriptor.getImageData();
+		ImageData imageData= descriptor.getImageData(zoom);
 		if (imageData == null) {
 			return null;
 		}

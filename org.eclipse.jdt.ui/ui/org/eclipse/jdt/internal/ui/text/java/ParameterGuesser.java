@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -14,7 +17,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 
@@ -36,8 +38,6 @@ import org.eclipse.jdt.core.JavaModelException;
 import org.eclipse.jdt.core.Signature;
 import org.eclipse.jdt.core.dom.PrimitiveType;
 import org.eclipse.jdt.core.dom.PrimitiveType.Code;
-
-import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 
 import org.eclipse.jdt.ui.JavaElementImageDescriptor;
 
@@ -95,7 +95,7 @@ public class ParameterGuesser {
 		@Override
 		public String toString() {
 
-			StringBuffer buffer= new StringBuffer();
+			StringBuilder buffer= new StringBuilder();
 			buffer.append(qualifiedTypeName);
 			buffer.append(' ');
 			buffer.append(name);
@@ -114,7 +114,7 @@ public class ParameterGuesser {
 
 	/**
 	 * Creates a parameter guesser
-	 * 
+	 *
 	 * @param enclosingElement the enclosing Java element
 	 */
 	public ParameterGuesser(IJavaElement enclosingElement) {
@@ -140,7 +140,7 @@ public class ParameterGuesser {
 		}
 
 		// add 'this'
-		if (currentType != null && !(fEnclosingElement instanceof IMethod && Flags.isStatic(((IMethod) fEnclosingElement).getFlags()))) {
+		if (currentType != null && (!(fEnclosingElement instanceof IMethod) || !Flags.isStatic(((IMethod) fEnclosingElement).getFlags()))) {
 			String fullyQualifiedName= currentType.getFullyQualifiedName('.');
 			if (fullyQualifiedName.equals(expectedType)) {
 				ImageDescriptor desc= new JavaElementImageDescriptor(JavaPluginImages.DESC_FIELD_PUBLIC, JavaElementImageDescriptor.FINAL | JavaElementImageDescriptor.STATIC, JavaElementImageProvider.SMALL_SIZE);
@@ -238,7 +238,7 @@ public class ParameterGuesser {
 		if (code != null) {
 			return code;
 		}
-		if (fEnclosingElement != null && JavaModelUtil.is50OrHigher(fEnclosingElement.getJavaProject())) {
+		if (fEnclosingElement != null) {
 			if (code == PrimitiveType.SHORT) {
 				if ("java.lang.Short".equals(type)) { //$NON-NLS-1$
 					return code;
@@ -284,7 +284,7 @@ public class ParameterGuesser {
 
 	/**
 	 * Returns the matches for the type and name argument, ordered by match quality.
-	 * 
+	 *
 	 * @param expectedType - the qualified type of the parameter we are trying to match
 	 * @param paramName - the name of the parameter (used to find similarly named matches)
 	 * @param pos the position
@@ -301,8 +301,7 @@ public class ParameterGuesser {
 		boolean hasVarWithParamName= false;
 		ICompletionProposal[] ret= new ICompletionProposal[typeMatches.size()];
 		int i= 0; int replacementLength= 0;
-		for (Iterator<Variable> it= typeMatches.iterator(); it.hasNext();) {
-			Variable v= it.next();
+		for (Variable v : typeMatches) {
 			if (i == 0) {
 				fAlreadyMatchedNames.add(v.name);
 				replacementLength= v.name.length();
@@ -319,7 +318,7 @@ public class ParameterGuesser {
 				System.arraycopy(v.triggerChars, 0, triggers, 0, v.triggerChars.length);
 				triggers[triggers.length - 1]= ',';
 			}
-			
+
 			ret[i++]= new PositionBasedCompletionProposal(v.name, pos, replacementLength, getImage(v.descriptor), displayString, null, null, triggers);
 		}
 		if (!fillBestGuess && !hasVarWithParamName) {
@@ -347,7 +346,7 @@ public class ParameterGuesser {
 		/**
 		 * The four order criteria as described below - put already used into bit 10, all others
 		 * into bits 0-9, 11-20, 21-30; 31 is sign - always 0
-		 * 
+		 *
 		 * @param v the variable
 		 * @return the score for <code>v</code>
 		 */
@@ -408,7 +407,7 @@ public class ParameterGuesser {
 
 		int minLength= shorter.length();
 
-		StringBuffer pattern= new StringBuffer(shorter.length() + 2);
+		StringBuilder pattern= new StringBuilder(shorter.length() + 2);
 		String longestCommonSubstring= ""; //$NON-NLS-1$
 
 		for (int i= 0; i < minLength; i++) {

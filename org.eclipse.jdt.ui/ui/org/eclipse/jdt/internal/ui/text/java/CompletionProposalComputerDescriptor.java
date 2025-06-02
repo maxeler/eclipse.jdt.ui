@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2005, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -13,7 +16,6 @@ package org.eclipse.jdt.internal.ui.text.java;
 
 import java.util.Collections;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 
@@ -35,13 +37,18 @@ import org.eclipse.jface.text.IDocument;
 import org.eclipse.jface.text.contentassist.ICompletionProposal;
 import org.eclipse.jface.text.contentassist.IContextInformation;
 
+import org.eclipse.jdt.core.ICompilationUnit;
+
 import org.eclipse.jdt.internal.corext.util.Messages;
 
 import org.eclipse.jdt.ui.text.IJavaPartitions;
 import org.eclipse.jdt.ui.text.java.ContentAssistInvocationContext;
 import org.eclipse.jdt.ui.text.java.IJavaCompletionProposalComputer;
+import org.eclipse.jdt.ui.text.java.JavaContentAssistInvocationContext;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
+import org.eclipse.jdt.internal.ui.javaeditor.JavaSourceViewer;
+import org.eclipse.jdt.internal.ui.util.SelectionUtil;
 
 /**
  * The description of an extension to the
@@ -66,6 +73,8 @@ final class CompletionProposalComputerDescriptor {
 	private static final String NEEDS_SORTING_AFTER_FILTERING= "needsSortingAfterFiltering"; //$NON-NLS-1$
 	/** The extension schema name of the partition child elements. */
 	private static final String PARTITION= "partition"; //$NON-NLS-1$
+	/** The extension schema name of the requiresUIThread attribute. */
+	private static final String REQUIRES_UI_THREAD= "requiresUIThread"; //$NON-NLS-1$
 	/** Set of Java partition types. */
 	private static final Set<String> PARTITION_SET;
 	/** The name of the performance event used to trace extensions. */
@@ -96,6 +105,7 @@ final class CompletionProposalComputerDescriptor {
 		partitions.add(IJavaPartitions.JAVA_MULTI_LINE_COMMENT);
 		partitions.add(IJavaPartitions.JAVA_SINGLE_LINE_COMMENT);
 		partitions.add(IJavaPartitions.JAVA_STRING);
+		partitions.add(IJavaPartitions.JAVA_MULTI_LINE_STRING);
 		partitions.add(IJavaPartitions.JAVA_CHARACTER);
 
 		PARTITION_SET= Collections.unmodifiableSet(partitions);
@@ -134,15 +144,23 @@ final class CompletionProposalComputerDescriptor {
 	 * @since 3.4
 	 */
 	boolean fTriedLoadingComputer= false;
-	
+
 	/**
 	 * Tells whether this proposal engine provides dynamic content that needs to be sorted after its
 	 * proposal have been filtered. Filtering happens, e.g., when a user continues typing with an
 	 * open completion window.
-	 * 
+	 *
 	 * @since 3.8
 	 */
 	private boolean fNeedsSortingAfterFiltering;
+
+	/**
+	 * Tells whether the contributed processor requires to run in UI Thread
+	 * @since 3.16
+	 */
+	private final boolean fRequiresUIThread;
+
+
 
 
 	/**
@@ -175,8 +193,8 @@ final class CompletionProposalComputerDescriptor {
 		if (children.length == 0) {
 			fPartitions= PARTITION_SET; // add to all partition types if no partition is configured
 		} else {
-			for (int i= 0; i < children.length; i++) {
-				String type= children[i].getAttribute(TYPE);
+			for (IConfigurationElement child : children) {
+				String type= child.getAttribute(TYPE);
 				checkNotNull(type, TYPE);
 				partitions.add(type);
 			}
@@ -184,20 +202,22 @@ final class CompletionProposalComputerDescriptor {
 		}
 
 		String activateAttribute= element.getAttribute(ACTIVATE);
-		fActivate= Boolean.valueOf(activateAttribute).booleanValue();
+		fActivate= Boolean.parseBoolean(activateAttribute);
 
 		String needsSortingAfterFilteringAttribute= element.getAttribute(NEEDS_SORTING_AFTER_FILTERING);
-		fNeedsSortingAfterFiltering= Boolean.valueOf(needsSortingAfterFilteringAttribute).booleanValue();
+		fNeedsSortingAfterFiltering= Boolean.parseBoolean(needsSortingAfterFilteringAttribute);
 
 		fClass= element.getAttribute(CLASS);
 		checkNotNull(fClass, CLASS);
+
+		// Not Boolean.parse() to ensure fRequiresUIThread is true if attribute is not set/null
+		fRequiresUIThread = !Boolean.FALSE.toString().equals(element.getAttribute(REQUIRES_UI_THREAD));
 
 		String categoryId= element.getAttribute(CATEGORY_ID);
 		if (categoryId == null)
 			categoryId= DEFAULT_CATEGORY_ID;
 		CompletionProposalCategory category= null;
-		for (Iterator<CompletionProposalCategory> it= categories.iterator(); it.hasNext();) {
-			CompletionProposalCategory cat= it.next();
+		for (CompletionProposalCategory cat : categories) {
 			if (cat.getId().equals(categoryId)) {
 				category= cat;
 				break;
@@ -338,7 +358,9 @@ final class CompletionProposalComputerDescriptor {
 					return proposals;
 				}
 			} finally {
-				fIsReportingDelay= true;
+				// If computers are using non-ui thread, don't report delays.
+				fIsReportingDelay= !(context.getViewer() instanceof JavaSourceViewer viewer)
+						|| !viewer.isAsyncCompletionActive();
 			}
 			status= createAPIViolationStatus(COMPUTE_COMPLETION_PROPOSALS);
 		} catch (InvalidRegistryObjectException x) {
@@ -346,7 +368,11 @@ final class CompletionProposalComputerDescriptor {
 		} catch (CoreException x) {
 			status= createExceptionStatus(x);
 		} catch (RuntimeException x) {
+			// log error and keep going with other providers
+			String title= (context instanceof JavaContentAssistInvocationContext ctx) && (ctx.getCompilationUnit() instanceof ICompilationUnit cu) ? cu.getElementName() : null;
+			SelectionUtil.logException("computing completion proposal", x, title, context.getDocument(), context.getInvocationOffset()); //$NON-NLS-1$
 			status= createExceptionStatus(x);
+			return Collections.emptyList();
 		} finally {
 			monitor.done();
 		}
@@ -412,6 +438,7 @@ final class CompletionProposalComputerDescriptor {
 	public void sessionStarted() {
 		if (!isEnabled())
 			return;
+
 
 		IStatus status;
 		try {
@@ -581,11 +608,21 @@ final class CompletionProposalComputerDescriptor {
 
 	/**
 	 * Returns the <code>needsSortingAfterFiltering</code> flag of the described extension.
-	 * 
+	 *
 	 * @return the needsSortingAfterFiltering flag of the described extension
 	 * @since 3.8
 	 */
 	public boolean isSortingAfterFilteringNeeded() {
 		return fNeedsSortingAfterFiltering;
+	}
+
+	/**
+	 * Returns the <code>requiresUIThread</code> flag of the described extension.
+	 *
+	 * @return the requiresUIThread flag of the described extension
+	 * @since 3.16
+	 */
+	public boolean requiresUIThread() {
+		return this.fRequiresUIThread;
 	}
 }

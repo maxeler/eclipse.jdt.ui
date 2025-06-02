@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2007, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -27,19 +30,25 @@ import org.eclipse.core.resources.IFile;
  * JAR file which is about to be build.
  * <p>
  * The protocol defined by this interface is:
+ * </p>
  * <ul>
  * <li>open is called</li>
  * <li>addFile and addJar is called multiple times</li>
  * <li>close is called</li>
  * </ul>
+ * <p>
  * It is guaranteed that addFile and addJar is only called after
  * open is called and before close is called. Other methods may
- * be called any time.</p>
+ * be called any time.
+ * </p>
+ * <p>
  * Implementors must be prepared that an instance if the implementation
- * is reused multiple times.<p>
+ * is reused multiple times.
+ * </p>
  * <p>
  * In order to provide backward compatibility for clients of <code>IJarBuilder</code>, extension
  * interfaces are used to provide a means of evolution. The following extension interfaces exist:
+ * </p>
  * <ul>
  * <li>{@link org.eclipse.jdt.ui.jarpackager.IJarBuilderExtension} since version 3.5 introducing
  *		the following functions:
@@ -47,6 +56,7 @@ import org.eclipse.core.resources.IFile;
  *				<li>Write a file to the JAR to build</li>
  *			</ul>
  * </li>
+ * </ul>
  *
  * @see org.eclipse.jdt.ui.jarpackager.JarPackageData
  * @since 3.4
@@ -58,14 +68,14 @@ public interface IJarBuilder {
 	 *
 	 * @return the unique id of this builder
 	 */
-	public String getId();
+	String getId();
 
 	/**
 	 * Returns the manifest provider to build the manifest
 	 *
 	 * @return the manifest provider to build the manifest
 	 */
-	public IManifestProvider getManifestProvider();
+	IManifestProvider getManifestProvider();
 
 	/**
 	 * Called when building of the JAR starts
@@ -78,7 +88,7 @@ public interface IJarBuilder {
 	 *        a status to use to report status to the user
 	 * @throws CoreException thrown when the JAR could not be opened
 	 */
-	public void open(JarPackageData jarPackage, Shell shell, MultiStatus status) throws CoreException;
+	void open(JarPackageData jarPackage, Shell shell, MultiStatus status) throws CoreException;
 
 	/**
 	 * Add the given resource to the archive at the given path
@@ -90,7 +100,7 @@ public interface IJarBuilder {
 	 * @throws CoreException
 	 *        thrown when the file could not be written
 	 */
-	public void writeFile(IFile resource, IPath destinationPath) throws CoreException;
+	void writeFile(IFile resource, IPath destinationPath) throws CoreException;
 
 	/**
 	 * Add the given archive to the archive which is about to be build
@@ -100,7 +110,7 @@ public interface IJarBuilder {
 	 * @param monitor
 	 *        a monitor to report progress to
 	 */
-	public void writeArchive(ZipFile archive, IProgressMonitor monitor);
+	void writeArchive(ZipFile archive, IProgressMonitor monitor);
 
 	/**
 	 * Called when building of the JAR finished.
@@ -108,6 +118,6 @@ public interface IJarBuilder {
 	 * @throws CoreException
 	 *        thrown when the JAR could not be closed
 	 */
-	public void close() throws CoreException;
+	void close() throws CoreException;
 
 }

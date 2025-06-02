@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -110,6 +113,7 @@ final class JavaEditorMessages extends NLS {
 	public static String SourceAttachmentForm_attach_error_title;
 	public static String SourceAttachmentForm_attach_error_message;
 	public static String EditorUtility_concatModifierStrings;
+	public static String OpenCallHierarchyHyperlinkDetector_hyperlinkText;
 	public static String OverrideIndicatorManager_implements;
 	public static String OverrideIndicatorManager_intallJob;
 	public static String OverrideIndicatorManager_overrides;
@@ -136,10 +140,12 @@ final class JavaEditorMessages extends NLS {
 	public static String SemanticHighlighting_autoboxing;
 	public static String SemanticHighlighting_numbers;
 	public static String SemanticHighlighting_classes;
+	public static String SemanticHighlighting_records;
 	public static String SemanticHighlighting_enums;
 	public static String SemanticHighlighting_interfaces;
 	public static String SemanticHighlighting_annotations;
 	public static String SemanticHighlighting_typeArguments;
+	public static String SemanticHighlighting_restrictedIdentifiers;
 	public static String JavaEditor_FormatElementAction_description;
 	public static String JavaEditor_FormatElementAction_label;
 	public static String JavaEditor_FormatElementDialog_label;

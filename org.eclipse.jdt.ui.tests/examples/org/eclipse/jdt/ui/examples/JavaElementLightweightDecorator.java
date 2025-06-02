@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2009 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -13,7 +16,6 @@ package org.eclipse.jdt.ui.examples;
 import java.util.HashSet;
 import java.util.Set;
 
-import org.eclipse.swt.graphics.Color;
 import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.widgets.Display;
 
@@ -44,9 +46,6 @@ import org.eclipse.jdt.core.IClassFile;
 import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IJavaElement;
 
-/**
- *
- */
 public class JavaElementLightweightDecorator extends LabelProvider implements ILightweightLabelDecorator {
 
 	private class FileBufferListener implements IFileBufferListener {
@@ -94,22 +93,17 @@ public class JavaElementLightweightDecorator extends LabelProvider implements IL
 		public void stateChangeFailed(IFileBuffer buffer) {}
 	}
 
-	private Color fColor;
 	private Font fBold;
-	private FileBufferListener fListener;
+	private final FileBufferListener fListener;
 
 	private UIJob fNotifierJob;
 
-	private Set<IFile> fChangedResources;
+	private final Set<IFile> fChangedResources;
 
 	public JavaElementLightweightDecorator() {
 		final FontRegistry fontRegistry= PlatformUI.getWorkbench().getThemeManager().getCurrentTheme().getFontRegistry();
-		Display.getDefault().syncExec(new Runnable() {
-			@Override
-			public void run() {
-				fColor= new Color(Display.getDefault(), 100, 100, 100);
-				fBold= fontRegistry.getBold(JFaceResources.DEFAULT_FONT);
-			}
+		Display.getDefault().syncExec(() -> {
+			fBold= fontRegistry.getBold(JFaceResources.DEFAULT_FONT);
 		});
 		fListener= new FileBufferListener();
 		FileBuffers.getTextFileBufferManager().addFileBufferListener(fListener);
@@ -170,7 +164,6 @@ public class JavaElementLightweightDecorator extends LabelProvider implements IL
 
 	@Override
 	public void dispose() {
-		fColor.dispose();
 		FileBuffers.getTextFileBufferManager().removeFileBufferListener(fListener);
 	}
 

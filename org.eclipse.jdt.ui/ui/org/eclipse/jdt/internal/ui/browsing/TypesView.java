@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -25,10 +28,10 @@ import org.eclipse.ui.IWorkbenchPart;
 import org.eclipse.ui.actions.ActionFactory;
 import org.eclipse.ui.part.IShowInTargetList;
 
-import org.eclipse.jdt.core.IClassFile;
 import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IMember;
+import org.eclipse.jdt.core.IOrdinaryClassFile;
 import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.jdt.core.IType;
 
@@ -37,7 +40,6 @@ import org.eclipse.jdt.ui.JavaUI;
 import org.eclipse.jdt.ui.PreferenceConstants;
 
 import org.eclipse.jdt.internal.ui.IJavaHelpContextIds;
-import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.actions.SelectAllAction;
 import org.eclipse.jdt.internal.ui.filters.NonJavaElementFilter;
 import org.eclipse.jdt.internal.ui.viewsupport.AppearanceAwareLabelProvider;
@@ -65,13 +67,7 @@ public class TypesView extends JavaBrowsingPart {
 	@Override
 	public <T> T getAdapter(Class<T> key) {
 		if (key == IShowInTargetList.class) {
-			return (T) new IShowInTargetList() {
-				@Override
-				public String[] getShowInTargetIds() {
-					return new String[] { JavaUI.ID_PACKAGES, JavaPlugin.ID_RES_NAV };
-				}
-
-			};
+			return (T) (IShowInTargetList) () -> new String[] { JavaUI.ID_PACKAGES};
 		}
 		return super.getAdapter(key);
 	}
@@ -90,7 +86,7 @@ public class TypesView extends JavaBrowsingPart {
 	 * input for this part.
 	 *
 	 * @param 	element	the object to test
-	 * @return	<true> if the given element is a valid input
+	 * @return	<code>true</code> if the given element is a valid input
 	 */
 	@Override
 	protected boolean isValidInput(Object element) {
@@ -102,7 +98,7 @@ public class TypesView extends JavaBrowsingPart {
 	 * element for this part.
 	 *
 	 * @param 	element	the object to test
-	 * @return	<true> if the given element is a valid element
+	 * @return	<code>true</code> if the given element is a valid element
 	 */
 	@Override
 	protected boolean isValidElement(Object element) {
@@ -135,7 +131,9 @@ public class TypesView extends JavaBrowsingPart {
 			case IJavaElement.COMPILATION_UNIT:
 				return getTypeForCU((ICompilationUnit)je);
 			case IJavaElement.CLASS_FILE:
-				return findElementToSelect(((IClassFile)je).getType());
+				if (je instanceof IOrdinaryClassFile)
+					return findElementToSelect(((IOrdinaryClassFile)je).getType());
+				return null;
 			case IJavaElement.IMPORT_CONTAINER:
 			case IJavaElement.IMPORT_DECLARATION:
 			case IJavaElement.PACKAGE_DECLARATION:

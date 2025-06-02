@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2025 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -57,7 +60,7 @@ public class CoreTestSearchEngine {
 		return testKind.getFinder().isTest(declaringType);
 	}
 
-	public static boolean isAccessibleClass(IType type) throws JavaModelException {
+	public static boolean isAccessibleClass(IType type, String testKindId) throws JavaModelException {
 		int flags= type.getFlags();
 		if (Flags.isInterface(flags)) {
 			return false;
@@ -67,7 +70,19 @@ public class CoreTestSearchEngine {
 			if (parent instanceof ICompilationUnit || parent instanceof IClassFile) {
 				return true;
 			}
-			if (!(parent instanceof IType) || !Flags.isStatic(flags) || !Flags.isPublic(flags)) {
+			if (!(parent instanceof IType)) {
+				return false;
+			}
+			if (TestKindRegistry.JUNIT5_TEST_KIND_ID.equals(testKindId)) {
+				// A nested/inner class need not be public in JUnit 5.
+				if (Flags.isPrivate(flags)) {
+					return false;
+				}
+				// If the inner class is non-static, it must be annotated with @Nested.
+				if (!Flags.isStatic(flags) && !type.getAnnotation("Nested").exists()) { //$NON-NLS-1$
+					return false;
+				}
+			} else if (!Flags.isStatic(flags) || !Flags.isPublic(flags)) {
 				return false;
 			}
 			flags= ((IType) parent).getFlags();
@@ -75,7 +90,11 @@ public class CoreTestSearchEngine {
 		}
 	}
 
-	public static boolean isAccessibleClass(ITypeBinding type) {
+	public static boolean isAccessibleClass(IType type) throws JavaModelException {
+		return isAccessibleClass(type, null);
+	}
+
+	public static boolean isAccessibleClass(ITypeBinding type) { // not used
 		if (type.isInterface()) {
 			return false;
 		}
@@ -105,7 +124,7 @@ public class CoreTestSearchEngine {
 		return false;
 	}
 
-	public static boolean hasTestAnnotation(IJavaProject project) {
+	public static boolean hasJUnit4TestAnnotation(IJavaProject project) {
 		try {
 			if (project != null) {
 				IType type= project.findType(JUnitCorePlugin.JUNIT4_ANNOTATION_NAME);
@@ -123,11 +142,32 @@ public class CoreTestSearchEngine {
 		return false;
 	}
 
+	public static boolean hasJUnit5TestAnnotation(IJavaProject project) {
+		try {
+			if (project != null) {
+				IType type= project.findType(JUnitCorePlugin.JUNIT5_TESTABLE_ANNOTATION_NAME);
+				if (type == null) {
+					type= project.findType(JUnitCorePlugin.JUNIT5_SUITE_ANNOTATION_NAME);
+				}
+				if (type != null) {
+					// @Testable/@Suite annotations are not accessible if the JUnit classpath container is set to JUnit 3 or JUnit 4
+					// (although it may resolve to a JUnit 5 JAR)
+					IPackageFragmentRoot root= (IPackageFragmentRoot) type.getAncestor(IJavaElement.PACKAGE_FRAGMENT_ROOT);
+					IClasspathEntry cpEntry= root.getRawClasspathEntry();
+					return ! JUnitCore.JUNIT3_CONTAINER_PATH.equals(cpEntry.getPath()) && ! JUnitCore.JUNIT4_CONTAINER_PATH.equals(cpEntry.getPath());
+				}
+			}
+		} catch (JavaModelException e) {
+			// not available
+		}
+		return false;
+	}
+
 	public static boolean isTestImplementor(IType type) throws JavaModelException {
 		ITypeHierarchy typeHier= type.newSupertypeHierarchy(null);
 		IType[] superInterfaces= typeHier.getAllInterfaces();
-		for (int i= 0; i < superInterfaces.length; i++) {
-			if (JUnitCorePlugin.TEST_INTERFACE_NAME.equals(superInterfaces[i].getFullyQualifiedName('.'))) {
+		for (IType superInterface : superInterfaces) {
+			if (JUnitCorePlugin.TEST_INTERFACE_NAME.equals(superInterface.getFullyQualifiedName('.'))) {
 				return true;
 			}
 		}
@@ -140,8 +180,7 @@ public class CoreTestSearchEngine {
 			return true;
 		}
 		ITypeBinding[] interfaces= type.getInterfaces();
-		for (int i= 0; i < interfaces.length; i++) {
-			ITypeBinding curr= interfaces[i];
+		for (ITypeBinding curr : interfaces) {
 			if (JUnitCorePlugin.TEST_INTERFACE_NAME.equals(curr.getQualifiedName()) || isTestImplementor(curr)) {
 				return true;
 			}
@@ -157,7 +196,7 @@ public class CoreTestSearchEngine {
 		if (!Flags.isStatic(method.getFlags()) || !Flags.isPublic(method.getFlags())) {
 			return false;
 		}
-		if (!Signature.getSimpleName(Signature.toString(method.getReturnType())).equals(JUnitCorePlugin.SIMPLE_TEST_INTERFACE_NAME)) {
+		if (!JUnitCorePlugin.SIMPLE_TEST_INTERFACE_NAME.equals(Signature.getSimpleName(Signature.toString(method.getReturnType())))) {
 			return false;
 		}
 		return true;
@@ -168,9 +207,9 @@ public class CoreTestSearchEngine {
 		if (element.getElementType() == IJavaElement.JAVA_PROJECT) {
 			// for projects only add the contained source folders
 			IPackageFragmentRoot[] roots= ((IJavaProject) element).getPackageFragmentRoots();
-			for (int i= 0; i < roots.length; i++) {
-				if (!roots[i].isArchive()) {
-					result.add(roots[i]);
+			for (IPackageFragmentRoot root : roots) {
+				if (!root.isArchive()) {
+					result.add(root);
 				}
 			}
 		} else {
@@ -182,11 +221,10 @@ public class CoreTestSearchEngine {
 	public static void findTestImplementorClasses(ITypeHierarchy typeHierarchy, IType testInterface, IRegion region, Set<IType> result)
 			throws JavaModelException {
 		IType[] subtypes= typeHierarchy.getAllSubtypes(testInterface);
-		for (int i= 0; i < subtypes.length; i++) {
-			IType type= subtypes[i];
+		for (IType type : subtypes) {
 			int cachedFlags= typeHierarchy.getCachedFlags(type);
 			if (!Flags.isInterface(cachedFlags) && !Flags.isAbstract(cachedFlags) // do the cheaper tests first
-					&& region.contains(type) && CoreTestSearchEngine.isAccessibleClass(type)) {
+				&& region.contains(type) && CoreTestSearchEngine.isAccessibleClass(type)) {
 				result.add(type);
 			}
 		}
@@ -230,39 +268,4 @@ public class CoreTestSearchEngine {
 		SearchParticipant[] participants= new SearchParticipant[] { SearchEngine.getDefaultSearchParticipant() };
 		new SearchEngine().search(suitePattern, participants, scope, requestor, pm);
 	}
-
-	
-// --- copied from org.eclipse.jdt.internal.corext.util.JavaModelUtil: ---
-	/**
-	 * @param version1 the first version
-	 * @param version2 the second version
-	 * @return <code>true</code> iff version1 is less than version2
-	 */
-	public static boolean isVersionLessThan(String version1, String version2) {
-		if (JavaCore.VERSION_CLDC_1_1.equals(version1)) {
-			version1= JavaCore.VERSION_1_1 + 'a';
-		}
-		if (JavaCore.VERSION_CLDC_1_1.equals(version2)) {
-			version2= JavaCore.VERSION_1_1 + 'a';
-		}
-		return version1.compareTo(version2) < 0;
-	}
-
-
-	public static boolean is50OrHigher(String compliance) {
-		return !isVersionLessThan(compliance, JavaCore.VERSION_1_5);
-	}
-
-	/**
-	 * Checks if the given project or workspace has source compliance 5.0 or greater.
-	 *
-	 * @param project the project to test or <code>null</code> to test the workspace settings
-	 * @return <code>true</code> if the given project or workspace has source compliance 5.0 or greater.
-	 */
-	public static boolean is50OrHigher(IJavaProject project) {
-		String source= project != null ? project.getOption(JavaCore.COMPILER_SOURCE, true) : JavaCore.getOption(JavaCore.COMPILER_SOURCE);
-		return is50OrHigher(source);
-	}
-// ---
-
 }

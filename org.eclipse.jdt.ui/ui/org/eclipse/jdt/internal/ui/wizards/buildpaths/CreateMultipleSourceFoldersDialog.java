@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,9 +14,9 @@
 package org.eclipse.jdt.internal.ui.wizards.buildpaths;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Hashtable;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 
@@ -34,8 +37,6 @@ import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.jface.action.IAction;
 import org.eclipse.jface.dialogs.MessageDialog;
 import org.eclipse.jface.dialogs.TrayDialog;
-import org.eclipse.jface.util.IPropertyChangeListener;
-import org.eclipse.jface.util.PropertyChangeEvent;
 import org.eclipse.jface.viewers.ILabelProvider;
 import org.eclipse.jface.viewers.ITreeContentProvider;
 import org.eclipse.jface.viewers.Viewer;
@@ -50,13 +51,13 @@ import org.eclipse.ui.model.WorkbenchLabelProvider;
 import org.eclipse.jdt.core.IClasspathEntry;
 import org.eclipse.jdt.core.IJavaProject;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
 import org.eclipse.jdt.ui.PreferenceConstants;
 import org.eclipse.jdt.ui.actions.AbstractOpenWizardAction;
 
 import org.eclipse.jdt.internal.ui.IJavaHelpContextIds;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 import org.eclipse.jdt.internal.ui.wizards.NewWizardMessages;
 import org.eclipse.jdt.internal.ui.wizards.TypedViewerFilter;
 
@@ -77,19 +78,17 @@ public class CreateMultipleSourceFoldersDialog extends TrayDialog {
 			List<Object> result= new ArrayList<>();
 			//all keys with value element
 			Set<IFolder> keys= fNonExistingFolders.keySet();
-			for (Iterator<IFolder> iter= keys.iterator(); iter.hasNext();) {
-				Object key= iter.next();
+			for (IFolder iFolder : keys) {
+				Object key= iFolder;
 				if (fNonExistingFolders.get(key).equals(element)) {
 					result.add(key);
 				}
 			}
-			if (result.size() == 0)
+			if (result.isEmpty())
 				return super.getChildren(element);
 
 			Object[] children= super.getChildren(element);
-			for (int i= 0; i < children.length; i++) {
-				result.add(children[i]);
-			}
+			result.addAll(Arrays.asList(children));
 			return result.toArray();
 		}
 	}
@@ -112,8 +111,7 @@ public class CreateMultipleSourceFoldersDialog extends TrayDialog {
 		fInsertedElements= new HashSet<>();
 		fNonExistingFolders= new Hashtable<>();
 
-		for (int i= 0; i < existingElements.length; i++) {
-			CPListElement cur= existingElements[i];
+		for (CPListElement cur : existingElements) {
 			if (cur.getResource() == null || !cur.getResource().exists()) {
 				addFakeFolder(fJavaProject.getProject(), cur);
 			}
@@ -128,9 +126,9 @@ public class CreateMultipleSourceFoldersDialog extends TrayDialog {
 		IProject[] allProjects= ResourcesPlugin.getWorkspace().getRoot().getProjects();
 		ArrayList<IProject> rejectedElements= new ArrayList<>(allProjects.length);
 		IProject currProject= fJavaProject.getProject();
-		for (int i= 0; i < allProjects.length; i++) {
-			if (!allProjects[i].equals(currProject)) {
-				rejectedElements.add(allProjects[i]);
+		for (IProject project : allProjects) {
+			if (!project.equals(currProject)) {
+				rejectedElements.add(project);
 			}
 		}
 		ViewerFilter filter= new TypedViewerFilter(acceptedClasses, rejectedElements.toArray()){
@@ -170,15 +168,13 @@ public class CreateMultipleSourceFoldersDialog extends TrayDialog {
 						return wizard;
 					}
 				};
-				action.addPropertyChangeListener(new IPropertyChangeListener() {
-					@Override
-					public void propertyChange(PropertyChangeEvent event) {
-						if (event.getProperty().equals(IAction.RESULT)) {
-							if (event.getNewValue().equals(Boolean.TRUE)) {
-								result[0]= addFakeFolder(fJavaProject.getProject(), newElement);
-							} else {
-								wizard.cancel();
-							}
+				action.setShell(getShell());
+				action.addPropertyChangeListener(event -> {
+					if (IAction.RESULT.equals(event.getProperty())) {
+						if (event.getNewValue().equals(Boolean.TRUE)) {
+							result[0]= addFakeFolder(fJavaProject.getProject(), newElement);
+						} else {
+							wizard.cancel();
 						}
 					}
 				});
@@ -194,9 +190,8 @@ public class CreateMultipleSourceFoldersDialog extends TrayDialog {
 		dialog.setInitialFocus(fJavaProject.getProject());
 
 		if (dialog.open() == Window.OK) {
-			Object[] elements= dialog.getResult();
-			for (int i= 0; i < elements.length; i++) {
-				IResource res= (IResource)elements[i];
+			for (Object element : dialog.getResult()) {
+				IResource res= (IResource) element;
 				fInsertedElements.add(new CPListElement(fJavaProject, IClasspathEntry.CPE_SOURCE, res.getFullPath(), res));
 			}
 
@@ -284,17 +279,14 @@ public class CreateMultipleSourceFoldersDialog extends TrayDialog {
 
 	private List<IResource> getExistingContainers(CPListElement[] existingElements) {
 		List<IResource> res= new ArrayList<>();
-		for (int i= 0; i < existingElements.length; i++) {
-			IResource resource= existingElements[i].getResource();
+		for (CPListElement existingElement : existingElements) {
+			IResource resource= existingElement.getResource();
 			if (resource instanceof IContainer) {
 				res.add(resource);
 			}
 		}
 		Set<IFolder> keys= fNonExistingFolders.keySet();
-		for (Iterator<IFolder> iter= keys.iterator(); iter.hasNext();) {
-			IFolder folder= iter.next();
-			res.add(folder);
-		}
+		res.addAll(keys);
 		return res;
 	}
 

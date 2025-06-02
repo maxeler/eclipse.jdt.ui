@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -42,7 +45,6 @@ import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.MultiStatus;
 import org.eclipse.core.runtime.Status;
-import org.eclipse.core.runtime.SubProgressMonitor;
 
 import org.eclipse.core.resources.IContainer;
 import org.eclipse.core.resources.IFile;
@@ -72,6 +74,7 @@ import org.eclipse.jdt.core.ToolFactory;
 import org.eclipse.jdt.core.util.IClassFileReader;
 import org.eclipse.jdt.core.util.ISourceAttribute;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 import org.eclipse.jdt.internal.corext.util.Messages;
 import org.eclipse.jdt.internal.corext.util.Resources;
@@ -83,12 +86,13 @@ import org.eclipse.jdt.ui.jarpackager.IJarBuilderExtension;
 import org.eclipse.jdt.ui.jarpackager.IJarDescriptionWriter;
 import org.eclipse.jdt.ui.jarpackager.IJarExportRunnable;
 import org.eclipse.jdt.ui.jarpackager.JarPackageData;
+import org.eclipse.jdt.ui.refactoring.IRefactoringSaveModes;
 import org.eclipse.jdt.ui.refactoring.RefactoringSaveHelper;
 
 import org.eclipse.jdt.internal.ui.IJavaStatusConstants;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.util.BusyIndicatorRunnableContext;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
+import org.eclipse.jdt.internal.ui.util.Progress;
 
 /**
  * Operation for exporting a resource and its children to a new  JAR file.
@@ -213,21 +217,14 @@ public class JarFileExportOperation extends WorkspaceModifyOperation implements 
 					if (element instanceof IPackageFragmentRoot) {
 						IPackageFragmentRoot root= (IPackageFragmentRoot) element;
 						if (root.isArchive()) {
-							ZipFile file= null;
-							try {
-								file= JarPackagerUtil.getArchiveFile(root.getPath());
+							try (ZipFile file= JarPackagerUtil.createZipFile(root.getPath())) {
 								if (file != null)
 									count+= file.size();
 							} catch (CoreException e) {
 								JavaPlugin.log(e);
-							} finally {
-								try {
-									if (file != null) {
-										file.close();
-									}
-								} catch (IOException e) {
-									addWarning(Messages.format(JarPackagerMessages.JarFileExportOperation_CloseZipFileError_message, new Object[] { JavaElementLabels.getElementLabel(root, JavaElementLabels.ALL_DEFAULT), e.getLocalizedMessage() }), e);
-								}
+							} catch (IOException e) {
+								addWarning(Messages.format(JarPackagerMessages.JarFileExportOperation_CloseZipFileError_message,
+										new Object[] { JavaElementLabels.getElementLabel(root, JavaElementLabels.ALL_DEFAULT), e.getLocalizedMessage() }), e);
 							}
 						} else if (root.isExternal()) {
 							try {
@@ -263,8 +260,9 @@ public class JarFileExportOperation extends WorkspaceModifyOperation implements 
 					addToStatus(ex);
 					continue;
 				}
-				for (int i= 0; i < outputContainers.length; i++)
-					count += getTotalChildCount(outputContainers[i]);
+				for (IContainer outputContainer : outputContainers) {
+					count += getTotalChildCount(outputContainer);
+				}
 
 			}
 		}
@@ -274,11 +272,11 @@ public class JarFileExportOperation extends WorkspaceModifyOperation implements 
 
 	private int getClassFileCount(IJavaElement[] children) throws JavaModelException {
 		int result= 0;
-		for (int i= 0; i < children.length; i++) {
-			if (children[i] instanceof IClassFile) {
+		for (IJavaElement child : children) {
+			if (child instanceof IClassFile) {
 				result++;
-			} else if (children[i] instanceof IPackageFragment) {
-				IPackageFragment fragment= (IPackageFragment) children[i];
+			} else if (child instanceof IPackageFragment) {
+				IPackageFragment fragment= (IPackageFragment) child;
 				result+= getClassFileCount(fragment.getChildren());
 			}
 		}
@@ -293,11 +291,12 @@ public class JarFileExportOperation extends WorkspaceModifyOperation implements 
 			return 0;
 		}
 		int count= 0;
-		for (int i= 0; i < members.length; i++) {
-			if (members[i].getType() == IResource.FILE)
+		for (IResource member : members) {
+			if (member.getType() == IResource.FILE) {
 				count++;
-			else
-				count += getTotalChildCount((IContainer)members[i]);
+			} else {
+				count += getTotalChildCount((IContainer) member);
+			}
 		}
 		return count;
 	}
@@ -372,7 +371,7 @@ public class JarFileExportOperation extends WorkspaceModifyOperation implements 
 				leadSegmentsToRemove= pkgRoot.getPath().segmentCount();
 				boolean isOnBuildPath;
 				isOnBuildPath= jProject.isOnClasspath(resource);
-				if (!isOnBuildPath || (mustUseSourceFolderHierarchy() && !pkgRoot.getElementName().equals(IPackageFragmentRoot.DEFAULT_PACKAGEROOT_PATH)))
+				if (!isOnBuildPath || (mustUseSourceFolderHierarchy() && !IPackageFragmentRoot.DEFAULT_PACKAGEROOT_PATH.equals(pkgRoot.getElementName())))
 					leadSegmentsToRemove--;
 			}
 
@@ -394,20 +393,14 @@ public class JarFileExportOperation extends WorkspaceModifyOperation implements 
 	private void exportJavaElement(IProgressMonitor progressMonitor, IJavaElement je) throws InterruptedException {
 		if (je.getElementType() == IJavaElement.PACKAGE_FRAGMENT_ROOT && ((IPackageFragmentRoot) je).isArchive()) {
 			IPackageFragmentRoot root= (IPackageFragmentRoot) je;
-			ZipFile jarFile= null;
-			try {
-				jarFile= JarPackagerUtil.getArchiveFile(root.getPath());
+			try (ZipFile jarFile= JarPackagerUtil.createZipFile(root.getPath())) {
 				fJarBuilder.writeArchive(jarFile, progressMonitor);
 			} catch (CoreException e) {
-				addWarning(Messages.format(JarPackagerMessages.JarFileExportOperation_OpenZipFileError_message, new Object[] { JavaElementLabels.getElementLabel(root, JavaElementLabels.ALL_DEFAULT), e.getLocalizedMessage() }), e);
-			} finally {
-				try {
-					if (jarFile != null) {
-						jarFile.close();
-					}
-				} catch (IOException e) {
-					addWarning(Messages.format(JarPackagerMessages.JarFileExportOperation_CloseZipFileError_message, new Object[] { JavaElementLabels.getElementLabel(root, JavaElementLabels.ALL_DEFAULT), e.getLocalizedMessage() }), e);
-				}
+				addWarning(Messages.format(JarPackagerMessages.JarFileExportOperation_OpenZipFileError_message,
+						new Object[] { JavaElementLabels.getElementLabel(root, JavaElementLabels.ALL_DEFAULT), e.getLocalizedMessage() }), e);
+			} catch (IOException e) {
+				addWarning(Messages.format(JarPackagerMessages.JarFileExportOperation_CloseZipFileError_message,
+						new Object[] { JavaElementLabels.getElementLabel(root, JavaElementLabels.ALL_DEFAULT), e.getLocalizedMessage() }), e);
 			}
 			return;
 		} else if (je.getElementType() == IJavaElement.PACKAGE_FRAGMENT_ROOT && ((IPackageFragmentRoot) je).isExternal()) {
@@ -420,16 +413,15 @@ public class JarFileExportOperation extends WorkspaceModifyOperation implements 
 			return;
 		}
 
-		Object[] children= fJavaElementContentProvider.getChildren(je);
-		for (int i= 0; i < children.length; i++)
-			exportElement(children[i], progressMonitor);
+		for (Object child : fJavaElementContentProvider.getChildren(je)) {
+			exportElement(child, progressMonitor);
+		}
 	}
 
 	private void exportExternalClassFolder(IPackageFragmentRoot classFolder, IProgressMonitor progressMonitor) throws InterruptedException {
 		try {
-			IJavaElement[] children= classFolder.getChildren();
-			for (int i= 0; i < children.length; i++) {
-				exportExternalClassFolderElement(children[i], classFolder.getPath(), progressMonitor);
+			for (IJavaElement child : classFolder.getChildren()) {
+				exportExternalClassFolderElement(child, classFolder.getPath(), progressMonitor);
 			}
 		} catch (JavaModelException e) {
 			addToStatus(e);
@@ -452,9 +444,8 @@ public class JarFileExportOperation extends WorkspaceModifyOperation implements 
 				ModalContext.checkCanceled(progressMonitor);
 			}
 		} else if (javaElement instanceof IPackageFragment) {
-			IJavaElement[] children= ((IPackageFragment) javaElement).getChildren();
-			for (int i= 0; i < children.length; i++) {
-				exportExternalClassFolderElement(children[i], classFolderPath, progressMonitor);
+			for (IJavaElement child : ((IPackageFragment) javaElement).getChildren()) {
+				exportExternalClassFolderElement(child, classFolderPath, progressMonitor);
 			}
 		}
 	}
@@ -470,8 +461,9 @@ public class JarFileExportOperation extends WorkspaceModifyOperation implements 
 				addWarning(Messages.format(JarPackagerMessages.JarFileExportOperation_errorDuringExport, BasicElementLabels.getPathLabel(container.getFullPath(), false)), e);
 				return;
 			}
-			for (int i= 0; i < children.length; i++)
-				exportResource(progressMonitor, children[i], leadingSegmentsToRemove);
+			for (IResource child : children) {
+				exportResource(progressMonitor, child, leadingSegmentsToRemove);
+			}
 		} else if (resource instanceof IFile) {
 			try {
 				IPath destinationPath= resource.getFullPath().removeFirstSegments(leadingSegmentsToRemove);
@@ -502,8 +494,7 @@ public class JarFileExportOperation extends WorkspaceModifyOperation implements 
 		if (children != null) {
 			IJavaProject javaProject= JavaCore.create(container.getProject());
 			boolean isOnCP= javaProject.isOnClasspath(container);
-			for (int i= 0; i < children.length; i++) {
-				IResource child= children[i];
+			for (IResource child : children) {
 				if (isOnCP || !javaProject.isOnClasspath(child) || isInternalJar(child))
 					exportElement(child, progressMonitor);
 			}
@@ -512,7 +503,7 @@ public class JarFileExportOperation extends WorkspaceModifyOperation implements 
 
 	/**
 	 * Tells whether the given resource is an internal JAR.
-	 * 
+	 *
 	 * @param resource the resource to test
 	 * @return <code>true</code> if it is an internal JAR, <code>false</code> otherwise
 	 * @since 3.6
@@ -520,11 +511,11 @@ public class JarFileExportOperation extends WorkspaceModifyOperation implements 
 	private boolean isInternalJar(IResource resource) {
 		if (resource.getType() != IResource.FILE)
 			return false;
-		
+
 		IJavaElement je= JavaCore.create(resource);
 		if (je == null || je.getElementType() != IJavaElement.PACKAGE_FRAGMENT_ROOT)
 			return false;
-		
+
 		IPackageFragmentRoot root= (IPackageFragmentRoot)je;
 		return root.isArchive() && !root.isExternal();
 	}
@@ -542,7 +533,7 @@ public class JarFileExportOperation extends WorkspaceModifyOperation implements 
 	private void exportResource(IProgressMonitor progressMonitor, IPackageFragmentRoot pkgRoot, boolean isInJavaProject, IResource resource, IPath destinationPath) {
 
 		// Handle case where META-INF/MANIFEST.MF is part of the exported files
-		if (fJarPackage.areClassFilesExported() && destinationPath.toString().equals("META-INF/MANIFEST.MF")) {//$NON-NLS-1$
+		if (fJarPackage.areClassFilesExported() && "META-INF/MANIFEST.MF".equals(destinationPath.toString())) {//$NON-NLS-1$
 			if (fJarPackage.isManifestGenerated())
 				addWarning(Messages.format(JarPackagerMessages.JarFileExportOperation_didNotAddManifestToJar, BasicElementLabels.getPathLabel(resource.getFullPath(), false)), null);
 			return;
@@ -654,8 +645,9 @@ public class JarFileExportOperation extends WorkspaceModifyOperation implements 
 				addToStatus(ex);
 				continue;
 			}
-			for (int i= 0; i < outputContainers.length; i++)
-				exportResource(progressMonitor, outputContainers[i], outputContainers[i].getFullPath().segmentCount());
+			for (IContainer outputContainer : outputContainers) {
+				exportResource(progressMonitor, outputContainer, outputContainer.getFullPath().segmentCount());
+			}
 
 		}
 	}
@@ -663,10 +655,9 @@ public class JarFileExportOperation extends WorkspaceModifyOperation implements 
 	private IContainer[] getOutputContainers(IJavaProject javaProject) throws CoreException {
 		Set<IPath> outputPaths= new HashSet<>();
 		boolean includeDefaultOutputPath= false;
-		IPackageFragmentRoot[] roots= javaProject.getPackageFragmentRoots();
-		for (int i= 0; i < roots.length; i++) {
-			if (roots[i] != null) {
-				IClasspathEntry cpEntry= roots[i].getRawClasspathEntry();
+		for (IPackageFragmentRoot root : javaProject.getPackageFragmentRoots()) {
+			if (root != null) {
+				IClasspathEntry cpEntry = root.getRawClasspathEntry();
 				if (cpEntry.getEntryKind() == IClasspathEntry.CPE_SOURCE) {
 					IPath location= cpEntry.getOutputLocation();
 					if (location != null)
@@ -753,8 +744,13 @@ public class JarFileExportOperation extends WorkspaceModifyOperation implements 
 		if (!canBeExported)
 			return Collections.EMPTY_LIST.iterator();
 		IContainer classContainer= outputContainer;
-		if (pathInJar.segmentCount() > 1)
-			classContainer= outputContainer.getFolder(pathInJar.removeLastSegments(1));
+		if (pathInJar.segmentCount() > 1) {
+			String lastSegment= pathInJar.segment(pathInJar.segmentCount() - 1);
+			if (!JavaModelUtil.MODULE_INFO_JAVA.equals(lastSegment)
+					|| !JavaModelUtil.is9OrHigher(javaProject)) {
+				classContainer= outputContainer.getFolder(pathInJar.removeLastSegments(1));
+			}
+		}
 
 		if (fExportedClassContainers.contains(classContainer))
 			return Collections.EMPTY_LIST.iterator();
@@ -790,9 +786,11 @@ public class JarFileExportOperation extends WorkspaceModifyOperation implements 
 	private Iterator<IResource> getClassesIn(IContainer classContainer) throws CoreException {
 		IResource[] resources= classContainer.members();
 		List<IResource> files= new ArrayList<>(resources.length);
-		for (int i= 0; i < resources.length; i++)
-			if (resources[i].getType() == IResource.FILE && isClassFile(resources[i]))
-				files.add(resources[i]);
+		for (IResource resource : resources) {
+			if (resource.getType() == IResource.FILE && isClassFile(resource)) {
+				files.add(resource);
+			}
+		}
 		return files.iterator();
 	}
 
@@ -802,7 +800,7 @@ public class JarFileExportOperation extends WorkspaceModifyOperation implements 
 	 * or an extension defined as Java source.
 	 *
 	 * @param file the file to test
-	 * @return a <code>true<code> if the given resource is a Java file
+	 * @return a <code>true</code> if the given resource is a Java file
 	 */
 	private boolean isJavaFile(IResource file) {
 		return file != null
@@ -816,13 +814,13 @@ public class JarFileExportOperation extends WorkspaceModifyOperation implements 
 	 * The resource must be a file whose file name ends with ".class".
 	 *
 	 * @param file the file to test
-	 * @return a <code>true<code> if the given resource is a class file
+	 * @return a <code>true</code> if the given resource is a class file
 	 */
 	private boolean isClassFile(IResource file) {
 		return file != null
 			&& file.getType() == IResource.FILE
 			&& file.getFileExtension() != null
-			&& file.getFileExtension().equalsIgnoreCase("class"); //$NON-NLS-1$
+			&& "class".equalsIgnoreCase(file.getFileExtension()); //$NON-NLS-1$
 	}
 
 	/*
@@ -838,33 +836,26 @@ public class JarFileExportOperation extends WorkspaceModifyOperation implements 
 		IClassFileReader cfReader= null;
 		IResource[] members= container.members();
 		Map<String, ArrayList<IResource>> map= new HashMap<>(members.length);
-		for (int i= 0;  i < members.length; i++) {
-			if (isClassFile(members[i])) {
-				IFile classFile= (IFile)members[i];
+		for (IResource member : members) {
+			if (isClassFile(member)) {
+				IFile classFile = (IFile) member;
 				URI location= classFile.getLocationURI();
 				if (location != null) {
-					InputStream contents= null;
-					try {
-						contents= EFS.getStore(location).openInputStream(EFS.NONE, monitor);
+					try (InputStream contents= EFS.getStore(location).openInputStream(EFS.NONE, monitor)) {
 						cfReader= ToolFactory.createDefaultClassFileReader(contents, IClassFileReader.CLASSFILE_ATTRIBUTES);
-					} finally {
-						try {
-							if (contents != null)
-								contents.close();
-						} catch (IOException e) {
-							throw new CoreException(new Status(IStatus.ERROR, JavaPlugin.getPluginId(), IStatus.ERROR,
-								Messages.format(JarPackagerMessages.JarFileExportOperation_errorCannotCloseConnection, BasicElementLabels.getURLPart(Resources.getLocationString(classFile))),
-								e));
-						}
+					} catch (IOException e) {
+						throw new CoreException(new Status(IStatus.ERROR, JavaPlugin.getPluginId(), IStatus.ERROR,
+							Messages.format(JarPackagerMessages.JarFileExportOperation_errorCannotCloseConnection, BasicElementLabels.getURLPart(Resources.getLocationString(classFile))),
+							e));
 					}
 					if (cfReader != null) {
 						ISourceAttribute sourceAttribute= cfReader.getSourceFileAttribute();
 						if (sourceAttribute == null) {
 							/*
-							 * Can't fully build the map because one or more
-							 * class file does not contain the name of its
-							 * source file.
-							 */
+							* Can't fully build the map because one or more
+							* class file does not contain the name of its
+							* source file.
+							*/
 							addWarning(Messages.format(
 								JarPackagerMessages.JarFileExportOperation_classFileWithoutSourceFileAttribute,
 								BasicElementLabels.getURLPart(Resources.getLocationString(classFile))), null);
@@ -899,7 +890,7 @@ public class JarFileExportOperation extends WorkspaceModifyOperation implements 
 
 	/**
 	 * Handles core exceptions that are thrown by {@link IJarBuilder#writeFile(IFile, IPath)}.
-	 * 
+	 *
 	 * @param ex the core exception
 	 * @since 3.5
 	 */
@@ -924,6 +915,8 @@ public class JarFileExportOperation extends WorkspaceModifyOperation implements 
 		String message= null;
 		switch (fStatus.getSeverity()) {
 			case IStatus.OK:
+			default:
+				// defensive code in case new severity is defined
 				message= ""; //$NON-NLS-1$
 				break;
 			case IStatus.INFO:
@@ -937,10 +930,6 @@ public class JarFileExportOperation extends WorkspaceModifyOperation implements 
 					message= JarPackagerMessages.JarFileExportOperation_creationOfSomeJARsFailed;
 				else
 					message= JarPackagerMessages.JarFileExportOperation_jarCreationFailed;
-				break;
-			default:
-				// defensive code in case new severity is defined
-				message= ""; //$NON-NLS-1$
 				break;
 		}
 		fStatus.setMessage(message);
@@ -982,7 +971,7 @@ public class JarFileExportOperation extends WorkspaceModifyOperation implements 
 		progressMonitor.beginTask("", count); //$NON-NLS-1$
 		try {
 			for (int i= 0; i < count; i++) {
-				SubProgressMonitor subProgressMonitor= new SubProgressMonitor(progressMonitor, 1, SubProgressMonitor.PREPEND_MAIN_LABEL_TO_SUBTASK);
+				IProgressMonitor subProgressMonitor= Progress.subMonitorPrepend(progressMonitor, 1);
 				fJarPackage= fJarPackages[i];
 				if (fJarPackage != null)
 					singleRun(subProgressMonitor);
@@ -1003,7 +992,7 @@ public class JarFileExportOperation extends WorkspaceModifyOperation implements 
 				int subMonitorTicks= totalWork/10;
 				totalWork += subMonitorTicks;
 				progressMonitor.beginTask("", totalWork); //$NON-NLS-1$
-				SubProgressMonitor subProgressMonitor= new SubProgressMonitor(progressMonitor, subMonitorTicks, SubProgressMonitor.PREPEND_MAIN_LABEL_TO_SUBTASK);
+				IProgressMonitor subProgressMonitor= Progress.subMonitorPrepend(progressMonitor, subMonitorTicks);
 				buildProjects(subProgressMonitor);
 			} else
 				progressMonitor.beginTask("", totalWork); //$NON-NLS-1$
@@ -1058,13 +1047,10 @@ public class JarFileExportOperation extends WorkspaceModifyOperation implements 
 
 		if (fParentShell != null) {
 			final boolean[] res= { false };
-			fParentShell.getDisplay().syncExec(new Runnable() {
-				@Override
-				public void run() {
-					RefactoringSaveHelper refactoringSaveHelper= new RefactoringSaveHelper(RefactoringSaveHelper.SAVE_ALL_ALWAYS_ASK);
-					res[0]= refactoringSaveHelper.saveEditors(fParentShell);
-					fFilesSaved= refactoringSaveHelper.didSaveFiles();
-				}
+			fParentShell.getDisplay().syncExec(() -> {
+				RefactoringSaveHelper refactoringSaveHelper= new RefactoringSaveHelper(IRefactoringSaveModes.SAVE_ALL_ALWAYS_ASK);
+				res[0]= refactoringSaveHelper.saveEditors(fParentShell);
+				fFilesSaved= refactoringSaveHelper.didSaveFiles();
 			});
 			if (!res[0]) {
 				addError(JarPackagerMessages.JarFileExportOperation_fileUnsaved, null);
@@ -1080,9 +1066,7 @@ public class JarFileExportOperation extends WorkspaceModifyOperation implements 
 		if (fJarPackage.areGeneratedFilesExported() && fJarPackage.isManifestGenerated() && fJarPackage.isManifestSaved()) {
 			try {
 				saveManifest();
-			} catch (CoreException ex) {
-				addError(JarPackagerMessages.JarFileExportOperation_errorSavingManifest, ex);
-			} catch (IOException ex) {
+			} catch (CoreException | IOException ex) {
 				addError(JarPackagerMessages.JarFileExportOperation_errorSavingManifest, ex);
 			}
 		}
@@ -1091,9 +1075,7 @@ public class JarFileExportOperation extends WorkspaceModifyOperation implements 
 		if (fJarPackage.isDescriptionSaved()) {
 			try {
 				saveDescription();
-			} catch (CoreException ex) {
-				addError(JarPackagerMessages.JarFileExportOperation_errorSavingDescription, ex);
-			} catch (IOException ex) {
+			} catch (CoreException | IOException ex) {
 				addError(JarPackagerMessages.JarFileExportOperation_errorSavingDescription, ex);
 			}
 		}
@@ -1148,10 +1130,9 @@ public class JarFileExportOperation extends WorkspaceModifyOperation implements 
 
 	private void buildProjects(IProgressMonitor progressMonitor) {
 		Set<IProject> builtProjects= new HashSet<>(10);
-		Object[] elements= fJarPackage.getElements();
-		for (int i= 0; i < elements.length; i++) {
+		for (Object e : fJarPackage.getElements()) {
 			IProject project= null;
-			Object element= elements[i];
+			Object element= e;
 			if (element instanceof IResource)
 				project= ((IResource)element).getProject();
 			else if (element instanceof IJavaElement)
@@ -1179,10 +1160,10 @@ public class JarFileExportOperation extends WorkspaceModifyOperation implements 
 	 * @throws CoreException import org.eclipse.core.runtime.CoreException if there's a marker problem
 	 */
 	private boolean hasCompileErrors(IResource resource) throws CoreException {
-		IMarker[] problemMarkers= resource.findMarkers(IJavaModelMarker.JAVA_MODEL_PROBLEM_MARKER, true, IResource.DEPTH_INFINITE);
-		for (int i= 0; i < problemMarkers.length; i++) {
-			if (problemMarkers[i].getAttribute(IMarker.SEVERITY, -1) == IMarker.SEVERITY_ERROR)
+		for (IMarker problemMarker : resource.findMarkers(IJavaModelMarker.JAVA_MODEL_PROBLEM_MARKER, true, IResource.DEPTH_INFINITE)) {
+			if (problemMarker.getAttribute(IMarker.SEVERITY, -1) == IMarker.SEVERITY_ERROR) {
 				return true;
+			}
 		}
 		return false;
 	}
@@ -1196,10 +1177,10 @@ public class JarFileExportOperation extends WorkspaceModifyOperation implements 
 	 * @throws CoreException import org.eclipse.core.runtime.CoreException if there's a marker problem
 	 */
 	private boolean hasCompileWarnings(IResource resource) throws CoreException {
-		IMarker[] problemMarkers= resource.findMarkers(IJavaModelMarker.JAVA_MODEL_PROBLEM_MARKER, true, IResource.DEPTH_INFINITE);
-		for (int i= 0; i < problemMarkers.length; i++) {
-			if (problemMarkers[i].getAttribute(IMarker.SEVERITY, -1) == IMarker.SEVERITY_WARNING)
+		for (IMarker problemMarker : resource.findMarkers(IJavaModelMarker.JAVA_MODEL_PROBLEM_MARKER, true, IResource.DEPTH_INFINITE)) {
+			if (problemMarker.getAttribute(IMarker.SEVERITY, -1) == IMarker.SEVERITY_WARNING) {
 				return true;
+			}
 		}
 		return false;
 	}

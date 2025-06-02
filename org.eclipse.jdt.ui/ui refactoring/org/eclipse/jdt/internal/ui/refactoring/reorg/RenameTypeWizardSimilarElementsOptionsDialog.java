@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -26,8 +29,6 @@ import org.eclipse.jface.dialogs.MessageDialog;
 import org.eclipse.jdt.internal.corext.refactoring.rename.RenamingNameSuggestor;
 
 import org.eclipse.jdt.internal.ui.refactoring.RefactoringMessages;
-import org.eclipse.jdt.internal.ui.wizards.dialogfields.DialogField;
-import org.eclipse.jdt.internal.ui.wizards.dialogfields.IDialogFieldListener;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.LayoutUtil;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.SelectionButtonDialogField;
 
@@ -35,7 +36,6 @@ import org.eclipse.jdt.internal.ui.wizards.dialogfields.SelectionButtonDialogFie
  * Option dialog for selecting a similarly named element renaming strategy
  *
  * @since 3.2
- *
  */
 public class RenameTypeWizardSimilarElementsOptionsDialog extends MessageDialog {
 
@@ -48,7 +48,7 @@ public class RenameTypeWizardSimilarElementsOptionsDialog extends MessageDialog 
 	private int fSelectedStrategy;
 
 	public RenameTypeWizardSimilarElementsOptionsDialog(Shell parentShell, int defaultStrategy) {
-		super(parentShell, RefactoringMessages.RenameTypeWizardSimilarElementsOptionsDialog_title, null, new String(), INFORMATION, new String[] { IDialogConstants.OK_LABEL, IDialogConstants.CANCEL_LABEL }, 0);
+		super(parentShell, RefactoringMessages.RenameTypeWizardSimilarElementsOptionsDialog_title, null, "", INFORMATION, new String[] { IDialogConstants.OK_LABEL, IDialogConstants.CANCEL_LABEL }, 0); //$NON-NLS-1$
 		fSelectedStrategy= defaultStrategy;
 	}
 
@@ -122,31 +122,19 @@ public class RenameTypeWizardSimilarElementsOptionsDialog extends MessageDialog 
 		fWarningLabel.setLayoutData(gridData);
 		fWarningLabel.setFont(warningComposite.getFont());
 
-		fExactStrategyRadio.setDialogFieldListener(new IDialogFieldListener() {
-
-			@Override
-			public void dialogFieldChanged(DialogField field) {
-				updateLabel();
-				fSelectedStrategy= RenamingNameSuggestor.STRATEGY_EXACT;
-			}
+		fExactStrategyRadio.setDialogFieldListener(field -> {
+			updateLabel();
+			fSelectedStrategy= RenamingNameSuggestor.STRATEGY_EXACT;
 		});
 
-		fEmbeddedStrategyRadio.setDialogFieldListener(new IDialogFieldListener() {
-
-			@Override
-			public void dialogFieldChanged(DialogField field) {
-				updateLabel();
-				fSelectedStrategy= RenamingNameSuggestor.STRATEGY_EMBEDDED;
-			}
+		fEmbeddedStrategyRadio.setDialogFieldListener(field -> {
+			updateLabel();
+			fSelectedStrategy= RenamingNameSuggestor.STRATEGY_EMBEDDED;
 		});
 
-		fSuffixStrategyRadio.setDialogFieldListener(new IDialogFieldListener() {
-
-			@Override
-			public void dialogFieldChanged(DialogField field) {
-				updateLabel();
-				fSelectedStrategy= RenamingNameSuggestor.STRATEGY_SUFFIX;
-			}
+		fSuffixStrategyRadio.setDialogFieldListener(field -> {
+			updateLabel();
+			fSelectedStrategy= RenamingNameSuggestor.STRATEGY_SUFFIX;
 		});
 
 		updateLabel();

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -45,9 +48,6 @@ import org.eclipse.jdt.core.JavaModelException;
 import org.eclipse.jdt.core.WorkingCopyOwner;
 import org.eclipse.jdt.core.compiler.IProblem;
 
-import org.eclipse.jdt.internal.core.BufferManager;
-
-
 /**
  * This reconcile step has a Java source document as
  * input model and maintains a Java working copy as its model.
@@ -61,40 +61,30 @@ import org.eclipse.jdt.internal.core.BufferManager;
  */
 public class JavaReconcileStep extends AbstractReconcileStep {
 
-	private AnnotationTypeLookup fAnnotationTypeLookup= EditorsUI.getAnnotationTypeLookup();
-	
-	private static class TemporaryWorkingCopyOwner extends WorkingCopyOwner  {
-
-
-		/*
-		 * @see org.eclipse.jdt.core.WorkingCopyOwner#createBuffer(org.eclipse.jdt.core.ICompilationUnit)
-		 */
-		public IBuffer createBuffer(ICompilationUnit workingCopy) {
-			// FIXME: Don't know how to get a buffer without using internal API.
-			return BufferManager.createBuffer(workingCopy);
-		}
-	}
+	private final AnnotationTypeLookup fAnnotationTypeLookup= EditorsUI.getAnnotationTypeLookup();
 
 	private class ProblemAdapter extends AnnotationAdapter  {
-		
-		private IProblem fProblem;
+
+		private final IProblem fProblem;
 		private Position fPosition;
-		
+
 		ProblemAdapter(IProblem problem)  {
 			fProblem= problem;
 		}
 
+		@Override
 		public Position getPosition()  {
 			if (fPosition == null)
 				fPosition= createPositionFromProblem();
 			return fPosition;
 		}
 
+		@Override
 		public Annotation createAnnotation() {
 			int start= fProblem.getSourceStart();
 			if (start < 0)
 				return null;
-				
+
 			int length= fProblem.getSourceEnd() - fProblem.getSourceStart() + 1;
 			if (length < 0)
 				return null;
@@ -104,48 +94,51 @@ public class JavaReconcileStep extends AbstractReconcileStep {
 				type= IMarker.SEVERITY_ERROR;
 			else if (fProblem.isWarning())
 				type= IMarker.SEVERITY_WARNING;
-				
+
 			return new Annotation(fAnnotationTypeLookup.getAnnotationType(IMarker.PROBLEM, type), false, fProblem.getMessage());
 		}
-		
+
 		private Position createPositionFromProblem() {
 			int start= fProblem.getSourceStart();
 			if (start < 0)
 				return null;
-				
+
 			int length= fProblem.getSourceEnd() - fProblem.getSourceStart() + 1;
 			if (length < 0)
 				return null;
-				
+
 			return new Position(start, length);
 		}
 	}
 
 	private class ProblemRequestor implements IProblemRequestor  {
-		
+
 		private List fCollectedProblems;
 		private boolean fIsActive= false;
 		private boolean fIsRunning= false;
-	
+
 		/*
 		 * @see IProblemRequestor#beginReporting()
 		 */
+		@Override
 		public void beginReporting() {
 			fIsRunning= true;
 			fCollectedProblems= new ArrayList();
 		}
-		
+
 		/*
 		 * @see IProblemRequestor#acceptProblem(IProblem)
 		 */
+		@Override
 		public void acceptProblem(IProblem problem) {
 			if (isActive())
 				fCollectedProblems.add(problem);
 		}
-	
+
 		/*
 		 * @see IProblemRequestor#endReporting()
 		 */
+		@Override
 		public void endReporting() {
 			fIsRunning= false;
 
@@ -156,7 +149,7 @@ public class JavaReconcileStep extends AbstractReconcileStep {
 //			if (isCanceled())
 //				return;
 		}
-		
+
 		public IReconcileResult[] getReconcileResult() {
 			Assert.isTrue(!fIsRunning);
 
@@ -165,20 +158,21 @@ public class JavaReconcileStep extends AbstractReconcileStep {
 
 			for (int i= 0; i < size; i++)
 				result[i]= new ProblemAdapter((IProblem)fCollectedProblems.get(i));
-			
+
 			return result;
 		}
-		
+
 		/*
 		 * @see IProblemRequestor#isActive()
 		 */
+		@Override
 		public boolean isActive() {
 			return fIsActive && fCollectedProblems != null && !isCanceled();
 		}
-		
+
 		/**
 		 * Sets the active state of this problem requestor.
-		 * 
+		 *
 		 * @param isActive the state of this problem requestor
 		 */
 		public void setIsActive(boolean isActive) {
@@ -209,14 +203,14 @@ public class JavaReconcileStep extends AbstractReconcileStep {
 	/**
 	 * Adapts an <code>ICompilationUnit</code> to the <code>ITextModel</code> interface.
 	 */
-	class CompilationUnitAdapter implements IReconcilableModel {
-		
-		private ICompilationUnit fCompilationUnit;
-		
+	static class CompilationUnitAdapter implements IReconcilableModel {
+
+		private final ICompilationUnit fCompilationUnit;
+
 		CompilationUnitAdapter(ICompilationUnit cu) {
 			fCompilationUnit= cu;
 		}
-		
+
 		private ICompilationUnit getCompilationUnit() {
 			return fCompilationUnit;
 		}
@@ -224,14 +218,14 @@ public class JavaReconcileStep extends AbstractReconcileStep {
 
 	private CompilationUnitAdapter fWorkingCopy;
 	private ProblemRequestor fProblemRequestor;
-	private WorkingCopyOwner fTemporaryWorkingCopyOwner;
+	private final WorkingCopyOwner fTemporaryWorkingCopyOwner;
 
 	/**
 	 * Creates the last reconcile step of the pipe.
 	 */
 	public JavaReconcileStep(IFile jspFile) {
 		Assert.isNotNull(jspFile);
-		fTemporaryWorkingCopyOwner= new TemporaryWorkingCopyOwner();
+		fTemporaryWorkingCopyOwner= new WorkingCopyOwner() {};
 		try {
 			fWorkingCopy= new CompilationUnitAdapter(createTemporaryWorkingCopy(jspFile));
 		} catch (JavaModelException e) {
@@ -246,7 +240,7 @@ public class JavaReconcileStep extends AbstractReconcileStep {
 	public JavaReconcileStep(IReconcileStep step, IFile jspFile) {
 		super(step);
 		Assert.isNotNull(jspFile);
-		fTemporaryWorkingCopyOwner= new TemporaryWorkingCopyOwner();
+		fTemporaryWorkingCopyOwner= new WorkingCopyOwner() {};
 		try {
 			fWorkingCopy= new CompilationUnitAdapter(createTemporaryWorkingCopy(jspFile));
 		} catch (JavaModelException e) {
@@ -257,6 +251,7 @@ public class JavaReconcileStep extends AbstractReconcileStep {
 	/*
 	 * @see AbstractReconcileStep#reconcileModel(DirtyRegion, IRegion)
 	 */
+	@Override
 	protected IReconcileResult[] reconcileModel(DirtyRegion dirtyRegion, IRegion subRegion) {
 		Assert.isTrue(getInputModel() instanceof DocumentAdapter, "wrong model"); //$NON-NLS-1$
 
@@ -266,7 +261,7 @@ public class JavaReconcileStep extends AbstractReconcileStep {
 			return null;
 
 		System.out.println("reconciling java model..."); //$NON-NLS-1$
-		
+
 		IBuffer buffer;
 		try {
 			buffer= cu.getBuffer();
@@ -274,14 +269,14 @@ public class JavaReconcileStep extends AbstractReconcileStep {
 			e.printStackTrace();
 			buffer= null;
 		}
-		
+
 		if (buffer != null)
 			buffer.setContents(((DocumentAdapter)getInputModel()).getDocument().get());
 
 		try {
 			synchronized (cu) {
 				fProblemRequestor.setIsActive(true);
-				cu.reconcile(true, getProgressMonitor());
+				cu.reconcile(ICompilationUnit.NO_AST, true, null, getProgressMonitor());
 			}
 		} catch (JavaModelException ex) {
 			ex.printStackTrace();
@@ -295,10 +290,11 @@ public class JavaReconcileStep extends AbstractReconcileStep {
 	/*
 	 * @see AbstractReconcileStep#getModel()
 	 */
+	@Override
 	public IReconcilableModel getModel() {
 		return fWorkingCopy;
 	}
-	
+
 	/*
 	 * @see org.eclipse.jdt.internal.corext.util.WorkingCopyUtil#getNewWorkingCopy
 	 */
@@ -307,7 +303,7 @@ public class JavaReconcileStep extends AbstractReconcileStep {
 		IContainer parent= jspFile.getParent();
 		IPackageFragment packageFragment= null;
 		IJavaElement je= JavaCore.create(parent);
-		
+
 		if (je == null || !je.exists())
 			return null;
 
@@ -322,12 +318,12 @@ public class JavaReconcileStep extends AbstractReconcileStep {
 
 			case IJavaElement.JAVA_PROJECT:
 				IJavaProject jProject= (IJavaProject)je;
-	
+
 				if (!jProject.exists())  {
 					System.out.println("Abort reconciling: cannot create working copy: JSP is not in a Java project"); //$NON-NLS-1$
 					return null;
 				}
-					
+
 				packageFragmentRoot= null;
 				IPackageFragmentRoot[] packageFragmentRoots= jProject.getPackageFragmentRoots();
 				int i= 0;
@@ -348,9 +344,9 @@ public class JavaReconcileStep extends AbstractReconcileStep {
 			default :
 				return null;
 		}
-		
+
 		fProblemRequestor= new ProblemRequestor();
-		
+
 		return packageFragment.getCompilationUnit("Demo.java").getWorkingCopy(fTemporaryWorkingCopyOwner, fProblemRequestor, getProgressMonitor()); //$NON-NLS-1$
 	}
 }

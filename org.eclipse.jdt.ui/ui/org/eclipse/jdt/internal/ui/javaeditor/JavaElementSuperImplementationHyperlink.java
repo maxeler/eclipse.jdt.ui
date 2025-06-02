@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2010 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -32,7 +35,7 @@ import org.eclipse.jdt.internal.ui.JavaPlugin;
 
 /**
  * Java element super implementation hyperlink.
- * 
+ *
  * @since 3.7
  */
 public class JavaElementSuperImplementationHyperlink implements IHyperlink {
@@ -44,7 +47,7 @@ public class JavaElementSuperImplementationHyperlink implements IHyperlink {
 
 	/**
 	 * Creates a new Java element super implementation hyperlink for methods.
-	 * 
+	 *
 	 * @param region the region of the link
 	 * @param openAction the action to use to open the java elements
 	 * @param method the method to open
@@ -96,7 +99,7 @@ public class JavaElementSuperImplementationHyperlink implements IHyperlink {
 
 	/**
 	 * Finds the super implementation of the method.
-	 * 
+	 *
 	 * @param method the method
 	 * @return the super implementation of the method if any or <code>null</code>
 	 * @throws JavaModelException if an exception occurs while creating the type hierarchy to find

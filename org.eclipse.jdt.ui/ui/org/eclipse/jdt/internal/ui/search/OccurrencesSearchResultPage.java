@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2022 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -47,9 +50,14 @@ import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.ITypeRoot;
 import org.eclipse.jdt.core.JavaModelException;
 import org.eclipse.jdt.core.dom.CompilationUnit;
+import org.eclipse.jdt.core.manipulation.SharedASTProviderCore;
+
+import org.eclipse.jdt.internal.core.manipulation.search.ExceptionOccurrencesFinder;
+import org.eclipse.jdt.internal.core.manipulation.search.IOccurrencesFinder;
+import org.eclipse.jdt.internal.core.manipulation.search.ImplementOccurrencesFinder;
+import org.eclipse.jdt.internal.core.manipulation.search.OccurrencesFinder;
 
 import org.eclipse.jdt.ui.JavaUI;
-import org.eclipse.jdt.ui.SharedASTProvider;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.actions.AbstractToggleLinkingAction;
@@ -88,7 +96,7 @@ public class OccurrencesSearchResultPage extends AbstractTextSearchViewPage {
 				ISelection selection= activeEditor.getSite().getSelectionProvider().getSelection();
 				ITypeRoot typeRoot= JavaUI.getEditorInputTypeRoot(activeEditor.getEditorInput());
 				if (typeRoot != null && selection instanceof ITextSelection) {
-					CompilationUnit astRoot= SharedASTProvider.getAST(typeRoot, SharedASTProvider.WAIT_ACTIVE_ONLY, null);
+					CompilationUnit astRoot= SharedASTProviderCore.getAST(typeRoot, SharedASTProviderCore.WAIT_ACTIVE_ONLY, null);
 					if (astRoot != null) {
 						preformEditorSelectionChanged((ITextSelection) selection, astRoot);
 					}
@@ -237,9 +245,7 @@ public class OccurrencesSearchResultPage extends AbstractTextSearchViewPage {
 			// activating at the end avoids an outdated selection event from JavaUI.openInEditor(..):
 			if (editor != null && activate)
 				editor.getEditorSite().getPage().activate(editor);
-		} catch (PartInitException e1) {
-			return;
-		} catch (JavaModelException e1) {
+		} catch (PartInitException | JavaModelException e1) {
 			return;
 		}
 
@@ -325,7 +331,7 @@ public class OccurrencesSearchResultPage extends AbstractTextSearchViewPage {
 			String id= ((OccurrencesSearchQuery) input.getQuery()).getFinderId();
 			if (id == OccurrencesFinder.ID) {
 				finder= new OccurrencesFinder();
-			} else if (id == ExceptionOccurrencesFinder.ID) {
+			} else if (ExceptionOccurrencesFinder.ID.equals(id)) {
 				finder= new ExceptionOccurrencesFinder();
 			} else {
 				finder= new ImplementOccurrencesFinder();
@@ -340,22 +346,15 @@ public class OccurrencesSearchResultPage extends AbstractTextSearchViewPage {
 			OccurrencesSearchResult result= (OccurrencesSearchResult) query.getSearchResult();
 			final JavaElementLine line= getMatchingLine(result, offset, length);
 
-			getSite().getShell().getDisplay().asyncExec(new Runnable() {
-				@Override
-				public void run() {
-					setInput(query.getSearchResult(), line == null ? null : new StructuredSelection(line));
-				}
-			});
+			getSite().getShell().getDisplay().asyncExec(() -> setInput(query.getSearchResult(), line == null ? null : new StructuredSelection(line)));
 		}
 	}
 
 	private static JavaElementLine getMatchingLine(OccurrencesSearchResult result, int offset, int length) {
-		Object[] elements= result.getElements();
-		for (int i= 0; i < elements.length; i++) {
-			JavaElementLine line= (JavaElementLine) elements[i];
-			Match[] matches= result.getMatches(line);
-			for (int j= 0; j < matches.length; j++) {
-				OccurrenceMatch match= (OccurrenceMatch) matches[j];
+		for (Object element : result.getElements()) {
+			JavaElementLine line = (JavaElementLine) element;
+			for (Match matche : result.getMatches(line)) {
+				OccurrenceMatch match= (OccurrenceMatch) matche;
 				if (match.getOriginalOffset() <= offset && offset + length <= match.getOriginalOffset() + match.getOriginalLength()) {
 					return line;
 				}

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,8 +14,6 @@
 package org.eclipse.jdt.internal.ui.refactoring;
 
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.events.ModifyEvent;
-import org.eclipse.swt.events.ModifyListener;
 import org.eclipse.swt.events.SelectionAdapter;
 import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.layout.GridData;
@@ -65,9 +66,9 @@ public class PromoteTempWizard extends RefactoringWizard {
 							RefactoringMessages.PromoteTempInputPage_Current_method,
 							RefactoringMessages.PromoteTempInputPage_constructors};
 		private static final Integer[] RADIO_BUTTON_DATA= {
-							new Integer(PromoteTempToFieldRefactoring.INITIALIZE_IN_FIELD),
-							new Integer(PromoteTempToFieldRefactoring.INITIALIZE_IN_METHOD),
-							new Integer(PromoteTempToFieldRefactoring.INITIALIZE_IN_CONSTRUCTOR)};
+							PromoteTempToFieldRefactoring.INITIALIZE_IN_FIELD,
+							PromoteTempToFieldRefactoring.INITIALIZE_IN_METHOD,
+							PromoteTempToFieldRefactoring.INITIALIZE_IN_CONSTRUCTOR};
 		private Button fDeclareStaticCheckbox;
 		private Button fDeclareFinalCheckbox;
 		private Button[] fInitializeInRadioButtons;
@@ -112,14 +113,11 @@ public class PromoteTempWizard extends RefactoringWizard {
 			getPromoteTempRefactoring().setFieldName(firstGuessedFieldName);
 			fNameField.selectAll();
 			fNameField.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
-			fNameField.addModifyListener(new ModifyListener(){
-				@Override
-				public void modifyText(ModifyEvent e) {
-					PromoteTempInputPage.this.getPromoteTempRefactoring().setFieldName(fNameField.getText());
-					PromoteTempInputPage.this.updateStatus();
-				}
+			fNameField.addModifyListener(e -> {
+				PromoteTempInputPage.this.getPromoteTempRefactoring().setFieldName(fNameField.getText());
+				PromoteTempInputPage.this.updateStatus();
 			});
-			IContentAssistProcessor processor= new FieldNameProcessor(guessedFieldNames, getPromoteTempRefactoring());
+			IContentAssistProcessor processor= new FieldNameProcessor(getPromoteTempRefactoring());
 			ControlContentAssistHelper.createTextContentAssistant(fNameField, processor);
 			TextFieldNavigationHandler.install(fNameField);
 		}
@@ -142,7 +140,7 @@ public class PromoteTempWizard extends RefactoringWizard {
 			for (int i= 0; i < RADIO_BUTTON_LABELS.length; i++) {
 				Integer dataItem= RADIO_BUTTON_DATA[i];
 				fInitializeInRadioButtons[i]= new Button(initializeIn, SWT.RADIO);
-				fInitializeInRadioButtons[i].setEnabled(canEnable(dataItem.intValue()));
+				fInitializeInRadioButtons[i].setEnabled(canEnable(dataItem));
 				fInitializeInRadioButtons[i].setText(RADIO_BUTTON_LABELS[i]);
 				fInitializeInRadioButtons[i].setSelection(dataItem.intValue() == getPromoteTempRefactoring().getInitializeIn());
 				fInitializeInRadioButtons[i].setLayoutData(new GridData());
@@ -161,13 +159,13 @@ public class PromoteTempWizard extends RefactoringWizard {
 		private void updateButtonsEnablement() {
 			fDeclareFinalCheckbox.setEnabled(getPromoteTempRefactoring().canEnableSettingFinal());
 			fDeclareStaticCheckbox.setEnabled(getPromoteTempRefactoring().canEnableSettingStatic());
-			for (int i= 0; i < fInitializeInRadioButtons.length; i++) {
-				fInitializeInRadioButtons[i].setEnabled(canEnable(getDataAsInt(fInitializeInRadioButtons[i])));
+			for (Button initializeInRadioButton : fInitializeInRadioButtons) {
+				initializeInRadioButton.setEnabled(canEnable(getDataAsInt(initializeInRadioButton)));
 			}
 		}
 
 		private static int getDataAsInt(Button button){
-			return ((Integer)button.getData()).intValue();
+			return ((Integer)button.getData());
 		}
 
 		private boolean canEnable(int initializeIn){

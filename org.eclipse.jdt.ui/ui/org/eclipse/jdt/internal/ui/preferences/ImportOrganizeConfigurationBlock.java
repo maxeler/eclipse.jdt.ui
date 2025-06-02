@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -41,6 +44,8 @@ import org.eclipse.ui.preferences.IWorkbenchPreferenceContainer;
 import org.eclipse.jdt.core.JavaConventions;
 import org.eclipse.jdt.core.JavaCore;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
+
 import org.eclipse.jdt.ui.JavaElementImageDescriptor;
 import org.eclipse.jdt.ui.JavaUI;
 import org.eclipse.jdt.ui.PreferenceConstants;
@@ -48,7 +53,6 @@ import org.eclipse.jdt.ui.PreferenceConstants;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.JavaPluginImages;
 import org.eclipse.jdt.internal.ui.dialogs.StatusInfo;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 import org.eclipse.jdt.internal.ui.viewsupport.JavaElementImageProvider;
 import org.eclipse.jdt.internal.ui.wizards.IStatusChangeListener;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.DialogField;
@@ -325,7 +329,7 @@ public class ImportOrganizeConfigurationBlock extends OptionsConfigurationBlock 
 			String curr= properties.getProperty(String.valueOf(i));
 			if (curr != null) {
 				ImportOrderEntry entry= ImportOrderEntry.fromSerialized(curr);
-				if (entry.name.length() == 0 || !JavaConventions.validatePackageName(entry.name, JavaCore.VERSION_1_3, JavaCore.VERSION_1_5).matches(IStatus.ERROR)) {
+				if (entry.name.length() == 0 || !JavaConventions.validatePackageName(entry.name, JavaCore.VERSION_1_8, JavaCore.VERSION_1_8).matches(IStatus.ERROR)) {
 					res.add(entry);
 				} else {
 					return null;
@@ -340,7 +344,7 @@ public class ImportOrganizeConfigurationBlock extends OptionsConfigurationBlock 
 	private List<ImportOrderEntry> loadImportOrder() {
 		IDialogSettings dialogSettings= JavaPlugin.getDefault().getDialogSettings();
 
-		FileDialog dialog= new FileDialog(getShell(), SWT.OPEN);
+		FileDialog dialog= new FileDialog(getShell(), SWT.OPEN | SWT.SHEET);
 		dialog.setText(PreferencesMessages.ImportOrganizeConfigurationBlock_loadDialog_title);
 		dialog.setFilterExtensions(new String[] {"*.importorder", "*.*"}); //$NON-NLS-1$ //$NON-NLS-2$
 		String lastPath= dialogSettings.get(DIALOGSETTING_LASTLOADPATH);
@@ -352,9 +356,7 @@ public class ImportOrganizeConfigurationBlock extends OptionsConfigurationBlock 
 			dialogSettings.put(DIALOGSETTING_LASTLOADPATH, dialog.getFilterPath());
 
 			Properties properties= new Properties();
-			FileInputStream fis= null;
-			try {
-				fis= new FileInputStream(fileName);
+			try (FileInputStream fis= new FileInputStream(fileName)) {
 				properties.load(fis);
 				List<ImportOrderEntry> res= loadFromProperties(properties);
 				if (res != null) {
@@ -362,10 +364,6 @@ public class ImportOrganizeConfigurationBlock extends OptionsConfigurationBlock 
 				}
 			} catch (IOException e) {
 				JavaPlugin.log(e);
-			} finally {
-				if (fis != null) {
-					try { fis.close(); } catch (IOException e) {}
-				}
 			}
 			String title= PreferencesMessages.ImportOrganizeConfigurationBlock_loadDialog_error_title;
 			String message= PreferencesMessages.ImportOrganizeConfigurationBlock_loadDialog_error_message;
@@ -377,7 +375,7 @@ public class ImportOrganizeConfigurationBlock extends OptionsConfigurationBlock 
 	private void saveImportOrder(List<ImportOrderEntry> elements) {
 		IDialogSettings dialogSettings= JavaPlugin.getDefault().getDialogSettings();
 
-		FileDialog dialog= new FileDialog(getShell(), SWT.SAVE);
+		FileDialog dialog= new FileDialog(getShell(), SWT.SAVE | SWT.SHEET);
 		dialog.setText(PreferencesMessages.ImportOrganizeConfigurationBlock_saveDialog_title);
 		dialog.setFilterExtensions(new String[] {"*.importorder", "*.*"}); //$NON-NLS-1$ //$NON-NLS-2$
 		dialog.setFileName("example"); //$NON-NLS-1$
@@ -394,19 +392,13 @@ public class ImportOrganizeConfigurationBlock extends OptionsConfigurationBlock 
 				ImportOrderEntry entry= elements.get(i);
 				properties.setProperty(String.valueOf(i), entry.serialize());
 			}
-			FileOutputStream fos= null;
-			try {
-				fos= new FileOutputStream(fileName);
+			try (FileOutputStream fos= new FileOutputStream(fileName)) {
 				properties.store(fos, "Organize Import Order"); //$NON-NLS-1$
 			} catch (IOException e) {
 				JavaPlugin.log(e);
 				String title= PreferencesMessages.ImportOrganizeConfigurationBlock_saveDialog_error_title;
 				String message= PreferencesMessages.ImportOrganizeConfigurationBlock_saveDialog_error_message;
 				MessageDialog.openError(getShell(), title, message);
-			} finally {
-				if (fos != null) {
-					try { fos.close(); } catch (IOException e) {}
-				}
 			}
 		}
 	}
@@ -425,11 +417,11 @@ public class ImportOrganizeConfigurationBlock extends OptionsConfigurationBlock 
 		ImportOrderEntry[] importOrder= getImportOrderPreference();
 		int threshold= getImportNumberThreshold(PREF_ONDEMANDTHRESHOLD);
 		int staticThreshold= getImportNumberThreshold(PREF_STATICONDEMANDTHRESHOLD);
-		boolean ignoreLowerCase= Boolean.valueOf(getValue(PREF_IGNORELOWERCASE)).booleanValue();
+		boolean ignoreLowerCase= Boolean.parseBoolean(getValue(PREF_IGNORELOWERCASE));
 
 		fOrderListField.removeAllElements();
-		for (int i= 0; i < importOrder.length; i++) {
-			fOrderListField.addElement(importOrder[i]);
+		for (ImportOrderEntry i : importOrder) {
+			fOrderListField.addElement(i);
 		}
 		fThresholdField.setText(String.valueOf(threshold));
 		fStaticThresholdField.setText(String.valueOf(staticThreshold));
@@ -483,9 +475,8 @@ public class ImportOrganizeConfigurationBlock extends OptionsConfigurationBlock 
 	}
 
 	private static String packOrderList(List<ImportOrderEntry> orderList) {
-		StringBuffer buf= new StringBuffer();
-		for (int i= 0; i < orderList.size(); i++) {
-			ImportOrderEntry entry= orderList.get(i);
+		StringBuilder buf= new StringBuilder();
+		for (ImportOrderEntry entry : orderList) {
 			buf.append(entry.serialize());
 			buf.append(';');
 		}

@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2011, 2013 GK Software AG and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2011, 2024 GK Software AG and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     Stephan Herrmann - [quick fix] Add quick fixes for null annotations - https://bugs.eclipse.org/337977
@@ -29,24 +32,29 @@ import org.eclipse.jdt.core.dom.SimpleName;
 import org.eclipse.jdt.core.dom.Type;
 import org.eclipse.jdt.core.dom.VariableDeclaration;
 
+import org.eclipse.jdt.internal.corext.codemanipulation.RedundantNullnessTypeAnnotationsFilter;
 import org.eclipse.jdt.internal.corext.dom.ASTNodes;
+import org.eclipse.jdt.internal.corext.fix.NullAnnotationsRewriteOperations.AddMissingDefaultNullnessRewriteOperation;
+import org.eclipse.jdt.internal.corext.fix.NullAnnotationsRewriteOperations.Builder;
 import org.eclipse.jdt.internal.corext.fix.NullAnnotationsRewriteOperations.ChangeKind;
 import org.eclipse.jdt.internal.corext.fix.NullAnnotationsRewriteOperations.RemoveRedundantAnnotationRewriteOperation;
 import org.eclipse.jdt.internal.corext.fix.NullAnnotationsRewriteOperations.SignatureAnnotationRewriteOperation;
-import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
+import org.eclipse.jdt.internal.corext.fix.TypeAnnotationRewriteOperations.MoveTypeAnnotationRewriteOperation;
+import org.eclipse.jdt.internal.corext.util.Messages;
 
 import org.eclipse.jdt.ui.cleanup.ICleanUpFix;
 import org.eclipse.jdt.ui.text.java.IProblemLocation;
 
 import org.eclipse.jdt.internal.ui.text.correction.ProblemLocation;
+import org.eclipse.jdt.internal.ui.text.correction.TypeAnnotationSubProcessor;
 
 public class NullAnnotationsFix extends CompilationUnitRewriteOperationsFix {
 
 	private CompilationUnit cu;
 
-	public NullAnnotationsFix(String name, CompilationUnit compilationUnit, CompilationUnitRewriteOperation[] operations) {
+	public NullAnnotationsFix(String name, CompilationUnit compilationUnit, CompilationUnitRewriteOperationWithSourceRange[] operations) {
 		super(name, compilationUnit, operations);
-		this.cu= compilationUnit;
+		cu= compilationUnit;
 	}
 
 	public CompilationUnit getCu() {
@@ -61,7 +69,7 @@ public class NullAnnotationsFix extends CompilationUnitRewriteOperationsFix {
 		IBinding binding= nameNode.resolveBinding();
 		if (binding.getKind() == IBinding.VARIABLE && ((IVariableBinding) binding).isParameter())
 			return true;
-		VariableDeclaration argDecl= (VariableDeclaration) ASTNodes.getParent(selectedNode, VariableDeclaration.class);
+		VariableDeclaration argDecl= ASTNodes.getParent(selectedNode, VariableDeclaration.class);
 		if (argDecl != null)
 			binding= argDecl.resolveBinding();
 		if (binding.getKind() == IBinding.VARIABLE && ((IVariableBinding) binding).isParameter())
@@ -75,61 +83,69 @@ public class NullAnnotationsFix extends CompilationUnitRewriteOperationsFix {
 			return true;
 		while (!(selectedNode instanceof Type)) {
 			if (selectedNode == null) return false;
-			selectedNode = selectedNode.getParent();
+			selectedNode= selectedNode.getParent();
 		}
-		return selectedNode.getLocationInParent() == MethodDeclaration.RETURN_TYPE2_PROPERTY;			
+		return selectedNode.getLocationInParent() == MethodDeclaration.RETURN_TYPE2_PROPERTY;
 	}
 
-	public static NullAnnotationsFix createNullAnnotationInSignatureFix(CompilationUnit compilationUnit, IProblemLocation problem, 
+	public static NullAnnotationsFix createNullAnnotationInSignatureFix(CompilationUnit compilationUnit, IProblemLocation problem,
 			ChangeKind changeKind, boolean isArgumentProblem) {
-		String nullableAnnotationName= getNullableAnnotationName(compilationUnit.getJavaElement(), false);
-		String nonNullAnnotationName= getNonNullAnnotationName(compilationUnit.getJavaElement(), false);
-		String annotationToAdd= nullableAnnotationName;
-		String annotationToRemove= nonNullAnnotationName;
+		IJavaElement javaElement= compilationUnit.getJavaElement();
+		String nullableAnnotationName= getNullableAnnotationName(javaElement, false);
+		String nonNullAnnotationName= getNonNullAnnotationName(javaElement, false);
+		Builder builder= new Builder(problem, compilationUnit, nullableAnnotationName, nonNullAnnotationName,
+										/*allowRemove*/true, isArgumentProblem, changeKind);
+		boolean addNonNull= false;
 
 		switch (problem.getProblemId()) {
 			case IProblem.IllegalDefinitionToNonNullParameter:
 			case IProblem.IllegalRedefinitionToNonNullParameter:
 				// case ParameterLackingNullableAnnotation: // never proposed with modifyOverridden
 				if (changeKind == ChangeKind.OVERRIDDEN) {
-					annotationToAdd= nonNullAnnotationName;
-					annotationToRemove= nullableAnnotationName;
+					addNonNull= true;
+					builder.swapAnnotations();
 				}
 				break;
 			case IProblem.ParameterLackingNonNullAnnotation:
 			case IProblem.IllegalReturnNullityRedefinition:
 				if (changeKind != ChangeKind.OVERRIDDEN) {
-					annotationToAdd= nonNullAnnotationName;
-					annotationToRemove= nullableAnnotationName;
+					addNonNull= true;
+					builder.swapAnnotations();
 				}
 				break;
+			case IProblem.NullityUncheckedTypeAnnotation:
 			case IProblem.RequiredNonNullButProvidedNull:
 			case IProblem.RequiredNonNullButProvidedPotentialNull:
 			case IProblem.RequiredNonNullButProvidedUnknown:
 			case IProblem.RequiredNonNullButProvidedSpecdNullable:
 				if (isArgumentProblem == (changeKind != ChangeKind.TARGET)) {
-					annotationToAdd= nonNullAnnotationName;
-					annotationToRemove= nullableAnnotationName;
+					addNonNull= true;
+					builder.swapAnnotations();
 				}
 				break;
 			case IProblem.ConflictingNullAnnotations:
-			case IProblem.ConflictingInheritedNullAnnotations:
-				if (changeKind == ChangeKind.INVERSE) {
-					annotationToAdd= nonNullAnnotationName;
-					annotationToRemove= nullableAnnotationName;
+				if (isArgumentProblem && changeKind == ChangeKind.INVERSE) {
+					return null; // cannot redefine @Nullable param to @NonNull
 				}
-			// all others propose to add @Nullable
+				//$FALL-THROUGH$
+			case IProblem.ConflictingInheritedNullAnnotations:
+				if (changeKind == ChangeKind.INVERSE || changeKind == ChangeKind.OVERRIDDEN) {
+					addNonNull= true;
+					builder.swapAnnotations();
+				}
+				break;
+			default:
+				// all others propose to add @Nullable
 		}
 
 		// when performing one change at a time we can actually modify another CU than the current one:
-		NullAnnotationsRewriteOperations.SignatureAnnotationRewriteOperation operation= NullAnnotationsRewriteOperations.createAddAnnotationOperation(compilationUnit, problem, annotationToAdd, annotationToRemove, null,
-				false/*thisUnitOnly*/, true/*allowRemove*/, isArgumentProblem, changeKind);
+		NullAnnotationsRewriteOperations.SignatureAnnotationRewriteOperation operation= builder.createAddAnnotationOperation(null, false/*thisUnitOnly*/, changeKind);
 		if (operation == null)
 			return null;
 
-		if (annotationToAdd == nonNullAnnotationName) {
+		if (addNonNull) {
 			operation.fRemoveIfNonNullByDefault= true;
-			operation.fNonNullByDefaultName= getNonNullByDefaultAnnotationName(compilationUnit.getJavaElement(), false);
+			operation.fNonNullByDefaultNames= RedundantNullnessTypeAnnotationsFilter.determineNonNullByDefaultNames(javaElement.getJavaProject());
 		}
 		return new NullAnnotationsFix(operation.getMessage(), operation.getCompilationUnit(), // note that this uses the findings from createAddAnnotationOperation(..)
 				new NullAnnotationsRewriteOperations.SignatureAnnotationRewriteOperation[] { operation });
@@ -140,13 +156,16 @@ public class NullAnnotationsFix extends CompilationUnitRewriteOperationsFix {
 		return new NullAnnotationsFix(FixMessages.NullAnnotationsRewriteOperations_remove_redundant_nullness_annotation, compilationUnit, new RemoveRedundantAnnotationRewriteOperation[] { operation });
 	}
 
+	public static NullAnnotationsFix createAddMissingDefaultNullnessAnnotationsFix(CompilationUnit compilationUnit, IProblemLocation problem) {
+		AddMissingDefaultNullnessRewriteOperation operation= new AddMissingDefaultNullnessRewriteOperation(compilationUnit, problem);
+		String nonNullByDefaultAnnotationname= NullAnnotationsFix.getNonNullByDefaultAnnotationName(compilationUnit.getJavaElement(), true);
+		String label= Messages.format(FixMessages.NullAnnotationsRewriteOperations_add_missing_default_nullness_annotation, new String[] { nonNullByDefaultAnnotationname });
+		return new NullAnnotationsFix(label, compilationUnit, new AddMissingDefaultNullnessRewriteOperation[] { operation });
+	}
+
 	// Entry for NullAnnotationsCleanup:
 	public static ICleanUpFix createCleanUp(CompilationUnit compilationUnit, IProblemLocation[] locations, int problemID) {
-		ICompilationUnit cu= (ICompilationUnit) compilationUnit.getJavaElement();
-		if (!JavaModelUtil.is50OrHigher(cu.getJavaProject()))
-			return null;
-
-		List<CompilationUnitRewriteOperation> operations= new ArrayList<>();
+		List<CompilationUnitRewriteOperationWithSourceRange> operations= new ArrayList<>();
 		if (locations == null) {
 			org.eclipse.jdt.core.compiler.IProblem[] problems= compilationUnit.getProblems();
 			locations= new IProblemLocation[problems.length];
@@ -155,26 +174,55 @@ public class NullAnnotationsFix extends CompilationUnitRewriteOperationsFix {
 					locations[i]= new ProblemLocation(problems[i]);
 			}
 		}
-
-		createAddNullAnnotationOperations(compilationUnit, locations, operations);
-		createRemoveRedundantNullAnnotationsOperations(compilationUnit, locations, operations);
-		if (operations.size() == 0)
+		String message;
+		if (TypeAnnotationSubProcessor.hasFixFor(problemID)) {
+			boolean isMove= createMoveTypeAnnotationOperations(compilationUnit, locations, operations);
+			message= isMove ? FixMessages.TypeAnnotationFix_move : FixMessages.TypeAnnotationFix_remove;
+		} else {
+			createAddNullAnnotationOperations(compilationUnit, locations, operations);
+			createRemoveRedundantNullAnnotationsOperations(compilationUnit, locations, operations);
+			message= FixMessages.NullAnnotationsFix_add_annotation_change_name;
+		}
+		if (operations.isEmpty())
 			return null;
-		CompilationUnitRewriteOperation[] operationsArray= operations.toArray(new CompilationUnitRewriteOperation[operations.size()]);
-		return new NullAnnotationsFix(FixMessages.NullAnnotationsFix_add_annotation_change_name, compilationUnit, operationsArray);
+		CompilationUnitRewriteOperationWithSourceRange[] operationsArray= operations.toArray(new CompilationUnitRewriteOperationWithSourceRange[operations.size()]);
+		return new NullAnnotationsFix(message, compilationUnit, operationsArray);
 	}
 
-	private static void createAddNullAnnotationOperations(CompilationUnit compilationUnit, IProblemLocation[] locations, List<CompilationUnitRewriteOperation> result) {
+	private static boolean createMoveTypeAnnotationOperations(CompilationUnit compilationUnit, IProblemLocation[] locations, List<CompilationUnitRewriteOperationWithSourceRange> operations) {
+		boolean isMove= false;
+		for (IProblemLocation location: locations) {
+			if (location == null)
+				continue;
+			MoveTypeAnnotationRewriteOperation operation= new MoveTypeAnnotationRewriteOperation(compilationUnit, location);
+			operations.add(operation);
+			isMove|= operation.isMove();
+		}
+		return isMove;
+	}
+
+	private static void createAddNullAnnotationOperations(CompilationUnit compilationUnit, IProblemLocation[] locations, List<CompilationUnitRewriteOperationWithSourceRange> result) {
 		String nullableAnnotationName= getNullableAnnotationName(compilationUnit.getJavaElement(), false);
 		String nonNullAnnotationName= getNonNullAnnotationName(compilationUnit.getJavaElement(), false);
+
 		Set<String> handledPositions= new HashSet<>();
-		for (int i= 0; i < locations.length; i++) {
-			IProblemLocation problem= locations[i];
+		for (IProblemLocation problem : locations) {
 			if (problem == null)
 				continue; // problem was filtered out by createCleanUp()
-			boolean isArgumentProblem= isComplainingAboutArgument(problem.getCoveredNode(compilationUnit));
-			String annotationToAdd= nullableAnnotationName;
-			String annotationToRemove= nonNullAnnotationName;
+
+			if (problem.getProblemId() == IProblem.MissingNonNullByDefaultAnnotationOnPackage) {
+				result.add(new AddMissingDefaultNullnessRewriteOperation(compilationUnit, problem));
+				continue;
+			}
+
+			ASTNode coveredNode= problem.getCoveredNode(compilationUnit);
+			boolean isArgumentProblem= isComplainingAboutArgument(coveredNode);
+			if(!isArgumentProblem && !isComplainingAboutReturn(coveredNode)) {
+				continue;
+			}
+			Builder builder= new Builder(problem, compilationUnit, nullableAnnotationName, nonNullAnnotationName,
+					/*allowRemove*/false, isArgumentProblem, ChangeKind.LOCAL);
+			boolean addNonNull= false;
 			// cf. createNullAnnotationInSignatureFix() but changeKind is constantly LOCAL
 			switch (problem.getProblemId()) {
 				case IProblem.IllegalDefinitionToNonNullParameter:
@@ -182,42 +230,42 @@ public class NullAnnotationsFix extends CompilationUnitRewriteOperationsFix {
 					break;
 				case IProblem.ParameterLackingNonNullAnnotation:
 				case IProblem.IllegalReturnNullityRedefinition:
-					annotationToAdd= nonNullAnnotationName;
-					annotationToRemove= nullableAnnotationName;
+					addNonNull= true;
+					builder.swapAnnotations();
 					break;
 				case IProblem.RequiredNonNullButProvidedNull:
 				case IProblem.RequiredNonNullButProvidedPotentialNull:
 				case IProblem.RequiredNonNullButProvidedUnknown:
 				case IProblem.RequiredNonNullButProvidedSpecdNullable:
 					if (isArgumentProblem) {
-						annotationToAdd= nonNullAnnotationName;
-						annotationToRemove= nullableAnnotationName;
+						addNonNull= true;
+						builder.swapAnnotations();
 					}
 					break;
-				// all others propose to add @Nullable
+				default:
+					// all others propose to add @Nullable
 			}
 			// when performing multiple changes we can only modify the one CU that the CleanUp infrastructure provides to the operation.
-			SignatureAnnotationRewriteOperation fix= NullAnnotationsRewriteOperations.createAddAnnotationOperation(compilationUnit, problem, annotationToAdd, annotationToRemove, handledPositions,
-					true/*thisUnitOnly*/, false/*allowRemove*/, isArgumentProblem, ChangeKind.LOCAL);
+			SignatureAnnotationRewriteOperation fix= builder.createAddAnnotationOperation(handledPositions, true/*thisUnitOnly*/, ChangeKind.LOCAL);
 			if (fix != null) {
-				if (annotationToAdd == nonNullAnnotationName) {
+				if (addNonNull) {
 					fix.fRemoveIfNonNullByDefault= true;
-					fix.fNonNullByDefaultName= getNonNullByDefaultAnnotationName(compilationUnit.getJavaElement(), false);
+					fix.fNonNullByDefaultNames= RedundantNullnessTypeAnnotationsFilter.determineNonNullByDefaultNames(compilationUnit.getJavaElement().getJavaProject());
 				}
 				result.add(fix);
 			}
 		}
 	}
 
-	private static void createRemoveRedundantNullAnnotationsOperations(CompilationUnit compilationUnit, IProblemLocation[] locations, List<CompilationUnitRewriteOperation> result) {
-		for (int i= 0; i < locations.length; i++) {
-			IProblemLocation problem= locations[i];
+	private static void createRemoveRedundantNullAnnotationsOperations(CompilationUnit compilationUnit, IProblemLocation[] locations, List<CompilationUnitRewriteOperationWithSourceRange> result) {
+		for (IProblemLocation problem : locations) {
 			if (problem == null)
 				continue; // problem was filtered out by createCleanUp()
 
 			int problemId= problem.getProblemId();
 			if (problemId == IProblem.RedundantNullAnnotation || problemId == IProblem.RedundantNullDefaultAnnotationPackage || problemId == IProblem.RedundantNullDefaultAnnotationType
-					|| problemId == IProblem.RedundantNullDefaultAnnotationMethod) {
+				|| problemId == IProblem.RedundantNullDefaultAnnotationMethod || problemId == IProblem.RedundantNullDefaultAnnotationLocal
+				|| problemId == IProblem.RedundantNullDefaultAnnotationField) {
 				RemoveRedundantAnnotationRewriteOperation operation= new RemoveRedundantAnnotationRewriteOperation(compilationUnit, problem);
 				result.add(operation);
 			}
@@ -235,7 +283,7 @@ public class NullAnnotationsFix extends CompilationUnitRewriteOperationsFix {
 
 	/**
 	 * Tells whether an explicit null annotation exists on the given compilation unit.
-	 * 
+	 *
 	 * @param compilationUnit the compilation unit
 	 * @param offset the offset
 	 * @return <code>true</code> if the compilation unit has an explicit null annotation
@@ -244,11 +292,11 @@ public class NullAnnotationsFix extends CompilationUnitRewriteOperationsFix {
 // FIXME(SH): check for existing annotations disabled due to lack of precision:
 //		      should distinguish what is actually annotated (return? param? which?)
 //		try {
-//			IJavaElement problemElement = compilationUnit.getElementAt(offset);
+//			IJavaElement problemElement= compilationUnit.getElementAt(offset);
 //			if (problemElement.getElementType() == IJavaElement.METHOD) {
-//				IMethod method = (IMethod) problemElement;
-//				String nullable = getNullableAnnotationName(compilationUnit, true);
-//				String nonnull = getNonNullAnnotationName(compilationUnit, true);
+//				IMethod method= (IMethod) problemElement;
+//				String nullable= getNullableAnnotationName(compilationUnit, true);
+//				String nonnull= getNonNullAnnotationName(compilationUnit, true);
 //				for (IAnnotation annotation : method.getAnnotations()) {
 //					if (   annotation.getElementName().equals(nonnull)
 //						|| annotation.getElementName().equals(nullable))

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -128,10 +131,9 @@ public class LevelTreeContentProvider extends JavaSearchContentProvider implemen
 		super.initialize(result);
 		fChildrenMap= new HashMap<>();
 		if (result != null) {
-			Object[] elements= result.getElements();
-			for (int i= 0; i < elements.length; i++) {
-				if (getPage().getDisplayedMatchCount(elements[i]) > 0) {
-					insert(null, null, elements[i]);
+			for (Object element : result.getElements()) {
+				if (getPage().getDisplayedMatchCount(element) > 0) {
+					insert(null, null, element);
 				}
 			}
 		}
@@ -173,26 +175,20 @@ public class LevelTreeContentProvider extends JavaSearchContentProvider implemen
 	protected void remove(Set<Object> toRemove, Set<Object> toUpdate, Object element) {
 		// precondition here:  fResult.getMatchCount(child) <= 0
 
-		if (hasChildren(element)) {
+		if (hasChildren(element) || getPage().getDisplayedMatchCount(element) != 0) {
 			if (toUpdate != null)
 				toUpdate.add(element);
 		} else {
-			if (getPage().getDisplayedMatchCount(element) == 0) {
-				fChildrenMap.remove(element);
-				Object parent= getParent(element);
-				if (parent != null) {
-					if (removeFromSiblings(element, parent)) {
-						remove(toRemove, toUpdate, parent);
-					}
-				} else {
-					if (removeFromSiblings(element, getSearchResult())) {
-						if (toRemove != null)
-							toRemove.add(element);
-					}
+			fChildrenMap.remove(element);
+			Object parent= getParent(element);
+			if (parent != null) {
+				if (removeFromSiblings(element, parent)) {
+					remove(toRemove, toUpdate, parent);
 				}
 			} else {
-				if (toUpdate != null) {
-					toUpdate.add(element);
+				if (removeFromSiblings(element, getSearchResult())) {
+					if (toRemove != null)
+						toRemove.add(element);
 				}
 			}
 		}
@@ -200,7 +196,7 @@ public class LevelTreeContentProvider extends JavaSearchContentProvider implemen
 
 	/**
 	 * Tries to remove the given element from the list of stored siblings.
-	 * 
+	 *
 	 * @param element potential child
 	 * @param parent potential parent
 	 * @return returns true if it really was a remove (i.e. element was a child of parent).
@@ -219,7 +215,7 @@ public class LevelTreeContentProvider extends JavaSearchContentProvider implemen
 		Set<Object> children= fChildrenMap.get(parentElement);
 		if (children == null)
 			return EMPTY_ARR;
-		int limit= getPage().getElementLimit().intValue();
+		int limit= getPage().getElementLimit();
 		if (limit != -1 && limit < children.size()) {
 			Object[] limitedArray= new Object[limit];
 			Iterator<Object> iterator= children.iterator();
@@ -248,21 +244,22 @@ public class LevelTreeContentProvider extends JavaSearchContentProvider implemen
 		Set<Object> toRemove= new HashSet<>();
 		Set<Object> toUpdate= new HashSet<>();
 		Map<Object, Set<Object>> toAdd= new HashMap<>();
-		for (int i= 0; i < updatedElements.length; i++) {
-			if (getPage().getDisplayedMatchCount(updatedElements[i]) > 0)
-				insert(toAdd, toUpdate, updatedElements[i]);
-			else
-				remove(toRemove, toUpdate, updatedElements[i]);
+		for (Object updatedElement : updatedElements) {
+			if (getPage().getDisplayedMatchCount(updatedElement) > 0) {
+				insert(toAdd, toUpdate, updatedElement);
+			} else {
+				remove(toRemove, toUpdate, updatedElement);
+			}
 		}
 
 		viewer.remove(toRemove.toArray());
-		for (Iterator<Object> iter= toAdd.keySet().iterator(); iter.hasNext();) {
-			Object parent= iter.next();
-			HashSet<Object> children= (HashSet<Object>) toAdd.get(parent);
+		for (Map.Entry<Object, Set<Object>> entry : toAdd.entrySet()) {
+			Object parent = entry.getKey();
+			HashSet<Object> children= (HashSet<Object>) entry.getValue();
 			viewer.add(parent, children.toArray());
 		}
-		for (Iterator<Object> elementsToUpdate= toUpdate.iterator(); elementsToUpdate.hasNext();) {
-			viewer.refresh(elementsToUpdate.next());
+		for (Object object : toUpdate) {
+			viewer.refresh(object);
 		}
 
 	}

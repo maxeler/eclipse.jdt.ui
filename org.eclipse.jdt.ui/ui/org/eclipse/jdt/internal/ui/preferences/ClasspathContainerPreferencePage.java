@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2007, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -15,11 +18,9 @@ import java.lang.reflect.InvocationTargetException;
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IAdaptable;
 import org.eclipse.core.runtime.IPath;
-import org.eclipse.core.runtime.IProgressMonitor;
 
 import org.eclipse.jface.dialogs.ProgressMonitorDialog;
 import org.eclipse.jface.operation.IRunnableContext;
-import org.eclipse.jface.operation.IRunnableWithProgress;
 import org.eclipse.jface.wizard.IWizard;
 
 import org.eclipse.ui.PlatformUI;
@@ -105,21 +106,18 @@ public class ClasspathContainerPreferencePage extends WizardPropertyPage {
 
 			IRunnableContext context= new ProgressMonitorDialog(getShell());
 			context= PlatformUI.getWorkbench().getProgressService();
-			context.run(true, true, new IRunnableWithProgress() {
-				@Override
-				public void run(IProgressMonitor monitor) throws InvocationTargetException, InterruptedException {
-					try {
-						if (result.getEntryKind() == IClasspathEntry.CPE_CONTAINER) {
-							IPath path= result.getPath();
-							String eeID= JavaRuntime.getExecutionEnvironmentId(path);
-							if (eeID != null) {
-								BuildPathSupport.setEEComplianceOptions(fJavaProject, eeID, null);
-							}
+			context.run(true, true, monitor -> {
+				try {
+					if (result.getEntryKind() == IClasspathEntry.CPE_CONTAINER) {
+						IPath path= result.getPath();
+						String eeID= JavaRuntime.getExecutionEnvironmentId(path);
+						if (eeID != null) {
+							BuildPathSupport.setEEComplianceOptions(fJavaProject, eeID, null);
 						}
-						fJavaProject.setRawClasspath(newEntries, fJavaProject.getOutputLocation(), monitor);
-					} catch (CoreException e) {
-						throw new InvocationTargetException(e);
 					}
+					fJavaProject.setRawClasspath(newEntries, fJavaProject.getOutputLocation(), monitor);
+				} catch (CoreException e) {
+					throw new InvocationTargetException(e);
 				}
 			});
 

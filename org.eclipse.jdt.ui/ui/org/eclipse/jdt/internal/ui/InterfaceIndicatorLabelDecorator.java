@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,6 +14,7 @@
 package org.eclipse.jdt.internal.ui;
 
 import java.util.List;
+import java.util.Objects;
 
 import org.eclipse.swt.graphics.ImageData;
 import org.eclipse.swt.graphics.Point;
@@ -20,10 +24,10 @@ import org.eclipse.jface.resource.ImageDescriptor;
 import org.eclipse.jface.viewers.IDecoration;
 
 import org.eclipse.jdt.core.Flags;
-import org.eclipse.jdt.core.IClassFile;
 import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IJavaElementDelta;
+import org.eclipse.jdt.core.IOrdinaryClassFile;
 import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.core.ITypeRoot;
 import org.eclipse.jdt.core.JavaCore;
@@ -40,17 +44,17 @@ public class InterfaceIndicatorLabelDecorator extends AbstractJavaElementLabelDe
 
 	private static class TypeIndicatorOverlay extends CompositeImageDescriptor {
 		private static Point fgSize;
-		
+
 		private final ImageDescriptor fType;
 		private final boolean fDeprecated;
 		private final boolean fPackageDefault;
-	
+
 		public TypeIndicatorOverlay(ImageDescriptor type, boolean deprecated, boolean packageDefault) {
 			fType= type;
 			fDeprecated= deprecated;
 			fPackageDefault= packageDefault;
 		}
-		
+
 		/*
 		 * @see java.lang.Object#equals(java.lang.Object)
 		 * @since 3.9
@@ -68,11 +72,9 @@ public class InterfaceIndicatorLabelDecorator extends AbstractJavaElementLabelDe
 				return false;
 			if (fPackageDefault != other.fPackageDefault)
 				return false;
-			if (fType == null) {
-				if (other.fType != null)
-					return false;
-			} else if (!fType.equals(other.fType))
+			if (!Objects.equals(fType, other.fType)) {
 				return false;
+			}
 			return true;
 		}
 
@@ -82,26 +84,26 @@ public class InterfaceIndicatorLabelDecorator extends AbstractJavaElementLabelDe
 		@Override
 		protected void drawCompositeImage(int width, int height) {
 			if (fDeprecated) {
-				ImageData imageData= JavaPluginImages.DESC_OVR_DEPRECATED.getImageData();
-				drawImage(imageData, -1, 1); // looks better, esp. together with interface indicator
+				CachedImageDataProvider provider= createCachedImageDataProvider(JavaPluginImages.DESC_OVR_DEPRECATED);
+				drawImage(provider, -1, 1); // looks better, esp. together with interface indicator
 			}
 			if (fType != null) { // on top of deprecated indicator
-				ImageData imageData= fType.getImageData();
-				drawImage(imageData, width - imageData.width, 0);
+				CachedImageDataProvider provider= createCachedImageDataProvider(fType);
+				drawImage(provider, width - provider.getWidth(), 0);
 			}
 			if (fPackageDefault) {
-				ImageData imageData= JavaPluginImages.DESC_OVR_DEFAULT.getImageData();
-				drawImage(imageData, width - imageData.width, height - imageData.height);
+				CachedImageDataProvider provider= createCachedImageDataProvider(JavaPluginImages.DESC_OVR_DEFAULT);
+				drawImage(provider, width - provider.getWidth(), height - provider.getHeight());
 			}
 		}
-		
+
 		/*
 		 * @see org.eclipse.jface.resource.CompositeImageDescriptor#getSize()
 		 */
 		@Override
 		protected Point getSize() {
 			if (fgSize == null) {
-				ImageData imageData= JavaPluginImages.DESC_OVR_DEPRECATED.getImageData();
+				ImageData imageData= JavaPluginImages.DESC_OVR_DEPRECATED.getImageData(100);
 				fgSize= new Point(imageData.width, imageData.height);
 			}
 			return fgSize;
@@ -113,12 +115,7 @@ public class InterfaceIndicatorLabelDecorator extends AbstractJavaElementLabelDe
 		 */
 		@Override
 		public int hashCode() {
-			final int prime= 31;
-			int result= 1;
-			result= prime * result + (fDeprecated ? 1231 : 1237);
-			result= prime * result + (fPackageDefault ? 1231 : 1237);
-			result= prime * result + ((fType == null) ? 0 : fType.hashCode());
-			return result;
+			return Objects.hash(fDeprecated, fPackageDefault, fType);
 		}
 	}
 
@@ -132,7 +129,7 @@ public class InterfaceIndicatorLabelDecorator extends AbstractJavaElementLabelDe
 	}
 
 	private void addOverlays(Object element, IDecoration decoration) throws JavaModelException {
-		if (element instanceof ICompilationUnit) {
+		if (element instanceof ICompilationUnit && !JavaModelUtil.isModuleInfo((ICompilationUnit) element)) {
 			ICompilationUnit unit= (ICompilationUnit) element;
 			if (unit.isOpen()) {
 				IType mainType= unit.findPrimaryType();
@@ -143,9 +140,9 @@ public class InterfaceIndicatorLabelDecorator extends AbstractJavaElementLabelDe
 			}
 			String typeName= JavaCore.removeJavaLikeExtension(unit.getElementName());
 			addOverlaysWithSearchEngine(unit, typeName, decoration);
-			
-		} else if (element instanceof IClassFile) {
-			IClassFile classFile= (IClassFile) element;
+
+		} else if (element instanceof IOrdinaryClassFile) {
+			IOrdinaryClassFile classFile= (IOrdinaryClassFile) element;
 			if (classFile.isOpen()) {
 				addOverlaysFromFlags(classFile.getType().getFlags(), decoration);
 			} else {
@@ -187,13 +184,15 @@ public class InterfaceIndicatorLabelDecorator extends AbstractJavaElementLabelDe
 		}
 
 	}
-	
+
 	private void addOverlaysFromFlags(int flags, IDecoration decoration) {
 		ImageDescriptor type;
 		if (Flags.isAnnotation(flags)) {
 			type= JavaPluginImages.DESC_OVR_ANNOTATION;
 		} else if (Flags.isEnum(flags)) {
 			type= JavaPluginImages.DESC_OVR_ENUM;
+		} else if (Flags.isRecord(flags)) {
+			type= JavaPluginImages.DESC_OVR_RECORD;
 		} else if (Flags.isInterface(flags)) {
 			type= JavaPluginImages.DESC_OVR_INTERFACE;
 		} else if (/* is class */ Flags.isAbstract(flags)) {
@@ -201,19 +200,19 @@ public class InterfaceIndicatorLabelDecorator extends AbstractJavaElementLabelDe
 		} else {
 			type= null;
 		}
-		
+
 		boolean deprecated= Flags.isDeprecated(flags);
 		boolean packageDefault= Flags.isPackageDefault(flags);
-		
+
 		/* Each decoration position can only be used once. Since we don't want to take all positions
 		 * away from other decorators, we confine ourselves to only use the top right position. */
-		
+
 		if (type != null && !deprecated && !packageDefault) {
 			decoration.addOverlay(type, IDecoration.TOP_RIGHT);
-			
+
 		} else if (type == null && deprecated && !packageDefault) {
 			decoration.addOverlay(JavaPluginImages.DESC_OVR_DEPRECATED, IDecoration.TOP_RIGHT);
-			
+
 		} else if (type != null || deprecated || packageDefault) {
 			decoration.addOverlay(new TypeIndicatorOverlay(type, deprecated, packageDefault), IDecoration.TOP_RIGHT);
 		}
@@ -248,9 +247,6 @@ public class InterfaceIndicatorLabelDecorator extends AbstractJavaElementLabelDe
 					return;
 				processChildrenDelta(delta, result);
 				return;
-			case IJavaElement.TYPE:
-			case IJavaElement.CLASS_FILE:
-				return;
 			case IJavaElement.JAVA_MODEL:
 				processChildrenDelta(delta, result);
 				return;
@@ -267,8 +263,9 @@ public class InterfaceIndicatorLabelDecorator extends AbstractJavaElementLabelDe
 					result.add(elem);
 				}
 				return;
-			default:
-				// fields, methods, imports ect
+			case IJavaElement.TYPE:
+			case IJavaElement.CLASS_FILE:
+			default:// fields, methods, imports ect
 				return;
 		}
 	}

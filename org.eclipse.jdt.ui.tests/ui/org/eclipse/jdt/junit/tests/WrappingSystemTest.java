@@ -1,25 +1,38 @@
 /*******************************************************************************
- * Copyright (c) 2005, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2005, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.junit.tests;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
 import java.util.Iterator;
 import java.util.List;
 
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Ignore;
+import org.junit.Test;
+
+import org.eclipse.jdt.junit.JUnitCore;
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 
 import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.widgets.Table;
 
 import org.eclipse.core.runtime.CoreException;
-import org.eclipse.core.runtime.Path;
 
 import org.eclipse.jface.viewers.StructuredSelection;
 
@@ -40,15 +53,18 @@ import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.IType;
+import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
 
 import org.eclipse.jdt.internal.junit.ui.FailureTableDisplay;
 import org.eclipse.jdt.internal.junit.ui.FailureTrace;
 import org.eclipse.jdt.internal.junit.ui.TestRunnerViewPart;
 
-import junit.framework.TestCase;
-
-public class WrappingSystemTest extends TestCase implements ILaunchesListener2 {
+/**
+ * Disabled unreliable tests driving the event loop in JUnitJUnitTests.
+ */
+@SuppressWarnings("restriction") // org.eclipse.debug.internal.ui
+public class WrappingSystemTest implements ILaunchesListener2 {
 	private boolean fLaunchHasTerminated = false;
 
 	private IJavaProject fProject;
@@ -73,22 +89,31 @@ public class WrappingSystemTest extends TestCase implements ILaunchesListener2 {
 		fLaunchHasTerminated = true;
 	}
 
+	@Ignore("java.lang.AssertionError: Timeout waiting for 2 lines in table. Present: 0 items.\r\n" +
+			"The 2nd vm has terminated.")
+	@Test
 	public void test00characterizeSecondLine() throws Exception {
 		runTests("\\n", 1000, 2, false);
 		String text = getText(1);
 		assertTrue(text, text.startsWith("Numbers"));
 	}
 
+	@Ignore("java.lang.AssertionError: Timeout waiting for 2 lines in table. Present: 0 items.\r\n" +
+			"The 2nd vm has terminated.")
+	@Test
 	public void test01shouldWrapSecondLine() throws Exception {
 		runTests("\\n", 1000, 2, false);
 		String text = getText(1);
 		assertTrue(text, text.length() < 300);
 	}
 
+	@Ignore("java.lang.AssertionError: Timeout waiting for 3 lines in table. Present: 0 items.\r\n" +
+			"The 2nd vm has terminated.")
+	@Test
 	public void test02characterizeImages() throws Exception {
 		runTests("\\n", 0, 3, true);
 		assertEquals(getFailureTrace().getTrace(), getFailureDisplay().getExceptionIcon(), getImage(0));
-		assertEquals(getFailureTrace().getTrace(), null, getImage(1));
+		assertNull(getFailureTrace().getTrace(), getImage(1));
 		assertEquals(getFailureTrace().getTrace(), getFailureDisplay().getStackIcon(), getImage(2));
 	}
 
@@ -96,6 +121,9 @@ public class WrappingSystemTest extends TestCase implements ILaunchesListener2 {
 		return getFailureTrace().getFailureTableDisplay();
 	}
 
+	@Ignore("java.lang.AssertionError: Timeout waiting for 1 lines in table. Present: 0 items.\r\n" +
+			"The 2nd vm has terminated.")
+	@Test
 	public void test03shouldWrapFirstLine() throws Exception {
 		runTests("", 1000, 1, false);
 		String text = getText(0);
@@ -137,8 +165,7 @@ public class WrappingSystemTest extends TestCase implements ILaunchesListener2 {
 			JavaModelException {
 		// have to set up an 1.3 project to avoid requiring a 5.0 VM
 		JavaProjectHelper.addRTJar13(fProject);
-		JavaProjectHelper.addVariableEntry(fProject, new Path(
-				"JUNIT_HOME/junit.jar"), null, null);
+		JavaProjectHelper.addToClasspath(fProject, JavaCore.newContainerEntry(JUnitCore.JUNIT4_CONTAINER_PATH));
 
 		IPackageFragmentRoot root = JavaProjectHelper.addSourceContainer(
 				fProject, "src");
@@ -176,7 +203,7 @@ public class WrappingSystemTest extends TestCase implements ILaunchesListener2 {
 		LaunchShortcutExtension ext = null;
 		for (Iterator<LaunchShortcutExtension> iter = launchShortcuts.iterator(); iter.hasNext();) {
 			ext = iter.next();
-			if (ext.getLabel().equals("JUnit Test"))
+			if ("JUnit Test".equals(ext.getLabel()))
 				break;
 		}
 		ext.launch(new StructuredSelection(type), ILaunchManager.RUN_MODE);
@@ -186,10 +213,9 @@ public class WrappingSystemTest extends TestCase implements ILaunchesListener2 {
 			int millisecondTimeout, boolean lastItemHasImage) throws PartInitException {
 		long startTime = System.currentTimeMillis();
 		while (stillWaiting(numExpectedTableLines, lastItemHasImage)) {
-			if (System.currentTimeMillis() - startTime > millisecondTimeout)
-				fail("Timeout waiting for " + numExpectedTableLines
-						+ " lines in table. Present: " + getNumTableItems() + " items.\n"
-						+ "The 2nd vm has " + (hasNotTerminated() ? "not " : "") + "terminated.");
+			assertFalse("Timeout waiting for " + numExpectedTableLines
+					+ " lines in table. Present: " + getNumTableItems() + " items.\n"
+					+ "The 2nd vm has " + (hasNotTerminated() ? "not " : "") + "terminated.", System.currentTimeMillis() - startTime > millisecondTimeout);
 			dispatchEvents();
 		}
 	}
@@ -207,14 +233,13 @@ public class WrappingSystemTest extends TestCase implements ILaunchesListener2 {
 		return getTable().getItemCount();
 	}
 
-	@Override
-	protected void setUp() throws Exception {
-		super.setUp();
+	@Before
+	public void setUp() throws Exception {
 		fProject = JavaProjectHelper.createJavaProject("a", "bin");
 	}
 
-	@Override
-	protected void tearDown() throws Exception {
+	@After
+	public void tearDown() throws Exception {
 		JavaProjectHelper.delete(fProject);
 	}
 }

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2005, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -20,8 +23,6 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.events.ModifyEvent;
-import org.eclipse.swt.events.ModifyListener;
 import org.eclipse.swt.events.SelectionAdapter;
 import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.layout.GridData;
@@ -41,9 +42,7 @@ import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.jface.dialogs.Dialog;
 import org.eclipse.jface.dialogs.IDialogConstants;
 import org.eclipse.jface.viewers.DecoratingLabelProvider;
-import org.eclipse.jface.viewers.ISelectionChangedListener;
 import org.eclipse.jface.viewers.IStructuredSelection;
-import org.eclipse.jface.viewers.SelectionChangedEvent;
 import org.eclipse.jface.viewers.StructuredSelection;
 import org.eclipse.jface.viewers.TreeViewer;
 import org.eclipse.jface.wizard.WizardPage;
@@ -185,12 +184,12 @@ public final class JarImportWizardPage extends WizardPage {
 			@Override
 			protected Object[] getJavaProjects(final IJavaModel model) throws JavaModelException {
 				final Set<IJavaProject> set= new HashSet<>();
-				final IJavaProject[] projects= model.getJavaProjects();
-				for (int index= 0; index < projects.length; index++) {
-					if (JarImportWizard.isValidJavaProject(projects[index])) {
-						final Object[] roots= getPackageFragmentRoots(projects[index]);
-						if (roots.length > 0)
-							set.add(projects[index]);
+				for (IJavaProject project : model.getJavaProjects()) {
+					if (JarImportWizard.isValidJavaProject(project)) {
+						final Object[] roots= getPackageFragmentRoots(project);
+						if (roots.length > 0) {
+							set.add(project);
+						}
 					}
 				}
 				return set.toArray();
@@ -199,12 +198,10 @@ public final class JarImportWizardPage extends WizardPage {
 			@Override
 			protected Object[] getPackageFragmentRoots(final IJavaProject project) throws JavaModelException {
 				final Set<IPackageFragmentRoot> set= new HashSet<>();
-				final IPackageFragmentRoot[] roots= project.getPackageFragmentRoots();
-				for (int offset= 0; offset < roots.length; offset++) {
-					IPackageFragmentRoot root= roots[offset];
+				for (IPackageFragmentRoot root : project.getPackageFragmentRoots()) {
 					IClasspathEntry entry= root.getRawClasspathEntry();
 					if (JarImportWizard.isValidClassPathEntry(entry)
-							&& root.getResolvedClasspathEntry().getReferencingEntry() == null)
+						&& root.getResolvedClasspathEntry().getReferencingEntry() == null)
 						set.add(root);
 				}
 				return set.toArray();
@@ -230,13 +227,7 @@ public final class JarImportWizardPage extends WizardPage {
 			fTreeViewer.setSelection(new StructuredSelection(new Object[] { root}), true);
 			fTreeViewer.expandToLevel(root, 1);
 		}
-		fTreeViewer.addSelectionChangedListener(new ISelectionChangedListener() {
-
-			@Override
-			public void selectionChanged(final SelectionChangedEvent event) {
-				handleInputChanged();
-			}
-		});
+		fTreeViewer.addSelectionChangedListener(event -> handleInputChanged());
 		if (contentProvider.getChildren(JavaCore.create(ResourcesPlugin.getWorkspace().getRoot())).length == 0) {
 			fTreeViewer.getControl().setEnabled(false);
 			label.setEnabled(false);
@@ -261,13 +252,7 @@ public final class JarImportWizardPage extends WizardPage {
 		fLocationControl= new RefactoringLocationControl(fWizard, composite, SETTING_HISTORY);
 		fLocationControl.setLayoutData(createGridData(GridData.FILL_HORIZONTAL, 1, 0));
 		fLocationControl.loadHistory();
-		fLocationControl.getControl().addModifyListener(new ModifyListener() {
-
-			@Override
-			public final void modifyText(final ModifyEvent event) {
-				handleInputChanged();
-			}
-		});
+		fLocationControl.getControl().addModifyListener(event -> handleInputChanged());
 		fLocationControl.getControl().addSelectionListener(new SelectionAdapter() {
 
 			@Override
@@ -321,7 +306,7 @@ public final class JarImportWizardPage extends WizardPage {
 	 * Handles the browse button selected event.
 	 */
 	protected void handleBrowseButtonSelected() {
-		final FileDialog file= new FileDialog(getShell(), SWT.OPEN);
+		final FileDialog file= new FileDialog(getShell(), SWT.OPEN | SWT.SHEET);
 		file.setText(JarImportMessages.JarImportWizardPage_browse_caption);
 		file.setFilterNames(ArchiveFileFilter.ALL_ARCHIVES_FILTER_EXTENSIONS);
 		file.setFilterExtensions(ArchiveFileFilter.ALL_ARCHIVES_FILTER_EXTENSIONS);
@@ -368,15 +353,7 @@ public final class JarImportWizardPage extends WizardPage {
 					setPageComplete(false);
 					return;
 				}
-				ZipFile zip= null;
-				try {
-					try {
-						zip= new ZipFile(file, ZipFile.OPEN_READ);
-					} catch (IOException exception) {
-						setErrorMessage(JarImportMessages.JarImportWizardPage_invalid_location);
-						setPageComplete(false);
-						return;
-					}
+				try (ZipFile zip= new ZipFile(file, ZipFile.OPEN_READ)) {
 					final JarImportData data= fWizard.getImportData();
 					data.setRefactoringFileLocation(URIUtil.toURI(path));
 					ZipEntry entry= zip.getEntry(JarPackagerUtil.getRefactoringsEntry());
@@ -391,10 +368,9 @@ public final class JarImportWizardPage extends WizardPage {
 						setPageComplete(true);
 						return;
 					}
-					InputStream stream= null;
-					try {
-						stream= zip.getInputStream(entry);
-						data.setRefactoringHistory(RefactoringCore.getHistoryService().readRefactoringHistory(stream, JavaRefactoringDescriptor.JAR_MIGRATION | JavaRefactoringDescriptor.JAR_REFACTORING));
+					try (InputStream stream= zip.getInputStream(entry)) {
+						data.setRefactoringHistory(
+								RefactoringCore.getHistoryService().readRefactoringHistory(stream, JavaRefactoringDescriptor.JAR_MIGRATION | JavaRefactoringDescriptor.JAR_REFACTORING));
 					} catch (IOException exception) {
 						setErrorMessage(JarImportMessages.JarImportWizardPage_no_refactorings);
 						setPageComplete(false);
@@ -404,22 +380,11 @@ public final class JarImportWizardPage extends WizardPage {
 						setErrorMessage(JarImportMessages.JarImportWizardPage_no_refactorings);
 						setPageComplete(false);
 						return;
-					} finally {
-						if (stream != null) {
-							try {
-								stream.close();
-							} catch (IOException exception) {
-								// Do nothing
-							}
-						}
 					}
-				} finally {
-					if (zip != null) {
-						try {
-							zip.close();
-						} catch (IOException e) {
-						}
-					}
+				} catch (IOException exception) {
+					setErrorMessage(JarImportMessages.JarImportWizardPage_invalid_location);
+					setPageComplete(false);
+					return;
 				}
 			}
 		}
@@ -462,22 +427,13 @@ public final class JarImportWizardPage extends WizardPage {
 				if (uri != null) {
 					final File file= new File(uri);
 					if (file.exists()) {
-						ZipFile zip= null;
-						try {
-							zip= new ZipFile(file, ZipFile.OPEN_READ);
+						try (ZipFile zip= new ZipFile(file, ZipFile.OPEN_READ)) {
 							ZipEntry entry= zip.getEntry(JarPackagerUtil.getRefactoringsEntry());
 							if (entry != null) {
 								fWizard.getImportData().setExistingTimeStamp(entry.getTime());
 							}
 						} catch (IOException exception) {
 							// Just leave it
-						} finally {
-							if (zip != null) {
-								try {
-									zip.close();
-								} catch (IOException e) {
-								}
-							}
 						}
 					}
 				}

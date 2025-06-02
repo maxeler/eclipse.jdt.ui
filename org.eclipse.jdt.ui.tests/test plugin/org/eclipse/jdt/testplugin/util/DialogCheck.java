@@ -1,14 +1,20 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.testplugin.util;
+
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNotNull;
 
 import org.junit.Assert;
 
@@ -56,14 +62,12 @@ public class DialogCheck {
 	 * @param dialog the test dialog to be verified.
 	 */
 	public static void assertDialog(Dialog dialog) {
-		Assert.assertNotNull(dialog);
+		assertNotNull(dialog);
 		if (_verifyDialog.getShell() == null) {
 			//force the creation of the verify dialog
 			getShell();
 		}
-		if (_verifyDialog.open(dialog) == IDialogConstants.NO_ID) {
-			Assert.assertTrue(_verifyDialog.getFailureText(), false);
-		}
+		assertNotEquals(_verifyDialog.getFailureText(), IDialogConstants.NO_ID, _verifyDialog.open(dialog));
 	}
 
 
@@ -75,7 +79,7 @@ public class DialogCheck {
 	 * @param dialog the test dialog to be verified.
 	 */
 	public static void assertDialogTexts(Dialog dialog) {
-		Assert.assertNotNull(dialog);
+		assertNotNull(dialog);
 		dialog.setBlockOnOpen(false);
 		dialog.open();
 		Shell shell = dialog.getShell();
@@ -106,19 +110,18 @@ public class DialogCheck {
 	 * @param composite The composite to look through
 	 */
 	private static void verifyCompositeText(Composite composite) {
-		Control children[] = composite.getChildren();
-		for (int i = 0; i < children.length; i++) {
+		for (Control child : composite.getChildren()) {
 			try {
 				//verify the text if the child is a button
-				verifyButtonText((Button) children[i]);
+				verifyButtonText((Button) child);
 			} catch (ClassCastException exNotButton) {
 				try {
 					//child is not a button, maybe a label
-					verifyLabelText((Label) children[i]);
+					verifyLabelText((Label) child);
 				} catch (ClassCastException exNotLabel) {
 					try {
 						//child is not a label, make a recursive call if it is a composite
-						verifyCompositeText((Composite) children[i]);
+						verifyCompositeText((Composite) child);
 					} catch (ClassCastException exNotComposite) {
 						//the child is not a button, label, or composite - ignore it.
 					}
@@ -159,7 +162,7 @@ public class DialogCheck {
 		if (preferred.x > size.x) {
 			//close the dialog
 			button.getShell().dispose();
-			Assert.assertTrue(message.toString(), false);
+			Assert.fail(message.toString());
 		}
 	}
 
@@ -193,7 +196,7 @@ public class DialogCheck {
 		if (preferred.x > size.x) {
 			//close the dialog
 			label.getShell().dispose();
-			Assert.assertTrue(message.toString(), false);
+			Assert.fail(message.toString());
 		}
 	}
 

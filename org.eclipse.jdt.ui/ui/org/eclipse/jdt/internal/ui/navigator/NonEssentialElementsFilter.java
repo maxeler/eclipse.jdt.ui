@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -74,11 +77,19 @@ public abstract class NonEssentialElementsFilter extends ViewerFilter {
 
 	protected boolean hasFilteredChildren(StructuredViewer viewer, Object element) {
 		Object[] children= getRawChildren(viewer, element);
-		ViewerFilter[] filters= viewer.getFilters();
-		for (int i= 0; i < filters.length; i++) {
-			children= filters[i].filter(viewer, element, children);
-			if (children.length == 0)
+		for (ViewerFilter filter : viewer.getFilters()) {
+			boolean hasSelectedChildren= false;
+			// next lines are identical to ViewerFilter.filter(Viewer, Object, Object[]), but exit early when first child is found
+			int size = children.length;
+			for (int j = 0; j < size; ++j) {
+				if (filter.select(viewer, element, children[j])) {
+					hasSelectedChildren= true;
+					break;
+				}
+			}
+			if (!hasSelectedChildren) {
 				return false;
+			}
 		}
 		return true;
 	}

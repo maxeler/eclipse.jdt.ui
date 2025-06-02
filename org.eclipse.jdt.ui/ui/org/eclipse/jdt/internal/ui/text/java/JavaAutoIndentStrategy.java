@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -54,15 +57,16 @@ import org.eclipse.jdt.core.dom.Statement;
 import org.eclipse.jdt.core.dom.WhileStatement;
 import org.eclipse.jdt.core.formatter.DefaultCodeFormatterConstants;
 
+import org.eclipse.jdt.internal.corext.dom.IASTSharedValues;
 import org.eclipse.jdt.internal.corext.util.CodeFormatterUtil;
 
 import org.eclipse.jdt.ui.PreferenceConstants;
 import org.eclipse.jdt.ui.text.IJavaPartitions;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
-import org.eclipse.jdt.internal.ui.javaeditor.ASTProvider;
 import org.eclipse.jdt.internal.ui.javaeditor.EditorUtility;
 import org.eclipse.jdt.internal.ui.text.FastJavaPartitionScanner;
+import org.eclipse.jdt.internal.ui.text.FastJavaPartitioner;
 import org.eclipse.jdt.internal.ui.text.JavaHeuristicScanner;
 import org.eclipse.jdt.internal.ui.text.JavaIndenter;
 import org.eclipse.jdt.internal.ui.text.Symbols;
@@ -223,7 +227,7 @@ public class JavaAutoIndentStrategy extends DefaultIndentLineAutoEditStrategy {
 				int indLine= d.getLineOfOffset(reference);
 				if (indLine != -1 && indLine != line) {
 					// take the indent of the found line
-					StringBuffer replaceText= new StringBuffer(getIndentOfLine(d, indLine));
+					StringBuilder replaceText= new StringBuilder(getIndentOfLine(d, indLine));
 					// add the rest of the current line including the just added close bracket
 					replaceText.append(d.get(whiteend, c.offset - whiteend));
 					replaceText.append(c.text);
@@ -295,7 +299,7 @@ public class JavaAutoIndentStrategy extends DefaultIndentLineAutoEditStrategy {
 			int p= (c.offset == docLength ? c.offset - 1 : c.offset);
 			int line= d.getLineOfOffset(p);
 
-			StringBuffer buf= new StringBuffer(c.text + indent);
+			StringBuilder buf= new StringBuilder(c.text + indent);
 
 
 			IRegion reg= d.getLineInformation(line);
@@ -520,7 +524,7 @@ public class JavaAutoIndentStrategy extends DefaultIndentLineAutoEditStrategy {
 
 		try {
 			ITypedRegion region= TextUtilities.getPartition(document, partitioning, position, false);
-			return region.getType().equals(IDocument.DEFAULT_CONTENT_TYPE);
+			return IDocument.DEFAULT_CONTENT_TYPE.equals(region.getType());
 
 		} catch (BadLocationException e) {
 		}
@@ -536,7 +540,7 @@ public class JavaAutoIndentStrategy extends DefaultIndentLineAutoEditStrategy {
 
 		CompilationUnit compilationUnit= null;
 		try {
-			ASTParser parser= ASTParser.newParser(ASTProvider.SHARED_AST_LEVEL);
+			ASTParser parser= ASTParser.newParser(IASTSharedValues.SHARED_AST_LEVEL);
 			parser.setSource(info.buffer);
 			compilationUnit= (CompilationUnit) parser.createAST(null);
 		} catch (ArrayIndexOutOfBoundsException x) {
@@ -545,8 +549,8 @@ public class JavaAutoIndentStrategy extends DefaultIndentLineAutoEditStrategy {
 		}
 
 		IProblem[] problems= compilationUnit.getProblems();
-		for (int i= 0; i != problems.length; ++i) {
-			if (problems[i].getID() == IProblem.UnmatchedBracket)
+		for (IProblem problem : problems) {
+			if (problem.getID() == IProblem.UnmatchedBracket)
 				return true;
 		}
 
@@ -625,16 +629,18 @@ public class JavaAutoIndentStrategy extends DefaultIndentLineAutoEditStrategy {
 	 *
 	 * @param document the document
 	 */
-	private static void installJavaStuff(Document document) {
+	private void installJavaStuff(Document document) {
 		String[] types= new String[] {
 									  IJavaPartitions.JAVA_DOC,
+									  IJavaPartitions.JAVA_MARKDOWN_COMMENT,
 									  IJavaPartitions.JAVA_MULTI_LINE_COMMENT,
 									  IJavaPartitions.JAVA_SINGLE_LINE_COMMENT,
 									  IJavaPartitions.JAVA_STRING,
 									  IJavaPartitions.JAVA_CHARACTER,
+									  IJavaPartitions.JAVA_MULTI_LINE_STRING,
 									  IDocument.DEFAULT_CONTENT_TYPE
 		};
-		FastPartitioner partitioner= new FastPartitioner(new FastJavaPartitionScanner(), types);
+		FastPartitioner partitioner= new FastJavaPartitioner(new FastJavaPartitionScanner(fProject), types);
 		partitioner.connect(document);
 		document.setDocumentPartitioner(IJavaPartitions.JAVA_PARTITIONING, partitioner);
 	}
@@ -783,7 +789,7 @@ public class JavaAutoIndentStrategy extends DefaultIndentLineAutoEditStrategy {
 
 		// go behind line comments
 		int to= from;
-		while (to < endOffset - 2 && document.get(to, 2).equals(LINE_COMMENT))
+		while (to < endOffset - 2 && LINE_COMMENT.equals(document.get(to, 2)))
 			to += 2;
 
 		while (to < endOffset) {
@@ -794,9 +800,11 @@ public class JavaAutoIndentStrategy extends DefaultIndentLineAutoEditStrategy {
 		}
 
 		// don't count the space before javadoc like, asterisk-style comment lines
-		if (to > from && to < endOffset - 1 && document.get(to - 1, 2).equals(" *")) { //$NON-NLS-1$
+		if (to > from && to < endOffset - 1 && " *".equals(document.get(to - 1, 2))) { //$NON-NLS-1$
 			String type= TextUtilities.getContentType(document, IJavaPartitions.JAVA_PARTITIONING, to, true);
-			if (type.equals(IJavaPartitions.JAVA_DOC) || type.equals(IJavaPartitions.JAVA_MULTI_LINE_COMMENT))
+			if (IJavaPartitions.JAVA_DOC.equals(type)
+					|| IJavaPartitions.JAVA_MULTI_LINE_COMMENT.equals(type)
+					|| IJavaPartitions.JAVA_MARKDOWN_COMMENT.equals(type))
 				to--;
 		}
 
@@ -850,7 +858,7 @@ public class JavaAutoIndentStrategy extends DefaultIndentLineAutoEditStrategy {
 
 		// Compute insert after all leading line comment markers
 		int newInsert= insert;
-		while (newInsert < endOffset - 2 && document.get(newInsert, 2).equals(LINE_COMMENT))
+		while (newInsert < endOffset - 2 && LINE_COMMENT.equals(document.get(newInsert, 2)))
 			newInsert += 2;
 
 		// Heuristic to check whether it is commented code or just a comment
@@ -890,7 +898,7 @@ public class JavaAutoIndentStrategy extends DefaultIndentLineAutoEditStrategy {
 		int endOffset= region.getOffset() + region.getLength();
 
 		// go behind line comments
-		while (from < endOffset - 2 && document.get(from, 2).equals(LINE_COMMENT))
+		while (from < endOffset - 2 && LINE_COMMENT.equals(document.get(from, 2)))
 			from += 2;
 
 		int to= from;
@@ -1138,7 +1146,7 @@ public class JavaAutoIndentStrategy extends DefaultIndentLineAutoEditStrategy {
 
 		try {
 			String content= d.get(c.offset - 3, 3);
-			if (content.equals("els")) { //$NON-NLS-1$
+			if ("els".equals(content)) { //$NON-NLS-1$
 				JavaHeuristicScanner scanner= new JavaHeuristicScanner(d);
 				int p= c.offset - 3;
 
@@ -1176,7 +1184,7 @@ public class JavaAutoIndentStrategy extends DefaultIndentLineAutoEditStrategy {
 				return;
 			}
 
-			if (content.equals("cas")) { //$NON-NLS-1$
+			if ("cas".equals(content)) { //$NON-NLS-1$
 				JavaHeuristicScanner scanner= new JavaHeuristicScanner(d);
 				int p= c.offset - 3;
 
@@ -1320,7 +1328,7 @@ public class JavaAutoIndentStrategy extends DefaultIndentLineAutoEditStrategy {
 				return null;
 			String source= document.get(sourceRange.getOffset(), sourceRange.getLength());
 
-			StringBuffer contents= new StringBuffer();
+			StringBuilder contents= new StringBuilder();
 			contents.append("class ____C{void ____m()"); //$NON-NLS-1$
 			final int methodOffset= contents.length();
 			contents.append(source);
@@ -1393,9 +1401,7 @@ public class JavaAutoIndentStrategy extends DefaultIndentLineAutoEditStrategy {
 			int tokenLength= fgScanner.getCurrentTokenEndPosition() + 1 - tokenOffset; // inclusive end
 			return new Region(tokenOffset + scanRegion.getOffset(), tokenLength);
 
-		} catch (InvalidInputException x) {
-			return null;
-		} catch (BadLocationException x) {
+		} catch (InvalidInputException | BadLocationException x) {
 			return null;
 		}
 	}

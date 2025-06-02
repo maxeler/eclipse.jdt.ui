@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2011, 2013 GK Software AG and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2011, 2017 GK Software AG and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     Stephan Herrmann - [quick fix] Add quick fixes for null annotations - https://bugs.eclipse.org/337977
@@ -31,7 +34,7 @@ import org.eclipse.jdt.ui.text.java.IProblemLocation;
 
 /**
  * Cleanup for adding required null annotations.
- * 
+ *
  * Crafted after the lead of Java50CleanUp
  */
 public class NullAnnotationsCleanUp extends AbstractMultiFix {
@@ -62,9 +65,10 @@ public class NullAnnotationsCleanUp extends AbstractMultiFix {
 		IProblemLocation[] locations= null;
 		ArrayList<IProblemLocation> filteredLocations= new ArrayList<>();
 		if (problems != null) {
-			for (int i= 0; i < problems.length; i++) {
-				if (problems[i].getProblemId() == this.handledProblemID)
-					filteredLocations.add(problems[i]);
+			for (IProblemLocation problem : problems) {
+				if (problem.getProblemId() == this.handledProblemID) {
+					filteredLocations.add(problem);
+				}
 			}
 			locations= filteredLocations.toArray(new IProblemLocation[filteredLocations.size()]);
 		}
@@ -106,7 +110,12 @@ public class NullAnnotationsCleanUp extends AbstractMultiFix {
 			case IProblem.RedundantNullDefaultAnnotationPackage:
 			case IProblem.RedundantNullDefaultAnnotationType:
 			case IProblem.RedundantNullDefaultAnnotationMethod:
+			case IProblem.RedundantNullDefaultAnnotationLocal:
+			case IProblem.RedundantNullDefaultAnnotationField:
 				result.add(MultiFixMessages.NullAnnotationsCleanUp_remove_redundant_nullness_annotation);
+				break;
+			case IProblem.MissingNonNullByDefaultAnnotationOnPackage:
+				result.add(MultiFixMessages.NullAnnotationsCleanUp_add_nonnullbydefault_annotation);
 				break;
 		}
 		return result.toArray(new String[result.size()]);
@@ -134,9 +143,8 @@ public class NullAnnotationsCleanUp extends AbstractMultiFix {
 	@Override
 	public int computeNumberOfFixes(CompilationUnit compilationUnit) {
 		int result= 0;
-		IProblem[] problems= compilationUnit.getProblems();
-		for (int i= 0; i < problems.length; i++) {
-			int id= problems[i].getID();
+		for (IProblem problem : compilationUnit.getProblems()) {
+			int id= problem.getID();
 			if (id == this.handledProblemID) {
 				// FIXME search specifically: return param (which??)
 //				if (!QuickFixes.hasExplicitNullnessAnnotation(compilationUnit, problems[i].getSourceStart()))

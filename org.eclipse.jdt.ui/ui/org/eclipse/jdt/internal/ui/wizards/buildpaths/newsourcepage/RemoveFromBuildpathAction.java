@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -13,14 +16,12 @@ package org.eclipse.jdt.internal.ui.wizards.buildpaths.newsourcepage;
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Iterator;
 import java.util.List;
 
 import org.eclipse.swt.widgets.Shell;
 
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IProgressMonitor;
-import org.eclipse.core.runtime.SubProgressMonitor;
 
 import org.eclipse.core.resources.IFolder;
 import org.eclipse.core.resources.IResource;
@@ -52,6 +53,7 @@ import org.eclipse.jdt.ui.JavaElementLabels;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.JavaPluginImages;
 import org.eclipse.jdt.internal.ui.packageview.ClassPathContainer;
+import org.eclipse.jdt.internal.ui.util.Progress;
 import org.eclipse.jdt.internal.ui.wizards.NewWizardMessages;
 import org.eclipse.jdt.internal.ui.wizards.buildpaths.CPListElement;
 import org.eclipse.jdt.internal.ui.wizards.buildpaths.newsourcepage.ClasspathModifierQueries.IRemoveLinkedFolderQuery;
@@ -71,7 +73,6 @@ public class RemoveFromBuildpathAction extends BuildpathModifierAction {
 		this(null, selectionTarget, context);
 
 		setImageDescriptor(JavaPluginImages.DESC_ELCL_REMOVE_AS_SOURCE_FOLDER);
-		setDisabledImageDescriptor(JavaPluginImages.DESC_DLCL_REMOVE_AS_SOURCE_FOLDER);
     }
 
 	public RemoveFromBuildpathAction(IWorkbenchSite site, ISetSelectionTarget selectionTarget, IRunnableContext context) {
@@ -126,46 +127,42 @@ public class RemoveFromBuildpathAction extends BuildpathModifierAction {
 			final List<IFolder> foldersToDelete= new ArrayList<>();
 			queryToRemoveLinkedFolders(elementsToRemove, foldersToDelete);
 
-			final IRunnableWithProgress runnable= new IRunnableWithProgress() {
-				@Override
-				public void run(IProgressMonitor monitor) throws InvocationTargetException, InterruptedException {
-					try {
-						monitor.beginTask(NewWizardMessages.ClasspathModifier_Monitor_RemoveFromBuildpath, foldersToDelete.size() + 10);
+			final IRunnableWithProgress runnable= monitor -> {
+				try {
+					monitor.beginTask(NewWizardMessages.ClasspathModifier_Monitor_RemoveFromBuildpath, foldersToDelete.size() + 10);
 
-						CPJavaProject cpProject= CPJavaProject.createFromExisting(project);
-						CPListElement[] toRemove= new CPListElement[elementsToRemove.size()];
-						int i= 0;
-						for (Iterator<Object> iterator= elementsToRemove.iterator(); iterator.hasNext();) {
-							Object element= iterator.next();
-							if (element instanceof IJavaProject) {
-								toRemove[i]= ClasspathModifier.getListElement(((IJavaProject)element).getPath(), cpProject.getCPListElements());
-							} else if (element instanceof IPackageFragmentRoot) {
-								toRemove[i]= CPListElement.createFromExisting(((IPackageFragmentRoot)element).getRawClasspathEntry(), project);
-							} else {
-								toRemove[i]= CPListElement.createFromExisting(((ClassPathContainer)element).getClasspathEntry(), project);
-							}
-	                        i++;
-                        }
-
-						BuildpathDelta delta= ClasspathModifier.removeFromBuildpath(toRemove, cpProject);
-						ClasspathModifier.commitClassPath(cpProject, new SubProgressMonitor(monitor, 10));
-
-						deleteFolders(foldersToDelete, new SubProgressMonitor(monitor, foldersToDelete.size()));
-
-						informListeners(delta);
-
-						if (delta.getDeletedResources().length == foldersToDelete.size()) {
-							selectAndReveal(new StructuredSelection(project));
+					CPJavaProject cpProject= CPJavaProject.createFromExisting(project);
+					CPListElement[] toRemove= new CPListElement[elementsToRemove.size()];
+					int i= 0;
+					for (Object element : elementsToRemove) {
+						if (element instanceof IJavaProject) {
+							toRemove[i]= ClasspathModifier.getListElement(((IJavaProject)element).getPath(), cpProject.getCPListElements());
+						} else if (element instanceof IPackageFragmentRoot) {
+							toRemove[i]= CPListElement.createFromExisting(((IPackageFragmentRoot)element).getRawClasspathEntry(), project);
 						} else {
-							List<IResource> result= new ArrayList<>(Arrays.asList(delta.getDeletedResources()));
-							result.removeAll(foldersToDelete);
-							selectAndReveal(new StructuredSelection(result));
+							toRemove[i]= CPListElement.createFromExisting(((ClassPathContainer)element).getClasspathEntry(), project);
 						}
-					} catch (CoreException e) {
-						throw new InvocationTargetException(e);
-					} finally {
-						monitor.done();
+						i++;
 					}
+
+					BuildpathDelta delta= ClasspathModifier.removeFromBuildpath(toRemove, cpProject);
+					ClasspathModifier.commitClassPath(cpProject, Progress.subMonitor(monitor, 10));
+
+					deleteFolders(foldersToDelete, Progress.subMonitor(monitor, foldersToDelete.size()));
+
+					informListeners(delta);
+
+					if (delta.getDeletedResources().length == foldersToDelete.size()) {
+						selectAndReveal(new StructuredSelection(project));
+					} else {
+						List<IResource> result= new ArrayList<>(Arrays.asList(delta.getDeletedResources()));
+						result.removeAll(foldersToDelete);
+						selectAndReveal(new StructuredSelection(result));
+					}
+				} catch (CoreException e) {
+					throw new InvocationTargetException(e);
+				} finally {
+					monitor.done();
 				}
 			};
 			fContext.run(false, false, runnable);
@@ -186,9 +183,8 @@ public class RemoveFromBuildpathAction extends BuildpathModifierAction {
 		try {
 			monitor.beginTask(NewWizardMessages.ClasspathModifier_Monitor_RemoveFromBuildpath, folders.size());
 
-			for (Iterator<IFolder> iter= folders.iterator(); iter.hasNext();) {
-				IFolder folder= iter.next();
-				folder.delete(true, true, new SubProgressMonitor(monitor, 1));
+			for (IFolder folder : folders) {
+				folder.delete(true, true, Progress.subMonitor(monitor, 1));
 			}
 		} finally {
 			monitor.done();
@@ -197,8 +193,7 @@ public class RemoveFromBuildpathAction extends BuildpathModifierAction {
 
 	private void queryToRemoveLinkedFolders(final List<Object> elementsToRemove, final List<IFolder> foldersToDelete) throws JavaModelException {
 		final Shell shell= getShell();
-		for (Iterator<?> iter= getSelectedElements().iterator(); iter.hasNext();) {
-			Object element= iter.next();
+		for (Object element : getSelectedElements()) {
 			if (element instanceof IPackageFragmentRoot) {
 				IFolder folder= getLinkedSourceFolder((IPackageFragmentRoot)element);
 				if (folder != null) {
@@ -244,9 +239,7 @@ public class RemoveFromBuildpathAction extends BuildpathModifierAction {
 			return false;
 
 		try {
-			for (Iterator<?> iter= elements.iterator(); iter.hasNext();) {
-				Object element= iter.next();
-
+			for (Object element : elements) {
 				if (element instanceof IJavaProject) {
 					IJavaProject project= (IJavaProject)element;
 					if (!ClasspathModifier.isSourceFolder(project))

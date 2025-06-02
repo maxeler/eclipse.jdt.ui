@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,7 +14,6 @@
 package org.eclipse.jdt.internal.ui.javaeditor;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 
 import org.eclipse.core.runtime.CoreException;
@@ -36,6 +38,7 @@ import org.eclipse.jdt.core.IElementChangedListener;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IJavaElementDelta;
 import org.eclipse.jdt.core.IJavaProject;
+import org.eclipse.jdt.core.IOrdinaryClassFile;
 import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.core.JavaCore;
@@ -70,7 +73,7 @@ public class ClassFileDocumentProvider extends FileDocumentProvider {
 
 		/**
 		 * Default constructor.
-		 * 
+		 *
 		 * @param input the class file editor input
 		 */
 		public ClassFileSynchronizer(IClassFileEditorInput input) {
@@ -108,7 +111,7 @@ public class ClassFileDocumentProvider extends FileDocumentProvider {
 
 		/**
 		 * Recursively check whether the class file has been deleted.
-		 * 
+		 *
 		 * @param input the package fragment root
 		 * @param delta the Java element delta
 		 * @return <code>true</code> if delta processing can be stopped
@@ -134,10 +137,10 @@ public class ClassFileDocumentProvider extends FileDocumentProvider {
 				return true;
 			}
 
-			IJavaElementDelta[] subdeltas= delta.getAffectedChildren();
-			for (int i= 0; i < subdeltas.length; i++) {
-				if (check(input, subdeltas[i]))
+			for (IJavaElementDelta subdelta : delta.getAffectedChildren()) {
+				if (check(input, subdelta)) {
 					return true;
+				}
 			}
 
 			if ((delta.getFlags() & IJavaElementDelta.F_SOURCEDETACHED) != 0 ||
@@ -347,7 +350,7 @@ public class ClassFileDocumentProvider extends FileDocumentProvider {
 	 */
 	protected void handleDeleted(IClassFileEditorInput input) {
 		if (input == null) {
-			fireElementDeleted(input);
+			fireElementDeleted(null);
 			return;
 		}
 
@@ -359,15 +362,17 @@ public class ClassFileDocumentProvider extends FileDocumentProvider {
 			/*
 			 * Let's try to find the class file - maybe the JAR changed
 			 */
-			IType type= cf.getType();
-			IJavaProject project= cf.getJavaProject();
-			if (project != null) {
-				type= project.findType(type.getFullyQualifiedName());
-				if (type != null) {
-					IEditorInput editorInput= EditorUtility.getEditorInput(type.getParent());
-					if (editorInput instanceof IClassFileEditorInput) {
-						fireInputChanged((IClassFileEditorInput)editorInput);
-						return;
+			if (cf instanceof IOrdinaryClassFile) {
+				IType type= ((IOrdinaryClassFile) cf).getType();
+				IJavaProject project= cf.getJavaProject();
+				if (project != null) {
+					type= project.findType(type.getFullyQualifiedName());
+					if (type != null) {
+						IEditorInput editorInput= EditorUtility.getEditorInput(type.getParent());
+						if (editorInput instanceof IClassFileEditorInput) {
+							fireInputChanged((IClassFileEditorInput)editorInput);
+							return;
+						}
 					}
 				}
 			}
@@ -393,18 +398,18 @@ public class ClassFileDocumentProvider extends FileDocumentProvider {
 
 	/**
 	 * Fires input changes to input change listeners.
-	 * 
+	 *
 	 * @param input the class file editor input
 	 */
 	protected void fireInputChanged(IClassFileEditorInput input) {
 		List<InputChangeListener> list= new ArrayList<>(fInputListeners);
-		for (Iterator<InputChangeListener> i = list.iterator(); i.hasNext();)
-			i.next().inputChanged(input);
+		for (InputChangeListener inputChangeListener : list)
+			inputChangeListener.inputChanged(input);
 	}
 
 	/**
 	 * Adds an input change listener.
-	 * 
+	 *
 	 * @param listener the input change listener
 	 */
 	public void addInputChangeListener(InputChangeListener listener) {
@@ -413,7 +418,7 @@ public class ClassFileDocumentProvider extends FileDocumentProvider {
 
 	/**
 	 * Removes an input change listener.
-	 * 
+	 *
 	 * @param listener the input change listener
 	 */
 	public void removeInputChangeListener(InputChangeListener listener) {

@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -23,17 +26,17 @@ import org.eclipse.ltk.ui.refactoring.RefactoringWizard;
 
 import org.eclipse.jdt.core.ICompilationUnit;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.refactoring.nls.NLSRefactoring;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
-import org.eclipse.jdt.ui.refactoring.RefactoringSaveHelper;
+import org.eclipse.jdt.ui.refactoring.IRefactoringSaveModes;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.JavaPluginImages;
 import org.eclipse.jdt.internal.ui.actions.ActionMessages;
 import org.eclipse.jdt.internal.ui.refactoring.actions.RefactoringStarter;
 import org.eclipse.jdt.internal.ui.util.ExceptionHandler;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 
 /**
  * good citizen problems - wizard is only valid after constructor (when the pages toggle
@@ -75,22 +78,19 @@ public class ExternalizeWizard extends RefactoringWizard {
 			return;
 		}
 		Display display= shell != null ? shell.getDisplay() : Display.getCurrent();
-		BusyIndicator.showWhile(display, new Runnable() {
-			@Override
-			public void run() {
-				NLSRefactoring refactoring= null;
-				try {
-					refactoring= NLSRefactoring.create(unit);
-				} catch (IllegalArgumentException e) {
-					// Loading a properties file can throw an IAE due to malformed Unicode escape sequence, see Properties#load for details.
-					IStatus status= new Status(IStatus.ERROR, JavaPlugin.getPluginId(), e.getLocalizedMessage());
-					ExceptionHandler.handle(status,
-							NLSUIMessages.ExternalizeWizard_name,
-							NLSUIMessages.ExternalizeWizard_error_message);
-				}
-				if (refactoring != null)
-					new RefactoringStarter().activate(new ExternalizeWizard(refactoring), shell, ActionMessages.ExternalizeStringsAction_dialog_title, RefactoringSaveHelper.SAVE_REFACTORING);
+		BusyIndicator.showWhile(display, () -> {
+			NLSRefactoring refactoring= null;
+			try {
+				refactoring= NLSRefactoring.create(unit);
+			} catch (IllegalArgumentException e) {
+				// Loading a properties file can throw an IAE due to malformed Unicode escape sequence, see Properties#load for details.
+				IStatus status= new Status(IStatus.ERROR, JavaPlugin.getPluginId(), e.getLocalizedMessage());
+				ExceptionHandler.handle(status,
+						NLSUIMessages.ExternalizeWizard_name,
+						NLSUIMessages.ExternalizeWizard_error_message);
 			}
+			if (refactoring != null)
+				new RefactoringStarter().activate(new ExternalizeWizard(refactoring), shell, ActionMessages.ExternalizeStringsAction_dialog_title, IRefactoringSaveModes.SAVE_REFACTORING);
 		});
 	}
 }

@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2005, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2005, 2017 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -27,7 +30,6 @@ import org.eclipse.core.runtime.IPath;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.Status;
-import org.eclipse.core.runtime.SubProgressMonitor;
 
 import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.ResourcesPlugin;
@@ -55,6 +57,7 @@ import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.JavaPluginImages;
 import org.eclipse.jdt.internal.ui.jarpackager.JarPackagerUtil;
 import org.eclipse.jdt.internal.ui.refactoring.binary.BinaryRefactoringHistoryWizard;
+import org.eclipse.jdt.internal.ui.util.Progress;
 
 /**
  * Import wizard to import a refactoring-aware Java Archive (JAR) file.
@@ -77,7 +80,6 @@ import org.eclipse.jdt.internal.ui.refactoring.binary.BinaryRefactoringHistoryWi
  * for associated refactorings, the wizard executes eventual refactorings,
  * copies the JAR file over its old version, the dialog closes, and the call to
  * <code>open</code> returns.
- * </p>
  *
  * @since 3.2
  */
@@ -103,32 +105,17 @@ public final class JarImportWizard extends BinaryRefactoringHistoryWizard implem
 						if (uri != null) {
 							final File file= new File(uri);
 							if (file.exists()) {
-								ZipFile zip= null;
-								try {
-									zip= new ZipFile(file, ZipFile.OPEN_READ);
+								try (ZipFile zip= new ZipFile(file, ZipFile.OPEN_READ)) {
 									ZipEntry entry= zip.getEntry(JarPackagerUtil.getRefactoringsEntry());
 									if (entry != null) {
-										InputStream stream= null;
-										try {
-											stream= zip.getInputStream(entry);
+										try (InputStream stream= zip.getInputStream(entry)) {
 											final RefactoringHistory existing= RefactoringCore.getHistoryService().readRefactoringHistory(stream, JavaRefactoringDescriptor.JAR_MIGRATION | JavaRefactoringDescriptor.JAR_REFACTORING);
 											if (existing != null)
 												fHistoryDelta= incoming.removeAll(existing).getDescriptors();
-										} finally {
-											if (stream != null) {
-												try {
-													stream.close();
-												} catch (IOException exception) {
-													// Do nothing
-												}
-											}
 										}
 									}
 								} catch (IOException exception) {
-									try {
-										zip.close();
-									} catch(IOException e){
-									}
+									// Do nothing
 								}
 							}
 						}
@@ -168,6 +155,10 @@ public final class JarImportWizard extends BinaryRefactoringHistoryWizard implem
 	 *         <code>false</code> otherwise
 	 */
 	public static boolean isValidClassPathEntry(final IClasspathEntry entry) {
+		// for root classpath or module path
+		if(entry == null){
+			return false;
+		}
 		Assert.isNotNull(entry);
 		final int kind= entry.getEntryKind();
 		if (kind == IClasspathEntry.CPE_LIBRARY)
@@ -279,7 +270,7 @@ public final class JarImportWizard extends BinaryRefactoringHistoryWizard implem
 			}
 		}
 		if (!fCancelled)
-			replaceJarFile(new SubProgressMonitor(monitor, 100, SubProgressMonitor.SUPPRESS_SUBTASK_LABEL));
+			replaceJarFile(Progress.subMonitorSupressed(monitor, 100));
 		return rename;
 	}
 
@@ -407,13 +398,13 @@ public final class JarImportWizard extends BinaryRefactoringHistoryWizard implem
 						final IFileStore store= EFS.getStore(location);
 						if (fImportData.isRenameJarFile()) {
 							final URI target= getTargetURI(uri);
-							store.copy(EFS.getStore(target), EFS.OVERWRITE, new SubProgressMonitor(monitor, 50, SubProgressMonitor.SUPPRESS_SUBTASK_LABEL));
+							store.copy(EFS.getStore(target), EFS.OVERWRITE, Progress.subMonitorSupressed(monitor, 50));
 							if (!uri.equals(target))
-								EFS.getStore(uri).delete(EFS.NONE, new SubProgressMonitor(monitor, 50, SubProgressMonitor.SUPPRESS_SUBTASK_LABEL));
+								EFS.getStore(uri).delete(EFS.NONE, Progress.subMonitorSupressed(monitor, 50));
 						} else
-							store.copy(EFS.getStore(uri), EFS.OVERWRITE, new SubProgressMonitor(monitor, 100, SubProgressMonitor.SUPPRESS_SUBTASK_LABEL));
+							store.copy(EFS.getStore(uri), EFS.OVERWRITE, Progress.subMonitorSupressed(monitor, 100));
 						if (fJavaProject != null)
-							fJavaProject.getResource().refreshLocal(IResource.DEPTH_INFINITE, new SubProgressMonitor(monitor, 50, SubProgressMonitor.SUPPRESS_SUBTASK_LABEL));
+							fJavaProject.getResource().refreshLocal(IResource.DEPTH_INFINITE, Progress.subMonitorSupressed(monitor, 50));
 						return;
 					}
 				}

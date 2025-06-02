@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2014 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -221,8 +224,9 @@ public abstract class ScrollEditorTest extends TextPerformanceTestCase {
 		try {
 			for (int i= 0; i < runs; i++) {
 				// 0: assert that we are at the top and the selection at 0
-				assertTrue("editor must be scrolled to the top before starting", text.getTopIndex() == 0);
-				assertTrue("selection must be at (0,0) before starting", text.getSelection().x == 0 && text.getSelection().y == 0);
+				assertEquals("editor must be scrolled to the top before starting", 0, text.getTopIndex());
+				assertEquals("selection must be at (0,0) before starting", 0, text.getSelection().x);
+				assertEquals("selection must be at (0,0) before starting", 0, text.getSelection().y);
 				// 1: post scroll events
 				long delay= 6000;
 				Timeout timeout= waiter.restart(delay);
@@ -274,8 +278,9 @@ public abstract class ScrollEditorTest extends TextPerformanceTestCase {
 		try {
 			for (int i= 0; i < runs; i++) {
 				// 0: assert that we are at the top and the selection at 0
-				assertTrue("editor must be scrolled to the top before starting", text.getTopIndex() == 0);
-				assertTrue("selection must be at (0,0) before starting", text.getSelection().x == 0 && text.getSelection().y == 0);
+				assertEquals("editor must be scrolled to the top before starting", 0, text.getTopIndex());
+				assertEquals("selection must be at (0,0) before starting", 0, text.getSelection().x);
+				assertEquals("selection must be at (0,0) before starting", 0, text.getSelection().y);
 
 				// 1: post scroll events
 				long delay= 3000;
@@ -284,8 +289,8 @@ public abstract class ScrollEditorTest extends TextPerformanceTestCase {
 
 				final int[] keyCodes= mode.SCROLL_COMBO;
 				// press keys
-				for (int j= 0; j < keyCodes.length; j++) {
-					SWTEventHelper.keyCodeDown(display, keyCodes[j], false);
+				for (int keyCode : keyCodes) {
+					SWTEventHelper.keyCodeDown(display, keyCode, false);
 				}
 
 				int topIndex= 0;

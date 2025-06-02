@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -39,13 +42,13 @@ import org.eclipse.jface.dialogs.TitleAreaDialog;
  * or accessibility.
  */
 public class VerifyDialog extends TitleAreaDialog {
-	private int SIZING_WIDTH = 400;
+	private final int SIZING_WIDTH = 400;
 
 	private static int      TEST_TYPE;
 	public static final int TEST_SIZING = 0;
 	public static final int TEST_FOCUS  = 1;
 	public static final int TEST_ACCESS = 2;
-	private IDialogTestPass _dialogTests[] = new IDialogTestPass[3];
+	private final IDialogTestPass _dialogTests[] = new IDialogTestPass[3];
 
 
 	private Dialog _testDialog; //the dialog to test
@@ -61,7 +64,7 @@ public class VerifyDialog extends TitleAreaDialog {
 	 */
 	public VerifyDialog(Shell parent) {
 		super(parent);
-		if ( !(TEST_TYPE <= 2) && !(TEST_TYPE >= 0) ) {
+		if ( (TEST_TYPE > 2) && (TEST_TYPE < 0) ) {
 			TEST_TYPE = TEST_SIZING;
 		}
 		_failureText = "";
@@ -131,10 +134,10 @@ public class VerifyDialog extends TitleAreaDialog {
 		GridData data = new GridData(GridData.FILL_HORIZONTAL);
 		group.setLayoutData(data);
 
-		for (int i = 0; i < _dialogTests.length; i++) {
+		for (IDialogTestPass dialogTest : _dialogTests) {
 			Button radio = new Button(group, SWT.RADIO);
-			radio.setText( _dialogTests[i].label() );
-			final int testID = _dialogTests[i].getID();
+			radio.setText(dialogTest.label());
+			final int testID = dialogTest.getID();
 			radio.addSelectionListener(new SelectionAdapter() {
 				@Override
 				public void widgetSelected(SelectionEvent e) {
@@ -143,7 +146,7 @@ public class VerifyDialog extends TitleAreaDialog {
 					_yesButton.setEnabled(true);
 				}
 			});
-			if ( TEST_TYPE == _dialogTests[i].getID() ) {
+			if (TEST_TYPE == dialogTest.getID()) {
 				radio.setSelection(true);
 			}
 		}
@@ -159,8 +162,8 @@ public class VerifyDialog extends TitleAreaDialog {
 		group.setLayoutData(data);
 
 		int checkListSize = 0;
-		for (int i = 0; i < _dialogTests.length; i++) {
-			int size = _dialogTests[i].checkListTexts().size();
+		for (IDialogTestPass dialogTest : _dialogTests) {
+			int size = dialogTest.checkListTexts().size();
 			if (size > checkListSize) {
 				checkListSize = size;
 			}
@@ -186,8 +189,8 @@ public class VerifyDialog extends TitleAreaDialog {
 	 */
 	private void checkYesEnable() {
 		boolean enable = true;
-		for (int i = 0; i < _checkList.length; i++) {
-			if ( !_checkList[i].getSelection() ) {
+		for (Button b : _checkList) {
+			if (!b.getSelection()) {
 				enable = false;
 			}
 		}
@@ -201,16 +204,16 @@ public class VerifyDialog extends TitleAreaDialog {
 		setTitle( test.title() );
 		setMessage( test.description() );
 		Iterator<String> iterator = test.checkListTexts().iterator();
-		for (int i = 0; i < _checkList.length; i++) {
-			if ( iterator.hasNext() ) {
-				_checkList[i].setText( iterator.next().toString() );
-				_checkList[i].setVisible(true);
-				_checkList[i].update();
+		for (Button b : _checkList) {
+			if (iterator.hasNext()) {
+				b.setText(iterator.next().toString());
+				b.setVisible(true);
+				b.update();
 			} else {
-				_checkList[i].setVisible(false);
-				_checkList[i].update();
+				b.setVisible(false);
+				b.update();
 			}
-			_checkList[i].setSelection(true);
+			b.setSelection(true);
 		}
 		_queryLabel.setText( test.queryText() );
 	}
@@ -221,7 +224,6 @@ public class VerifyDialog extends TitleAreaDialog {
 	 * Can't open the verification dialog without a specified
 	 * test dialog, this simply returns a failure and prevents
 	 * opening.  Should use open(Dialog) instead.
-	 *
 	 */
 	@Override
 	public int open() {
@@ -270,7 +272,7 @@ public class VerifyDialog extends TitleAreaDialog {
 	 */
 	private void handleFailure() {
 		IDialogTestPass test = _dialogTests[TEST_TYPE];
-		StringBuffer text = new StringBuffer();
+		StringBuilder text = new StringBuilder();
 		String label = test.label();
 		label = label.substring(0, label.indexOf("&")) +
 		        label.substring(label.indexOf("&") + 1);

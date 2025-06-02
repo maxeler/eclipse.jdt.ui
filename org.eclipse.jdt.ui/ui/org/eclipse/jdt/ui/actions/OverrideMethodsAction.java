@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -196,7 +199,7 @@ public class OverrideMethodsAction extends SelectionDispatchAction {
 	}
 
 	private void run(Shell shell, IType type) throws CoreException {
-		final OverrideMethodDialog dialog= new OverrideMethodDialog(shell, fEditor, type, false);
+		final OverrideMethodDialog dialog= new OverrideMethodDialog(shell, fEditor, type);
 		if (!dialog.hasMethodsToOverride()) {
 			MessageDialog.openInformation(shell, getDialogTitle(), ActionMessages.OverrideMethodsAction_error_nothing_found);
 			notifyResult(false);
@@ -214,8 +217,7 @@ public class OverrideMethodsAction extends SelectionDispatchAction {
 		}
 
 		ArrayList<IMethodBinding> methods= new ArrayList<>();
-		for (int i= 0; i < selected.length; i++) {
-			Object elem= selected[i];
+		for (Object elem : selected) {
 			if (elem instanceof IMethodBinding) {
 				methods.add((IMethodBinding) elem);
 			}

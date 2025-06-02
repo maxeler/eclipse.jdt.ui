@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2009 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -44,7 +47,7 @@ public class WordCorrectionProposal implements IJavaCompletionProposal {
 	public static String getHtmlRepresentation(final String string) {
 
 		final int length= string.length();
-		final StringBuffer buffer= new StringBuffer(string);
+		final StringBuilder buffer= new StringBuilder(string);
 
 		for (int offset= length - 1; offset >= 0; offset--) {
 
@@ -97,7 +100,7 @@ public class WordCorrectionProposal implements IJavaCompletionProposal {
 		fContext= context;
 		fRelevance= relevance;
 
-		final StringBuffer buffer= new StringBuffer(80);
+		final StringBuilder buffer= new StringBuilder(80);
 
 		buffer.append("...<br>"); //$NON-NLS-1$
 		buffer.append(getHtmlRepresentation(arguments[1]));
@@ -172,13 +175,12 @@ public class WordCorrectionProposal implements IJavaCompletionProposal {
 		int length= fContext.getLength();
 
 		final int delta= fWord.length() - fLength;
-		if (offset <= fOffset && offset + length >= fOffset)
-			length += delta;
-		else if (offset > fOffset && offset + length > fOffset + fLength) {
+		if (offset > fOffset && offset + length > fOffset + fLength) {
 			offset += delta;
 			length -= delta;
-		} else
+		} else {
 			length += delta;
+		}
 
 		return new Point(offset, length);
 	}

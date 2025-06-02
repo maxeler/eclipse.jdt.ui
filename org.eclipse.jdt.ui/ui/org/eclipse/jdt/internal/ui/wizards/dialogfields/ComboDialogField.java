@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -98,16 +101,11 @@ public class ComboDialogField extends DialogField {
 	public Combo getComboControl(Composite parent) {
 		if (fComboControl == null) {
 			assertCompositeNotNull(parent);
-			fModifyListener= new ModifyListener() {
-				@Override
-				public void modifyText(ModifyEvent e) {
-					doModifyText(e);
-				}
-			};
+			fModifyListener= this::doModifyText;
 			SelectionListener selectionListener= new SelectionListener() {
 				@Override
 				public void widgetSelected(SelectionEvent e) {
-					doSelectionChanged(e);
+					doSelectionChanged();
 				}
 
 				@Override
@@ -131,7 +129,7 @@ public class ComboDialogField extends DialogField {
 		return fComboControl;
 	}
 
-	private void doModifyText(ModifyEvent e) {
+	private void doModifyText(@SuppressWarnings("unused") ModifyEvent e) {
 		if (isOkToUse(fComboControl)) {
 			fText= fComboControl.getText();
 			fSelectionIndex= fComboControl.getSelectionIndex();
@@ -139,7 +137,7 @@ public class ComboDialogField extends DialogField {
 		dialogFieldChanged();
 	}
 
-	private void doSelectionChanged(SelectionEvent e) {
+	private void doSelectionChanged() {
 		if (isOkToUse(fComboControl)) {
 			fItems= fComboControl.getItems();
 			fText= fComboControl.getText();

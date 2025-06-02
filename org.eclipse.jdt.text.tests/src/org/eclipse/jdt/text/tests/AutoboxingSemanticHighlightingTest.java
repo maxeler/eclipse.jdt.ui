@@ -1,17 +1,20 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.text.tests;
 
-import junit.framework.Test;
-import junit.framework.TestSuite;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 import org.eclipse.jface.text.Position;
 
@@ -19,13 +22,11 @@ import org.eclipse.jdt.internal.ui.javaeditor.SemanticHighlightings;
 
 public class AutoboxingSemanticHighlightingTest extends AbstractSemanticHighlightingTest {
 
-	private static final Class<AutoboxingSemanticHighlightingTest> THIS= AutoboxingSemanticHighlightingTest.class;
+	@RegisterExtension
+	public SemanticHighlightingTestSetup shts=new SemanticHighlightingTestSetup("/SHTest/src/Autoboxing.java");
 
-	public static Test suite() {
-		return new SemanticHighlightingTestSetup(new TestSuite(THIS), "/SHTest/src/Autoboxing.java");
-	}
-
-	public void testAutoboxingHighlighting() throws Exception {
+	@Test
+	public void autoboxingHighlighting() throws Exception {
 		setUpSemanticHighlighting(SemanticHighlightings.AUTOBOXING);
 		Position[] expected= new Position[] {
 			createPosition(3, 15, 5),

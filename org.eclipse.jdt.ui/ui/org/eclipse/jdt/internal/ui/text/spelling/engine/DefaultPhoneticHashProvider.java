@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2005 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,12 +14,13 @@
 
 package org.eclipse.jdt.internal.ui.text.spelling.engine;
 
+import java.util.Arrays;
+
 /**
  * Default phonetic hash provider for english languages.
  * <p>
  * This algorithm uses an adapted version double metaphone algorithm by
  * Lawrence Philips.
- * <p>
  *
  * @since 3.0
  */
@@ -139,18 +143,13 @@ public final class DefaultPhoneticHashProvider implements IPhoneticHashProvider 
 	 * @return <code>true</code> iff the string contains one of the
 	 *               candidates, <code>false</code> otherwise.
 	 */
-	protected static final boolean hasOneOf(final String[] candidates, final char[] token, final int offset, final int length) {
+	protected static boolean hasOneOf(final String[] candidates, final char[] token, final int offset, final int length) {
 
 		if (offset < 0 || offset >= token.length || candidates.length == 0)
 			return false;
 
 		final String checkable= new String(token, offset, length);
-		for (int index= 0; index < candidates.length; index++) {
-
-			if (candidates[index].equals(checkable))
-				return true;
-		}
-		return false;
+		return hasOneOf(candidates, checkable);
 	}
 
 	/**
@@ -164,14 +163,8 @@ public final class DefaultPhoneticHashProvider implements IPhoneticHashProvider 
 	 * @return <code>true</code> iff the string contains one of the
 	 *               candidates, <code>false</code> otherwise.
 	 */
-	protected static final boolean hasOneOf(final String[] candidates, final String token) {
-
-		for (int index= 0; index < candidates.length; index++) {
-
-			if (token.indexOf(candidates[index]) >= 0)
-				return true;
-		}
-		return false;
+	protected static boolean hasOneOf(final String[] candidates, final String token) {
+		return Arrays.asList(candidates).contains(token);
 	}
 
 	/**
@@ -187,31 +180,28 @@ public final class DefaultPhoneticHashProvider implements IPhoneticHashProvider 
 	 * @return <code>true</code> iff the token contains a vowel, <code>false</code>
 	 *               otherwise.
 	 */
-	protected static final boolean hasVowel(final char[] token, final int offset, final int length) {
+	protected static boolean hasVowel(final char[] token, final int offset, final int length) {
 
 		if (offset >= 0 && offset < length) {
 
 			final char character= token[offset];
-			for (int index= 0; index < VOWEL_CHARACTERS.length; index++) {
+			for (char element : VOWEL_CHARACTERS) {
 
-				if (VOWEL_CHARACTERS[index] == character)
+				if (element == character)
 					return true;
 			}
 		}
 		return false;
 	}
 
-	/*
-	 * @see org.eclipse.spelling.done.IPhoneticHasher#getHash(java.lang.String)
-	 */
 	@Override
-	public final String getHash(final String word) {
+	public String getHash(final String word) {
 
 		final String input= word.toUpperCase() + "     "; //$NON-NLS-1$
 		final char[] hashable= input.toCharArray();
 
 		final boolean has95= hasOneOf(meta95, input);
-		final StringBuffer buffer= new StringBuffer(hashable.length);
+		final StringBuilder buffer= new StringBuilder(hashable.length);
 
 		int offset= 0;
 		if (hasOneOf(meta26, hashable, 0, 2))
@@ -294,7 +284,8 @@ public final class DefaultPhoneticHashProvider implements IPhoneticHashProvider 
 						offset += 2;
 						break;
 					}
-					if (hasOneOf(meta20, hashable, offset, 2) && !((offset == 1) && hashable[0] == 'M')) {
+					if (hasOneOf(meta20, hashable, offset, 2)
+							&& ((offset != 1) || (hashable[0] != 'M'))) {
 						if (hasOneOf(meta21, hashable, offset + 2, 1) && !hasOneOf(meta22, hashable, offset + 2, 2)) {
 							if (((offset == 1) && (hashable[offset - 1] == 'A')) || hasOneOf(meta23, hashable, (offset - 1), 5))
 								buffer.append("KS"); //$NON-NLS-1$
@@ -449,18 +440,11 @@ public final class DefaultPhoneticHashProvider implements IPhoneticHashProvider 
 					}
 					if ((offset == 0) && !hasOneOf(meta53, hashable, offset, 4)) {
 						buffer.append('J');
-					} else {
-						if (hasVowel(hashable, offset - 1, hashable.length) && !has95 && ((hashable[offset + 1] == 'A') || hashable[offset + 1] == 'O')) {
-							buffer.append('J');
-						} else {
-							if (offset == (hashable.length - 1)) {
-								buffer.append('J');
-							} else {
-								if (!hasOneOf(meta54, hashable, offset + 1, 1) && !hasOneOf(meta55, hashable, offset - 1, 1)) {
-									buffer.append('J');
-								}
-							}
-						}
+					} else if (hasVowel(hashable, offset - 1, hashable.length) && !has95 && ((hashable[offset + 1] == 'A') || hashable[offset + 1] == 'O')) {
+						buffer.append('J');
+					} else if ((offset == hashable.length - 1)
+							|| (!hasOneOf(meta54, hashable, offset + 1, 1) && !hasOneOf(meta55, hashable, offset - 1, 1))) {
+						buffer.append('J');
 					}
 					if (hashable[offset + 1] == 'J')
 						offset += 2;
@@ -524,7 +508,10 @@ public final class DefaultPhoneticHashProvider implements IPhoneticHashProvider 
 					buffer.append('K');
 					break;
 				case 'R' :
-					if (!((offset == (hashable.length - 1)) && !has95 && hasOneOf(meta63, hashable, offset - 2, 2) && !hasOneOf(meta64, hashable, offset - 4, 2)))
+					if ((offset != (hashable.length - 1))
+							|| has95
+							|| !hasOneOf(meta63, hashable, offset - 2, 2)
+							|| hasOneOf(meta64, hashable, offset - 4, 2))
 						buffer.append('R');
 					if (hashable[offset + 1] == 'R')
 						offset += 2;
@@ -586,7 +573,7 @@ public final class DefaultPhoneticHashProvider implements IPhoneticHashProvider 
 						offset += 3;
 						break;
 					}
-					if (!((offset == (hashable.length - 1)) && hasOneOf(meta78, hashable, offset - 2, 2)))
+					if ((offset != (hashable.length - 1)) || !hasOneOf(meta78, hashable, offset - 2, 2))
 						buffer.append('S');
 					if (hasOneOf(meta79, hashable, offset + 1, 1))
 						offset += 2;
@@ -648,7 +635,7 @@ public final class DefaultPhoneticHashProvider implements IPhoneticHashProvider 
 					offset += 1;
 					break;
 				case 'X' :
-					if (!((offset == (hashable.length - 1)) && (hasOneOf(meta93, hashable, offset - 3, 3) || hasOneOf(meta94, hashable, offset - 2, 2))))
+					if ((offset != (hashable.length - 1)) || (!hasOneOf(meta93, hashable, offset - 3, 3) && !hasOneOf(meta94, hashable, offset - 2, 2)))
 						buffer.append("KS"); //$NON-NLS-1$
 					if (hasOneOf(meta49, hashable, offset + 1, 1))
 						offset += 2;
@@ -675,11 +662,8 @@ public final class DefaultPhoneticHashProvider implements IPhoneticHashProvider 
 		return buffer.toString();
 	}
 
-	/*
-	 * @see org.eclipse.spelling.done.IPhoneticHasher#getMutators()
-	 */
 	@Override
-	public final char[] getMutators() {
+	public char[] getMutators() {
 		return MUTATOR_CHARACTERS;
 	}
 }

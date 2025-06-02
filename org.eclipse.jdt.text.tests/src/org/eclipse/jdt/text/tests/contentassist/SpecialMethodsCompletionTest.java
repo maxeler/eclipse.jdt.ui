@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2005, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2005, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,29 +15,19 @@ package org.eclipse.jdt.text.tests.contentassist;
 
 import java.util.Hashtable;
 
-import junit.framework.Test;
-import junit.framework.TestSuite;
+import org.junit.Test;
 
 /**
  *
  * @since 3.2
  */
 public class SpecialMethodsCompletionTest extends AbstractCompletionTest {
-	private static final Class<SpecialMethodsCompletionTest> THIS= SpecialMethodsCompletionTest.class;
-
-	public static Test setUpTest(Test test) {
-		return new CompletionTestSetup(test);
-	}
-
-	public static Test suite() {
-		return setUpTest(new TestSuite(THIS, suiteName(THIS)));
-	}
 
 	/*
 	 * @see org.eclipse.jdt.text.tests.contentassist.AbstractCompletionTest#setUp()
 	 */
 	@Override
-	protected void setUp() throws Exception {
+	public void setUp() throws Exception {
 		super.setUp();
 	}
 
@@ -46,69 +39,82 @@ public class SpecialMethodsCompletionTest extends AbstractCompletionTest {
 		super.configureCoreOptions(options);
 	}
 
+	@Test
 	public void testInheritedMethod() throws Exception {
-		assertTypeBodyProposal("toS|", "toString(", "/* (non-Javadoc)\n" +
-				"     * @see java.lang.Object#toString()\n" +
-				"     */\n" +
-				"    @Override\n" +
-				"    public String toString() {\n" +
-				"        //TODO\n" +
-				"        return super.toString();\n" +
-				"    }|");
+		assertTypeBodyProposal("toS|", "toString(", """
+			/* (non-Javadoc)
+			     * @see java.lang.Object#toString()
+			     */
+			    @Override
+			    public String toString() {
+			        //TODO
+			        return super.toString();
+			    }|""");
 	}
 
+	@Test
 	public void testMethodCreation() throws Exception {
-		assertTypeBodyProposal("foobar|", "foobar(", "/**\n" +
-				"     * Method.\n" +
-				"     */\n" +
-				"    private void foobar() {\n" +
-				"        //TODO\n" +
-				"\n" +
-				"    }|");
+		assertTypeBodyProposal("foobar|", "foobar(", """
+			/**
+			     * Method.
+			     */
+			    private void foobar() {
+			        //TODO
+			
+			    }|""");
 	}
 
+	@Test
 	public void testGetterCreation() throws Exception {
 		addMembers("String test;");
-		assertTypeBodyProposal("get|", "getTest(", "/**\n" +
-				"     * @return the test\n" +
-				"     */\n" +
-				"    public String getTest() {\n" +
-				"        return test;\n" +
-				"    }|");
+		assertTypeBodyProposal("get|", "getTest(", """
+			/**
+			     * @return the test
+			     */
+			    public String getTest() {
+			        return test;
+			    }|""");
 	}
 
+	@Test
 	public void testConstGetterCreation() throws Exception {
 		addMembers("static final String TEST;");
-		assertTypeBodyProposal("get|", "getTest(", "/**\n" +
-				"     * @return the test\n" +
-				"     */\n" +
-				"    public static String getTest() {\n" +
-				"        return TEST;\n" +
-				"    }|");
+		assertTypeBodyProposal("get|", "getTest(", """
+			/**
+			     * @return the test
+			     */
+			    public static String getTest() {
+			        return TEST;
+			    }|""");
 	}
 
 
+	@Test
 	public void testDuplicateGetterCreation() throws Exception {
 		addMembers("static final String TEST;");
 		addMembers("String test;");
-		assertTypeBodyProposal("get|", "getTest(", "/**\n" +
-				"     * @return the test\n" +
-				"     */\n" +
-				"    public String getTest() {\n" +
-				"        return test;\n" +
-				"    }|");
+		assertTypeBodyProposal("get|", "getTest(", """
+			/**
+			     * @return the test
+			     */
+			    public String getTest() {
+			        return test;
+			    }|""");
 	}
 
+	@Test
 	public void testSetterCreation() throws Exception {
 		addMembers("String test;");
-		assertTypeBodyProposal("set|", "setTest(", "/**\n" +
-				"     * @param test the test to set\n" +
-				"     */\n" +
-				"    public void setTest(String test) {\n" +
-				"        this.test = test;\n" +
-				"    }|");
+		assertTypeBodyProposal("set|", "setTest(", """
+			/**
+			     * @param test the test to set
+			     */
+			    public void setTest(String test) {
+			        this.test = test;
+			    }|""");
 	}
 
+	@Test
 	public void testNoFinalSetterCreation() throws Exception {
 		addMembers("final String test;");
 		assertNoTypeBodyProposal("set|", "setTest(");

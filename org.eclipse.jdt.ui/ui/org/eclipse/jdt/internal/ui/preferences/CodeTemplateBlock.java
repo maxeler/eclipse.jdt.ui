@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -15,7 +18,6 @@ import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -27,6 +29,7 @@ import java.util.List;
 import java.util.Set;
 
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.custom.StyledText;
 import org.eclipse.swt.events.KeyEvent;
 import org.eclipse.swt.graphics.Cursor;
 import org.eclipse.swt.graphics.Font;
@@ -37,29 +40,41 @@ import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.FileDialog;
 import org.eclipse.swt.widgets.Label;
+import org.eclipse.swt.widgets.Menu;
 
 import org.eclipse.core.resources.IProject;
 
+import org.eclipse.text.templates.TemplatePersistenceData;
+import org.eclipse.text.templates.TemplateReaderWriter;
+
+import org.eclipse.jface.action.IMenuManager;
+import org.eclipse.jface.action.MenuManager;
+import org.eclipse.jface.action.Separator;
 import org.eclipse.jface.dialogs.MessageDialog;
 import org.eclipse.jface.layout.PixelConverter;
 import org.eclipse.jface.preference.IPreferenceStore;
 import org.eclipse.jface.resource.JFaceResources;
 import org.eclipse.jface.viewers.LabelProvider;
+import org.eclipse.jface.viewers.SelectionChangedEvent;
 import org.eclipse.jface.viewers.StructuredSelection;
 import org.eclipse.jface.viewers.ViewerComparator;
 import org.eclipse.jface.window.Window;
 
 import org.eclipse.jface.text.Document;
 import org.eclipse.jface.text.IDocument;
+import org.eclipse.jface.text.ITextOperationTarget;
 import org.eclipse.jface.text.source.SourceViewer;
 import org.eclipse.jface.text.templates.Template;
 import org.eclipse.jface.text.templates.TemplateContextType;
-import org.eclipse.jface.text.templates.persistence.TemplatePersistenceData;
-import org.eclipse.jface.text.templates.persistence.TemplateReaderWriter;
 
+import org.eclipse.ui.actions.ActionFactory;
 import org.eclipse.ui.preferences.IWorkbenchPreferenceContainer;
 
-import org.eclipse.jdt.internal.corext.template.java.CodeTemplateContextType;
+import org.eclipse.ui.texteditor.ITextEditorActionConstants;
+
+import org.eclipse.jdt.internal.core.manipulation.CodeTemplateContextType;
+import org.eclipse.jdt.internal.core.manipulation.ProjectTemplateStore;
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
 import org.eclipse.jdt.ui.PreferenceConstants;
@@ -68,9 +83,8 @@ import org.eclipse.jdt.ui.text.JavaTextTools;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.javaeditor.JavaSourceViewer;
+import org.eclipse.jdt.internal.ui.preferences.EditTemplateDialog.TextViewerAction;
 import org.eclipse.jdt.internal.ui.text.template.preferences.TemplateVariableProcessor;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
-import org.eclipse.jdt.internal.ui.viewsupport.ProjectTemplateStore;
 import org.eclipse.jdt.internal.ui.wizards.IStatusChangeListener;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.DialogField;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.IDialogFieldListener;
@@ -155,44 +169,53 @@ public class CodeTemplateBlock extends OptionsConfigurationBlock {
 			TemplatePersistenceData data= (TemplatePersistenceData) element;
 			String id= data.getId();
 
-			if (CodeTemplateContextType.NEWTYPE_ID.equals(id)) {
-				return 101;
-			} else if (CodeTemplateContextType.CLASSBODY_ID.equals(id)) {
-				return 102;
-			} else if (CodeTemplateContextType.INTERFACEBODY_ID.equals(id)) {
-				return 103;
-			} else if (CodeTemplateContextType.ENUMBODY_ID.equals(id)) {
-				return 104;
-			} else if (CodeTemplateContextType.ANNOTATIONBODY_ID.equals(id)) {
-				return 105;
-			} else if (CodeTemplateContextType.METHODSTUB_ID.equals(id)) {
-				return 106;
-			} else if (CodeTemplateContextType.CONSTRUCTORSTUB_ID.equals(id)) {
-				return 107;
-			} else if (CodeTemplateContextType.GETTERSTUB_ID.equals(id)) {
-				return 108;
-			} else if (CodeTemplateContextType.SETTERSTUB_ID.equals(id)) {
-				return 109;
-			} else if (CodeTemplateContextType.CATCHBLOCK_ID.equals(id)) {
-				return 110;
-			} else if (CodeTemplateContextType.FILECOMMENT_ID.equals(id)) {
-				return 1;
-			} else if (CodeTemplateContextType.TYPECOMMENT_ID.equals(id)) {
-				return 2;
-			} else if (CodeTemplateContextType.FIELDCOMMENT_ID.equals(id)) {
-				return 3;
-			} else if (CodeTemplateContextType.CONSTRUCTORCOMMENT_ID.equals(id)) {
-				return 4;
-			} else if (CodeTemplateContextType.METHODCOMMENT_ID.equals(id)) {
-				return 5;
-			} else if (CodeTemplateContextType.OVERRIDECOMMENT_ID.equals(id)) {
-				return 6;
-			} else if (CodeTemplateContextType.DELEGATECOMMENT_ID.equals(id)) {
-				return 7;
-			} else if (CodeTemplateContextType.GETTERCOMMENT_ID.equals(id)) {
-				return 8;
-			} else if (CodeTemplateContextType.SETTERCOMMENT_ID.equals(id)) {
-				return 9;
+			if (id != null) {
+				switch (id) {
+					case CodeTemplateContextType.NEWTYPE_ID:
+						return 101;
+					case CodeTemplateContextType.CLASSBODY_ID:
+						return 102;
+					case CodeTemplateContextType.INTERFACEBODY_ID:
+						return 103;
+					case CodeTemplateContextType.ENUMBODY_ID:
+						return 104;
+					case CodeTemplateContextType.ANNOTATIONBODY_ID:
+						return 105;
+					case CodeTemplateContextType.METHODSTUB_ID:
+						return 106;
+					case CodeTemplateContextType.CONSTRUCTORSTUB_ID:
+						return 107;
+					case CodeTemplateContextType.GETTERSTUB_ID:
+						return 108;
+					case CodeTemplateContextType.SETTERSTUB_ID:
+						return 109;
+					case CodeTemplateContextType.CATCHBLOCK_ID:
+						return 110;
+					case CodeTemplateContextType.RECORDBODY_ID:
+						return 111;
+					case CodeTemplateContextType.FILECOMMENT_ID:
+						return 1;
+					case CodeTemplateContextType.TYPECOMMENT_ID:
+						return 2;
+					case CodeTemplateContextType.FIELDCOMMENT_ID:
+						return 3;
+					case CodeTemplateContextType.CONSTRUCTORCOMMENT_ID:
+						return 4;
+					case CodeTemplateContextType.METHODCOMMENT_ID:
+						return 5;
+					case CodeTemplateContextType.OVERRIDECOMMENT_ID:
+						return 6;
+					case CodeTemplateContextType.DELEGATECOMMENT_ID:
+						return 7;
+					case CodeTemplateContextType.GETTERCOMMENT_ID:
+						return 8;
+					case CodeTemplateContextType.SETTERCOMMENT_ID:
+						return 9;
+					case CodeTemplateContextType.MODULECOMMENT_ID:
+						return 10;
+					default:
+						break;
+				}
 			}
 			return 1000;
 		}
@@ -213,44 +236,53 @@ public class CodeTemplateBlock extends OptionsConfigurationBlock {
 			}
 			TemplatePersistenceData data= (TemplatePersistenceData) element;
 			String id=data.getId();
-			if (CodeTemplateContextType.CATCHBLOCK_ID.equals(id)) {
-				return PreferencesMessages.CodeTemplateBlock_catchblock_label;
-			} else if (CodeTemplateContextType.METHODSTUB_ID.equals(id)) {
-				return PreferencesMessages.CodeTemplateBlock_methodstub_label;
-			} else if (CodeTemplateContextType.CONSTRUCTORSTUB_ID.equals(id)) {
-				return PreferencesMessages.CodeTemplateBlock_constructorstub_label;
-			} else if (CodeTemplateContextType.GETTERSTUB_ID.equals(id)) {
-				return PreferencesMessages.CodeTemplateBlock_getterstub_label;
-			} else if (CodeTemplateContextType.SETTERSTUB_ID.equals(id)) {
-				return PreferencesMessages.CodeTemplateBlock_setterstub_label;
-			} else if (CodeTemplateContextType.NEWTYPE_ID.equals(id)) {
-				return PreferencesMessages.CodeTemplateBlock_newtype_label;
-			} else if (CodeTemplateContextType.CLASSBODY_ID.equals(id)) {
-				return PreferencesMessages.CodeTemplateBlock_classbody_label;
-			} else if (CodeTemplateContextType.INTERFACEBODY_ID.equals(id)) {
-				return PreferencesMessages.CodeTemplateBlock_interfacebody_label;
-			} else if (CodeTemplateContextType.ENUMBODY_ID.equals(id)) {
-				return PreferencesMessages.CodeTemplateBlock_enumbody_label;
-			} else if (CodeTemplateContextType.ANNOTATIONBODY_ID.equals(id)) {
-				return PreferencesMessages.CodeTemplateBlock_annotationbody_label;
-			} else if (CodeTemplateContextType.FILECOMMENT_ID.equals(id)) {
-				return PreferencesMessages.CodeTemplateBlock_filecomment_label;
-			} else if (CodeTemplateContextType.TYPECOMMENT_ID.equals(id)) {
-				return PreferencesMessages.CodeTemplateBlock_typecomment_label;
-			} else if (CodeTemplateContextType.FIELDCOMMENT_ID.equals(id)) {
-				return PreferencesMessages.CodeTemplateBlock_fieldcomment_label;
-			} else if (CodeTemplateContextType.METHODCOMMENT_ID.equals(id)) {
-				return PreferencesMessages.CodeTemplateBlock_methodcomment_label;
-			} else if (CodeTemplateContextType.OVERRIDECOMMENT_ID.equals(id)) {
-				return PreferencesMessages.CodeTemplateBlock_overridecomment_label;
-			} else if (CodeTemplateContextType.DELEGATECOMMENT_ID.equals(id)) {
-				return PreferencesMessages.CodeTemplateBlock_delegatecomment_label;
-			} else if (CodeTemplateContextType.CONSTRUCTORCOMMENT_ID.equals(id)) {
-				return PreferencesMessages.CodeTemplateBlock_constructorcomment_label;
-			} else if (CodeTemplateContextType.GETTERCOMMENT_ID.equals(id)) {
-				return PreferencesMessages.CodeTemplateBlock_gettercomment_label;
-			} else if (CodeTemplateContextType.SETTERCOMMENT_ID.equals(id)) {
-				return PreferencesMessages.CodeTemplateBlock_settercomment_label;
+			if (id != null) {
+				switch (id) {
+					case CodeTemplateContextType.CATCHBLOCK_ID:
+						return PreferencesMessages.CodeTemplateBlock_catchblock_label;
+					case CodeTemplateContextType.METHODSTUB_ID:
+						return PreferencesMessages.CodeTemplateBlock_methodstub_label;
+					case CodeTemplateContextType.CONSTRUCTORSTUB_ID:
+						return PreferencesMessages.CodeTemplateBlock_constructorstub_label;
+					case CodeTemplateContextType.GETTERSTUB_ID:
+						return PreferencesMessages.CodeTemplateBlock_getterstub_label;
+					case CodeTemplateContextType.SETTERSTUB_ID:
+						return PreferencesMessages.CodeTemplateBlock_setterstub_label;
+					case CodeTemplateContextType.NEWTYPE_ID:
+						return PreferencesMessages.CodeTemplateBlock_newtype_label;
+					case CodeTemplateContextType.CLASSBODY_ID:
+						return PreferencesMessages.CodeTemplateBlock_classbody_label;
+					case CodeTemplateContextType.INTERFACEBODY_ID:
+						return PreferencesMessages.CodeTemplateBlock_interfacebody_label;
+					case CodeTemplateContextType.ENUMBODY_ID:
+						return PreferencesMessages.CodeTemplateBlock_enumbody_label;
+					case CodeTemplateContextType.RECORDBODY_ID:
+						return PreferencesMessages.CodeTemplateBlock_recordbody_label;
+					case CodeTemplateContextType.ANNOTATIONBODY_ID:
+						return PreferencesMessages.CodeTemplateBlock_annotationbody_label;
+					case CodeTemplateContextType.FILECOMMENT_ID:
+						return PreferencesMessages.CodeTemplateBlock_filecomment_label;
+					case CodeTemplateContextType.TYPECOMMENT_ID:
+						return PreferencesMessages.CodeTemplateBlock_typecomment_label;
+					case CodeTemplateContextType.FIELDCOMMENT_ID:
+						return PreferencesMessages.CodeTemplateBlock_fieldcomment_label;
+					case CodeTemplateContextType.METHODCOMMENT_ID:
+						return PreferencesMessages.CodeTemplateBlock_methodcomment_label;
+					case CodeTemplateContextType.OVERRIDECOMMENT_ID:
+						return PreferencesMessages.CodeTemplateBlock_overridecomment_label;
+					case CodeTemplateContextType.DELEGATECOMMENT_ID:
+						return PreferencesMessages.CodeTemplateBlock_delegatecomment_label;
+					case CodeTemplateContextType.CONSTRUCTORCOMMENT_ID:
+						return PreferencesMessages.CodeTemplateBlock_constructorcomment_label;
+					case CodeTemplateContextType.GETTERCOMMENT_ID:
+						return PreferencesMessages.CodeTemplateBlock_gettercomment_label;
+					case CodeTemplateContextType.SETTERCOMMENT_ID:
+						return PreferencesMessages.CodeTemplateBlock_settercomment_label;
+					case CodeTemplateContextType.MODULECOMMENT_ID:
+						return PreferencesMessages.CodeTemplateBlock_modulecomment_label;
+					default:
+						break;
+				}
 			}
 			return data.getTemplate().getDescription();
 		}
@@ -279,6 +311,8 @@ public class CodeTemplateBlock extends OptionsConfigurationBlock {
 
 	private PixelConverter fPixelConverter;
 	private SourceViewer fPatternViewer;
+	private TextViewerAction fPatternViewerCopyAction;
+	private TextViewerAction fPatternViewerSelectAllAction;
 
 	private TemplateVariableProcessor fTemplateProcessor;
 
@@ -369,6 +403,7 @@ public class CodeTemplateBlock extends OptionsConfigurationBlock {
 		LayoutUtil.setHorizontalGrabbing(fCodeTemplateTree.getTreeControl(null));
 
 		fPatternViewer= createViewer(composite, 2);
+		addActionsToPatternViewer(fPatternViewer);
 
 		fGenerateComments.doFillIntoGrid(composite, 2);
 
@@ -417,11 +452,44 @@ public class CodeTemplateBlock extends OptionsConfigurationBlock {
 		return viewer;
 	}
 
+	private void addActionsToPatternViewer(SourceViewer viewer) {
+		// create actions
+		fPatternViewerCopyAction = new TextViewerAction(viewer, ITextOperationTarget.COPY);
+		fPatternViewerCopyAction.setActionDefinitionId(ActionFactory.COPY.getCommandId());
+		fPatternViewerCopyAction.setText(PreferencesMessages.EditTemplateDialog_copy);
+
+		fPatternViewerSelectAllAction = new TextViewerAction(viewer, ITextOperationTarget.SELECT_ALL);
+		fPatternViewerSelectAllAction.setActionDefinitionId(ActionFactory.SELECT_ALL.getCommandId());
+		fPatternViewerSelectAllAction.setText(PreferencesMessages.EditTemplateDialog_select_all);
+
+		viewer.addSelectionChangedListener(this::updateCopyAction);
+		// create context menu
+		MenuManager manager = new MenuManager(null, null);
+		manager.setRemoveAllWhenShown(true);
+		manager.addMenuListener(this::fillPatternViewerContextMenu);
+
+		StyledText text = viewer.getTextWidget();
+		Menu menu = manager.createContextMenu(text);
+		text.setMenu(menu);
+	}
+
+	private void fillPatternViewerContextMenu(IMenuManager menu) {
+		menu.add(new Separator(ITextEditorActionConstants.GROUP_EDIT));
+		menu.appendToGroup(ITextEditorActionConstants.GROUP_EDIT, fPatternViewerCopyAction);
+		menu.appendToGroup(ITextEditorActionConstants.GROUP_EDIT, fPatternViewerSelectAllAction);
+	}
+
+	/**
+	 * @param event The event
+	 */
+	private void updateCopyAction(SelectionChangedEvent event) {
+		if (fPatternViewerCopyAction != null)
+			fPatternViewerCopyAction.update();
+	}
+
 	protected TemplatePersistenceData[] getTemplateOfCategory(boolean isComment) {
 		ArrayList<TemplatePersistenceData> res=  new ArrayList<>();
-		TemplatePersistenceData[] templates= fTemplateStore.getTemplateData();
-		for (int i= 0; i < templates.length; i++) {
-			TemplatePersistenceData curr= templates[i];
+		for (TemplatePersistenceData curr : fTemplateStore.getTemplateData()) {
 			if (isComment == curr.getTemplate().getName().endsWith(CodeTemplateContextType.COMMENT_SUFFIX)) {
 				res.add(curr);
 			}
@@ -449,14 +517,21 @@ public class CodeTemplateBlock extends OptionsConfigurationBlock {
 	}
 
 	protected void doButtonPressed(int buttonIndex, List<Object> selected) {
-		if (buttonIndex == IDX_EDIT) {
+		switch (buttonIndex) {
+		case IDX_EDIT:
 			edit((TemplatePersistenceData) selected.get(0));
-		} else if (buttonIndex == IDX_EXPORT) {
+			break;
+		case IDX_EXPORT:
 			export(selected);
-		} else if (buttonIndex == IDX_EXPORTALL) {
+			break;
+		case IDX_EXPORTALL:
 			exportAll();
-		} else if (buttonIndex == IDX_IMPORT) {
+			break;
+		case IDX_IMPORT:
 			import_();
+			break;
+		default:
+			break;
 		}
 	}
 
@@ -472,7 +547,7 @@ public class CodeTemplateBlock extends OptionsConfigurationBlock {
 	}
 
 	private void import_() {
-		FileDialog dialog= new FileDialog(getShell());
+		FileDialog dialog= new FileDialog(getShell(), SWT.SHEET);
 		dialog.setText(PreferencesMessages.CodeTemplateBlock_import_title);
 		dialog.setFilterExtensions(new String[] {PreferencesMessages.CodeTemplateBlock_import_extension});
 		String path= dialog.open();
@@ -484,16 +559,9 @@ public class CodeTemplateBlock extends OptionsConfigurationBlock {
 			TemplateReaderWriter reader= new TemplateReaderWriter();
 			File file= new File(path);
 			if (file.exists()) {
-				InputStream input= new BufferedInputStream(new FileInputStream(file));
-				try {
-					TemplatePersistenceData[] datas= reader.read(input, null);
-					for (int i= 0; i < datas.length; i++) {
-						updateTemplate(datas[i]);
-					}
-				} finally {
-					try {
-						input.close();
-					} catch (IOException x) {
+				try (InputStream input= new BufferedInputStream(new FileInputStream(file))) {
+					for (TemplatePersistenceData data : reader.read(input, null)) {
+						updateTemplate(data);
 					}
 				}
 			}
@@ -501,8 +569,6 @@ public class CodeTemplateBlock extends OptionsConfigurationBlock {
 			fCodeTemplateTree.refresh();
 			updateSourceViewerInput(fCodeTemplateTree.getSelectedElements());
 
-		} catch (FileNotFoundException e) {
-			openReadErrorDialog(e);
 		} catch (IOException e) {
 			openReadErrorDialog(e);
 		}
@@ -510,11 +576,10 @@ public class CodeTemplateBlock extends OptionsConfigurationBlock {
 	}
 
 	private void updateTemplate(TemplatePersistenceData data) {
-		TemplatePersistenceData[] datas= fTemplateStore.getTemplateData();
-		for (int i= 0; i < datas.length; i++) {
-			String id= datas[i].getId();
+		for (TemplatePersistenceData templatePersistenceData : fTemplateStore.getTemplateData()) {
+			String id= templatePersistenceData.getId();
 			if (id != null && id.equals(data.getId())) {
-				datas[i].setTemplate(data.getTemplate());
+				templatePersistenceData.setTemplate(data.getTemplate());
 				break;
 			}
 		}
@@ -526,8 +591,7 @@ public class CodeTemplateBlock extends OptionsConfigurationBlock {
 
 	private void export(List<Object> selected) {
 		Set<Object> datas= new HashSet<>();
-		for (int i= 0; i < selected.size(); i++) {
-			Object curr= selected.get(i);
+		for (Object curr : selected) {
 			if (curr instanceof TemplatePersistenceData) {
 				datas.add(curr);
 			} else {
@@ -539,7 +603,7 @@ public class CodeTemplateBlock extends OptionsConfigurationBlock {
 	}
 
 	private void export(TemplatePersistenceData[] templates) {
-		FileDialog dialog= new FileDialog(getShell(), SWT.SAVE);
+		FileDialog dialog= new FileDialog(getShell(), SWT.SAVE | SWT.SHEET);
 		String text= templates.length == 1 ? PreferencesMessages.CodeTemplateBlock_export_title_singular : Messages.format(PreferencesMessages.CodeTemplateBlock_export_title_plural, String
 				.valueOf(templates.length));
 		dialog.setText(text);
@@ -567,20 +631,11 @@ public class CodeTemplateBlock extends OptionsConfigurationBlock {
 		}
 
 		if (!file.exists() || confirmOverwrite(file)) {
-			OutputStream output= null;
-			try {
-				output= new BufferedOutputStream(new FileOutputStream(file));
+			try (OutputStream output= new BufferedOutputStream(new FileOutputStream(file))) {
 				TemplateReaderWriter writer= new TemplateReaderWriter();
 				writer.save(templates, output);
 				output.close();
 			} catch (IOException e) {
-				if (output != null) {
-					try {
-						output.close();
-					} catch (IOException e2) {
-						// ignore
-					}
-				}
 				openWriteErrorDialog();
 			}
 		}
@@ -609,9 +664,8 @@ public class CodeTemplateBlock extends OptionsConfigurationBlock {
 			return false;
 
 		if (fProject != null) {
-			TemplatePersistenceData[] templateData= fTemplateStore.getTemplateData();
-			for (int i= 0; i < templateData.length; i++) {
-				fTemplateStore.setProjectSpecific(templateData[i].getId(), enabled);
+			for (TemplatePersistenceData td : fTemplateStore.getTemplateData()) {
+				fTemplateStore.setProjectSpecific(td.getId(), enabled);
 			}
 		}
 		try {

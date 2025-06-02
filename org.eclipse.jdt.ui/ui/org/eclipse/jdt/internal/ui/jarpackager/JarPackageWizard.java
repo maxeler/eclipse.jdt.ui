@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -67,7 +70,6 @@ import org.eclipse.jdt.internal.ui.util.ExceptionHandler;
  * user. When the user hits Finish, the user-selected workspace resources
  * are exported to the user-specified zip file, the dialog closes, and the call
  * to <code>open</code> returns.
- * </p>
  */
 public class JarPackageWizard extends Wizard implements IExportWizard {
 
@@ -100,16 +102,12 @@ public class JarPackageWizard extends Wizard implements IExportWizard {
 	}
 
 	private void addJavaElement(List<Object> selectedElements, IJavaElement je) {
-		if (je.getElementType() == IJavaElement.COMPILATION_UNIT)
+		if (je.getElementType() == IJavaElement.COMPILATION_UNIT
+				|| je.getElementType() == IJavaElement.CLASS_FILE
+				|| je.getElementType() == IJavaElement.JAVA_PROJECT) {
 			selectedElements.add(je);
-		else if (je.getElementType() == IJavaElement.CLASS_FILE)
-			selectedElements.add(je);
-		else if (je.getElementType() == IJavaElement.JAVA_PROJECT)
-			selectedElements.add(je);
-		else if (je.getElementType() == IJavaElement.PACKAGE_FRAGMENT) {
-			if (!isInArchiveOrExternal(je))
-				selectedElements.add(je);
-		} else if (je.getElementType() == IJavaElement.PACKAGE_FRAGMENT_ROOT) {
+		} else if (je.getElementType() == IJavaElement.PACKAGE_FRAGMENT
+				|| je.getElementType() == IJavaElement.PACKAGE_FRAGMENT_ROOT) {
 			if (!isInArchiveOrExternal(je))
 				selectedElements.add(je);
 		} else {

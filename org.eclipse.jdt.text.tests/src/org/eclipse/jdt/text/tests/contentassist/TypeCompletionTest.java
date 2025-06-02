@@ -1,17 +1,19 @@
 /*******************************************************************************
- * Copyright (c) 2005, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2005, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.text.tests.contentassist;
 
-import junit.framework.Test;
-import junit.framework.TestSuite;
+import org.junit.Test;
 
 import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.jdt.core.IPackageFragmentRoot;
@@ -19,62 +21,58 @@ import org.eclipse.jdt.core.JavaCore;
 
 import org.eclipse.jdt.ui.PreferenceConstants;
 
-
 /**
  * @since 3.2
  */
 public class TypeCompletionTest extends AbstractCompletionTest {
 
-	private static final Class<TypeCompletionTest> THIS= TypeCompletionTest.class;
-
-	public static Test setUpTest(Test test) {
-		return new CompletionTestSetup(test);
-	}
-
-	public static Test suite() {
-		return setUpTest(new TestSuite(THIS, suiteName(THIS)));
-	}
-
 	/*
 	 * @see org.eclipse.jdt.text.tests.contentassist.AbstractCompletionTest#setUp()
 	 */
 	@Override
-	protected void setUp() throws Exception {
+	public void setUp() throws Exception {
 		super.setUp();
 		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_FILL_ARGUMENT_NAMES, true);
 		getJDTUIPrefs().setValue(PreferenceConstants.EDITOR_CLOSE_BRACKETS, true);
 	}
 
+	@Test
 	public void testJavaLang() throws Exception {
 		assertMethodBodyProposal("S|", "String ", "String|");
 	}
 
+	@Test
 	public void testImported() throws Exception {
 		addImport("java.util.Random");
 		expectImport("java.util.Random");
 		assertMethodBodyProposal("R|", "Random ", "Random|");
 	}
 
+	@Test
 	public void testAutoImport() throws Exception {
 		expectImport("java.util.Random");
 		assertMethodBodyProposal("R|", "Random ", "Random|");
 	}
 
+	@Test
 	public void testNoAutoImportForQualifiedPrefix() throws Exception {
 		assertMethodBodyProposal("java.util.R|", "Random ", "java.util.Random|");
 	}
 
+	@Test
 	public void testNoQualifierRemovalForQualifiedPrefix() throws Exception {
 		addImport("java.util.Random");
 		expectImport("java.util.Random");
 		assertMethodBodyProposal("java.util.R|", "Random ", "java.util.Random|");
 	}
 
+	@Test
 	public void testAutoQualify() throws Exception {
 		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_ADDIMPORT, false);
 		assertMethodBodyProposal("R|", "Random ", "java.util.Random|");
 	}
 
+	@Test
 	public void testNoAutoQualifyWithImport() throws Exception {
 		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_ADDIMPORT, false);
 		addImport("java.util.Random");
@@ -82,6 +80,7 @@ public class TypeCompletionTest extends AbstractCompletionTest {
 		assertMethodBodyProposal("R|", "Random ", "Random|");
 	}
 
+	@Test
 	public void testNoQualifierRemovalWithImport() throws Exception {
 		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_ADDIMPORT, false);
 		addImport("java.util.Random");
@@ -89,6 +88,7 @@ public class TypeCompletionTest extends AbstractCompletionTest {
 		assertMethodBodyProposal("java.util.R|", "Random ", "java.util.Random|");
 	}
 
+	@Test
 	public void testAutoImportZeroPrefix() throws Exception {
 		addImport("java.util.Random");
 		expectImport("java.util.Random");
@@ -97,6 +97,7 @@ public class TypeCompletionTest extends AbstractCompletionTest {
 		assertMethodBodyProposal("Random r= new |", "Random ", "Random r= new Random|"); // tests RHS cache
 	}
 
+	@Test
 	public void testInnerImportedType() throws Exception {
 		waitBeforeCompleting(true);
 		addImport("java.security.KeyStore");
@@ -105,29 +106,34 @@ public class TypeCompletionTest extends AbstractCompletionTest {
 		assertMethodBodyProposal("Entry|", "Entry - java.security.KeyStore", "Entry|");
     }
 
+	@Test
 	public void testInnerTypeOuterImported() throws Exception {
 		addImport("java.security.KeyStore");
 		expectImport("java.security.KeyStore");
 		assertMethodBodyProposal("KeyStore.E|", "Entry", "KeyStore.Entry|");
 	}
 
+	@Test
 	public void testGenericInnerTypeOuterImported() throws Exception {
 		addImport("java.util.Map");
 		expectImport("java.util.Map");
 		assertMethodBodyProposal("Map.E|", "Entry", "Map.Entry<|K|, V>");
 	}
 
+	@Test
 	public void testInnerTypeOfGenericOuter() throws Exception {
 		addMembers("static class Outer<E> { class Inner {} }");
 		assertMethodBodyProposal("Outer<String>.I|", "Outer<java.lang.String>.Inner", "Outer<String>.Inner|");
 	}
 
+	@Test
 	public void testInnerTypeOfGenericOuter2() throws Exception {
 		addMembers("static class Outer<E> { class Inner {} }");
 		expectImport("test1.Completion_" + getName() + ".Outer.Inner");
-		assertMethodBodyProposal("Inner|", "Completion_" + getName() +"<T>.Outer<E>.Inner", "Inner|");
+		assertMethodBodyProposal("Inner|", "Outer<E>.Inner", "Inner|");
 	}
 
+	@Test
 	public void testInnerTypeOfGenericOuterImported() throws Exception {
 		addMembers("static class Outer<E> { class Inner {} }");
 		addImport("test1.Completion_" + getName() + ".Outer");
@@ -135,56 +141,65 @@ public class TypeCompletionTest extends AbstractCompletionTest {
 		assertMethodBodyProposal("Outer<String>.I|", "Outer<java.lang.String>.Inner", "Outer<String>.Inner|");
 	}
 
+	@Test
 	public void testInnerTypeOfGenericOuterImported2() throws Exception {
 		addMembers("static class Outer<E> { class Inner {} }");
 		addImport("test1.Completion_" + getName() + ".Outer.Inner");
 		expectImport("test1.Completion_" + getName() + ".Outer.Inner");
-		assertMethodBodyProposal("Inner|", "Completion_" + getName() +"<T>.Outer<E>.Inner", "Inner|");
+		assertMethodBodyProposal("Inner|", "Outer<E>.Inner", "Inner|");
 	}
 
+	@Test
 	public void testGeneric() throws Exception {
 		addImport("java.util.List");
 		expectImport("java.util.List");
 		assertMethodBodyProposal("L|", "List ", "List<|E|>");
 	}
 
+	@Test
 	public void testAutoImportGeneric() throws Exception {
 		expectImport("java.util.ArrayList");
 		assertMethodBodyProposal("A|", "ArrayList ", "ArrayList<|E|>");
 	}
 
+	@Test
 	public void testGenericParameterGuessingUnambiguos() throws Exception {
 		addImport("java.util.List");
 		expectImport("java.util.ArrayList");
 		expectImport("java.util.List");
-		assertMethodBodyProposal("List<String> list= new A|", "ArrayList()", "List<String> list= new ArrayList<String>()|");
+		assertMethodBodyProposal("List<String> list= new A|", "ArrayList()", "List<String> list= new ArrayList<>()|");
 	}
 
+	@Test
 	public void testGenericParameterGuessingExtends() throws Exception {
 		addImport("java.util.List");
 		expectImport("java.util.ArrayList");
 		expectImport("java.util.List");
-		assertMethodBodyProposal("List<? extends Number> list= new A|", "ArrayList()", "List<? extends Number> list= new ArrayList<Number>()|");
+		assertMethodBodyProposal("List<? extends Number> list= new A|", "ArrayList()", "List<? extends Number> list= new ArrayList<>()|");
 	}
 
+	@Test
 	public void testGenericParameterGuessingSuper() throws Exception {
 		addImport("java.util.List");
 		expectImport("java.util.ArrayList");
 		expectImport("java.util.List");
-		assertMethodBodyProposal("List<? super Number> list= new A|", "ArrayList()", "List<? super Number> list= new ArrayList<E>()|");
+		assertMethodBodyProposal("List<? super Number> list= new A|", "ArrayList()", "List<? super Number> list= new ArrayList<>()|");
 	}
 
+	@Test
 	public void testGenericParameterGuessingMixed() throws Exception {
 		addImport("java.util.Map");
 		expectImport("java.util.HashMap");
 		expectImport("java.util.Map");
-		assertMethodBodyProposal("Map<String, ? extends Number> list= new H|", "HashMap()", "Map<String, ? extends Number> list= new HashMap<String, Number>()|");
+		assertMethodBodyProposal("Map<String, ? extends Number> list= new H|", "HashMap()", "Map<String, ? extends Number> list= new HashMap<>()|");
 	}
 
+	@Test
 	public void testNoCamelCase() throws Exception {
 		assertNoMethodBodyProposals("SB|", "StringBuffer ");
 	}
 
+	@Test
 	public void testCamelCase() throws Exception {
 		setCoreOption(JavaCore.CODEASSIST_CAMEL_CASE_MATCH, JavaCore.ENABLED);
 
@@ -194,11 +209,13 @@ public class TypeCompletionTest extends AbstractCompletionTest {
 		assertMethodBodyProposal("SB|", "StringBuffer ", "StringBuffer|");
 	}
 
+	@Test
 	public void testConstructorParentheses() throws Exception {
 		setTrigger('(');
 		assertMethodBodyProposal("StringBuf|", "StringBuffer ", "StringBuffer(|)");
 	}
 
+	@Test
 	public void testIncrementalInsertion() throws Exception {
 	    getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_PREFIX_COMPLETION, true);
 	    getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_AUTOINSERT, true);
@@ -206,6 +223,7 @@ public class TypeCompletionTest extends AbstractCompletionTest {
 	    assertMethodBodyIncrementalCompletion("Inval|", "Invalid|");
     }
 
+	@Test
 	public void testNoIncrementalInsertion() throws Exception {
 		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_PREFIX_COMPLETION, true);
 		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_AUTOINSERT, true);
@@ -213,6 +231,7 @@ public class TypeCompletionTest extends AbstractCompletionTest {
 		assertMethodBodyIncrementalCompletion("String|", "String|");
 	}
 
+	@Test
 	public void testIncrementalInsertionPrefixCorrection() throws Exception {
 		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_PREFIX_COMPLETION, true);
 		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_AUTOINSERT, true);
@@ -220,6 +239,7 @@ public class TypeCompletionTest extends AbstractCompletionTest {
 		assertMethodBodyIncrementalCompletion("InVa|", "Invalid|");
 	}
 
+	@Test
 	public void testNoIncrementalInsertionPrefixCorrection() throws Exception {
 		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_PREFIX_COMPLETION, true);
 		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_AUTOINSERT, true);
@@ -227,6 +247,7 @@ public class TypeCompletionTest extends AbstractCompletionTest {
 		assertMethodBodyIncrementalCompletion("InVaLiD|", "Invalid|");
 	}
 
+	@Test
 	public void testNoIncrementalInsertionCamelCase() throws Exception {
 		setCoreOption(JavaCore.CODEASSIST_CAMEL_CASE_MATCH, JavaCore.ENABLED);
 		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_PREFIX_COMPLETION, true);
@@ -236,6 +257,7 @@ public class TypeCompletionTest extends AbstractCompletionTest {
 		assertMethodBodyIncrementalCompletion("IO|", "IO|");
 	}
 
+	@Test
 	public void testIncrementalInsertionCamelCase() throws Exception {
 		setCoreOption(JavaCore.CODEASSIST_CAMEL_CASE_MATCH, JavaCore.ENABLED);
 		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_PREFIX_COMPLETION, true);
@@ -245,6 +267,7 @@ public class TypeCompletionTest extends AbstractCompletionTest {
 		assertMethodBodyIncrementalCompletion("JaEn|", "JarEntry|");
 	}
 
+	@Test
 	public void testNoIncrementalInsertionCamelCase2() throws Exception {
 		setCoreOption(JavaCore.CODEASSIST_CAMEL_CASE_MATCH, JavaCore.ENABLED);
 		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_PREFIX_COMPLETION, true);
@@ -255,6 +278,7 @@ public class TypeCompletionTest extends AbstractCompletionTest {
 		assertMethodBodyIncrementalCompletion("JaE|", "JaE|");
 	}
 
+	@Test
 	public void testIncrementalInsertionCamelCase2() throws Exception {
 		setCoreOption(JavaCore.CODEASSIST_CAMEL_CASE_MATCH, JavaCore.ENABLED);
 		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_PREFIX_COMPLETION, true);
@@ -264,8 +288,9 @@ public class TypeCompletionTest extends AbstractCompletionTest {
 		assertMethodBodyIncrementalCompletion("IOExce|", "IOException|");
 	}
 
+	@Test
 	public void testBug182468() throws Exception {
-		IPackageFragmentRoot src= (IPackageFragmentRoot)CompletionTestSetup.getTestPackage().getParent();
+		IPackageFragmentRoot src= (IPackageFragmentRoot)cts.getTestPackage().getParent();
 
 		IPackageFragment package1= src.createPackageFragment("package1", true, null);
 		package1.createCompilationUnit("AClass.java", "package " + package1.getElementName() + "; public class AClass {}", true, null);

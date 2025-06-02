@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2018 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -18,10 +21,10 @@ import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
 import java.io.PushbackReader;
-import java.io.UnsupportedEncodingException;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
+import java.nio.charset.StandardCharsets;
 
 import org.eclipse.core.runtime.ISafeRunnable;
 import org.eclipse.core.runtime.SafeRunner;
@@ -35,8 +38,8 @@ import org.eclipse.jdt.internal.junit.runner.RemoteTestRunner;
  * marshaling of the different messages.
  */
 public class RemoteTestRunnerClient {
-	
-	public abstract class ListenerSafeRunnable implements ISafeRunnable {
+
+	public abstract static class ListenerSafeRunnable implements ISafeRunnable {
 		@Override
 		public void handleException(Throwable exception) {
 			JUnitCorePlugin.log(exception);
@@ -45,7 +48,7 @@ public class RemoteTestRunnerClient {
 	/**
 	 * A simple state machine to process requests from the RemoteTestRunner
 	 */
-	abstract class ProcessingState {
+	abstract static class ProcessingState {
 	    abstract ProcessingState readMessage(String message);
 	}
 
@@ -174,7 +177,16 @@ public class RemoteTestRunnerClient {
 	    @Override
 		ProcessingState readMessage(String message) {
 	        if (message.startsWith(MessageIds.TRACE_END)) {
-	            notifyTestFailed();
+	        	// Workaround for JUnit 5 test execution stop
+	        	// triggered by user: see JUnit5TestReference
+	        	String trace = fFailedTrace.toString();
+				if(trace.startsWith("java.lang.OutOfMemoryError: Junit5 test stopped by user")) {//$NON-NLS-1$
+					// Faked JUnit5 test error, just stop the test
+					notifyTestRunStopped(0);
+				} else {
+					// default Junit4 handling
+					notifyTestFailed();
+				}
 	            fFailedTrace.setLength(0);
 	            fActualResult.setLength(0);
 	            fExpectedResult.setLength(0);
@@ -263,16 +275,8 @@ public class RemoteTestRunnerClient {
 					System.out.println("Creating server socket "+fServerPort); //$NON-NLS-1$
 				fServerSocket= new ServerSocket(fServerPort);
 				fSocket= fServerSocket.accept();
-				try {
-				    fPushbackReader= new PushbackReader(new BufferedReader(new InputStreamReader(fSocket.getInputStream(), "UTF-8"))); //$NON-NLS-1$
-				} catch (UnsupportedEncodingException e) {
-				    fPushbackReader= new PushbackReader(new BufferedReader(new InputStreamReader(fSocket.getInputStream())));
-				}
-				try {
-				    fWriter= new PrintWriter(new OutputStreamWriter(fSocket.getOutputStream(), "UTF-8"), true); //$NON-NLS-1$
-	            } catch (UnsupportedEncodingException e1) {
-	                fWriter= new PrintWriter(new OutputStreamWriter(fSocket.getOutputStream()), true);
-	            }
+				fPushbackReader= new PushbackReader(new BufferedReader(new InputStreamReader(fSocket.getInputStream(), StandardCharsets.UTF_8)));
+				fWriter= new PrintWriter(new OutputStreamWriter(fSocket.getOutputStream(), StandardCharsets.UTF_8), true);
 				String message;
 				while(fPushbackReader != null && (message= readMessage(fPushbackReader)) != null)
 					receiveMessage(message);
@@ -352,13 +356,14 @@ public class RemoteTestRunnerClient {
 	}
 
 	private String readMessage(PushbackReader in) throws IOException {
-		StringBuffer buf= new StringBuffer(128);
+		StringBuilder buf= new StringBuilder(128);
 		int ch;
 		while ((ch= in.read()) != -1) {
-			if (ch == '\n') {
+			switch (ch) {
+			case '\n':
 				fLastLineDelimiter= "\n"; //$NON-NLS-1$
 				return buf.toString();
-			} else if (ch == '\r') {
+			case '\r':
 				ch= in.read();
 				if (ch == '\n') {
 					fLastLineDelimiter= "\r\n"; //$NON-NLS-1$
@@ -367,8 +372,9 @@ public class RemoteTestRunnerClient {
 					fLastLineDelimiter= "\r"; //$NON-NLS-1$
 				}
 				return buf.toString();
-			} else {
+			default:
 				buf.append((char) ch);
+				break;
 			}
 		}
 		fLastLineDelimiter= null;
@@ -418,9 +424,9 @@ public class RemoteTestRunnerClient {
 
 	private void notifyTestReran(String testId, String className, String testName, String status) {
 		int statusCode= ITestRunListener2.STATUS_OK;
-		if (status.equals("FAILURE")) //$NON-NLS-1$
+		if ("FAILURE".equals(status)) //$NON-NLS-1$
 			statusCode= ITestRunListener2.STATUS_FAILURE;
-		else if (status.equals("ERROR")) //$NON-NLS-1$
+		else if ("ERROR".equals(status)) //$NON-NLS-1$
 			statusCode= ITestRunListener2.STATUS_ERROR;
 
 		String trace= ""; //$NON-NLS-1$
@@ -457,26 +463,24 @@ public class RemoteTestRunnerClient {
 	private boolean hasTestId() {
 		if (fVersion == null) // TODO fix me
 			return true;
-		return fVersion.equals("v2"); //$NON-NLS-1$
+		return "v2".equals(fVersion); //$NON-NLS-1$
 	}
 
 	private void notifyTestReran(final String testId, final String className, final String testName, final int statusCode, final String trace) {
-		for (int i= 0; i < fListeners.length; i++) {
-			final ITestRunListener2 listener= fListeners[i];
+		for (ITestRunListener2 listener : fListeners) {
 			SafeRunner.run(new ListenerSafeRunnable() {
 				@Override
 				public void run() {
 					listener.testReran(testId,
-								className, testName, statusCode, trace,
-								nullifyEmpty(fExpectedResult), nullifyEmpty(fActualResult));
+						className, testName, statusCode, trace,
+						nullifyEmpty(fExpectedResult), nullifyEmpty(fActualResult));
 				}
 			});
 		}
 	}
 
 	private void notifyTestTreeEntry(final String treeEntry) {
-		for (int i= 0; i < fListeners.length; i++) {
-			ITestRunListener2 listener= fListeners[i];
+		for (ITestRunListener2 listener : fListeners) {
 			if (!hasTestId())
 				listener.testTreeEntry(fakeTestId(treeEntry));
 			else
@@ -494,8 +498,7 @@ public class RemoteTestRunnerClient {
 	private void notifyTestRunStopped(final long elapsedTime) {
 		if (JUnitCorePlugin.isStopped())
 			return;
-		for (int i= 0; i < fListeners.length; i++) {
-			final ITestRunListener2 listener= fListeners[i];
+		for (ITestRunListener2 listener : fListeners) {
 			SafeRunner.run(new ListenerSafeRunnable() {
 				@Override
 				public void run() {
@@ -508,8 +511,7 @@ public class RemoteTestRunnerClient {
 	private void testRunEnded(final long elapsedTime) {
 		if (JUnitCorePlugin.isStopped())
 			return;
-		for (int i= 0; i < fListeners.length; i++) {
-			final ITestRunListener2 listener= fListeners[i];
+		for (ITestRunListener2 listener : fListeners) {
 			SafeRunner.run(new ListenerSafeRunnable() {
 				@Override
 				public void run() {
@@ -522,8 +524,7 @@ public class RemoteTestRunnerClient {
 	private void notifyTestEnded(final String test) {
 		if (JUnitCorePlugin.isStopped())
 			return;
-		for (int i= 0; i < fListeners.length; i++) {
-			final ITestRunListener2 listener= fListeners[i];
+		for (ITestRunListener2 listener : fListeners) {
 			SafeRunner.run(new ListenerSafeRunnable() {
 				@Override
 				public void run() {
@@ -537,8 +538,7 @@ public class RemoteTestRunnerClient {
 	private void notifyTestStarted(final String test) {
 		if (JUnitCorePlugin.isStopped())
 			return;
-		for (int i= 0; i < fListeners.length; i++) {
-			final ITestRunListener2 listener= fListeners[i];
+		for (ITestRunListener2 listener : fListeners) {
 			SafeRunner.run(new ListenerSafeRunnable() {
 				@Override
 				public void run() {
@@ -552,8 +552,7 @@ public class RemoteTestRunnerClient {
 	private void notifyTestRunStarted(final int count) {
 		if (JUnitCorePlugin.isStopped())
 			return;
-		for (int i= 0; i < fListeners.length; i++) {
-			final ITestRunListener2 listener= fListeners[i];
+		for (ITestRunListener2 listener : fListeners) {
 			SafeRunner.run(new ListenerSafeRunnable() {
 				@Override
 				public void run() {
@@ -566,13 +565,12 @@ public class RemoteTestRunnerClient {
 	private void notifyTestFailed() {
 		if (JUnitCorePlugin.isStopped())
 			return;
-		for (int i= 0; i < fListeners.length; i++) {
-			final ITestRunListener2 listener= fListeners[i];
+		for (ITestRunListener2 listener : fListeners) {
 			SafeRunner.run(new ListenerSafeRunnable() {
 				@Override
 				public void run() {
-			        listener.testFailed(fFailureKind, fFailedTestId,
-			        		fFailedTest, fFailedTrace.toString(), nullifyEmpty(fExpectedResult), nullifyEmpty(fActualResult));
+					listener.testFailed(fFailureKind, fFailedTestId,
+						fFailedTest, fFailedTrace.toString(), nullifyEmpty(fExpectedResult), nullifyEmpty(fActualResult));
 				}
 			});
 		}
@@ -581,7 +579,7 @@ public class RemoteTestRunnerClient {
 	/**
 	 * Returns a comparison result from the given buffer.
 	 * Removes the terminating line delimiter.
-	 * 
+	 *
 	 * @param buf the comparison result
 	 * @return the result or <code>null</code> if empty
 	 * @since 3.7
@@ -590,7 +588,7 @@ public class RemoteTestRunnerClient {
 		int length= buf.length();
 		if (length == 0)
 			return null;
-		
+
 		char last= buf.charAt(length - 1);
 		if (last == '\n') {
 			if (length > 1 && buf.charAt(length - 2) == '\r')
@@ -602,13 +600,12 @@ public class RemoteTestRunnerClient {
 		}
 		return buf.toString();
 	}
-	
+
 	private void notifyTestRunTerminated() {
 		// fix for 77771 RemoteTestRunnerClient doing work after junit shutdown [JUnit]
 		if (JUnitCorePlugin.isStopped())
 			return;
-		for (int i= 0; i < fListeners.length; i++) {
-			final ITestRunListener2 listener= fListeners[i];
+		for (ITestRunListener2 listener : fListeners) {
 			SafeRunner.run(new ListenerSafeRunnable() {
 				@Override
 				public void run() {

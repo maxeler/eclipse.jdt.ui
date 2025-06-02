@@ -1,12 +1,16 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2021 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
+ *     Microsoft Corporation - read formatting options from the compilation unit
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.text.template.contentassist;
 
@@ -86,7 +90,7 @@ public class SurroundWithTemplateProposal extends TemplateProposal {
 		@Override
 		protected boolean isNewContext() {
 
-			final String templateVariableRegEx= "\\$\\{[^\\}]*\\}"; //$NON-NLS-1$
+			final Pattern templateVariableRegEx= Pattern.compile("\\$\\{[^\\}]*\\}"); //$NON-NLS-1$
 
 			String template= fTemplate.getPattern();
 			Matcher lineSelectionMatcher= $_LINE_SELECTION_PATTERN.matcher(template);
@@ -94,11 +98,11 @@ public class SurroundWithTemplateProposal extends TemplateProposal {
 			int insertionPosition= -1;
 			while (currentPosition != -1) {
 				insertionPosition= currentPosition;
-				template= template.replaceFirst(templateVariableRegEx, ""); //$NON-NLS-1$
+				template= templateVariableRegEx.matcher(template).replaceFirst(""); //$NON-NLS-1$
 				lineSelectionMatcher= $_LINE_SELECTION_PATTERN.matcher(template);
 				currentPosition= lineSelectionMatcher.find() ? lineSelectionMatcher.start() : -1;
 			}
-			template= template.replaceAll(templateVariableRegEx, ""); //$NON-NLS-1$
+			template= templateVariableRegEx.matcher(template).replaceAll(""); //$NON-NLS-1$
 
 			AST ast= getAst();
 			ASTParser parser= ASTParser.newParser(ast.apiLevel());
@@ -183,13 +187,7 @@ public class SurroundWithTemplateProposal extends TemplateProposal {
 
 			return document.get();
 
-		} catch (MalformedTreeException e) {
-			JavaPlugin.log(e);
-		} catch (IllegalArgumentException e) {
-			JavaPlugin.log(e);
-		} catch (BadLocationException e) {
-			JavaPlugin.log(e);
-		} catch (CoreException e) {
+		} catch (MalformedTreeException | IllegalArgumentException | BadLocationException | CoreException e) {
 			JavaPlugin.log(e);
 		}
 		return null;
@@ -212,13 +210,7 @@ public class SurroundWithTemplateProposal extends TemplateProposal {
 			//Evaluate the template within the new context
 			fProposal= new TemplateProposal(fTemplate, context, region, null);
 			fProposal.apply(viewer, trigger, stateMask, context.getCompletionOffset());
-		} catch (MalformedTreeException e) {
-			handleException(viewer, e, fRegion);
-		} catch (IllegalArgumentException e) {
-			handleException(viewer, e, fRegion);
-		} catch (BadLocationException e) {
-			handleException(viewer, e, fRegion);
-		} catch (CoreException e) {
+		} catch (MalformedTreeException | IllegalArgumentException | BadLocationException | CoreException e) {
 			handleException(viewer, e, fRegion);
 		} finally {
 			setRedraw(viewer, true);
@@ -248,7 +240,7 @@ public class SurroundWithTemplateProposal extends TemplateProposal {
 		AssistContext invocationContext= new AssistContext(fCompilationUnit, fContext.getStart(), fContext.getEnd() - fContext.getStart());
 
 		SurroundWithTemplate surroundWith= new SurroundWithTemplate(invocationContext, fSelectedNodes, fTemplate);
-		Map<String, String> options= fCompilationUnit.getJavaProject().getOptions(true);
+		Map<String, String> options= fCompilationUnit.getOptions(true);
 
 		surroundWith.getRewrite().rewriteAST(document, options).apply(document);
 
@@ -258,7 +250,7 @@ public class SurroundWithTemplateProposal extends TemplateProposal {
 
 		//Create the new context
 		CompilationUnitContextType contextType= (CompilationUnitContextType) JavaPlugin.getDefault().getTemplateContextRegistry().getContextType(fTemplate.getContextTypeId());
-		CompilationUnitContext context= contextType.createContext(document, offset, newSelection.length(), fCompilationUnit);
+		CompilationUnitContext context= (CompilationUnitContext) contextType.createContext(document, offset, newSelection.length(), fCompilationUnit);
 		context.setVariable("selection", newSelection); //$NON-NLS-1$
 		context.setForceEvaluation(true);
 		return context;

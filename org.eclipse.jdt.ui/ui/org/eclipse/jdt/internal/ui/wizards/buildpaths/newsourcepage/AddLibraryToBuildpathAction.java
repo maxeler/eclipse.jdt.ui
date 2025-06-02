@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -19,7 +22,6 @@ import org.eclipse.swt.widgets.Shell;
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.OperationCanceledException;
-import org.eclipse.core.runtime.SubProgressMonitor;
 import org.eclipse.core.runtime.jobs.ISchedulingRule;
 import org.eclipse.core.runtime.jobs.Job;
 
@@ -45,6 +47,7 @@ import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.JavaPluginImages;
 import org.eclipse.jdt.internal.ui.actions.WorkbenchRunnableAdapter;
 import org.eclipse.jdt.internal.ui.packageview.ClassPathContainer;
+import org.eclipse.jdt.internal.ui.util.Progress;
 import org.eclipse.jdt.internal.ui.wizards.NewWizardMessages;
 import org.eclipse.jdt.internal.ui.wizards.buildpaths.CPListElement;
 import org.eclipse.jdt.internal.ui.wizards.buildpaths.ClasspathContainerWizard;
@@ -87,14 +90,11 @@ public class AddLibraryToBuildpathAction extends BuildpathModifierAction {
 			@Override
 			public boolean performFinish() {
 				if (super.performFinish()) {
-					IWorkspaceRunnable op= new IWorkspaceRunnable() {
-						@Override
-						public void run(IProgressMonitor monitor) throws CoreException, OperationCanceledException {
-							try {
-								finishPage(monitor);
-							} catch (InterruptedException e) {
-								throw new OperationCanceledException(e.getMessage());
-							}
+					IWorkspaceRunnable op= monitor -> {
+						try {
+							finishPage(monitor);
+						} catch (InterruptedException e) {
+							throw new OperationCanceledException(e.getMessage());
 						}
 					};
 					try {
@@ -126,8 +126,8 @@ public class AddLibraryToBuildpathAction extends BuildpathModifierAction {
 						pm.beginTask(NewWizardMessages.ClasspathModifier_Monitor_AddToBuildpath, 4);
 
 						List<CPListElement> addedEntries= new ArrayList<>();
-						for (int i= 0; i < selected.length; i++) {
-							addedEntries.add(CPListElement.create(selected[i], true, project));
+						for (IClasspathEntry entry : selected) {
+							addedEntries.add(CPListElement.create(entry, true, project));
 						}
 
 						pm.worked(1);
@@ -135,11 +135,11 @@ public class AddLibraryToBuildpathAction extends BuildpathModifierAction {
 							throw new InterruptedException();
 
 						List<CPListElement> existingEntries= ClasspathModifier.getExistingEntries(project);
-						ClasspathModifier.setNewEntry(existingEntries, addedEntries, project, new SubProgressMonitor(pm, 1));
+						ClasspathModifier.setNewEntry(existingEntries, addedEntries, project, Progress.subMonitor(pm, 1));
 						if (pm.isCanceled())
 							throw new InterruptedException();
 
-						ClasspathModifier.commitClassPath(existingEntries, project, new SubProgressMonitor(pm, 1));
+						ClasspathModifier.commitClassPath(existingEntries, project, Progress.subMonitor(pm, 1));
 
 			        	BuildpathDelta delta= new BuildpathDelta(getToolTipText());
 			        	delta.setNewEntries(existingEntries.toArray(new CPListElement[existingEntries.size()]));

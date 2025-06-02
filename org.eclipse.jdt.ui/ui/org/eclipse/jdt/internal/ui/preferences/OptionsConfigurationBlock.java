@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -22,28 +25,12 @@ import org.osgi.service.prefs.BackingStoreException;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.accessibility.AccessibleAdapter;
 import org.eclipse.swt.accessibility.AccessibleEvent;
-import org.eclipse.swt.events.ControlAdapter;
-import org.eclipse.swt.events.ControlEvent;
-import org.eclipse.swt.events.DisposeEvent;
-import org.eclipse.swt.events.DisposeListener;
-import org.eclipse.swt.events.FocusEvent;
-import org.eclipse.swt.events.FocusListener;
-import org.eclipse.swt.events.ModifyEvent;
 import org.eclipse.swt.events.ModifyListener;
 import org.eclipse.swt.events.MouseAdapter;
 import org.eclipse.swt.events.MouseEvent;
-import org.eclipse.swt.events.MouseListener;
-import org.eclipse.swt.events.MouseMoveListener;
-import org.eclipse.swt.events.MouseTrackAdapter;
-import org.eclipse.swt.events.PaintEvent;
-import org.eclipse.swt.events.PaintListener;
 import org.eclipse.swt.events.SelectionAdapter;
 import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.events.SelectionListener;
-import org.eclipse.swt.events.TraverseEvent;
-import org.eclipse.swt.events.TraverseListener;
-import org.eclipse.swt.graphics.Point;
-import org.eclipse.swt.graphics.Rectangle;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Button;
@@ -56,15 +43,14 @@ import org.eclipse.swt.widgets.Shell;
 import org.eclipse.swt.widgets.Text;
 import org.eclipse.swt.widgets.Widget;
 
-import org.eclipse.core.runtime.IProgressMonitor;
-import org.eclipse.core.runtime.IStatus;
-import org.eclipse.core.runtime.Status;
 import org.eclipse.core.runtime.preferences.DefaultScope;
 import org.eclipse.core.runtime.preferences.IEclipsePreferences;
 import org.eclipse.core.runtime.preferences.IScopeContext;
 import org.eclipse.core.runtime.preferences.InstanceScope;
 
 import org.eclipse.core.resources.IProject;
+import org.eclipse.core.resources.IWorkspace;
+import org.eclipse.core.resources.IWorkspaceDescription;
 import org.eclipse.core.resources.ProjectScope;
 import org.eclipse.core.resources.ResourcesPlugin;
 
@@ -81,7 +67,6 @@ import org.eclipse.ui.forms.widgets.ExpandableComposite;
 import org.eclipse.ui.preferences.IWorkbenchPreferenceContainer;
 import org.eclipse.ui.preferences.IWorkingCopyManager;
 import org.eclipse.ui.preferences.WorkingCopyManager;
-import org.eclipse.ui.progress.WorkbenchJob;
 
 import org.eclipse.jdt.core.IClasspathAttribute;
 import org.eclipse.jdt.core.IClasspathEntry;
@@ -96,7 +81,6 @@ import org.eclipse.jdt.ui.JavaUI;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.util.CoreUtility;
 import org.eclipse.jdt.internal.ui.util.SWTUtil;
-import org.eclipse.jdt.internal.ui.util.StringMatcher;
 import org.eclipse.jdt.internal.ui.wizards.IStatusChangeListener;
 
 /**
@@ -221,7 +205,7 @@ public abstract class OptionsConfigurationBlock {
 			return fValues.length -1; // assume the last option is the least severe
 		}
 	}
-	
+
 	protected static class LinkControlData extends ControlData {
 		private Link fLink;
 
@@ -232,170 +216,13 @@ public abstract class OptionsConfigurationBlock {
 		public void setLink(Link link) {
 			fLink= link;
 		}
-		
+
 		public Link getLink() {
 			return fLink;
 		}
 	}
 
-	/**
-	 * A node in <code>FilteredPreferenceTree</code>.
-	 */
-	protected static class PreferenceTreeNode {
-
-		public static final int NONE= 0;
-
-		public static final int CHECKBOX= 1;
-
-		public static final int COMBO= 2;
-
-		public static final int EXPANDABLE_COMPOSITE= 3;
-
-		public static final int TEXT_CONTROL= 4;
-
-		public static final int LINK= 5;
-
-		/**
-		 * Tells the type of UI control corresponding to this node. One of
-		 * <ul>
-		 * <li> <code>NONE</code></li>
-		 * <li> <code>CHECKBOX</code></li>
-		 * <li> <code>COMBO</code></li>
-		 * <li> <code>EXPANDABLE_COMPOSITE</code></li>
-		 * <li> <code>TEXT_CONTROL</code></li>
-		 * <li> <code>LINK</code></li>
-		 * </ul>
-		 */
-		private final int fControlType;
-
-		/**
-		 * Label text of the preference which is used for filtering. This text does not contain
-		 * <code>&</code> which is used to indicate mnemonics.
-		 */
-		private final String fLabel;
-
-		/**
-		 * The preference key or the local key to uniquely identify a node's corresponding UI
-		 * control. Can be <code>null</code>.
-		 */
-		private final Key fKey;
-
-		/**
-		 * Tells whether all children should be shown even if just one child matches the filter.
-		 */
-		private final boolean fShowAllChildren;
-
-		/**
-		 * Tells whether this node's UI control is visible in the UI for the current filter text.
-		 */
-		private boolean fVisible;
-
-		/**
-		 * List of children nodes.
-		 */
-		private List<PreferenceTreeNode> fChildren;
-
-		/**
-		 * Constructs a new instance of PreferenceTreeNode according to the parameters.
-		 * <p>
-		 * The <code>label</code> and the <code>key</code> must not be <code>null</code> if the node
-		 * has a corresponding UI control.
-		 * </p>
-		 * 
-		 * @param label the label text
-		 * @param key the key
-		 * @param controlType the type of UI control.
-		 * @param showAllChildren tells whether all children should be shown even if just one child
-		 *            matches the filter.
-		 */
-		public PreferenceTreeNode(String label, Key key, int controlType, boolean showAllChildren) {
-			super();
-			if (controlType != NONE && (label == null || key == null)) {
-				throw new IllegalArgumentException();
-			}
-			if (label == null) {
-				label= ""; //$NON-NLS-1$
-			}
-			fLabel= LegacyActionTools.removeMnemonics(label);
-			fKey= key;
-			fControlType= controlType;
-			fShowAllChildren= showAllChildren;
-		}
-
-		public String getLabel() {
-			return fLabel;
-		}
-
-		public Key getKey() {
-			return fKey;
-		}
-
-		public int getControlType() {
-			return fControlType;
-		}
-
-		public List<PreferenceTreeNode> getChildren() {
-			return fChildren;
-		}
-
-		public boolean isShowAllChildren() {
-			return fShowAllChildren;
-		}
-
-		public boolean isVisible() {
-			return fVisible;
-		}
-
-		private void setVisible(boolean visible, boolean recursive) {
-			fVisible= visible;
-			if (!recursive)
-				return;
-			if (fChildren != null) {
-				for (int i= 0; i < fChildren.size(); i++) {
-					fChildren.get(i).setVisible(visible, recursive);
-				}
-			}
-		}
-
-		public PreferenceTreeNode addChild(String label, Key key, int controlType, boolean showAllChildren) {
-			if (fChildren == null) {
-				fChildren= new ArrayList<>();
-			}
-			PreferenceTreeNode n= new PreferenceTreeNode(label, key, controlType, showAllChildren);
-			fChildren.add(n);
-			return n;
-		}
-
-		public boolean hasValue() {
-			if (fControlType == COMBO || fControlType == CHECKBOX || fControlType == TEXT_CONTROL) {
-				return true;
-			}
-			return false;
-		}
-	}
-
-	/**
-	 * The preference page modeled as a filtered tree.
-	 * <p>
-	 * The tree consists of an optional description label, a filter text input box, and a scrolled
-	 * area. The scrolled content contains all the UI controls which participate in filtering.
-	 * </p>
-	 * <p>
-	 * Supports '*' and '?' wildcards. A word in filter text preceded by '~' is used to filter on
-	 * preference values, e.g. ~ignore or ~off. Supported filter formats are
-	 * <ul>
-	 * <li>pattern</li>
-	 * <li>~valueFilter</li>
-	 * <li>pattern ~valueFilter</li>
-	 * <li>~valueFilter pattern</li>
-	 * </ul>
-	 * </p>
-	 */
-	protected static class FilteredPreferenceTree {
-		/**
-		 * Root node for the tree. It does not have a corresponding UI control.
-		 */
-		private final PreferenceTreeNode fRoot;
+	protected static class PreferenceTree extends FilteredPreferenceTree {
 
 		/**
 		 * The Options Configuration block.
@@ -403,352 +230,79 @@ public abstract class OptionsConfigurationBlock {
 		private final OptionsConfigurationBlock fConfigBlock;
 
 		/**
-		 * The parent composite of <code>FilteredPreferenceTree</code>.
-		 */
-		private final Composite fParentComposite;
-
-		/**
-		 * The scrolled area of the tree.
-		 */
-		private ScrolledPageContent fScrolledPageContent;
-
-		/**
-		 * Job to update the UI in a separate thread.
-		 */
-		private final WorkbenchJob fRefreshJob;
-
-		/**
-		 * Tells whether the filter text matched at least one element.
-		 */
-		private boolean fMatchFound;
-
-		/**
-		 * Label to indicate that no option matched the filter text.
-		 */
-		private Label fNoMatchFoundLabel;
-
-		/**
-		 * Constructs a new instance of FilteredPreferenceTree according to the parameters.
-		 * 
+		 * Constructs a new instance of PreferenceTree with vertical bar according to the parameters.
+		 *
 		 * @param configBlock the Options Configuration block
 		 * @param parentComposite the parent composite
 		 * @param label the label, or <code>null</code> if none
 		 */
-		public FilteredPreferenceTree(OptionsConfigurationBlock configBlock, Composite parentComposite, String label) {
-			fRoot= new PreferenceTreeNode(null, null, PreferenceTreeNode.NONE, false);
-			fConfigBlock= configBlock;
-			fParentComposite= parentComposite;
-
-			createDescription(label);
-			createFilterBox();
-			createScrolledArea();
-			createNoMatchFoundLabel();
-
-			fRefreshJob= doCreateRefreshJob();
-			fRefreshJob.setSystem(true);
-			fParentComposite.addDisposeListener(new DisposeListener() {
-				@Override
-				public void widgetDisposed(DisposeEvent e) {
-					fRefreshJob.cancel();
-				}
-			});
-		}
-
-		private void createDescription(String label) {
-			if (label == null)
-				return;
-			
-			Label description= new Label(fParentComposite, SWT.LEFT | SWT.WRAP);
-			description.setFont(fParentComposite.getFont());
-			description.setText(label);
-			description.setLayoutData(new GridData(SWT.BEGINNING, SWT.CENTER, true, false));
-		}
-
-		private void createFilterBox() {
-			//TODO: Directly use the hint flags once Bug 293230 is fixed
-			FilterTextControl filterTextControl= new FilterTextControl(fParentComposite);
-
-			final Text filterBox= filterTextControl.getFilterControl();
-			filterBox.setMessage(PreferencesMessages.OptionsConfigurationBlock_TypeFilterText);
-			
-			filterBox.addModifyListener(new ModifyListener() {
-				private String fPrevFilterText;
-
-				@Override
-				public void modifyText(ModifyEvent e) {
-					String input= filterBox.getText();
-					if (input != null && input.equalsIgnoreCase(fPrevFilterText))
-						return;
-					fPrevFilterText= input;
-					doFilter(input);
-				}
-			});
-		}
-
-		private void createScrolledArea() {
-			fScrolledPageContent= new ScrolledPageContent(fParentComposite);
-			fScrolledPageContent.addControlListener(new ControlAdapter() {
-				@Override
-				public void controlResized(ControlEvent e) {
-					fScrolledPageContent.getVerticalBar().setVisible(true);
-				}
-			});
-		}
-
-		public ScrolledPageContent getScrolledPageContent() {
-			return fScrolledPageContent;
-		}
-
-		private void createNoMatchFoundLabel() {
-			fNoMatchFoundLabel= new Label(fScrolledPageContent.getBody(), SWT.NONE);
-			GridData gd= new GridData(SWT.BEGINNING, SWT.CENTER, true, false);
-			gd.horizontalSpan= 3;
-			fNoMatchFoundLabel.setLayoutData(gd);
-			fNoMatchFoundLabel.setFont(fScrolledPageContent.getFont());
-			fNoMatchFoundLabel.setText(PreferencesMessages.OptionsConfigurationBlock_NoOptionMatchesTheFilter);
-			setVisible(fNoMatchFoundLabel, false);
-		}
-
-		public PreferenceTreeNode addChild(PreferenceTreeNode parent, String label, Key key, int controlType, boolean showAllChildren) {
-			parent= (parent == null) ? fRoot : parent;
-			return parent.addChild(label, key, controlType, showAllChildren);
-		}
-
-		public PreferenceTreeNode addCheckBox(Composite parentComposite, String label, Key key, String[] values, int indent, PreferenceTreeNode parentNode, boolean showAllChildren) {
-			fConfigBlock.addCheckBox(parentComposite, label, key, values, indent);
-			return addChild(parentNode, label, key, PreferenceTreeNode.CHECKBOX, showAllChildren);
-		}
-
-		public PreferenceTreeNode addCheckBox(Composite parentComposite, String label, Key key, String[] values, int indent, PreferenceTreeNode parentNode) {
-			return addCheckBox(parentComposite, label, key, values, indent, parentNode, true);
-		}
-
-		public PreferenceTreeNode addCheckBoxWithLink(Composite parentComposite, String label, Key key, String[] values, int indent, PreferenceTreeNode parentNode, boolean showAllChildren, int widthHint, SelectionListener listener) {
-			fConfigBlock.addCheckBoxWithLink(parentComposite, label, key, values, indent, widthHint, listener);
-			addChild(parentNode, label, key, PreferenceTreeNode.LINK, false);
-			return addChild(parentNode, label, key, PreferenceTreeNode.CHECKBOX, showAllChildren);
-		}
-
-		public PreferenceTreeNode addComboBox(Composite parentComposite, String label, Key key, String[] values, String[] valueLabels, int indent, PreferenceTreeNode parentNode, boolean showAllChildren) {
-			fConfigBlock.addComboBox(parentComposite, label, key, values, valueLabels, indent);
-			return addChild(parentNode, label, key, PreferenceTreeNode.COMBO, showAllChildren);
-		}
-
-		public PreferenceTreeNode addComboBox(Composite parentComposite, String label, Key key, String[] values, String[] valueLabels, int indent, PreferenceTreeNode parentNode) {
-			return addComboBox(parentComposite, label, key, values, valueLabels, indent, parentNode, true);
-		}
-
-		public PreferenceTreeNode addTextField(Composite parentComposite, String label, Key key, int indent, int widthHint, PreferenceTreeNode parentNode) {
-			fConfigBlock.addTextField(parentComposite, label, key, indent, widthHint);
-			return addChild(parentNode, label, key, PreferenceTreeNode.TEXT_CONTROL, true);
-		}
-
-		public PreferenceTreeNode addExpandableComposite(Composite parentComposite, String label, int nColumns, Key key, PreferenceTreeNode parentNode, boolean showAllChildren) {
-			fConfigBlock.createStyleSection(parentComposite, label, nColumns, key);
-			return addChild(parentNode, label, key, PreferenceTreeNode.EXPANDABLE_COMPOSITE, showAllChildren);
-		}
-
-		public PreferenceTreeNode addLink(Composite parentComposite, String label, Key key, SelectionListener linkListener, int indent, int widthHint, PreferenceTreeNode parentNode) {
-			fConfigBlock.addLink(parentComposite, label, key, linkListener, indent, widthHint);
-			return addChild(parentNode, label, key, PreferenceTreeNode.LINK, false);
-		}
-		private boolean match(PreferenceTreeNode node, StringMatcher labelMatcher, StringMatcher valueMatcher) {
-			if (node.getKey() == null) {
-				return false;
-			}
-			boolean valueMatched= true;
-			boolean labelMatched= true;
-			if (labelMatcher != null) {
-				labelMatched= labelMatcher.match(node.getLabel());
-			}
-			if (valueMatcher != null) {
-				if (node.getControlType() == PreferenceTreeNode.COMBO) {
-					valueMatched= valueMatcher.match(fConfigBlock.getComboBox(node.getKey()).getText());
-				} else if (node.getControlType() == PreferenceTreeNode.CHECKBOX) {
-					boolean checked= fConfigBlock.getCheckBox(node.getKey()).getSelection();
-					if (checked) {
-						valueMatched= valueMatcher.match(PreferencesMessages.OptionsConfigurationBlock_On) || valueMatcher.match(PreferencesMessages.OptionsConfigurationBlock_Enabled);
-					} else {
-						valueMatched= valueMatcher.match(PreferencesMessages.OptionsConfigurationBlock_Off) || valueMatcher.match(PreferencesMessages.OptionsConfigurationBlock_Disabled);
-					}
-				}
-			}
-			return labelMatched && valueMatched;
-		}
-
-		public boolean filter(PreferenceTreeNode node, StringMatcher labelMatcher, StringMatcher valueMatcher) {
-			//check this node
-			boolean visible= match(node, labelMatcher, valueMatcher);
-			if (visible) {
-				if (valueMatcher != null && !node.hasValue()) { //see bug 321818
-					labelMatcher= null;
-					visible= false;
-				} else {
-					node.setVisible(visible, true);
-					fMatchFound= true;
-					return visible;
-				}
-			}
-			//check children
-			List<PreferenceTreeNode> children= node.getChildren();
-			if (children != null) {
-				for (int i= 0; i < children.size(); i++) {
-					visible|= filter(children.get(i), labelMatcher, valueMatcher);
-				}
-				if (node.isShowAllChildren()) {
-					for (int i= 0; i < children.size(); i++) {
-						children.get(i).setVisible(visible, false);
-					}
-				}
-			}
-			node.setVisible(visible, false);
-			return visible;
-		}
-
-		public void doFilter(String filterText) {
-			fRefreshJob.cancel();
-			fRefreshJob.schedule(getRefreshJobDelay());
-			filterText= filterText.trim();
-			int index= filterText.indexOf("~"); //$NON-NLS-1$
-			StringMatcher labelMatcher= null;
-			StringMatcher valueMatcher= null;
-			if (index == -1) {
-				labelMatcher= createStringMatcher(filterText);
-			} else {
-				if (index == 0) {
-					int i= 0;
-					for (; i < filterText.length(); i++) {
-						char ch= filterText.charAt(i);
-						if (ch == ' ' || ch == '\t') {
-							break;
-						}
-					}
-					valueMatcher= createStringMatcher(filterText.substring(1, i));
-					labelMatcher= createStringMatcher(filterText.substring(i));
-				} else {
-					labelMatcher= createStringMatcher(filterText.substring(0, index));
-					if (index < filterText.length())
-						valueMatcher= createStringMatcher(filterText.substring(index + 1));
-				}
-			}
-			fMatchFound= false;
-			filter(fRoot, labelMatcher, valueMatcher);
-		}
-
-		private StringMatcher createStringMatcher(String filterText) {
-			filterText= filterText.trim();
-			if (filterText.length() > 0)
-				return new StringMatcher("*" + filterText + "*", true, false); //$NON-NLS-1$ //$NON-NLS-2$
-			return null;
+		public PreferenceTree(OptionsConfigurationBlock configBlock, Composite parentComposite, String label) {
+			this(configBlock, parentComposite, label, true);
 		}
 
 		/**
-		 * Return the time delay that should be used when scheduling the filter refresh job.
-		 * 
-		 * @return a time delay in milliseconds before the job should run
+		 * Constructs a new instance of PreferenceTree according to the parameters.
+		 *
+		 * @param configBlock the Options Configuration block
+		 * @param parentComposite the parent composite
+		 * @param label the label, or <code>null</code> if none
+		 * @param showVerticalBar <code>true</code> if vertical bar must be displayed and
+		 *            <code>false</code> otherwise.
 		 */
-		private long getRefreshJobDelay() {
-			return 200;
+		public PreferenceTree(OptionsConfigurationBlock configBlock, Composite parentComposite, String label, boolean showVerticalBar) {
+			super(parentComposite, label, PreferencesMessages.OptionsConfigurationBlock_TypeFilterText, showVerticalBar);
+			fConfigBlock= configBlock;
 		}
 
-		private void updateUI(PreferenceTreeNode node) {
-			//update node
-			int controlType= node.getControlType();
-			Control control= null;
-			if (controlType == PreferenceTreeNode.CHECKBOX) {
-				control= fConfigBlock.getCheckBox(node.getKey());
-			} else if (controlType == PreferenceTreeNode.COMBO) {
-				control= fConfigBlock.getComboBox(node.getKey());
-			} else if (controlType == PreferenceTreeNode.TEXT_CONTROL) {
-				control= fConfigBlock.getTextControl(node.getKey());
-			} else if (controlType == PreferenceTreeNode.EXPANDABLE_COMPOSITE) {
-				control= fConfigBlock.getExpandableComposite(node.getKey());
-			} else if (controlType == PreferenceTreeNode.LINK) {
-				control= fConfigBlock.getLink(node.getKey());
-			}
-
-			if (control != null) {
-				boolean visible= node.isVisible();
-				setVisible(control, visible);
-				if (control instanceof Combo || control instanceof Text) {
-					Label label= (fConfigBlock.fLabels.get(control));
-					setVisible(label, visible);
-				}
-				if (control instanceof ExpandableComposite) {
-					((ExpandableComposite)control).setExpanded(visible);
-				}
-			}
-
-			//update children
-			List<PreferenceTreeNode> children= node.getChildren();
-			if (children != null) {
-				for (int i= 0; i < children.size(); i++) {
-					updateUI(children.get(i));
-				}
-			}
+		public PreferenceTreeNode<Button> addCheckBox(Composite parentComposite, String label, Key key, String[] values, int indent, PreferenceTreeNode<?> parentNode) {
+			Button checkBox= fConfigBlock.addCheckBox(parentComposite, label, key, values, indent);
+			return addChild(parentNode, new PreferenceTreeNode<>(label, checkBox, true, CHECK_BOX_MATCHER));
 		}
 
-		private WorkbenchJob doCreateRefreshJob() {
-			return new WorkbenchJob(PreferencesMessages.OptionsConfigurationBlock_RefreshFilter) {
-				@Override
-				public IStatus runInUIThread(IProgressMonitor monitor) {
-					updateUI(fRoot);
-					fParentComposite.layout(true, true); //relayout
-					if (fScrolledPageContent != null) {
-						setVisible(fNoMatchFoundLabel, !fMatchFound);
-						fScrolledPageContent.reflow(true);
-					}
-					return Status.OK_STATUS;
-				}
-			};
+		public PreferenceTreeNode<Button> addCheckBoxWithLink(Composite parentComposite, String label, Key key, String[] values, int indent, PreferenceTreeNode<?> parentNode, int widthHint,
+				SelectionListener listener) {
+			Button checkBox= fConfigBlock.addCheckBoxWithLink(parentComposite, label, key, values, indent, widthHint, listener);
+			PreferenceTreeNode<Button> node= addChild(parentNode, new PreferenceTreeNode<>(label, checkBox, true, CHECK_BOX_MATCHER));
+			addChild(node, new PreferenceTreeNode<>(label, fConfigBlock.getLink(key), true));
+			return node;
 		}
 
-		private void setVisible(Control control, boolean visible) {
-			control.setVisible(visible);
-			((GridData)control.getLayoutData()).exclude= !visible;
+		public PreferenceTreeNode<Combo> addComboBox(Composite parentComposite, String label, Key key, String[] values, String[] valueLabels, int indent, PreferenceTreeNode<?> parentNode) {
+			Combo comboBox= fConfigBlock.addComboBox(parentComposite, label, key, values, valueLabels, indent);
+			PreferenceTreeNode<Combo> node= addChild(parentNode, new PreferenceTreeNode<>(label, comboBox, true, COMBO_VALUE_MATCHER));
+			addChild(node, new PreferenceTreeNode<>(label, fConfigBlock.fLabels.get(comboBox), true));
+			return node;
+		}
+
+		public PreferenceTreeNode<Text> addTextField(Composite parentComposite, String label, Key key, int indent, int widthHint, PreferenceTreeNode<?> parentNode) {
+			Text textField= fConfigBlock.addTextField(parentComposite, label, key, indent, widthHint);
+			PreferenceTreeNode<Text> node= addChild(parentNode, new PreferenceTreeNode<>(label, textField, true, TEXT_VALUE_MATCHER));
+			addChild(node, new PreferenceTreeNode<>(label, fConfigBlock.fLabels.get(textField), true));
+			return node;
+		}
+
+		public PreferenceTreeNode<ExpandableComposite> addExpandableComposite(Composite parentComposite, String label, int nColumns, Key key, PreferenceTreeNode<?> parentNode, boolean showAllChildren) {
+			ExpandableComposite expandableComposite= fConfigBlock.createStyleSection(parentComposite, label, nColumns, key);
+			return addChild(parentNode, new PreferenceTreeNode<>(label, expandableComposite, showAllChildren));
+		}
+
+		public PreferenceTreeNode<Link> addLink(Composite parentComposite, String label, Key key, SelectionListener linkListener, int indent, int widthHint, PreferenceTreeNode<?> parentNode) {
+			Link link= fConfigBlock.addLink(parentComposite, label, key, linkListener, indent, widthHint);
+			return addChild(parentNode, new PreferenceTreeNode<>(label, link, false));
 		}
 	}
 
-	private static class HighlightPainter implements PaintListener {
-		
-		private final Composite fParent;
-		private final Label fLabelControl;
-		private final Combo fComboBox;
-		int fColor;
-		
-		public HighlightPainter(Composite parent, Label labelControl, Combo comboBox, int color) {
-			fParent= parent;
-			fLabelControl= labelControl;
-			fComboBox= comboBox;
-			fColor= color;
-		}
+	protected static final String DATA_PREF_HIGHLIGHT= "data_pref_highlight"; //$NON-NLS-1$
 
-		@Override
-		public void paintControl(PaintEvent e) {
-			if (((GridData) fLabelControl.getLayoutData()).exclude) {
-				fParent.removePaintListener(this);
-				fLabelControl.setData(null);
-				return;
-			}
-			
-			int GAP= 7;
-			int ARROW= 3;
-			Rectangle l= fLabelControl.getBounds();
-			Point c= fComboBox.getLocation();
-			
-			e.gc.setForeground(e.display.getSystemColor(fColor));
-			int x2= c.x - GAP;
-			int y= l.y + l.height / 2 + 1;
-			
-			e.gc.drawLine(l.x + l.width + GAP, y, x2, y);
-			e.gc.drawLine(x2 - ARROW, y - ARROW, x2, y);
-			e.gc.drawLine(x2 - ARROW, y + ARROW, x2, y);
-		}
-	}
-	
 	private static final String REBUILD_COUNT_KEY= "preferences_build_requested"; //$NON-NLS-1$
 
 	private static final String SETTINGS_EXPANDED= "expanded"; //$NON-NLS-1$
+
+	/**
+	 * Bug 549457: In case auto-building on a JDT core settings change (e.g. compiler compliance) is not desired,
+	 * specify VM property: {@code -Dorg.eclipse.disableAutoBuildOnSettingsChange=true}
+	 */
+	private static final boolean DISABLE_AUTO_BUILDING_ON_SETTINGS_CHANGE= Boolean.getBoolean("org.eclipse.disableAutoBuildOnSettingsChange"); //$NON-NLS-1$
 
 	protected final ArrayList<Button> fCheckBoxes;
 	protected final ArrayList<Combo> fComboBoxes;
@@ -803,8 +357,7 @@ public abstract class OptionsConfigurationBlock {
 			fDisabledProjectSettings= null;
 		} else {
 			fDisabledProjectSettings= new IdentityHashMap<>();
-			for (int i= 0; i < allKeys.length; i++) {
-				Key curr= allKeys[i];
+			for (Key curr : allKeys) {
 				fDisabledProjectSettings.put(curr, curr.getStoredValue(fLookupOrder, false, fManager));
 			}
 		}
@@ -846,8 +399,7 @@ public abstract class OptionsConfigurationBlock {
 	}
 
 	private void testIfOptionsComplete(Key[] allKeys) {
-		for (int i= 0; i < allKeys.length; i++) {
-			Key key= allKeys[i];
+		for (Key key : allKeys) {
 			if (!(key instanceof LocalKey)) {
 				if (key.getStoredValue(fLookupOrder, false, fManager) == null) {
 					JavaPlugin.logErrorMessage("preference option missing: " + key + " (" + this.getClass().getName() + ')'); //$NON-NLS-1$//$NON-NLS-2$
@@ -872,8 +424,7 @@ public abstract class OptionsConfigurationBlock {
 
 
 	public void selectOption(String key, String qualifier) {
-		for (int i= 0; i < fAllKeys.length; i++) {
-			Key curr= fAllKeys[i];
+		for (Key curr : fAllKeys) {
 			if (curr.getName().equals(key) && curr.getQualifier().equals(qualifier)) {
 				selectOption(curr);
 			}
@@ -886,14 +437,20 @@ public abstract class OptionsConfigurationBlock {
 			if (!fExpandableComposites.isEmpty()) {
 				ExpandableComposite expandable= getParentExpandableComposite(control);
 				if (expandable != null) {
-					for (int i= 0; i < fExpandableComposites.size(); i++) {
-						ExpandableComposite curr= fExpandableComposites.get(i);
+					for (ExpandableComposite curr : fExpandableComposites) {
 						curr.setExpanded(curr == expandable);
 					}
 					expandedStateChanged(expandable);
 				}
 			}
 			control.setFocus();
+			if (Util.isMac()) {
+				Label label= fLabels.get(control);
+				final PreferenceHighlight highLight= label == null ? null : (PreferenceHighlight) label.getData(DATA_PREF_HIGHLIGHT);
+				if (highLight != null) {
+					highLight.setFocus(true);
+				}
+			}
 		}
 	}
 
@@ -904,8 +461,8 @@ public abstract class OptionsConfigurationBlock {
 	public static boolean hasProjectSpecificOptions(IProject project, Key[] allKeys, IWorkingCopyManager manager) {
 		if (project != null) {
 			IScopeContext projectContext= new ProjectScope(project);
-			for (int i= 0; i < allKeys.length; i++) {
-				if (allKeys[i].getStoredValue(projectContext, manager) != null) {
+			for (Key key : allKeys) {
+				if (key.getStoredValue(projectContext, manager) != null) {
 					return true;
 				}
 			}
@@ -923,7 +480,7 @@ public abstract class OptionsConfigurationBlock {
 
 	protected abstract Control createContents(Composite parent);
 
-	protected Button addCheckBox(Composite parent, String label, Key key, String[] values, int indent) {
+	protected Button addCheckBox(Composite parent, String label, Key key, String[] values, int indent, boolean addToCheckBoxesList) {
 		ControlData data= new ControlData(key, values);
 
 		GridData gd= new GridData(GridData.HORIZONTAL_ALIGN_FILL);
@@ -941,9 +498,15 @@ public abstract class OptionsConfigurationBlock {
 
 		updateCheckBox(checkBox);
 
-		fCheckBoxes.add(checkBox);
+		if (addToCheckBoxesList) {
+			fCheckBoxes.add(checkBox);
+		}
 
 		return checkBox;
+	}
+
+	protected Button addCheckBox(Composite parent, String label, Key key, String[] values, int indent) {
+		return addCheckBox(parent, label, key, values, indent, true);
 	}
 
 	protected Button addCheckBoxWithLink(Composite parent, final String label, Key key, String[] values, int indent, int widthHint, final SelectionListener listener) {
@@ -965,7 +528,7 @@ public abstract class OptionsConfigurationBlock {
 		final Button checkBox= new Button(composite, SWT.CHECK);
 		checkBox.setFont(JFaceResources.getDialogFont());
 		gd= new GridData(GridData.FILL, GridData.CENTER, false, false);
-		int offset= Util.isMac() ? -4 : Util.isLinux() ? -2 : /* Windows et al. */ 3;
+		int offset= Util.isMac() ? -4 : Util.isLinux() ? 4 : /* Windows et al. */ 3;
 		gd.widthHint= checkBox.computeSize(SWT.DEFAULT, SWT.DEFAULT).x + offset;
 		checkBox.setLayoutData(gd);
 		checkBox.setData(data);
@@ -985,7 +548,7 @@ public abstract class OptionsConfigurationBlock {
 		link.setLayoutData(gd);
 		link.setData(key);
 		data.setLink(link);
-		
+
 		// toggle checkbox when user clicks unlinked text in link:
 		final boolean[] linkSelected= { false };
 		link.addSelectionListener(new SelectionAdapter() {
@@ -1012,16 +575,13 @@ public abstract class OptionsConfigurationBlock {
 				}
 			}
 		});
-		link.addTraverseListener(new TraverseListener() {
-			@Override
-			public void keyTraversed(TraverseEvent e) {
-				if (e.detail == SWT.TRAVERSE_MNEMONIC && e.doit == true) {
-					e.detail= SWT.TRAVERSE_NONE;
-					checkBox.setSelection(!checkBox.getSelection());
-					checkBox.setFocus();
-					linkSelected[0]= false;
-					controlChanged(checkBox);
-				}
+		link.addTraverseListener(e -> {
+			if (e.detail == SWT.TRAVERSE_MNEMONIC && e.doit == true) {
+				e.detail= SWT.TRAVERSE_NONE;
+				checkBox.setSelection(!checkBox.getSelection());
+				checkBox.setFocus();
+				linkSelected[0]= false;
+				controlChanged(checkBox);
 			}
 		});
 
@@ -1049,118 +609,10 @@ public abstract class OptionsConfigurationBlock {
 		comboBox.setLayoutData(new GridData(GridData.HORIZONTAL_ALIGN_FILL));
 
 		fLabels.put(comboBox, labelControl);
-		
-		addHighlight(parent, labelControl, comboBox);
+
+		labelControl.setData(DATA_PREF_HIGHLIGHT, PreferenceHighlight.addHighlight(labelControl, comboBox, true));
 
 		return comboBox;
-	}
-	
-	protected static final int HIGHLIGHT_FOCUS = SWT.COLOR_WIDGET_DARK_SHADOW;
-	protected static final int HIGHLIGHT_MOUSE = SWT.COLOR_WIDGET_NORMAL_SHADOW;
-	protected static final int HIGHLIGHT_NONE = SWT.NONE;
-
-	private void addHighlight(final Composite parent, final Label labelControl, final Combo comboBox) {
-		comboBox.addFocusListener(new FocusListener() {
-			@Override
-			public void focusLost(FocusEvent e) {
-				highlight(parent, labelControl, comboBox, HIGHLIGHT_NONE);
-			}
-			@Override
-			public void focusGained(FocusEvent e) {
-				highlight(parent, labelControl, comboBox, HIGHLIGHT_FOCUS);
-			}
-		});
-		
-		MouseTrackAdapter labelComboListener= new MouseTrackAdapter() {
-			@Override
-			public void mouseEnter(MouseEvent e) {
-				highlight(parent, labelControl, comboBox, comboBox.isEnabled() ? comboBox.isFocusControl() ? HIGHLIGHT_FOCUS : HIGHLIGHT_MOUSE : HIGHLIGHT_NONE);
-			}
-			@Override
-			public void mouseExit(MouseEvent e) {
-				if (! comboBox.isFocusControl())
-					highlight(parent, labelControl, comboBox, HIGHLIGHT_NONE);
-			}
-		};
-		comboBox.addMouseTrackListener(labelComboListener);
-		labelControl.addMouseTrackListener(labelComboListener);
-		
-		class MouseMoveTrackListener extends MouseTrackAdapter implements MouseMoveListener, MouseListener {
-			@Override
-			public void mouseExit(MouseEvent e) {
-				if (! comboBox.isFocusControl())
-					highlight(parent, labelControl, comboBox, HIGHLIGHT_NONE);
-			}
-			@Override
-			public void mouseMove(MouseEvent e) {
-				int color= comboBox.isEnabled() ? comboBox.isFocusControl() ? HIGHLIGHT_FOCUS : isAroundLabel(e) ? HIGHLIGHT_MOUSE : HIGHLIGHT_NONE : HIGHLIGHT_NONE;
-				highlight(parent, labelControl, comboBox, color);
-			}
-			@Override
-			public void mouseDown(MouseEvent e) {
-				if (isAroundLabel(e))
-					comboBox.setFocus();
-			}
-			@Override
-			public void mouseDoubleClick(MouseEvent e) {
-				// not used
-			}
-			@Override
-			public void mouseUp(MouseEvent e) {
-				// not used
-			}
-			private boolean isAroundLabel(MouseEvent e) {
-				int lx= labelControl.getLocation().x;
-				Rectangle c= comboBox.getBounds();
-				int x= e.x;
-				int y= e.y;
-				boolean isAroundLabel= lx - 5 < x && x < c.x && c.y - 2 < y && y < c.y + c.height + 2;
-				return isAroundLabel;
-			}
-		}
-		MouseMoveTrackListener parentListener= new MouseMoveTrackListener();
-		parent.addMouseMoveListener(parentListener);
-		parent.addMouseTrackListener(parentListener);
-		parent.addMouseListener(parentListener);
-		
-		MouseAdapter labelClickListener= new MouseAdapter() {
-			@Override
-			public void mouseDown(MouseEvent e) {
-				comboBox.setFocus();
-			}
-		};
-		labelControl.addMouseListener(labelClickListener);
-	}
-	
-	protected void highlight(final Composite parent, final Label labelControl, final Combo comboBox, final int color) {
-		Object data= labelControl.getData();
-		if (data == null) {
-			if (color != HIGHLIGHT_NONE) {
-				PaintListener painter= new HighlightPainter(parent, labelControl, comboBox, color);
-				parent.addPaintListener(painter);
-				labelControl.setData(painter);
-			} else {
-				return;
-			}
-		} else {
-			if (color == HIGHLIGHT_NONE) {
-				parent.removePaintListener((PaintListener) data);
-				labelControl.setData(null);
-			} else if (color != ((HighlightPainter) data).fColor){
-				((HighlightPainter) data).fColor= color;
-			} else {
-				return;
-			}
-		}
-		
-		parent.redraw();
-	}
-	
-	protected int getHighlight(Label labelControl) {
-		Object data= labelControl.getData();
-		if (data == null)
-			return HIGHLIGHT_NONE;
-		return ((HighlightPainter) data).fColor;
 	}
 
 	protected Combo addInversedComboBox(Composite parent, String label, Key key, String[] values, String[] valueLabels, int indent) {
@@ -1222,7 +674,7 @@ public abstract class OptionsConfigurationBlock {
 		fLabels.put(textBox, labelControl);
 
 		updateText(textBox);
-		
+
 		textBox.addModifyListener(getTextModifyListener());
 
 		GridData data= new GridData(GridData.HORIZONTAL_ALIGN_FILL);
@@ -1284,13 +736,9 @@ public abstract class OptionsConfigurationBlock {
 			return null;
 		}
 		try {
-			IClasspathEntry[] classpathEntries= javaProject.getRawClasspath();
-			for (int i= 0; i < classpathEntries.length; i++) {
-				IClasspathEntry entry= classpathEntries[i];
+			for (IClasspathEntry entry : javaProject.getRawClasspath()) {
 				if (entry.getEntryKind() == IClasspathEntry.CPE_SOURCE) {
-					IClasspathAttribute[] extraAttributes= entry.getExtraAttributes();
-					for (int j= 0; j < extraAttributes.length; j++) {
-						IClasspathAttribute attrib= extraAttributes[j];
+					for (IClasspathAttribute attrib : entry.getExtraAttributes()) {
 						if (IClasspathAttribute.IGNORE_OPTIONAL_PROBLEMS.equals(attrib.getName())) {
 							if ("true".equals(attrib.getValue())) { //$NON-NLS-1$
 								return entry;
@@ -1312,7 +760,7 @@ public abstract class OptionsConfigurationBlock {
 		while (!(parent instanceof ScrolledPageContent) && parent != null) {
 			parent= parent.getParent();
 		}
-		if (parent instanceof ScrolledPageContent) {
+		if (parent != null) {
 			return (ScrolledPageContent) parent;
 		}
 		return null;
@@ -1323,7 +771,7 @@ public abstract class OptionsConfigurationBlock {
 		while (!(parent instanceof ExpandableComposite) && parent != null) {
 			parent= parent.getParent();
 		}
-		if (parent instanceof ExpandableComposite) {
+		if (parent != null) {
 			return (ExpandableComposite) parent;
 		}
 		return null;
@@ -1399,12 +847,7 @@ public abstract class OptionsConfigurationBlock {
 
 	protected ModifyListener getTextModifyListener() {
 		if (fTextModifyListener == null) {
-			fTextModifyListener= new ModifyListener() {
-				@Override
-				public void modifyText(ModifyEvent e) {
-					textChanged((Text) e.widget);
-				}
-			};
+			fTextModifyListener= e -> textChanged((Text) e.widget);
 		}
 		return fTextModifyListener;
 	}
@@ -1432,7 +875,7 @@ public abstract class OptionsConfigurationBlock {
 
 	/**
 	 * Checks a setting.
-	 * 
+	 *
 	 * @param key a key
 	 * @param value an assumed value for the key
 	 * @return <code>true</code> iff the given key's value is equal to the given value
@@ -1443,7 +886,7 @@ public abstract class OptionsConfigurationBlock {
 
 	/**
 	 * Returns the value for the key.
-	 * 
+	 *
 	 * @param key the key
 	 * @return the stored value
 	 */
@@ -1456,17 +899,17 @@ public abstract class OptionsConfigurationBlock {
 
 
 	protected boolean getBooleanValue(Key key) {
-		return Boolean.valueOf(getValue(key)).booleanValue();
+		return Boolean.parseBoolean(getValue(key));
 	}
 
 	/**
 	 * Sets the option <code>key</code> to the value <code>value</code>.
 	 * Note that callers have to make sure the corresponding controls are updated afterwards.
-	 * 
+	 *
 	 * @param key the option key
 	 * @param value the new value
 	 * @return the old value
-	 * 
+	 *
 	 * @see #updateControls()
 	 * @see #updateCheckBox(Button)
 	 * @see #updateCombo(Combo)
@@ -1484,11 +927,11 @@ public abstract class OptionsConfigurationBlock {
 	/**
 	 * Sets the option <code>key</code> to the value <code>value</code>.
 	 * Note that callers have to make sure the corresponding controls are updated afterwards.
-	 * 
+	 *
 	 * @param key the option key
 	 * @param value the new value
 	 * @return the old value
-	 * 
+	 *
 	 * @see #updateControls()
 	 * @see #updateCheckBox(Button)
 	 * @see #updateCombo(Combo)
@@ -1512,7 +955,7 @@ public abstract class OptionsConfigurationBlock {
 	protected String getStoredValue(Key key) {
 		return key.getStoredValue(fLookupOrder, false, fManager);
 	}
-	
+
 	/**
 	 * Returns the value as actually stored in the preference store, without considering
 	 * the working copy store.
@@ -1526,13 +969,12 @@ public abstract class OptionsConfigurationBlock {
 
 	/**
 	 * Reverts the given options to the stored values.
-	 * 
+	 *
 	 * @param keys the options to revert
 	 * @since 3.5
 	 */
 	protected void revertValues(Key[] keys) {
-		for (int i= 0; i < keys.length; i++) {
-			Key curr= keys[i];
+		for (Key curr : keys) {
 			String origValue= curr.getStoredValue(fLookupOrder, false, null);
 			setValue(curr, origValue);
 		}
@@ -1540,7 +982,7 @@ public abstract class OptionsConfigurationBlock {
 
 	/**
 	 * Updates fields and validates settings.
-	 * 
+	 *
 	 * @param changedKey key that changed, or <code>null</code>, if all changed.
 	 * @param oldValue old value or <code>null</code>
 	 * @param newValue new value or <code>null</code>
@@ -1561,8 +1003,7 @@ public abstract class OptionsConfigurationBlock {
 	private boolean getChanges(IScopeContext currContext, List<Key> changedSettings) {
 		boolean completeSettings= fProject != null && fDisabledProjectSettings == null; // complete when project settings are enabled
 		boolean needsBuild= false;
-		for (int i= 0; i < fAllKeys.length; i++) {
-			Key key= fAllKeys[i];
+		for (Key key : fAllKeys) {
 			String oldVal= key.getStoredValue(currContext, null);
 			String val= key.getStoredValue(currContext, fManager);
 			if (val == null) {
@@ -1586,8 +1027,7 @@ public abstract class OptionsConfigurationBlock {
 		boolean hasProjectSpecificOption= fDisabledProjectSettings == null;
 		if (enable != hasProjectSpecificOption && fProject != null) {
 			if (enable) {
-				for (int i= 0; i < fAllKeys.length; i++) {
-					Key curr= fAllKeys[i];
+				for (Key curr : fAllKeys) {
 					String val= fDisabledProjectSettings.get(curr);
 					curr.setStoredValue(fLookupOrder[0], val, fManager);
 				}
@@ -1596,8 +1036,7 @@ public abstract class OptionsConfigurationBlock {
 				validateSettings(null, null, null);
 			} else {
 				fDisabledProjectSettings= new IdentityHashMap<>();
-				for (int i= 0; i < fAllKeys.length; i++) {
-					Key curr= fAllKeys[i];
+				for (Key curr : fAllKeys) {
 					String oldSetting= curr.getStoredValue(fLookupOrder, false, fManager);
 					fDisabledProjectSettings.put(curr, oldSetting);
 					curr.setStoredValue(fLookupOrder[0], null, fManager); // clear project settings
@@ -1635,19 +1074,32 @@ public abstract class OptionsConfigurationBlock {
 				fRebuildCount= count;
 			}
 		}
-
 		boolean doBuild= false;
 		if (needsBuild) {
+			boolean hasJdtCoreSettings= hasJdtCoreSettings(changedOptions);
+			boolean isAutoBuildOn= isAutoBuilding();
+			// Bug 549457: auto-build will build on the preference change for a project (not for workspace)
+			boolean willAutoBuild= isAutoBuildOn && hasJdtCoreSettings && fProject != null && !DISABLE_AUTO_BUILDING_ON_SETTINGS_CHANGE;
 			String[] strings= getFullBuildDialogStrings(fProject == null);
 			if (strings != null) {
 				if (ResourcesPlugin.getWorkspace().getRoot().getProjects().length == 0) {
 					doBuild= true; // don't bother the user
 				} else {
-					MessageDialog dialog= new MessageDialog(getShell(), strings[0], null, strings[1], MessageDialog.QUESTION, new String[] { IDialogConstants.YES_LABEL, IDialogConstants.NO_LABEL, IDialogConstants.CANCEL_LABEL }, 2);
-					int res= dialog.open();
-					if (res == 0) {
-						doBuild= true;
-					} else if (res != 1) {
+					String[] dialogButtonLabels= new String[] { IDialogConstants.YES_LABEL, IDialogConstants.NO_LABEL, IDialogConstants.CANCEL_LABEL };
+					if (willAutoBuild) {
+						// Bug 549457: auto-build will build on the preference change, so we don't have a "no, don't build" dialog option
+						dialogButtonLabels= new String[] { IDialogConstants.YES_LABEL, IDialogConstants.CANCEL_LABEL };
+					}
+					int yesResult= 0;
+					int cancelResult= dialogButtonLabels.length - 1;
+					MessageDialog dialog= new MessageDialog(getShell(), strings[0], null, strings[1], MessageDialog.QUESTION, dialogButtonLabels, 1);
+					int dialogDesult= dialog.open();
+					if (dialogDesult == yesResult) {
+						// Bug 549457: changes to JDT core settings will result in a full build during auto-building
+						if (!willAutoBuild) {
+							doBuild= true;
+						}
+					} else if (dialogDesult == cancelResult) {
 						return false; // cancel pressed
 					}
 				}
@@ -1677,10 +1129,25 @@ public abstract class OptionsConfigurationBlock {
 
 	protected abstract String[] getFullBuildDialogStrings(boolean workspaceSettings);
 
+	private boolean isAutoBuilding() {
+		IWorkspace workspace= ResourcesPlugin.getWorkspace();
+		IWorkspaceDescription workspaceDescription= workspace.getDescription();
+		boolean isAutoBuildOn= workspaceDescription.isAutoBuilding();
+		return isAutoBuildOn;
+	}
+
+	private boolean hasJdtCoreSettings(List<Key> options) {
+		for (Key option : options) {
+			String qualifier = option.getQualifier();
+			if (JavaCore.PLUGIN_ID.equals(qualifier)) {
+				return true;
+			}
+		}
+		return false;
+	}
 
 	public void performDefaults() {
-		for (int i= 0; i < fAllKeys.length; i++) {
-			Key curr= fAllKeys[i];
+		for (Key curr : fAllKeys) {
 			String defValue= curr.getStoredValue(fLookupOrder, true, fManager);
 			setValue(curr, defValue);
 		}
@@ -1688,6 +1155,10 @@ public abstract class OptionsConfigurationBlock {
 		settingsUpdated();
 		updateControls();
 		validateSettings(null, null, null);
+	}
+
+	protected final String getDefaultValue(Key key) {
+		return key.getStoredValue(fLookupOrder, true, fManager);
 	}
 
 	/**
@@ -1769,7 +1240,7 @@ public abstract class OptionsConfigurationBlock {
 	protected Link getCheckBoxLink(Key key) {
 		if (fCheckBoxes == null)
 			return null;
-		
+
 		for (int i= fCheckBoxes.size() - 1; i >= 0; i--) {
 			Button curr= fCheckBoxes.get(i);
 			ControlData data= (ControlData) curr.getData();
@@ -1779,7 +1250,7 @@ public abstract class OptionsConfigurationBlock {
 		}
 		return null;
 	}
-	
+
 	protected Combo getComboBox(Key key) {
 		for (int i= fComboBoxes.size() - 1; i >= 0; i--) {
 			Combo curr= fComboBoxes.get(i);
@@ -1812,7 +1283,7 @@ public abstract class OptionsConfigurationBlock {
 		}
 		return null;
 	}
-	
+
 	protected Control findControl(Key key) {
 		Combo comboBox= getComboBox(key);
 		if (comboBox != null) {
@@ -1838,11 +1309,8 @@ public abstract class OptionsConfigurationBlock {
 		Label label= fLabels.get(combo);
 		combo.setEnabled(enabled);
 		label.setEnabled(enabled);
-		if (!enabled) {
-			highlight(combo.getParent(), label, combo, HIGHLIGHT_NONE);
-		}
 	}
-	
+
 	protected void setTextFieldEnabled(Key key, boolean enabled) {
 		Text text= getTextControl(key);
 		Label label= fLabels.get(text);

@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2025 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,13 +14,16 @@
  *******************************************************************************/
 package org.eclipse.jdt.text.tests;
 
-import org.eclipse.jdt.text.tests.contentassist.ContentAssistTestSuite;
-import org.eclipse.jdt.text.tests.spelling.SpellingTestSuite;
-import org.eclipse.jdt.text.tests.templates.TemplatesTestSuite;
+import org.junit.platform.suite.api.SelectClasses;
+import org.junit.platform.suite.api.Suite;
 
-import junit.framework.JUnit4TestAdapter;
-import junit.framework.Test;
-import junit.framework.TestSuite;
+import org.eclipse.jdt.text.tests.codemining.CodeMiningTriggerTest;
+import org.eclipse.jdt.text.tests.codemining.ParameterNamesCodeMiningTest;
+import org.eclipse.jdt.text.tests.contentassist.ContentAssistTestSuite;
+import org.eclipse.jdt.text.tests.folding.FoldingTestSuite;
+import org.eclipse.jdt.text.tests.semantictokens.SemanticTokensProviderTest;
+import org.eclipse.jdt.text.tests.spelling.SpellCheckEngineTestCase;
+import org.eclipse.jdt.text.tests.templates.TemplatesTestSuite;
 
 
 /**
@@ -25,51 +31,47 @@ import junit.framework.TestSuite;
  *
  * @since 3.0
  */
+@Suite
+@SelectClasses({
+	PluginsNotLoadedTest.class,
+	CompilationUnitDocumentProviderTest.class,
+	JavaHeuristicScannerTest.class,
+	JavaAutoIndentStrategyTest.class,
+	JavaBreakIteratorTest.class,
+	JavaParameterListValidatorTest.class,
+	JavaDoc2HTMLTextReaderTester.class,
+	JavaPairMatcherTest.class,
+	JavaPartitionerExtensionTest.class,
+	JavaColoringTest.class,
+	SmartSemicolonAutoEditStrategyTest.class,
+	JavaPartitionerTest.class,
+	PropertiesFilePartitionerTest.class,
+	PropertiesFileAutoEditStrategyTest.class,
+//	PartitionTokenScannerTest.class,
+	MarkOccurrenceTest.class,
+	MarkOccurrenceTest1d7.class,
+	MarkOccurrenceTest1d8.class,
+	BracketInserterTest.class,
+	SpellCheckEngineTestCase.class,
+	SemanticHighlightingTest.class,
+	SemanticTokensProviderTest.class,
+	AutoboxingSemanticHighlightingTest.class,
+	Java24SemanticHighlightingTest.class,
+	NewForLoopJavaContextTest.class,
+	IteratorForLoopJavaContextTest.class,
+	ArrayWithTempVarForLoopJavaContextTest.class,
+	JavaDoubleClickSelectorTest.class,
+	JavaStringDoubleClickStrategyTest.class,
+	BreakContinueTargetFinderTest.class,
+	EnumConstructorTargetFinderTest.class,
+	ContentAssistTestSuite.class,
+	IndentActionTest.class,
+	IndentActionTest15.class,
+	TemplatesTestSuite.class,
+	JavaElementPrefixPatternMatcherTest.class,
+	CodeMiningTriggerTest.class,
+	ParameterNamesCodeMiningTest.class,
+	FoldingTestSuite.class,
+})
 public class JdtTextTestSuite {
-
-	public static Test suite() {
-		TestSuite suite = new TestSuite(JdtTextTestSuite.class.getName());
-		//$JUnit-BEGIN$
-		suite.addTestSuite(CompilationUnitDocumentProviderTest.class);
-		suite.addTest(JavaHeuristicScannerTest.suite());
-		suite.addTest(JavaAutoIndentStrategyTest.suite());
-		suite.addTestSuite(JavaBreakIteratorTest.class);
-		suite.addTest(JavaParameterListValidatorTest.suite());
-		suite.addTest(JavaDoc2HTMLTextReaderTester.suite());
-		suite.addTest(new JUnit4TestAdapter(JavaPairMatcherTest.class));
-		suite.addTest(JavaPartitionerExtensionTest.suite());
-		suite.addTest(JavaColoringTest.suite());
-		suite.addTest(SmartSemicolonAutoEditStrategyTest.suite());
-		suite.addTest(JavaPartitionerTest.suite());
-		suite.addTest(PropertiesFilePartitionerTest.suite());
-		suite.addTest(PropertiesFileAutoEditStrategyTest.suite());
-//		suite.addTest(PartitionTokenScannerTest.suite());
-		suite.addTest(MarkOccurrenceTest.suite());
-		suite.addTest(MarkOccurrenceTest17.suite());
-		suite.addTest(MarkOccurrenceTest18.suite());
-		suite.addTest(PluginsNotLoadedTest.suite());
-		PluginsNotLoadedTest.addLoadedPlugIns(
-				new String[] {
-						"org.eclipse.core.filebuffers.tests",
-						"org.eclipse.core.variables",
-						"org.eclipse.team.cvs.core",
-						"org.eclipse.test.performance"
-				});
-		suite.addTest(BracketInserterTest.suite());
-		suite.addTest(SpellingTestSuite.suite());
-		suite.addTest(SemanticHighlightingTest.suite());
-		suite.addTest(AutoboxingSemanticHighlightingTest.suite());
-		suite.addTest(NewForLoopJavaContextTest.suite());
-		suite.addTest(IteratorForLoopJavaContextTest.suite());
-		suite.addTest(ArrayWithTempVarForLoopJavaContextTest.suite());
-		suite.addTest(JavaDoubleClickSelectorTest.suite());
-		suite.addTest(BreakContinueTargetFinderTest.suite());
-		suite.addTest(ContentAssistTestSuite.suite());
-		suite.addTest(IndentActionTest.suite());
-		suite.addTest(TemplatesTestSuite.suite());
-		suite.addTest(JavaElementPrefixPatternMatcherTest.suite());
-		//$JUnit-END$
-
-		return suite;
-	}
 }

@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2021 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -29,13 +32,16 @@ import org.eclipse.jdt.core.refactoring.IJavaElementMapper;
  * </p>
  *
  * @see org.eclipse.jdt.core.refactoring.participants.IRefactoringProcessorIds
- * 
+ *
  * @since 3.0
  *
  * @noimplement This interface is not intended to be implemented by clients.
  * @noextend This interface is not intended to be extended by clients.
+ * @deprecated Please use IRefactoringProcessorIdsCore. Do not update this file.
  */
+@Deprecated
 public interface IRefactoringProcessorIds {
+	// All constants have been moved to the IRefactoringProcessorIdsCore interface
 
 	/**
 	 * Processor ID of the rename Java project processor
@@ -47,7 +53,7 @@ public interface IRefactoringProcessorIds {
 	 *   <li>participants registered for renaming <code>IProject</code>.</li>
 	 * </ul>
 	 */
-	public static String RENAME_JAVA_PROJECT_PROCESSOR= "org.eclipse.jdt.ui.renameJavaProjectProcessor"; //$NON-NLS-1$
+	String RENAME_JAVA_PROJECT_PROCESSOR= IRefactoringProcessorIdsCore.RENAME_JAVA_PROJECT_PROCESSOR;
 
 	/**
 	 * Processor ID of the rename source folder
@@ -59,7 +65,7 @@ public interface IRefactoringProcessorIds {
 	 *   <li>participants registered for renaming <code>IFolder</code>.</li>
 	 * </ul>
 	 */
-	public static String RENAME_SOURCE_FOLDER_PROCESSOR= "org.eclipse.jdt.ui.renameSourceFolderProcessor"; //$NON-NLS-1$
+	String RENAME_SOURCE_FOLDER_PROCESSOR= IRefactoringProcessorIdsCore.RENAME_SOURCE_FOLDER_PROCESSOR;
 
 	/**
 	 * Processor ID of the rename package fragment processor
@@ -85,7 +91,7 @@ public interface IRefactoringProcessorIds {
 	 * {@link IJavaElementMapper} and {@link IResourceMapper}, which can be
 	 * retrieved from the processor using the getAdapter() method.</p>
 	 */
-	public static String RENAME_PACKAGE_FRAGMENT_PROCESSOR= "org.eclipse.jdt.ui.renamePackageProcessor"; //$NON-NLS-1$
+	String RENAME_PACKAGE_FRAGMENT_PROCESSOR= IRefactoringProcessorIdsCore.RENAME_PACKAGE_FRAGMENT_PROCESSOR;
 
 	/**
 	 * Processor ID of the rename compilation unit processor
@@ -99,7 +105,7 @@ public interface IRefactoringProcessorIds {
 	 *       compilation unit contains a top level type.</li>
 	 * </ul>
 	 */
-	public static String RENAME_COMPILATION_UNIT_PROCESSOR= "org.eclipse.jdt.ui.renameCompilationUnitProcessor"; //$NON-NLS-1$
+	String RENAME_COMPILATION_UNIT_PROCESSOR= IRefactoringProcessorIdsCore.RENAME_COMPILATION_UNIT_PROCESSOR;
 
 	/**
 	 * Processor ID of the rename type processor
@@ -116,18 +122,17 @@ public interface IRefactoringProcessorIds {
 	 *
 	 * <p>Since 3.2:</p>
 	 *
-	 * <p>Participants that declare <pre> &lt;param name="handlesSimilarDeclarations" value="false"/&gt; </pre>
+	 * Participants that declare <pre> &lt;param name="handlesSimilarDeclarations" value="false"/&gt; </pre>
 	 * in their extension contribution will not be loaded if the user selects the
-	 * "update similar declarations" feature.</p>
+	 * "update similar declarations" feature.
 	 *
 	 * <p>Rename type participants can retrieve information about similar declarations by casting the
 	 * RenameArguments to RenameTypeArguments. The new signatures of similar declarations
 	 * (and of other Java elements or resources) are available
 	 * through the interfaces {@link IJavaElementMapper} and {@link IResourceMapper}, which can be retrieved from the
 	 * processor using the getAdapter() method.</p>
-	 *
 	 */
-	public static String RENAME_TYPE_PROCESSOR= "org.eclipse.jdt.ui.renameTypeProcessor"; //$NON-NLS-1$
+	String RENAME_TYPE_PROCESSOR= IRefactoringProcessorIdsCore.RENAME_TYPE_PROCESSOR;
 
 	/**
 	 * Processor ID of the rename method processor
@@ -141,7 +146,7 @@ public interface IRefactoringProcessorIds {
 	 *       For those derived methods participants will be loaded as well.</li>
 	 * </ul>
 	 */
-	public static String RENAME_METHOD_PROCESSOR= "org.eclipse.jdt.ui.renameMethodProcessor"; //$NON-NLS-1$
+	String RENAME_METHOD_PROCESSOR= IRefactoringProcessorIdsCore.RENAME_METHOD_PROCESSOR;
 
 	/**
 	 * Processor ID of the rename field processor
@@ -154,7 +159,19 @@ public interface IRefactoringProcessorIds {
 	 *       corresponding setter and getter methods are renamed as well.</li>
 	 * </ul>
 	 */
-	public static String RENAME_FIELD_PROCESSOR= "org.eclipse.jdt.ui.renameFieldProcessor"; //$NON-NLS-1$
+	String RENAME_FIELD_PROCESSOR= IRefactoringProcessorIdsCore.RENAME_FIELD_PROCESSOR;
+
+	/**
+	 * Processor ID of the rename module processor
+	 * (value <code>"org.eclipse.jdt.ui.renameModuleProcessor"</code>).
+	 *
+	 * The rename module processor loads the following participants:
+	 * <ul>
+	 *   <li>participants registered for renaming <code>IModuleDescription</code>.</li>
+	 * </ul>
+	 * @since 3.24
+	 */
+	String RENAME_MODULE_PROCESSOR= IRefactoringProcessorIdsCore.RENAME_MODULE_PROCESSOR;
 
 	/**
 	 * Processor ID of the rename enum constant processor
@@ -166,7 +183,7 @@ public interface IRefactoringProcessorIds {
 	 * </ul>
 	 * @since 3.1
 	 */
-	public static String RENAME_ENUM_CONSTANT_PROCESSOR= "org.eclipse.jdt.ui.renameEnumConstProcessor"; //$NON-NLS-1$
+	String RENAME_ENUM_CONSTANT_PROCESSOR= IRefactoringProcessorIdsCore.RENAME_ENUM_CONSTANT_PROCESSOR;
 
 	/**
 	 * Processor ID of the rename resource processor
@@ -177,7 +194,7 @@ public interface IRefactoringProcessorIds {
 	 *   <li>participants registered for renaming <code>IResource</code>.</li>
 	 * </ul>
 	 */
-	public static String RENAME_RESOURCE_PROCESSOR= "org.eclipse.jdt.ui.renameResourceProcessor"; //$NON-NLS-1$
+	String RENAME_RESOURCE_PROCESSOR= IRefactoringProcessorIdsCore.RENAME_RESOURCE_PROCESSOR;
 
 	/**
 	 * Processor ID of the move resource processor
@@ -200,7 +217,7 @@ public interface IRefactoringProcessorIds {
 	 *   <li><code>IResource</code>: participants registered for moving resources.</li>
 	 * </ul>
 	 */
-	public static String MOVE_PROCESSOR= "org.eclipse.jdt.ui.MoveProcessor"; //$NON-NLS-1$
+	String MOVE_PROCESSOR= IRefactoringProcessorIdsCore.MOVE_PROCESSOR;
 
 	/**
 	 * Processor ID of the move static member processor
@@ -210,7 +227,7 @@ public interface IRefactoringProcessorIds {
 	 * static Java element that gets moved. No support is available to participate
 	 * in non static member moves.
 	 */
-	public static String MOVE_STATIC_MEMBERS_PROCESSOR= "org.eclipse.jdt.ui.MoveStaticMemberProcessor"; //$NON-NLS-1$
+	String MOVE_STATIC_MEMBERS_PROCESSOR= IRefactoringProcessorIdsCore.MOVE_STATIC_MEMBERS_PROCESSOR;
 
 	/**
 	 * Processor ID of the delete resource processor
@@ -220,7 +237,7 @@ public interface IRefactoringProcessorIds {
 	 * element that gets deleted:
 	 * <ul>
 	 *   <li><code>IJavaProject</code>: participants registered for deleting <code>IJavaProject
-	 *       </code> and <code>IProject</code></li>.
+	 *       </code> and <code>IProject</code>.</li>
 	 *   <li><code>IPackageFragmentRoot</code>: participants registered for deleting
 	 *       <code>IPackageFragmentRoot</code> and <code>IFolder</code>.
 	 *   <li><code>IPackageFragment</code>: participants registered for deleting
@@ -237,7 +254,7 @@ public interface IRefactoringProcessorIds {
 	 *   <li><code>IResource</code>: participants registered for deleting resources.</li>
 	 * </ul>
 	 */
-	public static String DELETE_PROCESSOR= "org.eclipse.jdt.ui.DeleteProcessor"; //$NON-NLS-1$
+	String DELETE_PROCESSOR= IRefactoringProcessorIdsCore.DELETE_PROCESSOR;
 
 	/**
 	 * Processor ID of the copy processor (value <code>"org.eclipse.jdt.ui.CopyProcessor"</code>).
@@ -267,5 +284,5 @@ public interface IRefactoringProcessorIds {
 	 * @see org.eclipse.core.resources.mapping.ResourceMapping
 	 * @since 3.3
 	 */
-	public static String COPY_PROCESSOR= "org.eclipse.jdt.ui.CopyProcessor"; //$NON-NLS-1$
+	String COPY_PROCESSOR= IRefactoringProcessorIdsCore.COPY_PROCESSOR;
 }

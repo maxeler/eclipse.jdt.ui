@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -58,8 +61,8 @@ public class LRUWorkingSetsList {
 		Iterator<IWorkingSet[]> iter= new ArrayList<>(fLRUList).iterator();
 		while (iter.hasNext()) {
 			IWorkingSet[] workingSets= iter.next();
-			for (int i= 0; i < workingSets.length; i++) {
-				if (PlatformUI.getWorkbench().getWorkingSetManager().getWorkingSet(workingSets[i].getName()) == null) {
+			for (IWorkingSet workingSet : workingSets) {
+				if (PlatformUI.getWorkbench().getWorkingSetManager().getWorkingSet(workingSet.getName()) == null) {
 					fLRUList.remove(workingSets);
 					break;
 				}

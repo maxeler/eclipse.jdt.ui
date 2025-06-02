@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2005, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,15 +14,12 @@
 package org.eclipse.jdt.internal.ui.dialogs;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 
-import com.ibm.icu.text.BreakIterator;
+import java.text.BreakIterator;
 
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.StyledText;
-import org.eclipse.swt.events.DisposeEvent;
-import org.eclipse.swt.events.DisposeListener;
 import org.eclipse.swt.events.FocusEvent;
 import org.eclipse.swt.events.FocusListener;
 import org.eclipse.swt.events.KeyAdapter;
@@ -93,10 +93,9 @@ public class TextFieldNavigationHandler {
 			Point selection= getSelection();
 			if (selection.equals(fLastSelection)) {
 				// leave caret position
-			} else if (selection.x == selection.y) { //empty range
+			} else if (selection.x == selection.y //empty range
+					|| fLastSelection.y == selection.y) { //same end -> assume caret at start
 				fCaretPosition= selection.x;
-			} else if (fLastSelection.y == selection.y) {
-				fCaretPosition= selection.x; //same end -> assume caret at start
 			} else {
 				fCaretPosition= selection.y;
 			}
@@ -292,12 +291,7 @@ public class TextFieldNavigationHandler {
 			control.addFocusListener(this);
 			if (control.isFocusControl())
 				activate();
-			control.addDisposeListener(new DisposeListener() {
-				@Override
-				public void widgetDisposed(DisposeEvent e) {
-					deactivate();
-				}
-			});
+			control.addDisposeListener(e -> deactivate());
 		}
 
 		@Override
@@ -362,11 +356,9 @@ public class TextFieldNavigationHandler {
 						int accelerator = SWTKeySupport.convertEventToUnmodifiedAccelerator(e);
 						KeySequence keySequence = KeySequence.getInstance(SWTKeySupport.convertAcceleratorToKeyStroke(accelerator));
 						getSubmissions();
-						for (Iterator<Submission> iter= getSubmissions().iterator(); iter.hasNext();) {
-							Submission submission= iter.next();
-							TriggerSequence[] triggerSequences= submission.getTriggerSequences();
-							for (int i= 0; i < triggerSequences.length; i++) {
-								if (triggerSequences[i].equals(keySequence)) { // XXX does not work for multi-stroke bindings
+						for (Submission submission : getSubmissions()) {
+							for (TriggerSequence triggerSequence : submission.getTriggerSequences()) {
+								if (triggerSequence.equals(keySequence)) { // XXX does not work for multi-stroke bindings
 									e.doit= false;
 									submission.execute();
 									return;
@@ -392,8 +384,7 @@ public class TextFieldNavigationHandler {
 						final Scheme[] definedSchemes= bindingService.getDefinedSchemes();
 						if (definedSchemes != null) {
 							try {
-								for (int i = 0; i < definedSchemes.length; i++) {
-									Scheme scheme= definedSchemes[i];
+								for (Scheme scheme : definedSchemes) {
 									Scheme localSchemeCopy= localBindingManager.getScheme(scheme.getId());
 									localSchemeCopy.define(scheme.getName(), scheme.getDescription(), scheme.getParentId());
 								}
@@ -539,6 +530,9 @@ public class TextFieldNavigationHandler {
 		}
 
 		public abstract void execute();
+	}
+
+	private TextFieldNavigationHandler() {
 	}
 
 }

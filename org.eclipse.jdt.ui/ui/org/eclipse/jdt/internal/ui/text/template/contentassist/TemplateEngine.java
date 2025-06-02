@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2019 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -14,7 +17,6 @@ package org.eclipse.jdt.internal.ui.text.template.contentassist;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.regex.Matcher;
@@ -36,10 +38,12 @@ import org.eclipse.jface.text.templates.Template;
 import org.eclipse.jface.text.templates.TemplateContextType;
 
 import org.eclipse.jdt.core.ICompilationUnit;
+import org.eclipse.jdt.core.IJavaProject;
 
 import org.eclipse.jdt.internal.corext.template.java.CompilationUnitContext;
 import org.eclipse.jdt.internal.corext.template.java.CompilationUnitContextType;
 import org.eclipse.jdt.internal.corext.template.java.SWTContextType;
+import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.JavaPluginImages;
@@ -50,6 +54,11 @@ public class TemplateEngine {
 	private static final Pattern $_LINE_SELECTION_PATTERN= Pattern.compile("\\$\\{(.*:)?" + GlobalTemplateVariables.LineSelection.NAME + "(\\(.*\\))?\\}"); //$NON-NLS-1$ //$NON-NLS-2$
 
 	private static final Pattern $_WORD_SELECTION_PATTERN= Pattern.compile("\\$\\{(.*:)?" + GlobalTemplateVariables.WordSelection.NAME + "(\\(.*\\))?\\}"); //$NON-NLS-1$ //$NON-NLS-2$
+
+	private static String Switch_Name = "switch"; //$NON-NLS-1$
+	private static String Switch_Default = "switch case statement"; //$NON-NLS-1$
+
+	private static String NEW_RECORD_TEMPLATE_NAME= "new_record"; //$NON-NLS-1$
 
 	/** The context type. */
 	private TemplateContextType fContextType;
@@ -76,8 +85,7 @@ public class TemplateEngine {
 	 */
 	public void reset() {
 		fProposals.clear();
-		for (Iterator<Entry<IDocument, Position>> it= fPositions.entrySet().iterator(); it.hasNext();) {
-			Entry<IDocument, Position> entry= it.next();
+		for (Entry<IDocument, Position> entry : fPositions.entrySet()) {
 			IDocument doc= entry.getKey();
 			Position position= entry.getValue();
 			doc.removePosition(position);
@@ -100,56 +108,73 @@ public class TemplateEngine {
 	 * @param viewer the text viewer
 	 * @param completionPosition the context position in the document of the text viewer
 	 * @param compilationUnit the compilation unit (may be <code>null</code>)
+	 *
+	 * @deprecated Use {@link #complete(ITextViewer, Point, int, ICompilationUnit)} instead.
 	 */
+	@Deprecated
 	public void complete(ITextViewer viewer, int completionPosition, ICompilationUnit compilationUnit) {
+		if (!(fContextType instanceof CompilationUnitContextType)) {
+			return;
+		}
+		complete(viewer, viewer.getSelectedRange(), completionPosition, compilationUnit);
+	}
+
+	/**
+	 * Inspects the context of the compilation unit around <code>completionPosition</code>
+	 * and feeds the collector with proposals.
+	 * @param viewer the text viewer
+	 * @param selectedRange the selected range
+	 * @param completionPosition the context position in the document of the text viewer
+	 * @param compilationUnit the compilation unit (may be <code>null</code>)
+	 */
+	public void complete(ITextViewer viewer, Point selectedRange, int completionPosition, ICompilationUnit compilationUnit) {
 	    IDocument document= viewer.getDocument();
 
-		if (!(fContextType instanceof CompilationUnitContextType))
+		if (!(fContextType instanceof CompilationUnitContextType)) {
 			return;
+		}
 
-		Point selection= viewer.getSelectedRange();
-		Position position= new Position(completionPosition, selection.y);
+		Position position= new Position(completionPosition, selectedRange.y);
 
 		// remember selected text
 		String selectedText= null;
-		if (selection.y != 0) {
+		if (selectedRange.y != 0) {
 			try {
-				selectedText= document.get(selection.x, selection.y);
+				selectedText= document.get(selectedRange.x, selectedRange.y);
 				document.addPosition(position);
 				fPositions.put(document, position);
 			} catch (BadLocationException e) {}
 		}
 
-		CompilationUnitContext context= ((CompilationUnitContextType) fContextType).createContext(document, position, compilationUnit);
+		CompilationUnitContext context= (CompilationUnitContext) ((CompilationUnitContextType) fContextType).createContext(document, position, compilationUnit);
 		context.setVariable("selection", selectedText); //$NON-NLS-1$
 		int start= context.getStart();
 		int end= context.getEnd();
 		IRegion region= new Region(start, end - start);
 
 		Template[] templates= JavaPlugin.getDefault().getTemplateStore().getTemplates();
-
-		if (selection.y == 0) {
-			for (int i= 0; i != templates.length; i++) {
-				Template template= templates[i];
-				if (context.canEvaluate(template)) {
+		boolean needsCheck= !isJava12OrHigherProject(compilationUnit);
+		if (selectedRange.y == 0) {
+			for (Template template : templates) {
+				if (canEvaluate(context, template, needsCheck)) {
 					fProposals.add(new TemplateProposal(template, context, region, getImage()));
 				}
 			}
 		} else {
 
-			if (context.getKey().length() == 0)
+			if (context.getKey().length() == 0) {
 				context.setForceEvaluation(true);
+			}
 
-			boolean multipleLinesSelected= areMultipleLinesSelected(viewer);
+			boolean multipleLinesSelected= areMultipleLinesSelected(document, selectedRange);
 
-			for (int i= 0; i != templates.length; i++) {
-				Template template= templates[i];
-				if (context.canEvaluate(template))
+			for (Template template : templates) {
+				if (canEvaluate(context, template, needsCheck))
 				{
 					Matcher wordSelectionMatcher= $_WORD_SELECTION_PATTERN.matcher(template.getPattern());
 					Matcher lineSelectionMatcher= $_LINE_SELECTION_PATTERN.matcher(template.getPattern());
 					if ((!multipleLinesSelected && wordSelectionMatcher.find()) || (multipleLinesSelected && lineSelectionMatcher.find())) {
-						fProposals.add(new TemplateProposal(templates[i], context, region, getImage()));
+						fProposals.add(new TemplateProposal(template, context, region, getImage()));
 					}
 				}
 			}
@@ -165,10 +190,42 @@ public class TemplateEngine {
 	}
 
 	protected Image getImage() {
-		if (fContextType instanceof SWTContextType)
+		if (fContextType instanceof SWTContextType) {
 			return JavaPluginImages.get(JavaPluginImages.IMG_OBJS_SWT_TEMPLATE);
-		else
+		} else {
 			return JavaPluginImages.get(JavaPluginImages.IMG_OBJS_TEMPLATE);
+		}
+	}
+
+	private boolean isJava12OrHigherProject(ICompilationUnit compUnit) {
+		if (compUnit != null) {
+			IJavaProject javaProject= compUnit.getJavaProject();
+			return JavaModelUtil.is12OrHigher(javaProject);
+		}
+		return false;
+	}
+
+	private boolean isTemplateAllowed(Template template, CompilationUnitContext context) {
+		if (Switch_Name.equals(template.getName())) {
+			if (Switch_Default.equals(template.getDescription())) {
+				return true;
+			}
+			return false;
+		}
+		if (NEW_RECORD_TEMPLATE_NAME.equals(template.getName()) && JavaModelUtil.is16OrHigher(context.getJavaProject())) {
+			return true;
+		}
+		return true;
+	}
+
+	private boolean canEvaluate(CompilationUnitContext context, Template template, boolean needsCheck) {
+		if (!needsCheck) {
+			return context.canEvaluate(template);
+		}
+		if (isTemplateAllowed(template, context)) {
+			return context.canEvaluate(template);
+		}
+		return false;
 	}
 
 	/**
@@ -176,25 +233,24 @@ public class TemplateEngine {
 	 * Being completely selected means that all characters except the new line characters are
 	 * selected.
 	 *
-	 * @param viewer the text viewer
+	 * @param document the document
+	 * @param selectedRange the range
 	 * @return <code>true</code> if one or multiple lines are selected
-	 * @since 2.1
 	 */
-	private boolean areMultipleLinesSelected(ITextViewer viewer) {
-		if (viewer == null)
+	private boolean areMultipleLinesSelected(IDocument document, Point selectedRange) {
+		if (document == null || selectedRange == null) {
 			return false;
+		}
 
-		Point s= viewer.getSelectedRange();
-		if (s.y == 0)
+		if (selectedRange.y == 0) {
 			return false;
+		}
 
 		try {
-
-			IDocument document= viewer.getDocument();
-			int startLine= document.getLineOfOffset(s.x);
-			int endLine= document.getLineOfOffset(s.x + s.y);
+			int startLine= document.getLineOfOffset(selectedRange.x);
+			int endLine= document.getLineOfOffset(selectedRange.x + selectedRange.y);
 			IRegion line= document.getLineInformation(startLine);
-			return startLine != endLine || (s.x == line.getOffset() && s.y == line.getLength());
+			return startLine != endLine || (selectedRange.x == line.getOffset() && selectedRange.y == line.getLength());
 
 		} catch (BadLocationException x) {
 			return false;

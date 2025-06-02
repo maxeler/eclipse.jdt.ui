@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2023 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -27,6 +30,7 @@ import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Group;
 import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Shell;
+import org.eclipse.swt.widgets.Text;
 import org.eclipse.swt.widgets.TreeItem;
 
 import org.eclipse.jface.dialogs.IDialogConstants;
@@ -79,7 +83,7 @@ public class SourceActionDialog extends CheckedTreeSelectionDialog {
 	 * <li>{@link #INSERT_LAST_INDEX}</li>
 	 * <li>{@link #INSERT_POSITION_FROM_EDITOR}</li>
 	 * </ul>
-	 * 
+	 *
 	 * <strong>Note:</strong> Since 3.4.2 the key is "InsertPosition.v2" instead of "InsertPosition"
 	 * in order to reset to the new defaults.
 	 */
@@ -127,9 +131,14 @@ public class SourceActionDialog extends CheckedTreeSelectionDialog {
 	private boolean fHasUserChangedPositionIndex;
 	private List<Integer> fAllowedVisibilities;
 
+	public SourceActionDialog(Shell parent, ILabelProvider labelProvider, ITreeContentProvider contentProvider, CompilationUnitEditor editor,
+			IType type, boolean isConstructor) throws JavaModelException {
+		this(parent, labelProvider, contentProvider, editor, type, isConstructor, false);
+	}
 
-	public SourceActionDialog(Shell parent, ILabelProvider labelProvider, ITreeContentProvider contentProvider, CompilationUnitEditor editor, IType type, boolean isConstructor) throws JavaModelException {
-		super(parent, labelProvider, contentProvider);
+	public SourceActionDialog(Shell parent, ILabelProvider labelProvider, ITreeContentProvider contentProvider, CompilationUnitEditor editor,
+			IType type, boolean isConstructor, boolean allowEmptyTree) throws JavaModelException {
+		super(parent, labelProvider, contentProvider, allowEmptyTree);
 		fEditor= editor;
 		fContentProvider= contentProvider;
 		fType= type;
@@ -163,8 +172,7 @@ public class SourceActionDialog extends CheckedTreeSelectionDialog {
 		fLabels.add(ActionMessages.SourceActionDialog_first);
 		fLabels.add(ActionMessages.SourceActionDialog_last);
 
-		for (int i = 0; i < members.length; i++) {
-			IJavaElement curr= members[i];
+		for (IJavaElement curr : members) {
 			String methodLabel= JavaElementLabels.getElementLabel(curr, JavaElementLabels.M_PARAMETER_TYPES);
 			fLabels.add(Messages.format(ActionMessages.SourceActionDialog_after, methodLabel));
 			fInsertPositions.add(findSibling(curr, members));
@@ -233,7 +241,7 @@ public class SourceActionDialog extends CheckedTreeSelectionDialog {
 
 	@Override
 	public boolean close() {
-		if (fAllowedVisibilities != null && fAllowedVisibilities.size() > 0 && fAllowedVisibilities.contains(new Integer(fVisibilityModifier)))
+		if (fAllowedVisibilities != null && fAllowedVisibilities.size() > 0 && fAllowedVisibilities.contains(Integer.valueOf(fVisibilityModifier)))
 			fSettings.put(SETTINGS_VISIBILITY_MODIFIER, StringConverter.asString(fVisibilityModifier));
 		fSettings.put(SETTINGS_FINAL_MODIFIER, StringConverter.asString(fFinal));
 		fSettings.put(SETTINGS_SYNCHRONIZED_MODIFIER, StringConverter.asString(fSynchronized));
@@ -379,7 +387,13 @@ public class SourceActionDialog extends CheckedTreeSelectionDialog {
 		innerLayout.marginWidth= 0;
 		inner.setLayout(innerLayout);
 		inner.setFont(parent.getFont());
-
+		Text filterText = createFilterComposite(inner);
+		if(filterText != null) {
+			gd = new GridData();
+			gd.widthHint = convertWidthInCharsToPixels(fWidth);
+			gd.horizontalSpan = 2 ;
+			filterText.setLayoutData(gd);
+		}
 		CheckboxTreeViewer treeViewer= createTreeViewer(inner);
 		gd= new GridData(GridData.FILL_BOTH);
 		gd.widthHint = convertWidthInCharsToPixels(fWidth);
@@ -406,9 +420,17 @@ public class SourceActionDialog extends CheckedTreeSelectionDialog {
 		gd= new GridData(GridData.FILL_BOTH);
 		composite.setLayoutData(gd);
 
+		if(filterText != null) {
+			addMethodSearchFilter(filterText, treeViewer);
+			filterText.forceFocus();
+		}
 		applyDialogFont(composite);
 
 		return composite;
+	}
+
+	protected Text createFilterComposite(@SuppressWarnings("unused") Composite inner) {
+		return null; // No filter as default
 	}
 
 	/**
@@ -492,8 +514,8 @@ public class SourceActionDialog extends CheckedTreeSelectionDialog {
 
 	private List<Integer> convertToIntegerList(int[] array) {
 		List<Integer> result= new ArrayList<>(array.length);
-		for (int i= 0; i < array.length; i++) {
-			result.add(new Integer(array[i]));
+		for (int element : array) {
+			result.add(element);
 		}
 		return result;
 	}
@@ -508,9 +530,9 @@ public class SourceActionDialog extends CheckedTreeSelectionDialog {
 		if (items.length > 0) {
 			Object revealedElement= items[0];
 
-			for (int i= 0; i < items.length; i++) {
-				if (items[i].getChecked()) {
-					revealedElement= items[i].getData();
+			for (TreeItem item : items) {
+				if (item.getChecked()) {
+					revealedElement= item.getData();
 					break;
 				}
 			}
@@ -540,11 +562,11 @@ public class SourceActionDialog extends CheckedTreeSelectionDialog {
 			ActionMessages.SourceActionDialog_modifier_private,
 		};
 		Integer[] data= new Integer[] {
-					new Integer(Modifier.PUBLIC),
-					new Integer(Modifier.PROTECTED),
-					new Integer(Modifier.NONE),
-					new Integer(Modifier.PRIVATE)};
-		Integer initialVisibility= new Integer(correctVisibility);
+					Modifier.PUBLIC,
+					Modifier.PROTECTED,
+					Modifier.NONE,
+					Modifier.PRIVATE};
+		Integer initialVisibility= correctVisibility;
 		for (int i= 0; i < labels.length; i++) {
 			Button radio= new Button(group, SWT.RADIO);
 			Integer visibilityCode= data[i];
@@ -556,7 +578,7 @@ public class SourceActionDialog extends CheckedTreeSelectionDialog {
 			radio.addSelectionListener(new SelectionAdapter() {
 				@Override
 				public void widgetSelected(SelectionEvent event) {
-					visibilityChangeListener.visibilityChanged(((Integer)event.widget.getData()).intValue());
+					visibilityChangeListener.visibilityChanged(((Integer)event.widget.getData()));
 				}
 			});
 		}
@@ -570,13 +592,13 @@ public class SourceActionDialog extends CheckedTreeSelectionDialog {
 		finalCheckboxButton.setText(ActionMessages.SourceActionDialog_modifier_final);
 		GridData gd= new GridData(GridData.HORIZONTAL_ALIGN_FILL);
 		finalCheckboxButton.setLayoutData(gd);
-		finalCheckboxButton.setData(new Integer(Modifier.FINAL));
+		finalCheckboxButton.setData(Integer.valueOf(Modifier.FINAL));
 		finalCheckboxButton.setEnabled(true);
 		finalCheckboxButton.setSelection(isFinal());
 		finalCheckboxButton.addSelectionListener(new SelectionListener() {
 			@Override
 			public void widgetSelected(SelectionEvent event) {
-				visibilityChangeListener.modifierChanged(((Integer)event.widget.getData()).intValue(), ((Button) event.widget).getSelection());
+				visibilityChangeListener.modifierChanged(((Integer)event.widget.getData()), ((Button) event.widget).getSelection());
 			}
 
 			@Override
@@ -589,13 +611,13 @@ public class SourceActionDialog extends CheckedTreeSelectionDialog {
 		syncCheckboxButton.setText(ActionMessages.SourceActionDialog_modifier_synchronized);
 		gd= new GridData(GridData.HORIZONTAL_ALIGN_FILL);
 		syncCheckboxButton.setLayoutData(gd);
-		syncCheckboxButton.setData(new Integer(Modifier.SYNCHRONIZED));
+		syncCheckboxButton.setData(Integer.valueOf(Modifier.SYNCHRONIZED));
 		syncCheckboxButton.setEnabled(true);
 		syncCheckboxButton.setSelection(isSynchronized());
 		syncCheckboxButton.addSelectionListener(new SelectionListener() {
 			@Override
 			public void widgetSelected(SelectionEvent event) {
-				visibilityChangeListener.modifierChanged(((Integer)event.widget.getData()).intValue(), ((Button) event.widget).getSelection());
+				visibilityChangeListener.modifierChanged(((Integer)event.widget.getData()), ((Button) event.widget).getSelection());
 			}
 
 			@Override
@@ -699,6 +721,10 @@ public class SourceActionDialog extends CheckedTreeSelectionDialog {
 	@Override
 	protected IDialogSettings getDialogBoundsSettings() {
 		return JavaPlugin.getDefault().getDialogSettingsSection("DialogBounds_" + getClass().getSimpleName()); //$NON-NLS-1$
+	}
+
+	protected void addMethodSearchFilter(@SuppressWarnings("unused") Text filterText, @SuppressWarnings("unused") CheckboxTreeViewer treeViewer) {
+		//Default is do nothing
 	}
 
 }

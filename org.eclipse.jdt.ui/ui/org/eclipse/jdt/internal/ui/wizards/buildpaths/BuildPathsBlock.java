@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2023 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -14,11 +17,12 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.custom.CTabFolder;
+import org.eclipse.swt.custom.CTabItem;
 import org.eclipse.swt.events.SelectionAdapter;
 import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.graphics.Image;
@@ -28,8 +32,6 @@ import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Shell;
-import org.eclipse.swt.widgets.TabFolder;
-import org.eclipse.swt.widgets.TabItem;
 import org.eclipse.swt.widgets.Widget;
 
 import org.eclipse.core.runtime.CoreException;
@@ -39,13 +41,11 @@ import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.NullProgressMonitor;
 import org.eclipse.core.runtime.OperationCanceledException;
 import org.eclipse.core.runtime.Path;
-import org.eclipse.core.runtime.SubProgressMonitor;
 
 import org.eclipse.core.resources.IContainer;
 import org.eclipse.core.resources.IFile;
 import org.eclipse.core.resources.IFolder;
 import org.eclipse.core.resources.IProject;
-import org.eclipse.core.resources.IProjectDescription;
 import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.IWorkspaceRoot;
 import org.eclipse.core.resources.ResourcesPlugin;
@@ -60,7 +60,7 @@ import org.eclipse.jface.viewers.ITreeContentProvider;
 import org.eclipse.jface.viewers.ViewerFilter;
 import org.eclipse.jface.window.Window;
 
-import org.eclipse.ui.IWorkbench;
+import org.eclipse.ui.ISharedImages;
 import org.eclipse.ui.dialogs.ISelectionStatusValidator;
 import org.eclipse.ui.ide.IDE;
 import org.eclipse.ui.model.WorkbenchContentProvider;
@@ -72,8 +72,8 @@ import org.eclipse.jdt.core.IClasspathEntry;
 import org.eclipse.jdt.core.IJavaModelStatus;
 import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.JavaConventions;
-import org.eclipse.jdt.core.JavaCore;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
@@ -86,7 +86,9 @@ import org.eclipse.jdt.internal.ui.JavaPluginImages;
 import org.eclipse.jdt.internal.ui.dialogs.StatusInfo;
 import org.eclipse.jdt.internal.ui.dialogs.StatusUtil;
 import org.eclipse.jdt.internal.ui.util.CoreUtility;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
+import org.eclipse.jdt.internal.ui.util.JavaProjectUtilities;
+import org.eclipse.jdt.internal.ui.util.Progress;
+import org.eclipse.jdt.internal.ui.util.ResourcesUtility;
 import org.eclipse.jdt.internal.ui.viewsupport.ImageDisposer;
 import org.eclipse.jdt.internal.ui.wizards.IStatusChangeListener;
 import org.eclipse.jdt.internal.ui.wizards.NewWizardMessages;
@@ -103,7 +105,7 @@ import org.eclipse.jdt.internal.ui.wizards.dialogfields.StringButtonDialogField;
 
 public class BuildPathsBlock {
 
-	public static interface IRemoveOldBinariesQuery {
+	public interface IRemoveOldBinariesQuery {
 
 		/**
 		 * Do the callback. Returns <code>true</code> if .class files should be removed from the
@@ -133,13 +135,14 @@ public class BuildPathsBlock {
 
 	private IStatusChangeListener fContext;
 	private Control fSWTWidget;
-	private TabFolder fTabFolder;
+	private CTabFolder fTabFolder;
 
 	private int fPageIndex;
 
 	private BuildPathBasePage fSourceContainerPage;
 	private ProjectsWorkbookPage fProjectsPage;
 	private LibrariesWorkbookPage fLibrariesPage;
+	private ModuleDependenciesPage fModulesPage;
 
 	private BuildPathBasePage fCurrPage;
 
@@ -147,7 +150,10 @@ public class BuildPathsBlock {
 	private long fFileTimeStamp;
 
     private IRunnableContext fRunnableContext;
-    private boolean fUseNewPage;
+
+	private boolean fUseNewPage;
+
+	private boolean fIs9OrHigher;
 
 	private final IWorkbenchPreferenceContainer fPageContainer; // null when invoked from a non-property page context
 
@@ -220,12 +226,13 @@ public class BuildPathsBlock {
 		layout.numColumns= 1;
 		composite.setLayout(layout);
 
-		TabFolder folder= new TabFolder(composite, SWT.NONE);
+		CTabFolder folder= new CTabFolder(composite, SWT.NONE);
 		folder.setLayoutData(new GridData(GridData.FILL_BOTH));
 		folder.setFont(composite.getFont());
 
-		TabItem item;
-        item= new TabItem(folder, SWT.NONE);
+		CTabItem item;
+        item= new CTabItem(folder, SWT.NONE);
+        folder.setSelection(0);
         item.setText(NewWizardMessages.BuildPathsBlock_tab_source);
         item.setImage(JavaPluginImages.get(JavaPluginImages.IMG_OBJS_PACKFRAG_ROOT));
 
@@ -237,18 +244,17 @@ public class BuildPathsBlock {
         item.setData(fSourceContainerPage);
         item.setControl(fSourceContainerPage.getControl(folder));
 
-		IWorkbench workbench= JavaPlugin.getDefault().getWorkbench();
-		Image projectImage= workbench.getSharedImages().getImage(IDE.SharedImages.IMG_OBJ_PROJECT);
+		Image projectImage= ISharedImages.get().getImage(IDE.SharedImages.IMG_OBJ_PROJECT);
 
 		fProjectsPage= new ProjectsWorkbookPage(fClassPathList, fPageContainer);
-		item= new TabItem(folder, SWT.NONE);
+		item= new CTabItem(folder, SWT.NONE);
 		item.setText(NewWizardMessages.BuildPathsBlock_tab_projects);
 		item.setImage(projectImage);
 		item.setData(fProjectsPage);
 		item.setControl(fProjectsPage.getControl(folder));
 
 		fLibrariesPage= new LibrariesWorkbookPage(fClassPathList, fPageContainer);
-		item= new TabItem(folder, SWT.NONE);
+		item= new CTabItem(folder, SWT.NONE);
 		item.setText(NewWizardMessages.BuildPathsBlock_tab_libraries);
 		item.setImage(JavaPluginImages.get(JavaPluginImages.IMG_OBJS_LIBRARY));
 		item.setData(fLibrariesPage);
@@ -259,16 +265,25 @@ public class BuildPathsBlock {
 		composite.addDisposeListener(new ImageDisposer(cpoImage));
 
 		ClasspathOrderingWorkbookPage ordpage= new ClasspathOrderingWorkbookPage(fClassPathList);
-		item= new TabItem(folder, SWT.NONE);
+		item= new CTabItem(folder, SWT.NONE);
 		item.setText(NewWizardMessages.BuildPathsBlock_tab_order);
 		item.setImage(cpoImage);
 		item.setData(ordpage);
 		item.setControl(ordpage.getControl(folder));
 
+		fModulesPage= new ModuleDependenciesPage(fContext, fClassPathList);
+		item= new CTabItem(folder, SWT.NONE);
+		item.setText(NewWizardMessages.BuildPathsBlock_tab_modules);
+		item.setImage(JavaPluginImages.get(JavaPluginImages.IMG_OBJS_MODULE));
+		item.setData(fModulesPage);
+		item.setControl(fModulesPage.getControl(folder));
+
 		if (fCurrJProject != null) {
 			fSourceContainerPage.init(fCurrJProject);
 			fLibrariesPage.init(fCurrJProject);
 			fProjectsPage.init(fCurrJProject);
+			fModulesPage.init(fCurrJProject);
+			fIs9OrHigher= JavaModelUtil.is9OrHigher(fCurrJProject);
 		}
 
 		folder.setSelection(fPageIndex);
@@ -305,10 +320,9 @@ public class BuildPathsBlock {
 	 */
 	public void init(IJavaProject jproject, IPath outputLocation, IClasspathEntry[] classpathEntries) {
 		fCurrJProject= jproject;
-		boolean projectExists= false;
 		List<CPListElement> newClassPath= null;
 		IProject project= fCurrJProject.getProject();
-		projectExists= (project.exists() && project.getFile(".classpath").exists()); //$NON-NLS-1$
+		boolean projectExists= (project.exists() && project.getFile(".classpath").exists()); //$NON-NLS-1$
 		IClasspathEntry[] existingEntries= null;
 		if  (projectExists) {
 			if (outputLocation == null) {
@@ -350,6 +364,8 @@ public class BuildPathsBlock {
 			fSourceContainerPage.init(fCurrJProject);
 			fProjectsPage.init(fCurrJProject);
 			fLibrariesPage.init(fCurrJProject);
+			// fModulesPage will be unconditionally initialized in updateUI() below
+			fIs9OrHigher= JavaModelUtil.is9OrHigher(fCurrJProject);
 		}
 
 		initializeTimeStamps();
@@ -364,22 +380,29 @@ public class BuildPathsBlock {
 		if (Display.getCurrent() != null) {
 			doUpdateUI();
 		} else {
-			Display.getDefault().asyncExec(new Runnable() {
-				@Override
-				public void run() {
-					if (fSWTWidget == null || fSWTWidget.isDisposed()) {
-						return;
-					}
-					doUpdateUI();
+			Display.getDefault().asyncExec(() -> {
+				if (fSWTWidget == null || fSWTWidget.isDisposed()) {
+					return;
 				}
+				doUpdateUI();
 			});
 		}
 	}
 
 	protected void doUpdateUI() {
+		if (fModulesPage.needReInit()) {
+			init(fCurrJProject, null, null); // extent of system modules was changed, re-init fClassPathList
+		}
 		fBuildPathDialogField.refresh();
 		fClassPathList.refresh();
-
+		boolean is9OrHigherAfter= JavaModelUtil.is9OrHigher(fCurrJProject);
+		if (is9OrHigherAfter != fIs9OrHigher) {
+			// update the library and project page if fis9OrHigher changed
+			fLibrariesPage.init(fCurrJProject);
+			fProjectsPage.init(fCurrJProject);
+			fIs9OrHigher= is9OrHigherAfter;
+		}
+		fModulesPage.init(fCurrJProject); // always update, Apply might have made more modules visible
 		doStatusLineUpdate();
 	}
 
@@ -419,8 +442,7 @@ public class BuildPathsBlock {
 	private ArrayList<CPListElement> getCPListElements(IClasspathEntry[] classpathEntries, IClasspathEntry[] existingEntries) {
 		List<IClasspathEntry> existing= existingEntries == null ? Collections.<IClasspathEntry>emptyList() : Arrays.asList(existingEntries);
 		ArrayList<CPListElement> newClassPath= new ArrayList<>();
-		for (int i= 0; i < classpathEntries.length; i++) {
-			IClasspathEntry curr= classpathEntries[i];
+		for (IClasspathEntry curr : classpathEntries) {
 			newClassPath.add(CPListElement.create(curr, ! existing.contains(curr), fCurrJProject));
 		}
 		return newClassPath;
@@ -429,7 +451,7 @@ public class BuildPathsBlock {
 	// -------- public api --------
 
 	/**
-	 * @return Returns the Java project. Can return <code>null<code> if the page has not
+	 * @return Returns the Java project. Can return <code>null</code> if the page has not
 	 * been initialized.
 	 */
 	public IJavaProject getJavaProject() {
@@ -584,7 +606,6 @@ public class BuildPathsBlock {
 		CPListElement entryMissing= null;
 		CPListElement entryDeprecated= null;
 		int nEntriesMissing= 0;
-		IClasspathEntry[] entries= new IClasspathEntry[elements.size()];
 
 		for (int i= elements.size()-1 ; i >= 0 ; i--) {
 			CPListElement currElement= elements.get(i);
@@ -600,20 +621,19 @@ public class BuildPathsBlock {
 				currElement.setExported(isChecked);
 			}
 
-			entries[i]= currElement.getClasspathEntry();
 			if (currElement.isMissing()) {
 				nEntriesMissing++;
 				if (entryMissing == null) {
 					entryMissing= currElement;
 				}
 			}
-			if (entryDeprecated == null & currElement.isDeprecated()) {
+			if (entryDeprecated == null && currElement.isDeprecated()) {
 				entryDeprecated= currElement;
 			}
 		}
 
 		if (nEntriesMissing > 0) {
-			if (nEntriesMissing == 1) {
+			if (nEntriesMissing == 1 && entryMissing != null) {
 				fClassPathStatus.setWarning(Messages.format(NewWizardMessages.BuildPathsBlock_warning_EntryMissing, BasicElementLabels.getPathLabel(entryMissing.getPath(), false)));
 			} else {
 				fClassPathStatus.setWarning(Messages.format(NewWizardMessages.BuildPathsBlock_warning_EntriesMissing, String.valueOf(nEntriesMissing)));
@@ -622,10 +642,6 @@ public class BuildPathsBlock {
 			fClassPathStatus.setInfo(entryDeprecated.getDeprecationMessage());
 		}
 
-/*		if (fCurrJProject.hasClasspathCycle(entries)) {
-			fClassPathStatus.setWarning(NewWizardMessages.getString("BuildPathsBlock.warning.CycleInClassPath")); //$NON-NLS-1$
-		}
-*/
 		updateBuildPathStatus();
 	}
 
@@ -657,7 +673,7 @@ public class BuildPathsBlock {
 		String pathStr= fBuildPathDialogField.getText();
 		Path outputPath= (new Path(pathStr));
 		pathStr= outputPath.lastSegment();
-		if (pathStr.equals(".settings") && outputPath.segmentCount() == 2) { //$NON-NLS-1$
+		if (".settings".equals(pathStr) && outputPath.segmentCount() == 2) { //$NON-NLS-1$
 			fOutputFolderStatus.setWarning(NewWizardMessages.OutputLocation_SettingsAsLocation);
 		}
 
@@ -688,56 +704,17 @@ public class BuildPathsBlock {
 	// -------- creation -------------------------------
 
 	public static void createProject(IProject project, URI locationURI, IProgressMonitor monitor) throws CoreException {
-		if (monitor == null) {
-			monitor= new NullProgressMonitor();
-		}
-		monitor.beginTask(NewWizardMessages.BuildPathsBlock_operationdesc_project, 10);
-
-		// create the project
-		try {
-			if (!project.exists()) {
-				IProjectDescription desc= project.getWorkspace().newProjectDescription(project.getName());
-				if (locationURI != null && ResourcesPlugin.getWorkspace().getRoot().getLocationURI().equals(locationURI)) {
-					locationURI= null;
-				}
-				desc.setLocationURI(locationURI);
-				project.create(desc, monitor);
-				monitor= null;
-			}
-			if (!project.isOpen()) {
-				project.open(monitor);
-				monitor= null;
-			}
-		} finally {
-			if (monitor != null) {
-				monitor.done();
-			}
-		}
+		ResourcesUtility.createProject(project, locationURI, monitor);
 	}
 
 	public static void addJavaNature(IProject project, IProgressMonitor monitor) throws CoreException {
-		if (monitor != null && monitor.isCanceled()) {
-			throw new OperationCanceledException();
-		}
-		if (!project.hasNature(JavaCore.NATURE_ID)) {
-			IProjectDescription description = project.getDescription();
-			String[] prevNatures= description.getNatureIds();
-			String[] newNatures= new String[prevNatures.length + 1];
-			System.arraycopy(prevNatures, 0, newNatures, 0, prevNatures.length);
-			newNatures[prevNatures.length]= JavaCore.NATURE_ID;
-			description.setNatureIds(newNatures);
-			project.setDescription(description, monitor);
-		} else {
-			if (monitor != null) {
-				monitor.worked(1);
-			}
-		}
+		JavaProjectUtilities.addJavaNature(project, monitor);
 	}
 
 	public void configureJavaProject(IProgressMonitor monitor) throws CoreException, OperationCanceledException {
 		configureJavaProject(null, monitor);
 	}
-	
+
 	public void configureJavaProject(String newProjectCompliance, IProgressMonitor monitor) throws CoreException, OperationCanceledException {
 		flush(fClassPathList.getElements(), getOutputLocation(), getJavaProject(), newProjectCompliance, monitor);
 		initializeTimeStamps();
@@ -751,7 +728,7 @@ public class BuildPathsBlock {
 	 * <p>
 	 * If the classpath contains an Execution Environment entry, the EE's compiler compliance options
 	 * are used as project-specific options (unless the classpath already contained the same Execution Environment)
-	 * 
+	 *
 	 * @param classPathEntries the new classpath entries (list of {@link CPListElement})
 	 * @param outputLocation the output location
 	 * @param javaProject the Java project
@@ -787,12 +764,9 @@ public class BuildPathsBlock {
 			} else if (!outputLocation.equals(oldOutputLocation)) {
 				IFolder folder= ResourcesPlugin.getWorkspace().getRoot().getFolder(oldOutputLocation);
 				if (folder.exists()) {
-					if (folder.members().length == 0) {
+					if (folder.members().length == 0
+							|| BuildPathsBlock.getRemoveOldBinariesQuery(JavaPlugin.getActiveWorkbenchShell()).doQuery(folder.isDerived(), oldOutputLocation)) {
 						BuildPathsBlock.removeOldClassfiles(folder);
-					} else {
-						if (BuildPathsBlock.getRemoveOldBinariesQuery(JavaPlugin.getActiveWorkbenchShell()).doQuery(folder.isDerived(), oldOutputLocation)) {
-							BuildPathsBlock.removeOldClassfiles(folder);
-						}
 					}
 				}
 			}
@@ -804,7 +778,7 @@ public class BuildPathsBlock {
 			//create and set the output path first
 			if (!fWorkspaceRoot.exists(outputLocation)) {
 				IFolder folder= fWorkspaceRoot.getFolder(outputLocation);
-				CoreUtility.createDerivedFolder(folder, true, true, new SubProgressMonitor(monitor, 1));
+				CoreUtility.createDerivedFolder(folder, true, true, Progress.subMonitor(monitor, 1));
 			} else {
 				monitor.worked(1);
 			}
@@ -816,15 +790,17 @@ public class BuildPathsBlock {
 			IClasspathEntry[] classpath= new IClasspathEntry[nEntries];
 			int i= 0;
 
-			for (Iterator<CPListElement> iter= classPathEntries.iterator(); iter.hasNext();) {
-				CPListElement entry= iter.next();
+			for (CPListElement entry : classPathEntries) {
+				if(entry.isRootNodeForPath()){
+					continue;
+				}
 				classpath[i]= entry.getClasspathEntry();
 				i++;
 
 				IResource res= entry.getResource();
 				//1 tick
 				if (res instanceof IFolder && entry.getLinkTarget() == null && !res.exists()) {
-					CoreUtility.createFolder((IFolder)res, true, true, new SubProgressMonitor(monitor, 1));
+					CoreUtility.createFolder((IFolder)res, true, true, Progress.subMonitor(monitor, 1));
 				} else {
 					monitor.worked(1);
 				}
@@ -834,7 +810,7 @@ public class BuildPathsBlock {
 					IPath folderOutput= (IPath) entry.getAttribute(CPListElement.OUTPUT);
 					if (folderOutput != null && folderOutput.segmentCount() > 1) {
 						IFolder folder= fWorkspaceRoot.getFolder(folderOutput);
-						CoreUtility.createDerivedFolder(folder, true, true, new SubProgressMonitor(monitor, 1));
+						CoreUtility.createDerivedFolder(folder, true, true, Progress.subMonitor(monitor, 1));
 					} else {
 						monitor.worked(1);
 					}
@@ -854,9 +830,9 @@ public class BuildPathsBlock {
 						if (!folder.exists()) {
 							//New source folder needs to be created
 							if (entry.getLinkTarget() == null) {
-								CoreUtility.createFolder(folder, true, true, new SubProgressMonitor(monitor, 2));
+								CoreUtility.createFolder(folder, true, true, Progress.subMonitor(monitor, 2));
 							} else {
-								folder.createLink(entry.getLinkTarget(), IResource.ALLOW_MISSING_LOCAL, new SubProgressMonitor(monitor, 2));
+								folder.createLink(entry.getLinkTarget(), IResource.ALLOW_MISSING_LOCAL, Progress.subMonitor(monitor, 2));
 							}
 						}
 					} else {
@@ -874,19 +850,19 @@ public class BuildPathsBlock {
 								if (parentPath.segmentCount() > 0) {
 									IFolder parentFolder= project.getFolder(parentPath);
 									if (!parentFolder.exists()) {
-										CoreUtility.createFolder(parentFolder, true, true, new SubProgressMonitor(monitor, 1));
+										CoreUtility.createFolder(parentFolder, true, true, Progress.subMonitor(monitor, 1));
 									} else {
 										monitor.worked(1);
 									}
 								} else {
 									monitor.worked(1);
 								}
-								orginalFolder.move(entry.getPath(), true, true, new SubProgressMonitor(monitor, 1));
+								orginalFolder.move(entry.getPath(), true, true, Progress.subMonitor(monitor, 1));
 							}
 						} else {
 							if (!folder.exists() || !entry.getLinkTarget().equals(entry.getOrginalLinkTarget())) {
-								orginalFolder.delete(true, new SubProgressMonitor(monitor, 1));
-								folder.createLink(entry.getLinkTarget(), IResource.ALLOW_MISSING_LOCAL, new SubProgressMonitor(monitor, 1));
+								orginalFolder.delete(true, Progress.subMonitor(monitor, 1));
+								folder.createLink(entry.getLinkTarget(), IResource.ALLOW_MISSING_LOCAL, Progress.subMonitor(monitor, 1));
 							}
 						}
 					}
@@ -914,7 +890,7 @@ public class BuildPathsBlock {
 				}
 			}
 
-			javaProject.setRawClasspath(classpath, outputLocation, new SubProgressMonitor(monitor, 2));
+			javaProject.setRawClasspath(classpath, outputLocation, Progress.subMonitor(monitor, 2));
 		} finally {
 			monitor.done();
 		}
@@ -925,9 +901,8 @@ public class BuildPathsBlock {
 			return true;
 		}
 		if (resource instanceof IContainer) {
-			IResource[] members= ((IContainer) resource).members();
-			for (int i= 0; i < members.length; i++) {
-				if (hasClassfiles(members[i])) {
+			for (IResource member : ((IContainer) resource).members()) {
+				if (hasClassfiles(member)) {
 					return true;
 				}
 			}
@@ -940,41 +915,34 @@ public class BuildPathsBlock {
 		if (resource.isDerived()) {
 			resource.delete(false, null);
 		} else if (resource instanceof IContainer) {
-			IResource[] members= ((IContainer) resource).members();
-			for (int i= 0; i < members.length; i++) {
-				removeOldClassfiles(members[i]);
+			for (IResource member : ((IContainer) resource).members()) {
+				removeOldClassfiles(member);
 			}
 		}
 	}
 
 	public static IRemoveOldBinariesQuery getRemoveOldBinariesQuery(final Shell shell) {
-		return new IRemoveOldBinariesQuery() {
-			@Override
-			public boolean doQuery(final boolean removeFolder, final IPath oldOutputLocation) throws OperationCanceledException {
-				final int[] res= new int[] { 1 };
-				Display.getDefault().syncExec(new Runnable() {
-					@Override
-					public void run() {
-						Shell sh= shell != null ? shell : JavaPlugin.getActiveWorkbenchShell();
-						String title= NewWizardMessages.BuildPathsBlock_RemoveBinariesDialog_title;
-						String message;
-						String pathLabel= BasicElementLabels.getPathLabel(oldOutputLocation, false);
-						if (removeFolder) {
-							message= Messages.format(NewWizardMessages.BuildPathsBlock_RemoveOldOutputFolder_description, pathLabel);
-						} else {
-							message= Messages.format(NewWizardMessages.BuildPathsBlock_RemoveBinariesDialog_description, pathLabel);
-						}
-						MessageDialog dialog= new MessageDialog(sh, title, null, message, MessageDialog.QUESTION, new String[] { IDialogConstants.YES_LABEL, IDialogConstants.NO_LABEL, IDialogConstants.CANCEL_LABEL }, 0);
-						res[0]= dialog.open();
-					}
-				});
-				if (res[0] == 0) {
-					return true;
-				} else if (res[0] == 1) {
-					return false;
+		return (removeFolder, oldOutputLocation) -> {
+			final int[] res= new int[] { 1 };
+			Display.getDefault().syncExec(() -> {
+				Shell sh= shell != null ? shell : JavaPlugin.getActiveWorkbenchShell();
+				String title= NewWizardMessages.BuildPathsBlock_RemoveBinariesDialog_title;
+				String message;
+				String pathLabel= BasicElementLabels.getPathLabel(oldOutputLocation, false);
+				if (removeFolder) {
+					message= Messages.format(NewWizardMessages.BuildPathsBlock_RemoveOldOutputFolder_description, pathLabel);
+				} else {
+					message= Messages.format(NewWizardMessages.BuildPathsBlock_RemoveBinariesDialog_description, pathLabel);
 				}
-				throw new OperationCanceledException();
+				MessageDialog dialog= new MessageDialog(sh, title, null, message, MessageDialog.QUESTION, new String[] { IDialogConstants.YES_LABEL, IDialogConstants.NO_LABEL, IDialogConstants.CANCEL_LABEL }, 0);
+				res[0]= dialog.open();
+			});
+			if (res[0] == 0) {
+				return true;
+			} else if (res[0] == 1) {
+				return false;
 			}
+			throw new OperationCanceledException();
 		};
 	}
 
@@ -987,9 +955,9 @@ public class BuildPathsBlock {
 		IProject[] allProjects= fWorkspaceRoot.getProjects();
 		ArrayList<IProject> rejectedElements= new ArrayList<>(allProjects.length);
 		IProject currProject= fCurrJProject.getProject();
-		for (int i= 0; i < allProjects.length; i++) {
-			if (!allProjects[i].equals(currProject)) {
-				rejectedElements.add(allProjects[i]);
+		for (IProject project : allProjects) {
+			if (!project.equals(currProject)) {
+				rejectedElements.add(project);
 			}
 		}
 		ViewerFilter filter= new TypedViewerFilter(acceptedClasses, rejectedElements.toArray());
@@ -1020,8 +988,8 @@ public class BuildPathsBlock {
 	// -------- tab switching ----------
 
 	private void tabChanged(Widget widget) {
-		if (widget instanceof TabItem) {
-			TabItem tabItem= (TabItem) widget;
+		if (widget instanceof CTabItem) {
+			CTabItem tabItem= (CTabItem) widget;
 			BuildPathBasePage newPage= (BuildPathBasePage) tabItem.getData();
 			if (fCurrPage != null) {
 				List<?> selection= fCurrPage.getSelection();

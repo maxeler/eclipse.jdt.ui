@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2023 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -28,8 +31,6 @@ import org.eclipse.jface.preference.IPreferencePageContainer;
 
 import org.eclipse.jdt.ui.JavaUI;
 
-import org.eclipse.jdt.internal.ui.wizards.dialogfields.DialogField;
-import org.eclipse.jdt.internal.ui.wizards.dialogfields.IDialogFieldListener;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.SelectionButtonDialogField;
 
 public abstract class AbstractSaveParticipantPreferenceConfiguration implements ISaveParticipantPreferenceConfiguration {
@@ -44,7 +45,7 @@ public abstract class AbstractSaveParticipantPreferenceConfiguration implements 
      * @see SaveParticipantDescriptor
      * @since 3.3
      */
-    public static final String EDITOR_SAVE_PARTICIPANT_PREFIX= "editor_save_participant_";  //$NON-NLS-1$
+    public static final String EDITOR_SAVE_PARTICIPANT_PREFIX= SaveParticipantPreferenceConfigurationConstants.EDITOR_SAVE_PARTICIPANT_PREFIX;
 
 	private SelectionButtonDialogField fEnableField;
 	private IScopeContext fContext;
@@ -93,13 +94,9 @@ public abstract class AbstractSaveParticipantPreferenceConfiguration implements 
 		boolean enabled= isEnabled(context);
 		fEnableField.setSelection(enabled);
 
-		fEnableField.setDialogFieldListener(new IDialogFieldListener() {
-			@Override
-			public void dialogFieldChanged(DialogField field) {
-				fContext.getNode(JavaUI.ID_PLUGIN).putBoolean(getPreferenceKey(), fEnableField.isSelected());
-				enabled(fEnableField.isSelected());
-			}
-
+		fEnableField.setDialogFieldListener(field -> {
+			fContext.getNode(JavaUI.ID_PLUGIN).putBoolean(getPreferenceKey(), fEnableField.isSelected());
+			enabled(fEnableField.isSelected());
 		});
 
 		fContext= context;

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -23,7 +26,6 @@ import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.transform.OutputKeys;
 import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerException;
-import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
 
@@ -42,6 +44,8 @@ import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.IPackageFragment;
 
+import org.eclipse.jdt.internal.ui.util.XmlProcessorFactoryJdtUi;
+
 public class JavadocWriter {
 
 	private static final char PATH_SEPARATOR= '/'; // use forward slash for all platforms
@@ -53,7 +57,6 @@ public class JavadocWriter {
 	 * Create a JavadocWriter.
 	 * @param basePath The base path to which all path will be made relative (if
 	 * possible). If <code>null</code>, paths are not made relative.
-	 * @param projects
 	 */
 	public JavadocWriter(IPath basePath, IJavaProject[] projects) {
 		fBasePath= basePath;
@@ -61,11 +64,9 @@ public class JavadocWriter {
 	}
 
 	public Element createXML(JavadocOptionsManager store) throws ParserConfigurationException {
-
-		DocumentBuilder docBuilder= null;
-		DocumentBuilderFactory factory= DocumentBuilderFactory.newInstance();
+		DocumentBuilderFactory factory= XmlProcessorFactoryJdtUi.createDocumentBuilderFactoryWithErrorOnDOCTYPE();
 		factory.setValidating(false);
-		docBuilder= factory.newDocumentBuilder();
+		DocumentBuilder docBuilder= factory.newDocumentBuilder();
 		Document document= docBuilder.newDocument();
 
 		// Create the document
@@ -100,7 +101,7 @@ public class JavadocWriter {
 	public static void writeDocument(Element javadocElement, String encoding, OutputStream outputStream) throws TransformerException {
 
 		// Write the document to the stream
-		Transformer transformer=TransformerFactory.newInstance().newTransformer();
+		Transformer transformer= XmlProcessorFactoryJdtUi.createTransformerFactoryWithErrorOnDOCTYPE().newTransformer();
 		transformer.setOutputProperty(OutputKeys.METHOD, "xml"); //$NON-NLS-1$
 		transformer.setOutputProperty(OutputKeys.ENCODING, encoding);
 		transformer.setOutputProperty(OutputKeys.INDENT, "yes"); //$NON-NLS-1$
@@ -116,21 +117,21 @@ public class JavadocWriter {
 
 		String destination= getPathString(Path.fromOSString(store.getDestination()));
 
-		xmlJavadocDesc.setAttribute(store.DESTINATION, destination);
-		xmlJavadocDesc.setAttribute(store.VISIBILITY, store.getAccess());
+		xmlJavadocDesc.setAttribute(JavadocOptionsManager.DESTINATION, destination);
+		xmlJavadocDesc.setAttribute(JavadocOptionsManager.VISIBILITY, store.getAccess());
 		String source= store.getSource();
-		if (source.length() > 0 && !source.equals("-")) { //$NON-NLS-1$
-			xmlJavadocDesc.setAttribute(store.SOURCE, store.getSource());
+		if (source.length() > 0 && !"-".equals(source)) { //$NON-NLS-1$
+			xmlJavadocDesc.setAttribute(JavadocOptionsManager.SOURCE, store.getSource());
 		}
-		xmlJavadocDesc.setAttribute(store.USE, booleanToString(store.getBoolean("use"))); //$NON-NLS-1$
-		xmlJavadocDesc.setAttribute(store.NOTREE, booleanToString(store.getBoolean("notree"))); //$NON-NLS-1$
-		xmlJavadocDesc.setAttribute(store.NONAVBAR, booleanToString(store.getBoolean("nonavbar"))); //$NON-NLS-1$
-		xmlJavadocDesc.setAttribute(store.NOINDEX, booleanToString(store.getBoolean("noindex"))); //$NON-NLS-1$
-		xmlJavadocDesc.setAttribute(store.SPLITINDEX, booleanToString(store.getBoolean("splitindex"))); //$NON-NLS-1$
-		xmlJavadocDesc.setAttribute(store.AUTHOR, booleanToString(store.getBoolean("author"))); //$NON-NLS-1$
-		xmlJavadocDesc.setAttribute(store.VERSION, booleanToString(store.getBoolean("version"))); //$NON-NLS-1$
-		xmlJavadocDesc.setAttribute(store.NODEPRECATEDLIST, booleanToString(store.getBoolean("nodeprecatedlist"))); //$NON-NLS-1$
-		xmlJavadocDesc.setAttribute(store.NODEPRECATED, booleanToString(store.getBoolean("nodeprecated"))); //$NON-NLS-1$
+		xmlJavadocDesc.setAttribute(JavadocOptionsManager.USE, booleanToString(store.getBoolean("use"))); //$NON-NLS-1$
+		xmlJavadocDesc.setAttribute(JavadocOptionsManager.NOTREE, booleanToString(store.getBoolean("notree"))); //$NON-NLS-1$
+		xmlJavadocDesc.setAttribute(JavadocOptionsManager.NONAVBAR, booleanToString(store.getBoolean("nonavbar"))); //$NON-NLS-1$
+		xmlJavadocDesc.setAttribute(JavadocOptionsManager.NOINDEX, booleanToString(store.getBoolean("noindex"))); //$NON-NLS-1$
+		xmlJavadocDesc.setAttribute(JavadocOptionsManager.SPLITINDEX, booleanToString(store.getBoolean("splitindex"))); //$NON-NLS-1$
+		xmlJavadocDesc.setAttribute(JavadocOptionsManager.AUTHOR, booleanToString(store.getBoolean("author"))); //$NON-NLS-1$
+		xmlJavadocDesc.setAttribute(JavadocOptionsManager.VERSION, booleanToString(store.getBoolean("version"))); //$NON-NLS-1$
+		xmlJavadocDesc.setAttribute(JavadocOptionsManager.NODEPRECATEDLIST, booleanToString(store.getBoolean("nodeprecatedlist"))); //$NON-NLS-1$
+		xmlJavadocDesc.setAttribute(JavadocOptionsManager.NODEPRECATED, booleanToString(store.getBoolean("nodeprecated"))); //$NON-NLS-1$
 
 
 		//set the packages and source files
@@ -138,45 +139,43 @@ public class JavadocWriter {
 		List<String> sourcefiles= new ArrayList<>();
 		sortSourceElement(store.getSourceElements(), sourcefiles, packages);
 		if (!packages.isEmpty())
-			xmlJavadocDesc.setAttribute(store.PACKAGENAMES, toSeparatedList(packages));
+			xmlJavadocDesc.setAttribute(JavadocOptionsManager.PACKAGENAMES, toSeparatedList(packages));
 
 		if (!sourcefiles.isEmpty())
-			xmlJavadocDesc.setAttribute(store.SOURCEFILES, toSeparatedList(sourcefiles));
+			xmlJavadocDesc.setAttribute(JavadocOptionsManager.SOURCEFILES, toSeparatedList(sourcefiles));
 
-		xmlJavadocDesc.setAttribute(store.SOURCEPATH, getPathString(store.getSourcepath()));
-		xmlJavadocDesc.setAttribute(store.CLASSPATH, getPathString(store.getClasspath()));
+		xmlJavadocDesc.setAttribute(JavadocOptionsManager.SOURCEPATH, getPathString(store.getSourcepath()));
+		xmlJavadocDesc.setAttribute(JavadocOptionsManager.CLASSPATH, getPathString(store.getClasspath()));
 
 		String overview= store.getOverview();
 		if (overview.length() > 0)
-			xmlJavadocDesc.setAttribute(store.OVERVIEW, overview);
+			xmlJavadocDesc.setAttribute(JavadocOptionsManager.OVERVIEW, overview);
 
 		String styleSheet= store.getStyleSheet();
 		if (styleSheet.length() > 0)
-			xmlJavadocDesc.setAttribute(store.STYLESHEETFILE, styleSheet);
+			xmlJavadocDesc.setAttribute(JavadocOptionsManager.STYLESHEETFILE, styleSheet);
 
 		String title= store.getTitle();
 		if (title.length() > 0)
-			xmlJavadocDesc.setAttribute(store.TITLE, title);
+			xmlJavadocDesc.setAttribute(JavadocOptionsManager.TITLE, title);
 
 
 		String vmArgs= store.getVMParams();
 		String additionalArgs= store.getAdditionalParams();
 		if (vmArgs.length() + additionalArgs.length() > 0) {
 			String str= vmArgs + ' ' + additionalArgs;
-			xmlJavadocDesc.setAttribute(store.EXTRAOPTIONS, str);
+			xmlJavadocDesc.setAttribute(JavadocOptionsManager.EXTRAOPTIONS, str);
 		}
 
-		String[] hrefs= store.getHRefs();
-		for (int i= 0; i < hrefs.length; i++) {
+		for (String href : store.getHRefs()) {
 			Element links= document.createElement("link"); //$NON-NLS-1$
 			xmlJavadocDesc.appendChild(links);
-			links.setAttribute(store.HREF, hrefs[i]);
+			links.setAttribute(JavadocOptionsManager.HREF, href);
 		}
 	}
 
 	private void sortSourceElement(IJavaElement[] iJavaElements, List<String> sourcefiles, List<String> packages) {
-		for (int i= 0; i < iJavaElements.length; i++) {
-			IJavaElement element= iJavaElements[i];
+		for (IJavaElement element : iJavaElements) {
 			IPath p= element.getResource().getLocation();
 			if (p == null)
 				continue;
@@ -191,13 +190,13 @@ public class JavadocWriter {
 	}
 
 	private String getPathString(IPath[] paths) {
-		StringBuffer buf= new StringBuffer();
+		StringBuilder buf= new StringBuilder();
 
-		for (int i= 0; i < paths.length; i++) {
+		for (IPath path : paths) {
 			if (buf.length() != 0) {
 				buf.append(File.pathSeparatorChar);
 			}
-			buf.append(getPathString(paths[i]));
+			buf.append(getPathString(path));
 		}
 
 		if (buf.length() == 0) {
@@ -223,8 +222,8 @@ public class JavadocWriter {
 		if (fBasePath.segmentCount() == matchingSegments) {
 			return getRelativePath(fullPath, matchingSegments);
 		}
-		for (int i= 0; i < fJavaProjects.length; i++) {
-			IProject proj= fJavaProjects[i].getProject();
+		for (IJavaProject javaProject : fJavaProjects) {
+			IProject proj= javaProject.getProject();
 			IPath projLoc= proj.getLocation();
 			if (projLoc != null && projLoc.segmentCount() <= matchingSegments && projLoc.isPrefixOf(fullPath)) {
 				return getRelativePath(fullPath, matchingSegments);
@@ -238,7 +237,7 @@ public class JavadocWriter {
 	}
 
 	private String getRelativePath(IPath fullPath, int matchingSegments) {
-		StringBuffer res= new StringBuffer();
+		StringBuilder res= new StringBuilder();
 		int backSegments= fBasePath.segmentCount() - matchingSegments;
 		while (backSegments > 0) {
 			res.append(".."); //$NON-NLS-1$
@@ -262,32 +261,32 @@ public class JavadocWriter {
 		List<String> sourcefiles= new ArrayList<>();
 		sortSourceElement(store.getSourceElements(), sourcefiles, packages);
 		if (!packages.isEmpty())
-			xmlJavadocDesc.setAttribute(store.PACKAGENAMES, toSeparatedList(packages));
+			xmlJavadocDesc.setAttribute(JavadocOptionsManager.PACKAGENAMES, toSeparatedList(packages));
 
 		if (!sourcefiles.isEmpty())
-			xmlJavadocDesc.setAttribute(store.SOURCEFILES, toSeparatedList(sourcefiles));
+			xmlJavadocDesc.setAttribute(JavadocOptionsManager.SOURCEFILES, toSeparatedList(sourcefiles));
 
-		xmlJavadocDesc.setAttribute(store.SOURCEPATH, getPathString(store.getSourcepath()));
-		xmlJavadocDesc.setAttribute(store.CLASSPATH, getPathString(store.getClasspath()));
-		xmlJavadocDesc.setAttribute(store.VISIBILITY, store.getAccess());
+		xmlJavadocDesc.setAttribute(JavadocOptionsManager.SOURCEPATH, getPathString(store.getSourcepath()));
+		xmlJavadocDesc.setAttribute(JavadocOptionsManager.CLASSPATH, getPathString(store.getClasspath()));
+		xmlJavadocDesc.setAttribute(JavadocOptionsManager.VISIBILITY, store.getAccess());
 
 		Element doclet= document.createElement("doclet"); //$NON-NLS-1$
 		xmlJavadocDesc.appendChild(doclet);
-		doclet.setAttribute(store.NAME, store.getDocletName());
-		doclet.setAttribute(store.PATH, store.getDocletPath());
+		doclet.setAttribute(JavadocOptionsManager.NAME, store.getDocletName());
+		doclet.setAttribute(JavadocOptionsManager.PATH, store.getDocletPath());
 
 		String str= store.getOverview();
 		if (str.length() > 0)
-			xmlJavadocDesc.setAttribute(store.OVERVIEW, str);
+			xmlJavadocDesc.setAttribute(JavadocOptionsManager.OVERVIEW, str);
 
 		str= store.getAdditionalParams();
 		if (str.length() > 0)
-			xmlJavadocDesc.setAttribute(store.EXTRAOPTIONS, str);
+			xmlJavadocDesc.setAttribute(JavadocOptionsManager.EXTRAOPTIONS, str);
 
 	}
 
 	private String toSeparatedList(List<String> packages) {
-		StringBuffer buf= new StringBuffer();
+		StringBuilder buf= new StringBuilder();
 		Iterator<String> iter= packages.iterator();
 		int nAdded= 0;
 		while (iter.hasNext()) {

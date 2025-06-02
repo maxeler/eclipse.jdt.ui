@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -16,13 +19,10 @@ import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.Arrays;
 
-import org.junit.Assert;
+import org.junit.jupiter.api.Assertions;
 
 
 public class StringAsserts {
-	/**
-	 *
-	 */
 	public StringAsserts() {
 		super();
 	}
@@ -51,9 +51,9 @@ public class StringAsserts {
 				return;
 			}
 			if (actual == null) {
-				Assert.assertTrue("Content not as expected: is 'null' expected: " + expected, false);
+				Assertions.fail("Content not as expected: is 'null' expected: " + expected);
 			} else {
-				Assert.assertTrue("Content not as expected: expected 'null' is: " + actual, false);
+				Assertions.fail("Content not as expected: expected 'null' is: " + actual);
 			}
 		}
 
@@ -67,7 +67,7 @@ public class StringAsserts {
 			// use detailed message
 			String message= "Content not as expected: is\n" + actual + "\nDiffers at pos " + diffPos + ": " + diffStr + "\nexpected:\n" + expected;  //$NON-NLS-1$//$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$
 
-			Assert.assertEquals(message, expected, actual);
+			Assertions.assertEquals(expected, actual, message);
 		}
 	}
 
@@ -77,9 +77,9 @@ public class StringAsserts {
 				return;
 			}
 			if (actual == null) {
-				Assert.assertTrue("Content not as expected: is 'null' expected: " + expected, false);
+				Assertions.fail("Content not as expected: is 'null' expected: " + expected);
 			} else {
-				Assert.assertTrue("Content not as expected: expected 'null' is: " + actual, false);
+				Assertions.fail("Content not as expected: expected 'null' is: " + actual);
 			}
 		}
 
@@ -98,7 +98,7 @@ public class StringAsserts {
 				String diffStr= (s1 == null) ? s2 : s1;
 
 				String message= "Content not as expected: Content is: \n" + actual + "\nDiffers at line " + line + ": " + diffStr + "\nExpected contents: \n" + expected;
-				Assert.assertEquals(message, expected, actual);
+				Assertions.assertEquals(expected, actual, message);
 			}
 			line++;
 		} while (true);
@@ -122,7 +122,7 @@ public class StringAsserts {
 				assertEqualString(list1.get(0), list2.get(0));
 			}
 
-			StringBuffer buf= new StringBuffer();
+			StringBuilder buf= new StringBuilder();
 			for (int i= 0; i < n1; i++) {
 				String s1= list1.get(i);
 				if (s1 != null) {
@@ -132,7 +132,7 @@ public class StringAsserts {
 			}
 			String actual= buf.toString();
 
-			buf= new StringBuffer();
+			buf= new StringBuilder();
 			for (int i= 0; i < n2; i++) {
 				String s2= list2.get(i);
 				if (s2 != null) {
@@ -143,7 +143,7 @@ public class StringAsserts {
 			String expected= buf.toString();
 
 			String message= "Content not as expected: Content is: \n" + actual + "\nExpected contents: \n" + expected;
-			Assert.assertEquals(message, expected, actual);
+			Assertions.assertEquals(expected, actual, message);
 		}
 	}
 
@@ -165,7 +165,7 @@ public class StringAsserts {
 				assertEqualString(list1.get(0), list2.get(0));
 			}
 
-			StringBuffer buf= new StringBuffer();
+			StringBuilder buf= new StringBuilder();
 			for (int i= 0; i < n1; i++) {
 				String s1= list1.get(i);
 				if (s1 != null) {
@@ -175,7 +175,7 @@ public class StringAsserts {
 			}
 			String actual= buf.toString();
 
-			buf= new StringBuffer();
+			buf= new StringBuilder();
 			for (int i= 0; i < n2; i++) {
 				String s2= list2.get(i);
 				if (s2 != null) {
@@ -186,7 +186,7 @@ public class StringAsserts {
 			String expected= buf.toString();
 
 			String message= "Content not as expected: Content is: \n" + actual + "\nExpected contents: \n" + expected;
-			Assert.assertEquals(message, expected, actual);
+			Assertions.assertEquals(expected, actual, message);
 		}
 	}
 

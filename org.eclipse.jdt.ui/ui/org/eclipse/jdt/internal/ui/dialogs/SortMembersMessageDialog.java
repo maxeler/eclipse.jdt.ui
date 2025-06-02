@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2005, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -33,8 +36,6 @@ import org.eclipse.ui.dialogs.PreferencesUtil;
 import org.eclipse.jdt.internal.ui.IJavaHelpContextIds;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.preferences.MembersOrderPreferencePage;
-import org.eclipse.jdt.internal.ui.wizards.dialogfields.DialogField;
-import org.eclipse.jdt.internal.ui.wizards.dialogfields.IDialogFieldListener;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.LayoutUtil;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.SelectionButtonDialogField;
 
@@ -50,7 +51,7 @@ public class SortMembersMessageDialog extends OptionalMessageDialog {
 	private final IDialogSettings fDialogSettings;
 
 	public SortMembersMessageDialog(Shell parentShell) {
-		super(OPTIONAL_ID, parentShell, DialogsMessages.SortMembersMessageDialog_dialog_title, null, new String(), INFORMATION, new String[] {IDialogConstants.OK_LABEL, IDialogConstants.CANCEL_LABEL}, 0);
+		super(OPTIONAL_ID, parentShell, DialogsMessages.SortMembersMessageDialog_dialog_title, null, "", INFORMATION, new String[] {IDialogConstants.OK_LABEL, IDialogConstants.CANCEL_LABEL}, 0); //$NON-NLS-1$
 
 		fDialogSettings= JavaPlugin.getDefault().getDialogSettings();
 
@@ -153,12 +154,9 @@ public class SortMembersMessageDialog extends OptionalMessageDialog {
 		label.setLayoutData(gridData);
 		label.setFont(warningComposite.getFont());
 
-		fNotSortAllRadio.setDialogFieldListener(new IDialogFieldListener() {
-			@Override
-			public void dialogFieldChanged(DialogField field) {
-				imageLabel1.setEnabled(!fNotSortAllRadio.isSelected());
-				label.setEnabled(!fNotSortAllRadio.isSelected());
-			}
+		fNotSortAllRadio.setDialogFieldListener(field -> {
+			imageLabel1.setEnabled(!fNotSortAllRadio.isSelected());
+			label.setEnabled(!fNotSortAllRadio.isSelected());
 		});
 		imageLabel1.setEnabled(!fNotSortAllRadio.isSelected());
 		label.setEnabled(!fNotSortAllRadio.isSelected());

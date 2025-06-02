@@ -1,16 +1,23 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2025 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *     Guven Demir <guven.internet+eclipse@gmail.com> - [package explorer] Alternative package name shortening: abbreviation - https://bugs.eclipse.org/bugs/show_bug.cgi?id=299514
+ *     Red Hat Inc - modify to use CodeGenerationSettingsConstants
+ *     Angelo Zerr <angelo.zerr@gmail.com> - [CodeMining] Provide Java References/Implementation CodeMinings - Bug 529127
+ *     Microsoft Corporation - moved some fields to PreferenceConstantsCore
  *******************************************************************************/
 package org.eclipse.jdt.ui;
 
+import java.nio.charset.Charset;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.StringTokenizer;
@@ -19,16 +26,16 @@ import org.eclipse.swt.SWT;
 import org.eclipse.swt.graphics.RGB;
 
 import org.eclipse.core.runtime.Assert;
-import org.eclipse.core.runtime.preferences.DefaultScope;
+import org.eclipse.core.runtime.preferences.IEclipsePreferences;
 import org.eclipse.core.runtime.preferences.InstanceScope;
-
-import org.eclipse.core.resources.ProjectScope;
 
 import org.eclipse.jface.action.Action;
 import org.eclipse.jface.preference.IPreferenceStore;
 import org.eclipse.jface.preference.JFacePreferences;
 import org.eclipse.jface.preference.PreferenceConverter;
 import org.eclipse.jface.resource.JFaceResources;
+
+import org.eclipse.jface.text.contentassist.ContentAssistant;
 
 import org.eclipse.ui.PlatformUI;
 
@@ -38,13 +45,19 @@ import org.eclipse.ui.texteditor.AbstractTextEditor;
 import org.eclipse.jdt.core.IClasspathEntry;
 import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.JavaCore;
+import org.eclipse.jdt.core.manipulation.CodeStyleConfiguration;
+import org.eclipse.jdt.core.manipulation.JavaManipulation;
 
-import org.eclipse.jdt.internal.corext.fix.CleanUpConstants;
+import org.eclipse.jdt.internal.core.manipulation.JavaManipulationPlugin;
+import org.eclipse.jdt.internal.core.manipulation.MembersOrderPreferenceCacheCommon;
+import org.eclipse.jdt.internal.corext.codemanipulation.CodeGenerationSettingsConstants;
+import org.eclipse.jdt.internal.corext.fix.CleanUpConstantsOptions;
 
 import org.eclipse.jdt.ui.text.IJavaColorConstants;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.JavaUIPreferenceInitializer;
+import org.eclipse.jdt.internal.ui.PreferenceConstantsCore;
 import org.eclipse.jdt.internal.ui.callhierarchy.CallHierarchyContentProvider;
 import org.eclipse.jdt.internal.ui.callhierarchy.ExpandWithConstructorsConfigurationBlock;
 import org.eclipse.jdt.internal.ui.javaeditor.SemanticHighlightings;
@@ -53,6 +66,7 @@ import org.eclipse.jdt.internal.ui.preferences.formatter.FormatterProfileManager
 import org.eclipse.jdt.internal.ui.text.java.CompletionProposalComputerRegistry;
 import org.eclipse.jdt.internal.ui.text.java.ProposalSorterRegistry;
 import org.eclipse.jdt.internal.ui.text.spelling.SpellCheckEngine;
+import org.eclipse.jdt.internal.ui.viewsupport.JavaElementLinks;
 
 
 /**
@@ -67,7 +81,7 @@ import org.eclipse.jdt.internal.ui.text.spelling.SpellCheckEngine;
  *
  * @noinstantiate This class is not intended to be instantiated by clients.
  * @noextend This class is not intended to be subclassed by clients.
-  */
+ */
 public class PreferenceConstants {
 
 	private PreferenceConstants() {
@@ -143,7 +157,7 @@ public class PreferenceConstants {
 	 * will abbreviate 'javax.management.monitor' to '&lt;JMX&gt;.monitor'. A '#' at the beginning
 	 * of a line disables an entry.
 	 * </p>
-	 * 
+	 *
 	 * @since 3.7
 	 */
 	public static final String APPEARANCE_PKG_NAME_ABBREVIATION_PATTERN_FOR_PKG_VIEW= "org.eclipse.jdt.ui.pkgNameAbbreviationPatternForPackagesView"; //$NON-NLS-1$
@@ -153,7 +167,7 @@ public class PreferenceConstants {
 	 * <p>
 	 * Value is of type <code>Boolean</code>.
 	 * </p>
-	 * 
+	 *
 	 * @see #APPEARANCE_PKG_NAME_ABBREVIATION_PATTERN_FOR_PKG_VIEW
 	 * @since 3.7
 	 */
@@ -171,12 +185,23 @@ public class PreferenceConstants {
 	public static final String APPEARANCE_FOLD_PACKAGES_IN_PACKAGE_EXPLORER= "org.eclipse.jdt.ui.flatPackagesInPackageExplorer";//$NON-NLS-1$
 
 	/**
+	 * A named preference that controls if entries of library containers are sorted alphabetically.
+	 * <p>
+	 * Value is of type <code>Boolean</code>: if <code>true</code> entries are sorted alphabetically, otherwise
+	 * by their occurance order.
+	 * </p>
+	 * @since 3.14
+	 */
+	public static final String APPEARANCE_SORT_LIBRARY_ENTRIES_BY_NAME= "org.eclipse.jdt.ui.sortLibraryEntriesByName";//$NON-NLS-1$
+
+	/**
 	 * A named preference that defines how member elements are ordered by the
 	 * Java views using the <code>JavaElementSorter</code>.
 	 * <p>
 	 * Value is of type <code>String</code>: A comma separated list of the
 	 * following entries. Each entry must be in the list, no duplication. List
 	 * order defines the sort order.
+	 * </p>
 	 * <ul>
 	 * <li><b>T</b>: Types</li>
 	 * <li><b>C</b>: Constructors</li>
@@ -187,10 +212,9 @@ public class PreferenceConstants {
 	 * <li><b>SM</b>: Static Methods</li>
 	 * <li><b>SF</b>: Static Fields</li>
 	 * </ul>
-	 * </p>
 	 * @since 2.1
 	 */
-	public static final String APPEARANCE_MEMBER_SORT_ORDER= "outlinesortoption"; //$NON-NLS-1$
+	public static final String APPEARANCE_MEMBER_SORT_ORDER= MembersOrderPreferenceCacheCommon.APPEARANCE_MEMBER_SORT_ORDER;
 
 	/**
 	 * A named preference that defines how member elements are ordered by visibility in the
@@ -199,16 +223,16 @@ public class PreferenceConstants {
 	 * Value is of type <code>String</code>: A comma separated list of the
 	 * following entries. Each entry must be in the list, no duplication. List
 	 * order defines the sort order.
+	 * </p>
 	 * <ul>
 	 * <li><b>B</b>: Public</li>
 	 * <li><b>V</b>: Private</li>
 	 * <li><b>R</b>: Protected</li>
 	 * <li><b>D</b>: Default</li>
 	 * </ul>
-	 * </p>
 	 * @since 3.0
 	 */
-	public static final String APPEARANCE_VISIBILITY_SORT_ORDER= "org.eclipse.jdt.ui.visibility.order"; //$NON-NLS-1$
+	public static final String APPEARANCE_VISIBILITY_SORT_ORDER= MembersOrderPreferenceCacheCommon.APPEARANCE_VISIBILITY_SORT_ORDER;
 
 	/**
 	 * A named preferences that controls if Java elements are also sorted by
@@ -218,7 +242,7 @@ public class PreferenceConstants {
 	 * </p>
 	 * @since 3.0
 	 */
-	public static final String APPEARANCE_ENABLE_VISIBILITY_SORT_ORDER= "org.eclipse.jdt.ui.enable.visibility.order"; //$NON-NLS-1$
+	public static final String APPEARANCE_ENABLE_VISIBILITY_SORT_ORDER= MembersOrderPreferenceCacheCommon.APPEARANCE_ENABLE_VISIBILITY_SORT_ORDER;
 
 	/**
 	 * A named preference that controls category rendering of Java elements in the UI.
@@ -292,7 +316,7 @@ public class PreferenceConstants {
 	 * </p>
 	 * @since 3.0
 	 */
-	public static final String CODEGEN_KEYWORD_THIS= "org.eclipse.jdt.ui.keywordthis"; //$NON-NLS-1$
+	public static final String CODEGEN_KEYWORD_THIS= CodeGenerationSettingsConstants.CODEGEN_KEYWORD_THIS;
 
 	/**
 	 * A named preference that controls whether automatically created getters which return a boolean
@@ -304,7 +328,7 @@ public class PreferenceConstants {
 	 * <p>
 	 * Value is of type <code>Boolean</code>.
 	 * </p>
-	 * 
+	 *
 	 * @since 3.0
 	 */
 	public static final String CODEGEN_IS_FOR_GETTERS= "org.eclipse.jdt.ui.gettersetter.use.is"; //$NON-NLS-1$
@@ -328,7 +352,7 @@ public class PreferenceConstants {
 	 * </p>
 	 * @since 2.1
 	 */
-	public static final String CODEGEN_ADD_COMMENTS= "org.eclipse.jdt.ui.javadoc"; //$NON-NLS-1$
+	public static final String CODEGEN_ADD_COMMENTS= CodeGenerationSettingsConstants.CODEGEN_ADD_COMMENTS;
 
 	/**
 	 * A named preference that controls if a comment stubs will be added
@@ -371,19 +395,19 @@ public class PreferenceConstants {
 	 * </p>
 	 * @since 3.1
 	 */
-	public static final String CODEGEN_USE_OVERRIDE_ANNOTATION= "org.eclipse.jdt.ui.overrideannotation"; //$NON-NLS-1$
+	public static final String CODEGEN_USE_OVERRIDE_ANNOTATION= CodeGenerationSettingsConstants.CODEGEN_USE_OVERRIDE_ANNOTATION;
 
 	/**
 	 * A named preference that holds a list of semicolon separated fully qualified type names with wild card characters.
 	 * @since 3.0
 	 */
-	public static final String TYPEFILTER_ENABLED= "org.eclipse.jdt.ui.typefilter.enabled"; //$NON-NLS-1$
+	public static final String TYPEFILTER_ENABLED= PreferenceConstantsCore.TYPEFILTER_ENABLED;
 
 	/**
 	 * A named preference that holds a list of semicolon separated fully qualified type names with wild card characters.
 	 * @since 3.0
 	 */
-	public static final String TYPEFILTER_DISABLED= "org.eclipse.jdt.ui.typefilter.disabled"; //$NON-NLS-1$
+	public static final String TYPEFILTER_DISABLED= PreferenceConstantsCore.TYPEFILTER_DISABLED;
 
 
 	/**
@@ -394,7 +418,7 @@ public class PreferenceConstants {
 	 * names
 	 * </p>
 	 */
-	public static final String ORGIMPORTS_IMPORTORDER= "org.eclipse.jdt.ui.importorder"; //$NON-NLS-1$
+	public static final String ORGIMPORTS_IMPORTORDER= CodeStyleConfiguration.ORGIMPORTS_IMPORTORDER;
 
 	/**
 	 * A named preference that specifies the number of imports added before a star-import declaration is used.
@@ -402,7 +426,7 @@ public class PreferenceConstants {
 	 * Value is of type <code>Integer</code>: positive value specifying the number of non star-import is used
 	 * </p>
 	 */
-	public static final String ORGIMPORTS_ONDEMANDTHRESHOLD= "org.eclipse.jdt.ui.ondemandthreshold"; //$NON-NLS-1$
+	public static final String ORGIMPORTS_ONDEMANDTHRESHOLD= CodeStyleConfiguration.ORGIMPORTS_ONDEMANDTHRESHOLD;
 
 	/**
 	 * A named preference that specifies the number of static imports added before a star-import declaration is used.
@@ -411,7 +435,7 @@ public class PreferenceConstants {
 	 * </p>
 	 * @since 3.2
 	 */
-	public static final String ORGIMPORTS_STATIC_ONDEMANDTHRESHOLD= "org.eclipse.jdt.ui.staticondemandthreshold"; //$NON-NLS-1$
+	public static final String ORGIMPORTS_STATIC_ONDEMANDTHRESHOLD= CodeStyleConfiguration.ORGIMPORTS_STATIC_ONDEMANDTHRESHOLD;
 
 	/**
 	 * A named preferences that controls if types that start with a lower case letters get added by the
@@ -420,7 +444,7 @@ public class PreferenceConstants {
 	 * Value is of type <code>Boolean</code>.
 	 * </p>
 	 */
-	public static final String ORGIMPORTS_IGNORELOWERCASE= "org.eclipse.jdt.ui.ignorelowercasenames"; //$NON-NLS-1$
+	public static final String ORGIMPORTS_IGNORELOWERCASE= CodeGenerationSettingsConstants.ORGIMPORTS_IGNORELOWERCASE;
 
 	/**
 	 * A named preference that specifies whether children of a compilation unit are shown in the package explorer.
@@ -725,7 +749,7 @@ public class PreferenceConstants {
 	 * <p>
 	 * Value is of type <code>Boolean</code>.
 	 * </p>
-	 * 
+	 *
 	 * @since 3.8
 	 */
 	public final static String EDITOR_HIGHLIGHT_BRACKET_AT_CARET_LOCATION= "highlightBracketAtCaretLocation"; //$NON-NLS-1$
@@ -736,7 +760,7 @@ public class PreferenceConstants {
 	 * <p>
 	 * Value is of type <code>Boolean</code>.
 	 * </p>
-	 * 
+	 *
 	 * @since 3.8
 	 */
 	public final static String EDITOR_ENCLOSING_BRACKETS= "enclosingBrackets"; //$NON-NLS-1$
@@ -1129,6 +1153,16 @@ public class PreferenceConstants {
 	 * @since 3.0
 	 */
 	public final static String EDITOR_ESCAPE_STRINGS= "escapeStrings"; //$NON-NLS-1$
+
+	/**
+	 * A named preference that controls whether non-ascii characters are replaced by unicode escape
+	 * sequences when the 'escape strings' feature is used.
+	 * <p>
+	 * Value is of type <code>Boolean</code>.
+	 * </p>
+	 * @since 3.14
+	 */
+	public final static String EDITOR_ESCAPE_STRINGS_NON_ASCII= "escapeStringsNonAscii"; //$NON-NLS-1$
 
 	/**
 	 * A named preference that controls whether the 'close brackets' feature is
@@ -1982,7 +2016,6 @@ public class PreferenceConstants {
 	 * </p>
 	 *
 	 * @since 3.1
-	 *
 	 */
 	public final static String EDITOR_JAVADOC_KEYWORD_STRIKETHROUGH= IJavaColorConstants.JAVADOC_KEYWORD + EDITOR_STRIKETHROUGH_SUFFIX;
 
@@ -2313,7 +2346,6 @@ public class PreferenceConstants {
 	 * Value is of type <code>String</code>: possible values are <code>
 	 * EDITOR_NO_HOVER_CONFIGURED_ID</code> or the hover id of a hover
 	 * contributed as <code>javaEditorTextHovers</code>.
-	 * </p>
 	 * @since 2.1
 	 * @deprecated As of 3.0, replaced by {@link #EDITOR_TEXT_HOVER_MODIFIERS}
 	 */
@@ -2492,6 +2524,13 @@ public class PreferenceConstants {
 	public static final String EDITOR_SEMANTIC_HIGHLIGHTING_PREFIX="semanticHighlighting."; //$NON-NLS-1$
 
 	/**
+	 * A named preference prefix for Java code mining preferences.
+	 *
+	 * @since 3.14
+	 */
+	public static final String EDITOR_JAVA_CODEMINING_PREFIX="java.codemining."; //$NON-NLS-1$
+
+	/**
 	 * A named preference that controls if semantic highlighting is enabled.
 	 * <p>
 	 * Value is of type <code>Boolean</code>:<code>true</code> if enabled.
@@ -2618,6 +2657,33 @@ public class PreferenceConstants {
 	public static final String EDITOR_SMART_TAB= "smart_tab"; //$NON-NLS-1$
 
 	/**
+	 * A named preference that controls whether a new Java Application launch configuration name be fully qualified or not.
+	 * <p>
+	 * Value is of type <code>Boolean</code>.
+	 * </p>
+	 * @since 3.29
+	 */
+	public final static String LAUNCH_NAME_FULLY_QUALIFIED_FOR_APPLICATION= "launch_name_fully_qualified_for_application"; //$NON-NLS-1$
+
+	/**
+	 * A named preference that controls whether a new Java Applet launch configuration name be fully qualified or not.
+	 * <p>
+	 * Value is of type <code>Boolean</code>.
+	 * </p>
+	 * @since 3.29
+	 */
+	public final static String LAUNCH_NAME_FULLY_QUALIFIED_FOR_APPLET= "launch_name_fully_qualified_for_applet"; //$NON-NLS-1$
+
+	/**
+	 * A named preference that controls whether new JUnit launch configurations names are fully qualified or not.
+	 * <p>
+	 * Value is of type <code>Boolean</code>.
+	 * </p>
+	 * @since 3.29
+	 */
+	public final static String LAUNCH_NAME_FULLY_QUALIFIED_FOR_JUNIT_TEST= "launch_name_fully_qualified_for_junit_test"; //$NON-NLS-1$
+
+	/**
 	 * A named preference that controls whether Java comments should be
 	 * spell checked.
 	 * <p>
@@ -2698,7 +2764,7 @@ public class PreferenceConstants {
 	public final static String SPELLING_IGNORE_SINGLE_LETTERS= "spelling_ignore_single_letters"; //$NON-NLS-1$
 
 	/**
-	 * A named preference that controls whether '&' in
+	 * A named preference that controls whether '&amp;' in
 	 * Java properties files are ignored.
 	 * <p>
 	 * Value is of type <code>Boolean</code>.
@@ -2805,7 +2871,7 @@ public class PreferenceConstants {
 	 * @deprecated As of 3.1, replaced by {@link org.eclipse.jdt.core.formatter.DefaultCodeFormatterConstants#FORMATTER_COMMENT_FORMAT_SOURCE}
 	 */
 	@Deprecated
-	public final static String FORMATTER_COMMENT_FORMATSOURCE= "comment_format_source_code"; //$NON-NLS-1$
+	public final static String FORMATTER_COMMENT_FORMATSOURCE= PreferenceConstantsCore.FORMATTER_COMMENT_FORMATSOURCE;
 
 	/**
 	 * A named preference that controls whether description of Javadoc
@@ -2818,7 +2884,7 @@ public class PreferenceConstants {
 	 * @deprecated As of 3.1, replaced by {@link org.eclipse.jdt.core.formatter.DefaultCodeFormatterConstants#FORMATTER_COMMENT_INDENT_PARAMETER_DESCRIPTION}
 	 */
 	@Deprecated
-	public final static String FORMATTER_COMMENT_INDENTPARAMETERDESCRIPTION= "comment_indent_parameter_description"; //$NON-NLS-1$
+	public final static String FORMATTER_COMMENT_INDENTPARAMETERDESCRIPTION= PreferenceConstantsCore.FORMATTER_COMMENT_INDENTPARAMETERDESCRIPTION;
 
 	/**
 	 * A named preference that controls whether the header comment of
@@ -2831,7 +2897,7 @@ public class PreferenceConstants {
 	 * @deprecated As of 3.1, replaced by {@link org.eclipse.jdt.core.formatter.DefaultCodeFormatterConstants#FORMATTER_COMMENT_FORMAT_HEADER}
 	 */
 	@Deprecated
-	public final static String FORMATTER_COMMENT_FORMATHEADER= "comment_format_header"; //$NON-NLS-1$
+	public final static String FORMATTER_COMMENT_FORMATHEADER= PreferenceConstantsCore.FORMATTER_COMMENT_FORMATHEADER;
 
 	/**
 	 * A named preference that controls whether Javadoc root tags
@@ -2844,7 +2910,7 @@ public class PreferenceConstants {
 	 * @deprecated As of 3.1, replaced by {@link org.eclipse.jdt.core.formatter.DefaultCodeFormatterConstants#FORMATTER_COMMENT_INDENT_ROOT_TAGS}
 	 */
 	@Deprecated
-	public final static String FORMATTER_COMMENT_INDENTROOTTAGS= "comment_indent_root_tags"; //$NON-NLS-1$
+	public final static String FORMATTER_COMMENT_INDENTROOTTAGS= PreferenceConstantsCore.FORMATTER_COMMENT_INDENTROOTTAGS;
 
 	/**
 	 * A named preference that controls whether Javadoc comments
@@ -2857,7 +2923,7 @@ public class PreferenceConstants {
 	 * @deprecated As of 3.1, replaced by {@link org.eclipse.jdt.core.formatter.DefaultCodeFormatterConstants#FORMATTER_COMMENT_FORMAT}
 	 */
 	@Deprecated
-	public final static String FORMATTER_COMMENT_FORMAT= "comment_format_comments"; //$NON-NLS-1$
+	public final static String FORMATTER_COMMENT_FORMAT= PreferenceConstantsCore.FORMATTER_COMMENT_FORMAT;
 
 	/**
 	 * A named preference that controls whether a new line is inserted
@@ -2870,7 +2936,7 @@ public class PreferenceConstants {
 	 * @deprecated As of 3.1, replaced by {@link org.eclipse.jdt.core.formatter.DefaultCodeFormatterConstants#FORMATTER_COMMENT_INSERT_NEW_LINE_FOR_PARAMETER}
 	 */
 	@Deprecated
-	public final static String FORMATTER_COMMENT_NEWLINEFORPARAMETER= "comment_new_line_for_parameter"; //$NON-NLS-1$
+	public final static String FORMATTER_COMMENT_NEWLINEFORPARAMETER= PreferenceConstantsCore.FORMATTER_COMMENT_NEWLINEFORPARAMETER;
 
 	/**
 	 * A named preference that controls whether an empty line is inserted before
@@ -2883,7 +2949,7 @@ public class PreferenceConstants {
 	 * @deprecated As of 3.1, replaced by {@link org.eclipse.jdt.core.formatter.DefaultCodeFormatterConstants#FORMATTER_COMMENT_INSERT_EMPTY_LINE_BEFORE_ROOT_TAGS}
 	 */
 	@Deprecated
-	public final static String FORMATTER_COMMENT_SEPARATEROOTTAGS= "comment_separate_root_tags"; //$NON-NLS-1$
+	public final static String FORMATTER_COMMENT_SEPARATEROOTTAGS= PreferenceConstantsCore.FORMATTER_COMMENT_SEPARATEROOTTAGS;
 
 	/**
 	 * A named preference that controls whether blank lines are cleared during formatting.
@@ -2895,7 +2961,7 @@ public class PreferenceConstants {
 	 * @deprecated As of 3.1, replaced by {@link org.eclipse.jdt.core.formatter.DefaultCodeFormatterConstants#FORMATTER_COMMENT_CLEAR_BLANK_LINES}
 	 */
 	@Deprecated
-	public final static String FORMATTER_COMMENT_CLEARBLANKLINES= "comment_clear_blank_lines"; //$NON-NLS-1$
+	public final static String FORMATTER_COMMENT_CLEARBLANKLINES= PreferenceConstantsCore.FORMATTER_COMMENT_CLEARBLANKLINES;
 
 	/**
 	 * A named preference that controls the line length of comments.
@@ -2907,7 +2973,7 @@ public class PreferenceConstants {
 	 * @deprecated As of 3.1, replaced by {@link org.eclipse.jdt.core.formatter.DefaultCodeFormatterConstants#FORMATTER_COMMENT_LINE_LENGTH}
 	 */
 	@Deprecated
-	public final static String FORMATTER_COMMENT_LINELENGTH= "comment_line_length"; //$NON-NLS-1$
+	public final static String FORMATTER_COMMENT_LINELENGTH= PreferenceConstantsCore.FORMATTER_COMMENT_LINELENGTH;
 
 	/**
 	 * A named preference that controls whether HTML tags are formatted.
@@ -2919,7 +2985,19 @@ public class PreferenceConstants {
 	 * @deprecated As of 3.1, replaced by {@link org.eclipse.jdt.core.formatter.DefaultCodeFormatterConstants#FORMATTER_COMMENT_FORMAT_HTML}
 	 */
 	@Deprecated
-	public final static String FORMATTER_COMMENT_FORMATHTML= "comment_format_html"; //$NON-NLS-1$
+	public final static String FORMATTER_COMMENT_FORMATHTML= PreferenceConstantsCore.FORMATTER_COMMENT_FORMATHTML;
+
+	/**
+	 * A named preference that controls whether completion processors should be called from the non-UI thread,
+	 * when they declare ability to work from non-UI Thread.
+	 * <p>Completion processors can declare whether they
+	 * require UI Thread or not in their extension description, see {@link org.eclipse.jdt.internal.ui.text.java.CompletionProposalComputerRegistry#computingCompletionRequiresUIThread()}.</p>
+	 * <p>Value is of type <code>Boolean</code></p>
+	 *
+	 * @since 3.21
+	 */
+	public static final String CODEASSIST_NONUITHREAD_COMPUTATION= "content_assist_noUIThread_computation"; //$NON-NLS-1$
+
 
 	/**
 	 * A named preference that controls if the Java code assist gets auto activated.
@@ -2955,6 +3033,18 @@ public class PreferenceConstants {
 	 * @since 2.1
 	 */
 	public final static String CODEASSIST_AUTOINSERT= "content_assist_autoinsert"; //$NON-NLS-1$
+
+	/**
+	 * A named preference that controls if the Java code assist ignores the insertion trigger
+	 * characters for completion proposals.
+	 * <p>
+	 * Value is of type <code>Boolean</code>.
+	 * </p>
+	 *
+	 * @since 3.16
+	 * @see ContentAssistant#enableCompletionProposalTriggerChars(boolean)
+	 */
+	public static final String CODEASSIST_DISABLE_COMPLETION_PROPOSAL_TRIGGER_CHARS= "content_assist_disable_completion_trigger_chars"; //$NON-NLS-1$
 
 	/**
 	 * A named preference that controls if the Java code assist adds import
@@ -3120,7 +3210,7 @@ public class PreferenceConstants {
 	 * @see org.eclipse.jface.preference.PreferenceConverter
 	 * @since 3.3
 	 */
-	public final static String CODEASSIST_FAVORITE_STATIC_MEMBERS= "content_assist_favorite_static_members"; //$NON-NLS-1$
+	public final static String CODEASSIST_FAVORITE_STATIC_MEMBERS= JavaManipulationPlugin.CODEASSIST_FAVORITE_STATIC_MEMBERS;
 
 
 	/**
@@ -3226,7 +3316,6 @@ public class PreferenceConstants {
 	 * <p>
 	 * Value is of type <code>Boolean</code>.
 	 * </p>
-	 *
 	 */
 	public static final String BROWSING_LINK_VIEW_TO_EDITOR= "org.eclipse.jdt.ui.browsing.linktoeditor"; //$NON-NLS-1$
 
@@ -3299,20 +3388,29 @@ public class PreferenceConstants {
 	 * A named preference that controls which the order of the specific code assist commands.
 	 * <p>
 	 * Value is of type <code>String</code>, a "\0"-separated list with categoryId:cycleState where
+	 * </p>
 	 * <ul>
 	 * <li>categoryId is the <code>String</code> holding the category ID</li>
 	 * <li>cycleState is an <code>int</code> which specifies the rank and the enablement:
 	 * <ul>
-	 *		<li>enabled= cycleState < 65535</li>
+	 *		<li>enabled= cycleState &lt; 65535</li>
 	 *		<li>rank= enabled ? cycleState : cycleState - 65535)</li>
 	 * </ul></li>
 	 * </ul>
-	 * 
-	 * </p>
-	 * 
+	 *
 	 * @since 3.2
 	 */
 	public static final String CODEASSIST_CATEGORY_ORDER= "content_assist_category_order"; //$NON-NLS-1$
+
+	/**
+	 * A named preference that controls whether project specific settings are enabled for folding.
+	 * <p>
+	 * Value is of type <code>Boolean</code>.
+	 * </p>
+	 *
+	 * @since 3.35
+	 */
+	public static final String EDITOR_FOLDING_PROJECT_SPECIFIC_SETTINGS_ENABLED= "editor_folding_project_settings_enabled"; //$NON-NLS-1$
 
 	/**
 	 * A named preference that controls whether folding is enabled in the Java editor.
@@ -3323,6 +3421,16 @@ public class PreferenceConstants {
 	 * @since 3.0
 	 */
 	public static final String EDITOR_FOLDING_ENABLED= "editor_folding_enabled"; //$NON-NLS-1$
+
+	/**
+	 * A named preference that controls whether the new or the old folding is used.
+	 * <p>
+	 * Value is of type <code>Boolean</code>.
+	 * </p>
+	 *
+	 * @since 3.34
+	 */
+	public static final String EDITOR_NEW_FOLDING_ENABLED= "editor_new_folding_enabled"; //$NON-NLS-1$
 
 	/**
 	 * A named preference that stores the configured folding provider.
@@ -3385,13 +3493,53 @@ public class PreferenceConstants {
 	public static final String EDITOR_FOLDING_HEADERS= "editor_folding_default_headers"; //$NON-NLS-1$
 
 	/**
+	 * A named preference that stores the value for custom region folding for the default folding provider.
+	 * <p>
+	 * Value is of type <code>Boolean</code>.
+	 * </p>
+	 *
+	 * @since 3.35
+	 */
+	public static final String EDITOR_FOLDING_COLLAPSE_CUSTOM_REGIONS= "editor_folding_default_custom_regions"; //$NON-NLS-1$
+
+	/**
+	 * A named preference that stores the value for enabling custom region folding for the default folding provider.
+	 * <p>
+	 * Value is of type <code>Boolean</code>.
+	 * </p>
+	 *
+	 * @since 3.35
+	 */
+	public static final String EDITOR_FOLDING_CUSTOM_REGIONS_ENABLED= "editor_folding_custom_regions"; //$NON-NLS-1$
+
+	/**
+	 * A named preference that stores the value for the start indicator of custom folding regions for the default folding provider.
+	 * <p>
+	 * Value is of type <code>String</code>.
+	 * </p>
+	 *
+	 * @since 3.35
+	 */
+	public static final String EDITOR_FOLDING_CUSTOM_REGION_START= "editor_folding_custom_region_start"; //$NON-NLS-1$
+
+	/**
+	 * A named preference that stores the value for the end indicator of custom folding regions for the default folding provider.
+	 * <p>
+	 * Value is of type <code>String</code>.
+	 * </p>
+	 *
+	 * @since 3.35
+	 */
+	public static final String EDITOR_FOLDING_CUSTOM_REGION_END= "editor_folding_custom_region_end"; //$NON-NLS-1$
+
+	/**
 	 * A named preference that holds the methods or types whose methods are by default expanded with
 	 * constructors in the Call Hierarchy.
 	 * <p>
 	 * Value is of type <code>String</code>: semicolon separated list of fully qualified type names
 	 * appended with ".*" or "." + method name.
 	 * </p>
-	 * 
+	 *
 	 * @since 3.6
 	 */
 	public static final String PREF_DEFAULT_EXPAND_WITH_CONSTRUCTORS_MEMBERS= "CallHierarchy.defaultExpandWithConstructorsMembers"; //$NON-NLS-1$
@@ -3402,7 +3550,7 @@ public class PreferenceConstants {
 	 * <p>
 	 * Value is of type <code>Boolean</code>.
 	 * </p>
-	 * 
+	 *
 	 * @since 3.6
 	 */
 	public static final String PREF_ANONYMOUS_EXPAND_WITH_CONSTRUCTORS= "CallHierarchy.anonymousExpandWithConstructors"; //$NON-NLS-1$
@@ -3689,7 +3837,7 @@ public class PreferenceConstants {
 	 * Value is an XML encoded version of the history.
 	 * </p>
 	 *
-	 * @see org.eclipse.jdt.internal.ui.text.java.ContentAssistHistory#load(org.eclipse.core.runtime.Preferences, String)
+	 * @see org.eclipse.jdt.internal.ui.text.java.ContentAssistHistory#load(IEclipsePreferences, String)
 	 * @since 3.2
 	 */
 	public static final String CODEASSIST_LRU_HISTORY= "content_assist_lru_history"; //$NON-NLS-1$
@@ -3732,6 +3880,205 @@ public class PreferenceConstants {
 	 */
 	public final static String EDITOR_SOURCE_HOVER_BACKGROUND_COLOR_SYSTEM_DEFAULT= "sourceHoverBackgroundColor.SystemDefault"; //$NON-NLS-1$
 
+
+	/**
+	 * A named preference that tells whether to use different icons
+	 * for source folders marked to contain test code and classpath entries
+	 * visible only for test sources.
+	 * <p>
+	 * Value is of type <code>Boolean</code>.
+	 * </p>
+	 *
+	 * @see org.eclipse.jface.resource.StringConverter
+	 * @see org.eclipse.jface.preference.PreferenceConverter
+	 * @since 3.14
+	 */
+	public final static String DECORATE_TEST_CODE_CONTAINER_ICONS= "decorateTestCodeContainerIcons"; //$NON-NLS-1$
+
+	/**
+	 * A named preference that controls whether codemining is enabled in the Java editor.
+	 * <p>
+	 * Value is of type <code>Boolean</code>.
+	 * </p>
+	 *
+	 * @since 3.16
+	 */
+	public static final String EDITOR_CODEMINING_ENABLED= "editor_codemining_enabled"; //$NON-NLS-1$
+
+	/**
+	 * A named preference that stores the value for "Only if there is at least one result".
+	 * <p>
+	 * Value is of type <code>Boolean</code>.
+	 * </p>
+	 *
+	 * @since 3.16
+	 */
+	public static final String EDITOR_JAVA_CODEMINING_SHOW_CODEMINING_AT_LEAST_ONE = "java.codemining.atLeastOne"; //$NON-NLS-1$
+
+	/**
+	 * A named preference that stores the value for "Ignore inexact matches".
+	 * <p>
+	 * Value is of type <code>Boolean</code>.
+	 * </p>
+	 *
+	 * @since 3.28
+	 */
+	public static final String EDITOR_JAVA_CODEMINING_IGNORE_INEXACT_MATCHES = "java.codemining.ignoreInexactMatches"; //$NON-NLS-1$
+
+	/**
+	 * A named preference that stores the value for "Show references" codemining.
+	 * <p>
+	 * Value is of type <code>Boolean</code>.
+	 * </p>
+	 *
+	 * @since 3.16
+	 */
+	public static final String EDITOR_JAVA_CODEMINING_SHOW_REFERENCES = "java.codemining.references"; //$NON-NLS-1$
+
+	/**
+	 * A named preference that stores the value for "Show references" on types.
+	 * <p>
+	 * Value is of type <code>Boolean</code>.
+	 * </p>
+	 *
+	 * @since 3.16
+	 */
+	public static final String EDITOR_JAVA_CODEMINING_SHOW_REFERENCES_ON_TYPES= "java.codemining.references.onTypes"; //$NON-NLS-1$
+
+	/**
+	 * A named preference that stores the value for "Show references" on fields.
+	 * <p>
+	 * Value is of type <code>Boolean</code>.
+	 * </p>
+	 *
+	 * @since 3.16
+	 */
+	public static final String EDITOR_JAVA_CODEMINING_SHOW_REFERENCES_ON_FIELDS= "java.codemining.references.onFields"; //$NON-NLS-1$
+
+	/**
+	 * A named preference that stores the value for "Show references" on methods.
+	 * <p>
+	 * Value is of type <code>Boolean</code>.
+	 * </p>
+	 *
+	 * @since 3.16
+	 */
+	public static final String EDITOR_JAVA_CODEMINING_SHOW_REFERENCES_ON_METHODS= "java.codemining.references.onMethods"; //$NON-NLS-1$
+
+	/**
+	 * A named preference that stores the value for "Show implementations"
+	 * codemining.
+	 * <p>
+	 * Value is of type <code>Boolean</code>.
+	 * </p>
+	 *
+	 * @since 3.16
+	 */
+	public static final String EDITOR_JAVA_CODEMINING_SHOW_IMPLEMENTATIONS = "java.codemining.implementations"; //$NON-NLS-1$
+
+	/**
+	 * A named preference that stores the value for "Show parameter names"
+	 * codemining.
+	 * <p>
+	 * Value is of type <code>Boolean</code>.
+	 * </p>
+	 *
+	 * @since 3.18
+	 */
+	public static final String EDITOR_JAVA_CODEMINING_SHOW_PARAMETER_NAMES = "java.codemining.parameterNames"; //$NON-NLS-1$
+
+	/**
+	 * A named preference that stores the value for "Default Filter for code mining parameter names" when showing parameter names
+	 * in codemining.  This will filter out parameter names for methods in java.lang.Math, org.slf4j.Logging,
+	 * Immutable*.of() methods, Arrays.asList(), and various standard methods such as set() methods, setProperties()
+	 * methods, compare() methods, parameter names that start with "begin", "end", "first", "last", to name a few.
+	 * <p>
+	 * Value is of type <code>Boolean</code>.
+	 * </p>
+	 *
+	 * @since 3.33
+	 */
+	public static final String EDITOR_JAVA_CODEMINING_DEFAULT_FILTER_FOR_PARAMETER_NAMES = "java.codemining.defalt.filter.for.parameterNames"; //$NON-NLS-1$
+
+	/**
+	 * A named preference that stores the value if a method with one parameter should be shown with code minings or if the code minings are
+	 * only shown for 2+ parameters
+	 * <p>
+	 * Value is of type <code>Boolean</code>.
+	 * </p>
+	 *
+	 * @since 3.34
+	 */
+	public static final String EDITOR_JAVA_CODEMINING_SHOW_PARAMETER_NAME_SINGLE_ARG = "java.codemining.show.one.parameter"; //$NON-NLS-1$
+
+	/**
+	 * A named preference that stores the value for "Filter matching parameter names" when showing parameter names
+	 * in codemining.  This will filter out parameter names when the passed parameter name implies the parameter name.
+	 * For example, if the parameter name is "format" and the parameter passed is "stringFormat".
+	 * <p>
+	 * Value is of type <code>Boolean</code>.
+	 * </p>
+	 *
+	 * @since 3.33
+	 */
+	public static final String EDITOR_JAVA_CODEMINING_FILTER_IMPLIED_PARAMETER_NAMES = "java.codemining.filter.implied.parameterNames"; //$NON-NLS-1$
+
+	/**
+	 * A named preference that stores the maximum number of chain completions
+	 * to be proposed at one time.
+	 * <p>
+	 * Value is of type <code>Integer</code>
+	 * </p>
+	 *
+	 * @since 3.18
+	 */
+	public static final String PREF_MAX_CHAINS = "recommenders.chain.max_chains"; //$NON-NLS-1$
+
+    /**
+     * A named preference that stores the minimum number of chain sequences
+     * for a given completion.
+     * <p>
+     * Value is of type <code>Integer</code>
+     * </p>
+     *
+	 * @since 3.18
+	 */
+
+    public static final String PREF_MIN_CHAIN_LENGTH = "recommenders.chain.min_chain_length"; //$NON-NLS-1$
+    /**
+     * A named preference that stores the maximum number of chain sequences
+     * for a given completion.
+     * <p>
+     * Value is of type <code>Integer</code>
+     * </p>
+     *
+     * @since 3.18
+     */
+    public static final String PREF_MAX_CHAIN_LENGTH = "recommenders.chain.max_chain_length"; //$NON-NLS-1$
+
+    /**
+     * A named preference that stores the amount of time (in seconds) to
+     * allow for chain completion processing. The chain completion processor
+     * timeout value.
+     * <p>
+     * Value is of type <code>Integer</code>
+     * </p>
+     *
+	 * @since 3.18
+	 */
+    public static final String PREF_CHAIN_TIMEOUT = "recommenders.chain.timeout"; //$NON-NLS-1$
+
+    /**
+	 * A named preference that stores a '|' separated list of types to exclude
+	 * from chain completion processing.
+	 * <p>
+	 * Value is of type <code>String</code>
+	 * </p>
+	 *
+	 * @since 3.18
+	 */
+    public static final String PREF_CHAIN_IGNORED_TYPES = "recommenders.chain.ignore_types"; //$NON-NLS-1$
+
 	/**
 	 * Initializes the given preference store with the default values.
 	 *
@@ -3765,6 +4112,7 @@ public class PreferenceConstants {
 		store.setDefault(PreferenceConstants.BROWSING_STACK_VERTICALLY, false);
 		store.setDefault(PreferenceConstants.APPEARANCE_PKG_NAME_PATTERN_FOR_PKG_VIEW, ""); //$NON-NLS-1$
 		store.setDefault(PreferenceConstants.APPEARANCE_FOLD_PACKAGES_IN_PACKAGE_EXPLORER, true);
+		store.setDefault(PreferenceConstants.APPEARANCE_SORT_LIBRARY_ENTRIES_BY_NAME, true);
 		store.setDefault(PreferenceConstants.APPEARANCE_ABBREVIATE_PACKAGE_NAMES, false);
 		store.setDefault(PreferenceConstants.APPEARANCE_PKG_NAME_ABBREVIATION_PATTERN_FOR_PKG_VIEW, ""); //$NON-NLS-1$
 
@@ -3819,6 +4167,11 @@ public class PreferenceConstants {
 		store.setDefault(PreferenceConstants.APPEARANCE_MEMBER_SORT_ORDER, "T,SF,SI,SM,F,I,C,M"); //$NON-NLS-1$
 		store.setDefault(PreferenceConstants.APPEARANCE_VISIBILITY_SORT_ORDER, "B,V,R,D"); //$NON-NLS-1$
 		store.setDefault(PreferenceConstants.APPEARANCE_ENABLE_VISIBILITY_SORT_ORDER, false);
+
+		// LaunchingPreferencePage
+		store.setDefault(PreferenceConstants.LAUNCH_NAME_FULLY_QUALIFIED_FOR_APPLICATION, false);
+		store.setDefault(PreferenceConstants.LAUNCH_NAME_FULLY_QUALIFIED_FOR_APPLET, false);
+		store.setDefault(PreferenceConstants.LAUNCH_NAME_FULLY_QUALIFIED_FOR_JUNIT_TEST, false);
 
 		// JavaEditorPreferencePage
 		store.setDefault(PreferenceConstants.EDITOR_MATCHING_BRACKETS, true);
@@ -3888,6 +4241,13 @@ public class PreferenceConstants {
 		store.setDefault(PreferenceConstants.CODEASSIST_AUTOACTIVATION, true);
 		store.setDefault(PreferenceConstants.CODEASSIST_AUTOACTIVATION_DELAY, 0);
 		store.setDefault(PreferenceConstants.CODEASSIST_AUTOINSERT, true);
+		store.setDefault(PreferenceConstants.CODEASSIST_DISABLE_COMPLETION_PROPOSAL_TRIGGER_CHARS, false);
+		store.setDefault(PreferenceConstants.CODEASSIST_NONUITHREAD_COMPUTATION, true);
+		store.setDefault(PreferenceConstants.PREF_MIN_CHAIN_LENGTH, 2);
+		store.setDefault(PreferenceConstants.PREF_MAX_CHAIN_LENGTH, 4);
+		store.setDefault(PreferenceConstants.PREF_MAX_CHAINS, 20);
+		store.setDefault(PreferenceConstants.PREF_CHAIN_TIMEOUT, 1);
+		store.setDefault(PreferenceConstants.PREF_CHAIN_IGNORED_TYPES, "java.lang.Object"); //$NON-NLS-1$
 
 		// Set the value for the deprecated color constants
 		initializeDeprecatedColorConstants(store);
@@ -3897,12 +4257,15 @@ public class PreferenceConstants {
 		store.setDefault(PreferenceConstants.CODEASSIST_SHOW_VISIBLE_PROPOSALS, true);
 		store.setDefault(PreferenceConstants.CODEASSIST_CASE_SENSITIVITY, false);
 		store.setDefault(PreferenceConstants.CODEASSIST_ADDIMPORT, true);
-		store.setDefault(PreferenceConstants.CODEASSIST_INSERT_COMPLETION, true);
+		store.setDefault(PreferenceConstants.CODEASSIST_INSERT_COMPLETION, false);
 		store.setDefault(PreferenceConstants.CODEASSIST_FILL_ARGUMENT_NAMES, true);
-		store.setDefault(PreferenceConstants.CODEASSIST_GUESS_METHOD_ARGUMENTS, false);
+		store.setDefault(PreferenceConstants.CODEASSIST_GUESS_METHOD_ARGUMENTS, true);
 		store.setDefault(PreferenceConstants.CODEASSIST_PREFIX_COMPLETION, false);
-		store.setDefault(PreferenceConstants.CODEASSIST_EXCLUDED_CATEGORIES, "org.eclipse.jdt.ui.textProposalCategory\0org.eclipse.jdt.ui.javaTypeProposalCategory\0org.eclipse.jdt.ui.javaNoTypeProposalCategory\0"); //$NON-NLS-1$
-		store.setDefault(PreferenceConstants.CODEASSIST_CATEGORY_ORDER, "org.eclipse.jdt.ui.spellingProposalCategory:65545\0org.eclipse.jdt.ui.javaTypeProposalCategory:65540\0org.eclipse.jdt.ui.javaNoTypeProposalCategory:65539\0org.eclipse.jdt.ui.textProposalCategory:65541\0org.eclipse.jdt.ui.javaAllProposalCategory:65542\0org.eclipse.jdt.ui.templateProposalCategory:2\0org.eclipse.jdt.ui.swtProposalCategory:3\0"); //$NON-NLS-1$
+
+		// Be sure to add the newly introduced disabled categories to JavaPlugin.disableNewCodeAssistCategoryPreferences()
+		store.setDefault(PreferenceConstants.CODEASSIST_EXCLUDED_CATEGORIES, "org.eclipse.jdt.ui.textProposalCategory\0org.eclipse.jdt.ui.javaTypeProposalCategory\0org.eclipse.jdt.ui.javaNoTypeProposalCategory\0org.eclipse.jdt.ui.javaChainProposalCategory\0org.eclipse.jdt.ui.javaPostfixProposalCategory\0"); //$NON-NLS-1$
+		store.setDefault(PreferenceConstants.CODEASSIST_CATEGORY_ORDER, "org.eclipse.jdt.ui.javaPostfixProposalCategory:65547\0org.eclipse.jdt.ui.spellingProposalCategory:65545\0org.eclipse.jdt.ui.javaTypeProposalCategory:65540\0org.eclipse.jdt.ui.javaNoTypeProposalCategory:65539\0org.eclipse.jdt.ui.textProposalCategory:65541\0org.eclipse.jdt.ui.javaAllProposalCategory:65542\0org.eclipse.jdt.ui.templateProposalCategory:2\0org.eclipse.jdt.ui.swtProposalCategory:3\0org.eclipse.jdt.ui.javaChainProposalCategory:4"); //$NON-NLS-1$
+
 		store.setDefault(PreferenceConstants.CODEASSIST_LRU_HISTORY, ""); //$NON-NLS-1$
 		store.setDefault(PreferenceConstants.CODEASSIST_SORTER, "org.eclipse.jdt.ui.RelevanceSorter"); //$NON-NLS-1$
 		store.setDefault(PreferenceConstants.CODEASSIST_FAVORITE_STATIC_MEMBERS, ""); //$NON-NLS-1$
@@ -3914,8 +4277,10 @@ public class PreferenceConstants {
 		store.setDefault(PreferenceConstants.EDITOR_CLOSE_BRACKETS, true);
 		store.setDefault(PreferenceConstants.EDITOR_CLOSE_BRACES, true);
 		store.setDefault(PreferenceConstants.EDITOR_CLOSE_JAVADOCS, true);
+		store.setDefault(PreferenceConstants.EDITOR_SMART_OPENING_BRACE, true);
 		store.setDefault(PreferenceConstants.EDITOR_WRAP_STRINGS, true);
-		store.setDefault(PreferenceConstants.EDITOR_ESCAPE_STRINGS, false);
+		store.setDefault(PreferenceConstants.EDITOR_ESCAPE_STRINGS, true);
+		store.setDefault(PreferenceConstants.EDITOR_ESCAPE_STRINGS_NON_ASCII, false);
 		store.setDefault(PreferenceConstants.EDITOR_ADD_JAVADOC_TAGS, true);
 		store.setDefault(PreferenceConstants.EDITOR_FORMAT_JAVADOCS, false);
 		store.setDefault(PreferenceConstants.EDITOR_SMART_INDENT_AFTER_NEWLINE, true);
@@ -3934,6 +4299,8 @@ public class PreferenceConstants {
 		store.setDefault(PreferenceConstants.EDITOR_ANNOTATION_ROLL_OVER, false);
 
 		store.setDefault(EDITOR_SOURCE_HOVER_BACKGROUND_COLOR_SYSTEM_DEFAULT, true);
+
+		store.setDefault(PreferenceConstants.DECORATE_TEST_CODE_CONTAINER_ICONS, true);
 
 		store.setDefault(PreferenceConstants.FORMATTER_PROFILE, FormatterProfileManager.DEFAULT_PROFILE);
 
@@ -3958,8 +4325,9 @@ public class PreferenceConstants {
 			store.setValue(isInitializedKey, true);
 			Locale locale= SpellCheckEngine.getDefaultLocale();
 			locale= SpellCheckEngine.findClosestLocale(locale);
-			if (locale != null)
+			if (locale != null) {
 				store.setValue(PreferenceConstants.SPELLING_LOCALE, locale.toString());
+			}
 		}
 		store.setDefault(PreferenceConstants.SPELLING_IGNORE_DIGITS, true);
 		store.setDefault(PreferenceConstants.SPELLING_IGNORE_MIXED, true);
@@ -3973,7 +4341,7 @@ public class PreferenceConstants {
 		store.setDefault(PreferenceConstants.SPELLING_USER_DICTIONARY, ""); //$NON-NLS-1$
 
 		// Note: For backwards compatibility we must use the property and not the workspace default
-		store.setDefault(PreferenceConstants.SPELLING_USER_DICTIONARY_ENCODING, System.getProperty("file.encoding")); //$NON-NLS-1$
+				store.setDefault(PreferenceConstants.SPELLING_USER_DICTIONARY_ENCODING, Charset.defaultCharset().displayName());
 
 		store.setDefault(PreferenceConstants.SPELLING_PROPOSAL_THRESHOLD, 20);
 		store.setDefault(PreferenceConstants.SPELLING_PROBLEMS_THRESHOLD, 1000);
@@ -3992,6 +4360,11 @@ public class PreferenceConstants {
 		store.setDefault(PreferenceConstants.EDITOR_FOLDING_METHODS, false);
 		store.setDefault(PreferenceConstants.EDITOR_FOLDING_IMPORTS, true);
 		store.setDefault(PreferenceConstants.EDITOR_FOLDING_HEADERS, true);
+		store.setDefault(PreferenceConstants.EDITOR_FOLDING_COLLAPSE_CUSTOM_REGIONS, false);
+
+		store.setDefault(PreferenceConstants.EDITOR_FOLDING_CUSTOM_REGIONS_ENABLED, false);
+		store.setDefault(PreferenceConstants.EDITOR_FOLDING_CUSTOM_REGION_START, "region"); //$NON-NLS-1$
+		store.setDefault(PreferenceConstants.EDITOR_FOLDING_CUSTOM_REGION_END, "endregion"); //$NON-NLS-1$
 
 		// properties file editor
 		store.setDefault(PreferenceConstants.PROPERTIES_FILE_COLORING_KEY_BOLD, false);
@@ -4046,7 +4419,7 @@ public class PreferenceConstants {
 
 
 		//Code Clean Up
-		CleanUpConstants.initDefaults(store);
+		CleanUpConstantsOptions.initDefaults(store);
 
 		// Colors that are set by the current theme
 		JavaUIPreferenceInitializer.setThemeBasedPreferences(store, false);
@@ -4063,6 +4436,27 @@ public class PreferenceConstants {
 			store.setValue(PREF_DEFAULT_EXPAND_WITH_CONSTRUCTORS_MEMBERS, ExpandWithConstructorsConfigurationBlock.serializeMembers(Arrays.asList(oldPrefStr)));
 			store.setToDefault(CallHierarchyContentProvider.OLD_PREF_DEFAULT_EXPAND_WITH_CONSTRUCTORS);
 		}
+
+		// Code minings preferences
+		store.setDefault(PreferenceConstants.EDITOR_CODEMINING_ENABLED, true);
+		store.setDefault(EDITOR_JAVA_CODEMINING_SHOW_CODEMINING_AT_LEAST_ONE,
+				true);
+		store.setDefault(EDITOR_JAVA_CODEMINING_IGNORE_INEXACT_MATCHES,
+				true);
+		store.setDefault(EDITOR_JAVA_CODEMINING_SHOW_REFERENCES, false);
+		store.setDefault(EDITOR_JAVA_CODEMINING_SHOW_REFERENCES_ON_TYPES, false);
+		store.setDefault(EDITOR_JAVA_CODEMINING_SHOW_REFERENCES_ON_FIELDS, false);
+		store.setDefault(EDITOR_JAVA_CODEMINING_SHOW_REFERENCES_ON_METHODS, false);
+		store.setDefault(EDITOR_JAVA_CODEMINING_SHOW_IMPLEMENTATIONS, false);
+		store.setDefault(EDITOR_JAVA_CODEMINING_SHOW_PARAMETER_NAMES, false);
+		store.setDefault(EDITOR_JAVA_CODEMINING_FILTER_IMPLIED_PARAMETER_NAMES, true);
+		store.setDefault(EDITOR_JAVA_CODEMINING_DEFAULT_FILTER_FOR_PARAMETER_NAMES, true);
+		store.setDefault(EDITOR_JAVA_CODEMINING_SHOW_PARAMETER_NAME_SINGLE_ARG, true);
+
+		store.setDefault(EDITOR_NEW_FOLDING_ENABLED, true);
+
+		// Javadoc hover & view
+		JavaElementLinks.initDefaultPreferences(store);
 	}
 
 	/**
@@ -4082,7 +4476,7 @@ public class PreferenceConstants {
 	 * @param entries an array of classpath entries to be encoded
 	 *
 	 * @return the encoded string.
-	*/
+	 */
 	public static String encodeJRELibrary(String description, IClasspathEntry[] entries) {
 		return NewJavaProjectPreferencePage.encodeJRELibrary(description, entries);
 	}
@@ -4135,8 +4529,9 @@ public class PreferenceConstants {
 		String encodedPreference= getPreference(CODEASSIST_EXCLUDED_CATEGORIES, null);
 		StringTokenizer tokenizer= new StringTokenizer(encodedPreference, "\0"); //$NON-NLS-1$
 		String[] result= new String[tokenizer.countTokens()];
-		for (int i= 0; i < result.length; i++)
+		for (int i= 0; i < result.length; i++) {
 			result[i]= tokenizer.nextToken();
+		}
 		return result;
 	}
 
@@ -4150,9 +4545,9 @@ public class PreferenceConstants {
 	 */
 	public static void setExcludedCompletionProposalCategories(String[] categories) {
 		Assert.isLegal(categories != null);
-		StringBuffer buf= new StringBuffer(50 * categories.length);
-		for (int i= 0; i < categories.length; i++) {
-			buf.append(categories[i]);
+		StringBuilder buf= new StringBuilder(50 * categories.length);
+		for (String category : categories) {
+			buf.append(category);
 			buf.append('\0');
 		}
 		getPreferenceStore().setValue(CODEASSIST_EXCLUDED_CATEGORIES, buf.toString());
@@ -4169,18 +4564,7 @@ public class PreferenceConstants {
 	 * @since 3.1
 	 */
 	public static String getPreference(String key, IJavaProject project) {
-		String val;
-		if (project != null) {
-			val= new ProjectScope(project.getProject()).getNode(JavaUI.ID_PLUGIN).get(key, null);
-			if (val != null) {
-				return val;
-			}
-		}
-		val= InstanceScope.INSTANCE.getNode(JavaUI.ID_PLUGIN).get(key, null);
-		if (val != null) {
-			return val;
-		}
-		return DefaultScope.INSTANCE.getNode(JavaUI.ID_PLUGIN).get(key, null);
+		return JavaManipulation.getPreference(key, project);
 	}
 
 	/**
@@ -4200,7 +4584,7 @@ public class PreferenceConstants {
 
 	/**
 	 * Initializes deprecated color constants.
-	 * 
+	 *
 	 * @param store the preference store
 	 * @since 3.6
 	 */
@@ -4215,10 +4599,12 @@ public class PreferenceConstants {
 		}
 
 		// Workaround for https://bugs.eclipse.org/306736
-		if (bgRGB == null)
+		if (bgRGB == null) {
 			bgRGB= new RGB(255, 255, 255);
-		if (fgRGB == null)
+		}
+		if (fgRGB == null) {
 			fgRGB= new RGB(0, 0, 0);
+		}
 
 		setRGBValue(store, PreferenceConstants.CODEASSIST_PROPOSALS_BACKGROUND, bgRGB);
 		setRGBValue(store, PreferenceConstants.CODEASSIST_PROPOSALS_FOREGROUND, fgRGB);

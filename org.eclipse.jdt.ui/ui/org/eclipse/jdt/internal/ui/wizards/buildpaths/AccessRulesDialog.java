@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,6 +14,7 @@
 package org.eclipse.jdt.internal.ui.wizards.buildpaths;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 
@@ -43,6 +47,7 @@ import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
 import org.eclipse.jdt.ui.JavaElementLabels;
@@ -50,7 +55,6 @@ import org.eclipse.jdt.ui.JavaElementLabels;
 import org.eclipse.jdt.internal.ui.IJavaHelpContextIds;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.preferences.ProblemSeveritiesPreferencePage;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 import org.eclipse.jdt.internal.ui.wizards.NewWizardMessages;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.DialogField;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.IDialogFieldListener;
@@ -129,9 +133,7 @@ public class AccessRulesDialog extends StatusDialog {
 
 		IAccessRule[] rules= (IAccessRule[]) entryToEdit.getAttribute(CPListElement.ACCESSRULES);
 		ArrayList<IAccessRule> elements= new ArrayList<>(rules.length);
-		for (int i= 0; i < rules.length; i++) {
-			elements.add(rules[i]);
-		}
+		elements.addAll(Arrays.asList(rules));
 		patternList.setElements(elements);
 		patternList.selectFirstElement();
 		return patternList;
@@ -239,15 +241,20 @@ public class AccessRulesDialog extends StatusDialog {
 	}
 
 	private String getLocalizedString(String severity) {
-		if (JavaCore.ERROR.equals(severity)) {
-			return NewWizardMessages.AccessRulesDialog_severity_error;
-		} else if (JavaCore.WARNING.equals(severity)) {
-			return NewWizardMessages.AccessRulesDialog_severity_warning;
-		} else if (JavaCore.INFO.equals(severity)) {
-			return NewWizardMessages.AccessRulesDialog_severity_info;
-		} else {
-			return NewWizardMessages.AccessRulesDialog_severity_ignore;
+		if (severity != null) {
+			switch (severity) {
+			case JavaCore.ERROR:
+				return NewWizardMessages.AccessRulesDialog_severity_error;
+			case JavaCore.WARNING:
+				return NewWizardMessages.AccessRulesDialog_severity_warning;
+			case JavaCore.INFO:
+				return NewWizardMessages.AccessRulesDialog_severity_info;
+			default:
+				break;
+			}
 		}
+
+		return NewWizardMessages.AccessRulesDialog_severity_ignore;
 	}
 
 	private String getDescriptionString() {

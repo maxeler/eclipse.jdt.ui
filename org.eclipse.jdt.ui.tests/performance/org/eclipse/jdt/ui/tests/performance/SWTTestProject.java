@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2014 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -13,7 +16,6 @@ package org.eclipse.jdt.ui.tests.performance;
 import java.io.File;
 import java.io.IOException;
 import java.util.zip.ZipException;
-import java.util.zip.ZipFile;
 
 import org.junit.Assert;
 
@@ -57,22 +59,23 @@ public class SWTTestProject {
 
 	private void setUpProject() throws IOException, ZipException, CoreException {
 		String workspacePath= ResourcesPlugin.getWorkspace().getRoot().getLocation().toString() + "/";
-		FileTool.unzip(new ZipFile(FileTool.getFileInPlugin(JavaTestPlugin.getDefault(), new Path(PROJECT_ZIP))), new File(workspacePath));
+		FileTool.unzip(FileTool.getFileInPlugin(JavaTestPlugin.getDefault(), new Path(PROJECT_ZIP)), new File(workspacePath));
 		File oldFile= new File(workspacePath + PROJECT + "/.classpath_win32");
 		File newFile= new File(workspacePath + PROJECT + "/.classpath");
 		Assert.assertTrue(oldFile.renameTo(newFile));
 
 		IProject project= createExistingProject(PROJECT);
 		fProject= JavaCore.create(project);
-		
+
 		/* Can't use the default system JRE:
 		 * - some classes in the archive are not 1.4 compliant, e.g. GridData uses 'enum' as identifier
 		 * - search engine reports wrong inaccurate matches, see bug 443411
 		 * - using the System JRE in a performance test is obviously wrong
 		 */
 		JavaProjectHelper.removeFromClasspath(fProject, new Path(JavaRuntime.JRE_CONTAINER));
-		JavaProjectHelper.addRTJar13(fProject);
-		
+		// rt13 is deprecated - use rt15 recommend to use instead
+		JavaProjectHelper.addRTJar15(fProject);
+
 		Assert.assertTrue(fProject.exists());
 	}
 

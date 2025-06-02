@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -21,7 +24,6 @@ import org.eclipse.core.runtime.IPath;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.NullProgressMonitor;
-import org.eclipse.core.runtime.SubProgressMonitor;
 
 import org.eclipse.jface.dialogs.MessageDialog;
 import org.eclipse.jface.operation.IRunnableContext;
@@ -45,6 +47,7 @@ import org.eclipse.jdt.ui.wizards.BuildPathDialogAccess;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.JavaPluginImages;
+import org.eclipse.jdt.internal.ui.util.Progress;
 import org.eclipse.jdt.internal.ui.wizards.NewWizardMessages;
 import org.eclipse.jdt.internal.ui.wizards.buildpaths.CPListElement;
 
@@ -96,18 +99,15 @@ public class AddArchiveToBuildpathAction extends BuildpathModifierAction {
             	MessageDialog.openWarning(getShell(), NewWizardMessages.AddArchiveToBuildpathAction_InfoTitle, status.getMessage());
             }
 
-        	final IRunnableWithProgress runnable= new IRunnableWithProgress() {
-        		@Override
-				public void run(IProgressMonitor monitor) throws InvocationTargetException, InterruptedException {
-        			try {
-        				List<IJavaElement> result= addExternalJars(selected, javaProject, monitor);
-        				if (result.size() > 0)
-        					selectAndReveal(new StructuredSelection(result));
-        			} catch (CoreException e) {
-        				throw new InvocationTargetException(e);
-        			}
-        		}
-        	};
+        	final IRunnableWithProgress runnable= monitor -> {
+				try {
+					List<IJavaElement> result= addExternalJars(selected, javaProject, monitor);
+					if (result.size() > 0)
+						selectAndReveal(new StructuredSelection(result));
+				} catch (CoreException e) {
+					throw new InvocationTargetException(e);
+				}
+			};
         	fContext.run(false, false, runnable);
 		} catch (final InvocationTargetException e) {
 			if (e.getCause() instanceof CoreException) {
@@ -130,14 +130,14 @@ public class AddArchiveToBuildpathAction extends BuildpathModifierAction {
 
 			CPJavaProject cpProject= CPJavaProject.createFromExisting(project);
 			BuildpathDelta delta= ClasspathModifier.addExternalJars(jarPaths, cpProject);
-			ClasspathModifier.commitClassPath(cpProject, new SubProgressMonitor(monitor, 4));
+			ClasspathModifier.commitClassPath(cpProject, Progress.subMonitor(monitor, 4));
 
     		informListeners(delta);
 
     		List<CPListElement> addedEntries= delta.getAddedEntries();
 			List<IJavaElement> result= new ArrayList<>(addedEntries.size());
-			for (int i= 0; i < addedEntries.size(); i++) {
-				IClasspathEntry entry= addedEntries.get(i).getClasspathEntry();
+			for (CPListElement addedEntrie : addedEntries) {
+				IClasspathEntry entry= addedEntrie.getClasspathEntry();
 				IJavaElement elem= project.findPackageFragmentRoot(entry.getPath());
 				if (elem != null) {
 					result.add(elem);

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2009 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -28,18 +31,20 @@ import org.w3c.dom.NodeList;
 
 import org.eclipse.core.runtime.Assert;
 
+import org.eclipse.jdt.internal.ui.util.XmlProcessorFactoryJdtUi;
+
 
 /**
  * Reads data from an InputStream and returns a JarPackage
  */
-public class JavadocReader extends Object {
+public class JavadocReader implements AutoCloseable {
 
 	private InputStream fInputStream;
 
 	/**
 	 * Reads a Javadoc Ant Script from the underlying stream. It is the client's responsibility to
 	 * close the stream.
-	 * 
+	 *
 	 * @param inputStream the input stream to read from
 	 */
 	public JavadocReader(InputStream inputStream) {
@@ -49,9 +54,10 @@ public class JavadocReader extends Object {
 
 	/**
 	 * Closes this stream. It is the clients responsibility to close the stream.
-	 * 
+	 *
 	 * @exception IOException if the stream cannot be closed
 	 */
+	@Override
 	public void close() throws IOException {
 		if (fInputStream != null)
 			fInputStream.close();
@@ -59,7 +65,7 @@ public class JavadocReader extends Object {
 
 	public Element readXML() throws IOException, SAXException {
 
-		DocumentBuilderFactory factory= DocumentBuilderFactory.newInstance();
+		DocumentBuilderFactory factory= XmlProcessorFactoryJdtUi.createDocumentBuilderFactoryWithErrorOnDOCTYPE();
 		factory.setValidating(false);
 		DocumentBuilder parser= null;
 		try {
@@ -80,11 +86,11 @@ public class JavadocReader extends Object {
 			Node target= targets.item(i);
 
 			//look through the XML file for the javadoc task
-			if (target.getNodeName().equals("target")) { //$NON-NLS-1$
+			if ("target".equals(target.getNodeName())) { //$NON-NLS-1$
 				NodeList children= target.getChildNodes();
 				for (int j= 0; j < children.getLength(); j++) {
 					Node child= children.item(j);
-					if (child.getNodeName().equals("javadoc") && (child.getNodeType() == Node.ELEMENT_NODE)) { //$NON-NLS-1$
+					if ("javadoc".equals(child.getNodeName()) && (child.getNodeType() == Node.ELEMENT_NODE)) { //$NON-NLS-1$
 						return (Element) child;
 					}
 				}

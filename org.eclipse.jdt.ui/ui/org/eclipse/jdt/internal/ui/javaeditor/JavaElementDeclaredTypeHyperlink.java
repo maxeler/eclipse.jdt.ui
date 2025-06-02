@@ -1,14 +1,19 @@
 /*******************************************************************************
- * Copyright (c) 2010, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2010, 2018 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.javaeditor;
+
+import java.util.ArrayList;
 
 import org.eclipse.core.runtime.Assert;
 import org.eclipse.core.runtime.CoreException;
@@ -20,7 +25,6 @@ import org.eclipse.jface.text.IRegion;
 import org.eclipse.jface.text.hyperlink.IHyperlink;
 
 import org.eclipse.ui.IEditorPart;
-import org.eclipse.ui.PartInitException;
 
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IType;
@@ -35,10 +39,12 @@ import org.eclipse.jdt.ui.JavaUI;
 import org.eclipse.jdt.ui.actions.SelectionDispatchAction;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
+import org.eclipse.jdt.internal.ui.actions.ActionMessages;
+import org.eclipse.jdt.internal.ui.actions.SelectionConverter;
 
 /**
  * Java element declared type hyperlink for variables.
- * 
+ *
  * @since 3.7
  */
 public class JavaElementDeclaredTypeHyperlink implements IHyperlink {
@@ -48,10 +54,10 @@ public class JavaElementDeclaredTypeHyperlink implements IHyperlink {
 	private final IJavaElement fElement;
 	private final String fTypeSig;
 	private final boolean fQualify;
-	
+
 	/**
 	 * Creates a new Java element declared type hyperlink for variables.
-	 * 
+	 *
 	 * @param region the region of the link
 	 * @param openAction the action to use to open the Java elements
 	 * @param element the Java element to open
@@ -64,7 +70,7 @@ public class JavaElementDeclaredTypeHyperlink implements IHyperlink {
 
 	/**
 	 * Creates a new Java element declared type hyperlink for variables.
-	 * 
+	 *
 	 * @param region the region of the link
 	 * @param openAction the action to use to open the Java elements
 	 * @param element the Java element to open
@@ -121,35 +127,62 @@ public class JavaElementDeclaredTypeHyperlink implements IHyperlink {
 			}
 		}
 		int kind= Signature.getTypeSignatureKind(typeSignature);
-		if (kind == Signature.ARRAY_TYPE_SIGNATURE) {
-			typeSignature= Signature.getElementType(typeSignature);
-		} else if (kind == Signature.CLASS_TYPE_SIGNATURE) {
-			typeSignature= Signature.getTypeErasure(typeSignature);
+		switch (kind) {
+			case Signature.ARRAY_TYPE_SIGNATURE:
+				typeSignature= Signature.getElementType(typeSignature);
+				break;
+			case Signature.CLASS_TYPE_SIGNATURE:
+				typeSignature= Signature.getTypeErasure(typeSignature);
+				break;
+			case Signature.UNION_TYPE_SIGNATURE:
+				ArrayList<IType> types= new ArrayList<>();
+				for (String typeBound : Signature.getUnionTypeBounds(typeSignature)) {
+					String typeErasure= Signature.getTypeErasure(typeBound);
+					IType type= getType(typeErasure);
+					if (type != null) {
+						types.add(type);
+					}
+				}
+				if (types.size() > 0) {
+					IJavaElement element= SelectionConverter.selectJavaElement(types.toArray(new IType[types.size()]), fOpenAction.getShell(), ActionMessages.OpenAction_error_title, ActionMessages.OpenAction_select_element);
+					if (element != null) {
+						fOpenAction.run(new StructuredSelection(element));
+					}
+					return;
+				}
+				break;
+			default:
+				break;
 		}
+
+		IType type= getType(typeSignature);
+		if (type != null) {
+			fOpenAction.run(new StructuredSelection(type));
+			return;
+		}
+		openElementAndShowErrorInStatusLine();
+	}
+
+	private IType getType(String typeSignature) {
 		String typeName= Signature.toString(typeSignature);
 
 		IJavaElement parent= fElement.getAncestor(IJavaElement.TYPE);
 		if (parent == null) {
-			openElementAndShowErrorInStatusLine();
-			return;
+			return null;
 		}
+		IType type= null;
 		try {
 			String[][] resolvedType= ((IType)parent).resolveType(typeName);
 			if (resolvedType == null || resolvedType.length == 0) {
-				openElementAndShowErrorInStatusLine();
-				return;
+				return null;
 			}
 			String qualTypeName= JavaModelUtil.concatenateName(resolvedType[0][0], resolvedType[0][1]);
-			IType type= fElement.getJavaProject().findType(qualTypeName, (IProgressMonitor)null);
-			if (type != null) {
-				fOpenAction.run(new StructuredSelection(type));
-				return;
-			}
-			openElementAndShowErrorInStatusLine();
+			type= fElement.getJavaProject().findType(qualTypeName, (IProgressMonitor)null);
 		} catch (JavaModelException e) {
 			JavaPlugin.log(e);
-			return;
+			return null;
 		}
+		return type;
 	}
 
 	/**
@@ -158,13 +191,11 @@ public class JavaElementDeclaredTypeHyperlink implements IHyperlink {
 	private void openElementAndShowErrorInStatusLine() {
 		try {
 			IEditorPart editor= JavaUI.openInEditor(fElement);
-			
+
 			editor.getSite().getShell().getDisplay().beep();
 			if (editor instanceof JavaEditor)
 				((JavaEditor)editor).setStatusLineErrorMessage(JavaEditorMessages.JavaElementDeclaredTypeHyperlink_error_msg);
-			
-		} catch (PartInitException e) {
-			JavaPlugin.log(e);
+
 		} catch (CoreException e) {
 			JavaPlugin.log(e);
 		}

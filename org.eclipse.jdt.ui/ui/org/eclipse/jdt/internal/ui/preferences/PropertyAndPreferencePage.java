@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -48,7 +51,6 @@ import org.eclipse.jdt.core.JavaModelException;
 import org.eclipse.jdt.internal.ui.dialogs.StatusInfo;
 import org.eclipse.jdt.internal.ui.dialogs.StatusUtil;
 import org.eclipse.jdt.internal.ui.wizards.IStatusChangeListener;
-import org.eclipse.jdt.internal.ui.wizards.dialogfields.DialogField;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.IDialogFieldListener;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.LayoutUtil;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.SelectionButtonDialogField;
@@ -104,15 +106,12 @@ public abstract class PropertyAndPreferencePage extends PreferencePage implement
 			composite.setLayout(layout);
 			composite.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
 
-			IDialogFieldListener listener= new IDialogFieldListener() {
-				@Override
-				public void dialogFieldChanged(DialogField field) {
-					boolean enabled= ((SelectionButtonDialogField) field).isSelected();
-					enableProjectSpecificSettings(enabled);
+			IDialogFieldListener listener= field -> {
+				boolean enabled= ((SelectionButtonDialogField) field).isSelected();
+				enableProjectSpecificSettings(enabled);
 
-					if (enabled && getData() != null) {
-						applyData(getData());
-					}
+				if (enabled && getData() != null) {
+					applyData(getData());
 				}
 			};
 
@@ -212,9 +211,7 @@ public abstract class PropertyAndPreferencePage extends PreferencePage implement
 		} else {
 			HashSet<IJavaProject> projectsWithSpecifics= new HashSet<>();
 			try {
-				IJavaProject[] projects= JavaCore.create(ResourcesPlugin.getWorkspace().getRoot()).getJavaProjects();
-				for (int i= 0; i < projects.length; i++) {
-					IJavaProject curr= projects[i];
+				for (IJavaProject curr : JavaCore.create(ResourcesPlugin.getWorkspace().getRoot()).getJavaProjects()) {
 					if (hasProjectSpecificOptions(curr.getProject())) {
 						projectsWithSpecifics.add(curr);
 					}
@@ -272,12 +269,7 @@ public abstract class PropertyAndPreferencePage extends PreferencePage implement
 	 * @return The new listener
 	 */
 	protected IStatusChangeListener getNewStatusChangedListener() {
-		return new IStatusChangeListener() {
-			@Override
-			public void statusChanged(IStatus status) {
-				setPreferenceContentStatus(status);
-			}
-		};
+		return this::setPreferenceContentStatus;
 	}
 
 	protected IStatus getPreferenceContentStatus() {
@@ -332,7 +324,8 @@ public abstract class PropertyAndPreferencePage extends PreferencePage implement
 
 	@Override
 	public void setElement(IAdaptable element) {
-		fProject= (IProject) element.getAdapter(IResource.class);
+		IResource resource= element.getAdapter(IResource.class);
+		fProject= resource == null ? null : resource.getProject();
 	}
 
 

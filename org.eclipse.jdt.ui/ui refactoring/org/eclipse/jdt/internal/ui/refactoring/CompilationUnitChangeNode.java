@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -98,9 +101,7 @@ public class CompilationUnitChangeNode extends TextEditChangeNode {
 		if (cunit != null) {
 			List<ChildNode> children= new ArrayList<>(5);
 			Map<IJavaElement, JavaLanguageNode> map= new HashMap<>(20);
-			TextEditBasedChangeGroup[] changes= getSortedChangeGroups(change);
-			for (int i= 0; i < changes.length; i++) {
-				TextEditBasedChangeGroup tec= changes[i];
+			for (TextEditBasedChangeGroup tec : getSortedChangeGroups(change)) {
 				try {
 					IJavaElement element= getModifiedJavaElement(tec, cunit);
 					if (element.equals(cunit)) {
@@ -139,9 +140,10 @@ public class CompilationUnitChangeNode extends TextEditChangeNode {
 	private TextEditBasedChangeGroup[] getSortedChangeGroups(TextEditBasedChange change) {
 		TextEditBasedChangeGroup[] edits= change.getChangeGroups();
 		List<TextEditBasedChangeGroup> result= new ArrayList<>(edits.length);
-		for (int i= 0; i < edits.length; i++) {
-			if (!edits[i].getTextEditGroup().isEmpty())
-				result.add(edits[i]);
+		for (TextEditBasedChangeGroup edit : edits) {
+			if (!edit.getTextEditGroup().isEmpty()) {
+				result.add(edit);
+			}
 		}
 		Comparator<TextEditBasedChangeGroup> comparator= new OffsetComparator();
 		Collections.sort(result, comparator);
@@ -164,9 +166,7 @@ public class CompilationUnitChangeNode extends TextEditChangeNode {
 					break;
 				result= result.getParent();
 			}
-		} catch(JavaModelException e) {
-			// Do nothing, use old value.
-		} catch(ClassCastException e) {
+		} catch(JavaModelException | ClassCastException e) {
 			// Do nothing, use old value.
 		}
 		return result;
@@ -196,19 +196,17 @@ public class CompilationUnitChangeNode extends TextEditChangeNode {
 			return false;
 		int sOffset= sourceRegion.getOffset();
 		int sEnd= sOffset + sLength - 1;
-		TextEdit[] edits= group.getTextEdits();
-		for (int i= 0; i < edits.length; i++) {
-			TextEdit edit= edits[i];
+		for (TextEdit edit : group.getTextEdits()) {
 			if (edit.isDeleted())
 				return false;
 			int rOffset= edit.getOffset();
 			int rLength= edit.getLength();
 			int rEnd= rOffset + rLength - 1;
-		    if (rLength == 0) {
-				if (!(sOffset < rOffset && rOffset <= sEnd))
+			if (rLength == 0) {
+				if ((sOffset >= rOffset) || (rOffset > sEnd))
 					return false;
 			} else {
-				if (!(sOffset <= rOffset && rEnd <= sEnd))
+				if ((sOffset > rOffset) || (rEnd > sEnd))
 					return false;
 			}
 		}

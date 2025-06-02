@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -31,7 +34,6 @@ import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.NullProgressMonitor;
 import org.eclipse.core.runtime.Path;
-import org.eclipse.core.runtime.SubProgressMonitor;
 
 import org.eclipse.core.resources.IFolder;
 import org.eclipse.core.resources.IProject;
@@ -65,6 +67,7 @@ import org.eclipse.jdt.core.JavaConventions;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
@@ -77,7 +80,7 @@ import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.dialogs.StatusInfo;
 import org.eclipse.jdt.internal.ui.javaeditor.EditorUtility;
 import org.eclipse.jdt.internal.ui.util.CoreUtility;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
+import org.eclipse.jdt.internal.ui.util.Progress;
 import org.eclipse.jdt.internal.ui.wizards.buildpaths.BuildPathsBlock;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.DialogField;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.IDialogFieldListener;
@@ -263,9 +266,8 @@ public class NewSourceFolderWizardPage extends NewElementWizardPage {
 		} else if (field == fProjectField) {
 			updateProjectStatus();
 			updateRootStatus();
-		} else if (field == fExcludeInOthersFields) {
-			updateRootStatus();
-		} else if (field == fIgnoreOptionalProblemsField) {
+		} else if (field == fExcludeInOthersFields
+				|| field == fIgnoreOptionalProblemsField) {
 			updateRootStatus();
 		}
 		updateStatus(new IStatus[] { fProjectStatus, fRootStatus });
@@ -511,13 +513,13 @@ public class NewSourceFolderWizardPage extends NewElementWizardPage {
 
 			IFolder folder= fCurrJProject.getProject().getFolder(relPath);
 			if (!folder.exists()) {
-				CoreUtility.createFolder(folder, true, true, new SubProgressMonitor(monitor, 1));
+				CoreUtility.createFolder(folder, true, true, Progress.subMonitor(monitor, 1));
 			}
 			if (monitor.isCanceled()) {
 				throw new InterruptedException();
 			}
 
-			fCurrJProject.setRawClasspath(fNewEntries, fNewOutputLocation, new SubProgressMonitor(monitor, 2));
+			fCurrJProject.setRawClasspath(fNewEntries, fNewOutputLocation, Progress.subMonitor(monitor, 2));
 
 			fCreatedRoot= fCurrJProject.getPackageFragmentRoot(folder);
 		} finally {
@@ -569,7 +571,7 @@ public class NewSourceFolderWizardPage extends NewElementWizardPage {
 		dialog.setTitle(NewWizardMessages.NewSourceFolderWizardPage_ChooseProjectDialog_title);
 		dialog.setMessage(NewWizardMessages.NewSourceFolderWizardPage_ChooseProjectDialog_description);
 		dialog.setElements(projects);
-		dialog.setInitialSelections(new Object[] { fCurrJProject });
+		dialog.setInitialSelections(fCurrJProject);
 		dialog.setHelpAvailable(false);
 		if (dialog.open() == Window.OK) {
 			return (IJavaProject) dialog.getFirstResult();

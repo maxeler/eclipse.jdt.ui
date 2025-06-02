@@ -1,18 +1,29 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.text.tests;
 
-import junit.framework.Test;
-import junit.framework.TestCase;
-import junit.framework.TestSuite;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
 
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 import org.eclipse.jdt.text.tests.performance.DisplayHelper;
@@ -54,36 +65,43 @@ import org.eclipse.jdt.ui.PreferenceConstants;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.javaeditor.JavaEditor;
 
-
 /**
  * Tests the automatic bracket insertion feature of the CUEditor. Also tests
  * linked mode along the way.
  *
  * @since 3.1
  */
-public class BracketInserterTest extends TestCase {
+public class BracketInserterTest {
+	private String testName;
+
+	@BeforeEach
+	void init(TestInfo testInfo) {
+		this.testName= testInfo.getDisplayName();
+	}
 
 	private static final String SRC= "src";
 	private static final String SEP= "/";
 	private static final String CU_NAME= "PR75423.java";
-	private static final String CU_CONTENTS= "package com.example.bugs;\n" +
-				"\n" +
-				"import java.lang.String;\n" +
-				"import java.lang.Integer;\n" +
-				"\n" +
-				"public class PR75423 {\n" +
-				"    String string;\n" +
-				"    Integer integer;\n" +
-				"\n" +
-				"    public static void main(String[] args) {\n" +
-				"        \n" +
-				"    }\n" +
-				"    void foo(String[] args) {\n" +
-				"        \n" +
-				"    }\n" +
-				"    \n" +
-				"    HashMap hm= new HashMap();\n" +
-				"}\n";
+	private static final String CU_CONTENTS= """
+		package com.example.bugs;
+
+		import java.lang.String;
+		import java.lang.Integer;
+
+		public class PR75423 {
+		    String string;
+		    Integer integer;
+
+		    public static void main(String[] args) {
+		       \s
+		    }
+		    void foo(String[] args) {
+		       \s
+		    }
+		   \s
+		    HashMap hm= new HashMap();
+		}
+		""";
 
 	// document offsets
 	private static final int BODY_OFFSET= 196;
@@ -94,36 +112,30 @@ public class BracketInserterTest extends TestCase {
 	private static final int FOO_VOID_OFFSET= 207;
 	private static final int FIELD_OFFSET= 264;
 
-	public static Test suite() {
-		TestSuite suite= new TestSuite(BracketInserterTest.class);
-//		BracketInserterTest loop= new BracketInserterTest();
-//		loop.setName("testLoop");
-		return suite;
-//		return loop;
-	}
-
 	private JavaEditor fEditor;
 	private StyledText fTextWidget;
 	private IDocument fDocument;
 	private Accessor fAccessor;
 	private IJavaProject fProject;
 
-	@Override
-	protected void setUp() throws Exception {
+	@BeforeEach
+	public void setUp() throws Exception {
 		IPreferenceStore store= JavaPlugin.getDefault().getPreferenceStore();
 		store.setValue(PreferenceConstants.EDITOR_CLOSE_BRACKETS, true);
+		setUpProject(JavaCore.VERSION_1_8);
+		setUpEditor();
 	}
 
 	private void setUpProject(String sourceLevel) throws CoreException, JavaModelException {
-		fProject= JavaProjectHelper.createJavaProject(getName(), "bin");
+		fProject= JavaProjectHelper.createJavaProject(testName, "bin");
 		fProject.setOption(JavaCore.COMPILER_SOURCE, sourceLevel);
 		JavaProjectHelper.addSourceContainer(fProject, SRC);
-		IPackageFragment fragment= fProject.findPackageFragment(new Path(SEP + getName() + SEP + SRC));
+		IPackageFragment fragment= fProject.findPackageFragment(new Path(SEP + testName + SEP + SRC));
 		fragment.createCompilationUnit(CU_NAME, CU_CONTENTS, true, new NullProgressMonitor());
 	}
 
 	private void setUpEditor() {
-		fEditor= openJavaEditor(new Path(SEP + getName() + SEP + SRC + SEP + CU_NAME));
+		fEditor= openJavaEditor(new Path(SEP + testName + SEP + SRC + SEP + CU_NAME));
 		assertNotNull(fEditor);
 		fTextWidget= fEditor.getViewer().getTextWidget();
 		assertNotNull(fTextWidget);
@@ -135,17 +147,18 @@ public class BracketInserterTest extends TestCase {
 
 	private JavaEditor openJavaEditor(IPath path) {
 		IFile file= ResourcesPlugin.getWorkspace().getRoot().getFile(path);
-		assertTrue(file != null && file.exists());
+		assertNotNull(file);
+		assertTrue(file.exists());
 		try {
 			return (JavaEditor)EditorTestHelper.openInEditor(file, true);
 		} catch (PartInitException e) {
-			fail();
+			fail(e.getMessage());
 			return null;
 		}
 	}
 
-	@Override
-	protected void tearDown() throws Exception {
+	@AfterEach
+	public void tearDown() throws Exception {
 		EditorTestHelper.closeEditor(fEditor);
 		fEditor= null;
 		if (fProject != null) {
@@ -158,8 +171,8 @@ public class BracketInserterTest extends TestCase {
 		store.setValue(PreferenceConstants.EDITOR_CLOSE_BRACKETS, true);
 	}
 
-	public void testInsertClosingParenthesis() throws BadLocationException, JavaModelException, CoreException, JavaModelException, CoreException {
-		use14();
+	@Test
+	public void testInsertClosingParenthesis() throws BadLocationException {
 		setCaret(BODY_OFFSET);
 		type('(');
 
@@ -167,8 +180,8 @@ public class BracketInserterTest extends TestCase {
 		assertSingleLinkedPosition(BODY_OFFSET + 1);
 	}
 
-	public void testDeletingParenthesis() throws JavaModelException, CoreException {
-		use14();
+	@Test
+	public void testDeletingParenthesis() {
 		setCaret(BODY_OFFSET);
 		type('(');
 		type(SWT.BS);
@@ -177,8 +190,8 @@ public class BracketInserterTest extends TestCase {
 		assertFalse(LinkedModeModel.hasInstalledModel(fDocument));
 	}
 
-	public void testMultipleParenthesisInsertion() throws BadLocationException, JavaModelException, CoreException {
-		use14();
+	@Test
+	public void testMultipleParenthesisInsertion() throws BadLocationException {
 		setCaret(BODY_OFFSET);
 		type("((((");
 
@@ -188,8 +201,8 @@ public class BracketInserterTest extends TestCase {
 		assertModel(true);
 	}
 
-	public void testDeletingMultipleParenthesisInertion() throws BadLocationException, JavaModelException, CoreException {
-		use14();
+	@Test
+	public void testDeletingMultipleParenthesisInertion() throws BadLocationException {
 		setCaret(BODY_OFFSET);
 		type("((((");
 
@@ -214,8 +227,8 @@ public class BracketInserterTest extends TestCase {
 		assertFalse(LinkedModeModel.hasInstalledModel(fDocument));
 	}
 
-	public void testNoInsertInsideText() throws BadLocationException, JavaModelException, CoreException {
-		use14();
+	@Test
+	public void testNoInsertInsideText() throws BadLocationException {
 		setCaret(ARGS_OFFSET);
 		type('(');
 
@@ -224,8 +237,8 @@ public class BracketInserterTest extends TestCase {
 		assertFalse(LinkedModeModel.hasInstalledModel(fDocument));
 	}
 
-	public void testInsertInsideBrackets() throws BadLocationException, JavaModelException, CoreException {
-		use14();
+	@Test
+	public void testInsertInsideBrackets() throws BadLocationException {
 		setCaret(BRACKETS_OFFSET);
 		type('(');
 
@@ -233,8 +246,8 @@ public class BracketInserterTest extends TestCase {
 		assertSingleLinkedPosition(BRACKETS_OFFSET + 1);
 	}
 
-	public void testPeerEntry() throws BadLocationException, JavaModelException, CoreException {
-		use14();
+	@Test
+	public void testPeerEntry() throws BadLocationException {
 		setCaret(BODY_OFFSET);
 		type("()");
 
@@ -244,16 +257,8 @@ public class BracketInserterTest extends TestCase {
 		assertFalse(LinkedModeModel.hasInstalledModel(fDocument));
 	}
 
-//	public void testLoop() throws Exception {
-//		for (int i= 0; i < 50; i++) {
-//			setUp();
-//			testExitOnTab();
-//			tearDown();
-//		}
-//	}
-//
-	public void testMultiplePeerEntry() throws BadLocationException, JavaModelException, CoreException {
-		use14();
+	@Test
+	public void testMultiplePeerEntry() throws BadLocationException {
 		setCaret(BODY_OFFSET);
 		type("((((");
 
@@ -276,8 +281,8 @@ public class BracketInserterTest extends TestCase {
 		assertFalse(LinkedModeModel.hasInstalledModel(fDocument));
 	}
 
-	public void testExitOnTab() throws BadLocationException, JavaModelException, CoreException {
-		use14();
+	@Test
+	public void testExitOnTab() throws BadLocationException {
 		setCaret(BODY_OFFSET);
 		type("((((");
 		linkedType('\t', true, ILinkedModeListener.NONE);
@@ -299,8 +304,8 @@ public class BracketInserterTest extends TestCase {
 		assertFalse(LinkedModeModel.hasInstalledModel(fDocument));
 	}
 
-	public void testExitOnReturn() throws BadLocationException, JavaModelException, CoreException {
-		use14();
+	@Test
+	public void testExitOnReturn() throws BadLocationException {
 		setCaret(BODY_OFFSET);
 		type("((((");
 		linkedType(SWT.CR, true, ILinkedModeListener.UPDATE_CARET | ILinkedModeListener.EXIT_ALL);
@@ -311,8 +316,8 @@ public class BracketInserterTest extends TestCase {
 		assertFalse(LinkedModeModel.hasInstalledModel(fDocument));
 	}
 
-	public void testExitOnEsc() throws BadLocationException, JavaModelException, CoreException {
-		use14();
+	@Test
+	public void testExitOnEsc() throws BadLocationException {
 		setCaret(BODY_OFFSET);
 		type("((((");
 		linkedType(SWT.ESC, true, ILinkedModeListener.EXIT_ALL);
@@ -323,8 +328,8 @@ public class BracketInserterTest extends TestCase {
 		assertFalse(LinkedModeModel.hasInstalledModel(fDocument));
 	}
 
-	public void testInsertClosingQuote() throws BadLocationException, JavaModelException, CoreException {
-		use14();
+	@Test
+	public void testInsertClosingQuote() throws BadLocationException {
 		setCaret(BODY_OFFSET);
 		type('"');
 
@@ -333,8 +338,8 @@ public class BracketInserterTest extends TestCase {
 		assertSingleLinkedPosition(BODY_OFFSET + 1);
 	}
 
-	public void testPreferences() throws BadLocationException, JavaModelException, CoreException {
-		use14();
+	@Test
+	public void testPreferences() throws BadLocationException {
 		IPreferenceStore store= JavaPlugin.getDefault().getPreferenceStore();
 		store.setValue(PreferenceConstants.EDITOR_CLOSE_BRACKETS, false);
 
@@ -347,33 +352,20 @@ public class BracketInserterTest extends TestCase {
 		assertFalse(LinkedModeModel.hasInstalledModel(fDocument));
 	}
 
+	@Test
 	public void testAngleBracketsAsOperator() throws Exception {
-		use15();
 		setCaret(BODY_OFFSET);
 		type("test<");
 
 		assertEquals("test<", fDocument.get(BODY_OFFSET, 5));
-		assertFalse(">".equals(fDocument.get(BODY_OFFSET + 5, 1)));
+		assertNotEquals(">", fDocument.get(BODY_OFFSET + 5, 1));
 		assertEquals(BODY_OFFSET + 5, getCaret());
 
 		assertFalse(LinkedModeModel.hasInstalledModel(fDocument));
 	}
 
-	public void testAngleBracketsIn14Project() throws BadLocationException, JavaModelException, CoreException {
-		use14();
-		setCaret(BODY_OFFSET);
-		type("Test<");
-
-		assertEquals("Test<", fDocument.get(BODY_OFFSET, 5));
-		assertFalse(">".equals(fDocument.get(BODY_OFFSET + 5, 1)));
-		assertEquals(BODY_OFFSET + 5, getCaret());
-
-		assertFalse(LinkedModeModel.hasInstalledModel(fDocument));
-	}
-
+	@Test
 	public void testAngleBracketsIn15Project() throws Exception {
-		use15();
-
 		setCaret(BODY_OFFSET);
 		type("Test<");
 
@@ -381,9 +373,8 @@ public class BracketInserterTest extends TestCase {
 		assertSingleLinkedPosition(BODY_OFFSET + 5);
 	}
 
+	@Test
 	public void testAngleBracketsInFieldDecl15() throws Exception {
-		use15();
-
 		setCaret(FIELD_OFFSET);
 		type('<');
 
@@ -391,9 +382,8 @@ public class BracketInserterTest extends TestCase {
 		assertSingleLinkedPosition(FIELD_OFFSET + 1);
 	}
 
+	@Test
 	public void testAngleBracketsInsideMethodDecl15() throws Exception {
-		use15();
-
 		setCaret(MAIN_VOID_OFFSET);
 		type('<');
 
@@ -401,9 +391,8 @@ public class BracketInserterTest extends TestCase {
 		assertSingleLinkedPosition(MAIN_VOID_OFFSET + 1);
 	}
 
+	@Test
 	public void testAngleBracketsBeforeMethodDecl15() throws Exception {
-		use15();
-
 		setCaret(FOO_VOID_OFFSET);
 
 		type('<');
@@ -412,40 +401,37 @@ public class BracketInserterTest extends TestCase {
 		assertSingleLinkedPosition(FOO_VOID_OFFSET + 1);
 	}
 
+	@Test
 	public void testAngleBracketsBeforeTypeArgument15() throws Exception {
-		use15();
-		
 		String PRE= "new ArrayList";
 		String POST= "String>();";
-		
+
 		fDocument.replace(BODY_OFFSET, 0, PRE + POST);
 		setCaret(BODY_OFFSET + PRE.length());
-		
+
 		type('<');
-		
+
 		assertEquals(PRE + '<' + POST, fDocument.get(BODY_OFFSET, PRE.length() + 1 + POST.length()));
 		assertFalse(LinkedModeModel.hasInstalledModel(fDocument));
 	}
-	
+
+	@Test
 	public void testAngleBracketsBeforeWildcard15() throws Exception {
-		use15();
-		
 		String PRE= "new ArrayList";
 		String POST= "? extends Number>();";
-		
+
 		fDocument.replace(BODY_OFFSET, 0, PRE + POST);
 		setCaret(BODY_OFFSET + PRE.length());
-		
+
 		type('<');
-		
+
 		assertEquals(PRE + '<' + POST, fDocument.get(BODY_OFFSET, PRE.length() + 1 + POST.length()));
 		assertFalse(LinkedModeModel.hasInstalledModel(fDocument));
 	}
-	
+
+	@Test
 	public void testAngleBracketsAfterIdentifierOnFirstColumn1_15() throws Exception {
 		//https://bugs.eclipse.org/bugs/show_bug.cgi?id=347734
-		use15();
-
 		String PRE= "x";
 
 		fDocument.replace(FIRST_COLUMN_OFFSET, 0, PRE);
@@ -457,10 +443,9 @@ public class BracketInserterTest extends TestCase {
 		assertFalse(LinkedModeModel.hasInstalledModel(fDocument));
 	}
 
+	@Test
 	public void testAngleBracketsAfterIdentifierOnFirstColumn2_15() throws Exception {
 		//https://bugs.eclipse.org/bugs/show_bug.cgi?id=347734
-		use15();
-
 		String PRE= "List";
 
 		fDocument.replace(FIRST_COLUMN_OFFSET, 0, PRE);
@@ -481,16 +466,6 @@ public class BracketInserterTest extends TestCase {
 		assertNotNull(position);
 		assertEquals(offset, position.getOffset());
 		assertEquals(0, position.getLength());
-	}
-
-	private void use15() throws CoreException, JavaModelException {
-		setUpProject(JavaCore.VERSION_1_5);
-		setUpEditor();
-	}
-
-	private void use14() throws CoreException, JavaModelException {
-		setUpProject(JavaCore.VERSION_1_4);
-		setUpEditor();
 	}
 
 	/**

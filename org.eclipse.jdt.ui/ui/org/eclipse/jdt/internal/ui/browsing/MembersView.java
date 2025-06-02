@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2023 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -16,8 +19,6 @@ import org.eclipse.swt.widgets.Composite;
 import org.eclipse.jface.action.IToolBarManager;
 import org.eclipse.jface.util.IPropertyChangeListener;
 import org.eclipse.jface.util.PropertyChangeEvent;
-import org.eclipse.jface.viewers.DoubleClickEvent;
-import org.eclipse.jface.viewers.IDoubleClickListener;
 import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.jface.viewers.StructuredViewer;
 import org.eclipse.jface.viewers.TreeViewer;
@@ -33,8 +34,11 @@ import org.eclipse.jdt.core.IImportContainer;
 import org.eclipse.jdt.core.IImportDeclaration;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IMember;
+import org.eclipse.jdt.core.IOrdinaryClassFile;
 import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.core.JavaModelException;
+
+import org.eclipse.jdt.internal.core.manipulation.MembersOrderPreferenceCacheCommon;
 
 import org.eclipse.jdt.ui.JavaElementLabels;
 import org.eclipse.jdt.ui.JavaUI;
@@ -45,7 +49,6 @@ import org.eclipse.jdt.internal.ui.IJavaHelpContextIds;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.actions.CategoryFilterActionGroup;
 import org.eclipse.jdt.internal.ui.actions.LexicalSortingAction;
-import org.eclipse.jdt.internal.ui.preferences.MembersOrderPreferenceCache;
 import org.eclipse.jdt.internal.ui.viewsupport.AppearanceAwareLabelProvider;
 import org.eclipse.jdt.internal.ui.viewsupport.JavaUILabelProvider;
 import org.eclipse.jdt.internal.ui.viewsupport.ProblemTreeViewer;
@@ -70,13 +73,7 @@ public class MembersView extends JavaBrowsingPart implements IPropertyChangeList
 	@Override
 	public <T> T getAdapter(Class<T> key) {
 		if (key == IShowInTargetList.class) {
-			return (T) new IShowInTargetList() {
-				@Override
-				public String[] getShowInTargetIds() {
-					return new String[] { JavaUI.ID_PACKAGES };
-				}
-
-			};
+			return (T) (IShowInTargetList) () -> new String[] { JavaUI.ID_PACKAGES };
 		}
 		return super.getAdapter(key);
 	}
@@ -90,7 +87,7 @@ public class MembersView extends JavaBrowsingPart implements IPropertyChangeList
 	@Override
 	protected JavaUILabelProvider createLabelProvider() {
 		return new AppearanceAwareLabelProvider(
-						AppearanceAwareLabelProvider.DEFAULT_TEXTFLAGS | JavaElementLabels.F_APP_TYPE_SIGNATURE | JavaElementLabels.ALL_CATEGORY,
+						AppearanceAwareLabelProvider.DEFAULT_TEXTFLAGS | JavaElementLabels.F_APP_TYPE_SIGNATURE | JavaElementLabels.ALL_CATEGORY2,
 						AppearanceAwareLabelProvider.DEFAULT_IMAGEFLAGS
 						);
 	}
@@ -158,7 +155,7 @@ public class MembersView extends JavaBrowsingPart implements IPropertyChangeList
 	 * input for this part.
 	 *
 	 * @param 	element	the object to test
-	 * @return	<true> if the given element is a valid input
+	 * @return	<code>true</code> if the given element is a valid input
 	 */
 	@Override
 	protected boolean isValidInput(Object element) {
@@ -174,7 +171,7 @@ public class MembersView extends JavaBrowsingPart implements IPropertyChangeList
 	 * element for this part.
 	 *
 	 * @param 	element	the object to test
-	 * @return	<true> if the given element is a valid element
+	 * @return	<code>true</code> if the given element is a valid element
 	 */
 	@Override
 	protected boolean isValidElement(Object element) {
@@ -259,7 +256,9 @@ public class MembersView extends JavaBrowsingPart implements IPropertyChangeList
 			case IJavaElement.COMPILATION_UNIT:
 				return getTypeForCU((ICompilationUnit)je);
 			case IJavaElement.CLASS_FILE:
-				return findInputForJavaElement(((IClassFile)je).getType());
+				if (je instanceof IOrdinaryClassFile)
+					return findInputForJavaElement(((IOrdinaryClassFile)je).getType());
+				return null;
 			case IJavaElement.IMPORT_DECLARATION:
 				return findInputForJavaElement(je.getParent());
 			case IJavaElement.PACKAGE_DECLARATION:
@@ -299,14 +298,11 @@ public class MembersView extends JavaBrowsingPart implements IPropertyChangeList
 	@Override
 	protected void hookViewerListeners() {
 		super.hookViewerListeners();
-		getViewer().addDoubleClickListener(new IDoubleClickListener() {
-			@Override
-			public void doubleClick(DoubleClickEvent event) {
-				TreeViewer viewer= (TreeViewer)getViewer();
-				Object element= ((IStructuredSelection)event.getSelection()).getFirstElement();
-				if (viewer.isExpandable(element))
-					viewer.setExpandedState(element, !viewer.getExpandedState(element));
-			}
+		getViewer().addDoubleClickListener(event -> {
+			TreeViewer viewer= (TreeViewer)getViewer();
+			Object element= ((IStructuredSelection)event.getSelection()).getFirstElement();
+			if (viewer.isExpandable(element))
+				viewer.setExpandedState(element, !viewer.getExpandedState(element));
 		});
 	}
 
@@ -329,7 +325,7 @@ public class MembersView extends JavaBrowsingPart implements IPropertyChangeList
 
 	@Override
 	public void propertyChange(PropertyChangeEvent event) {
-		if (MembersOrderPreferenceCache.isMemberOrderProperty(event.getProperty())) {
+		if (MembersOrderPreferenceCacheCommon.isMemberOrderProperty(event.getProperty())) {
 			getViewer().refresh();
 		}
 	}

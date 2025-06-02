@@ -1,20 +1,28 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.ui.tests.core;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
 import java.io.File;
 
-import junit.framework.Test;
-import junit.framework.TestCase;
-import junit.framework.TestSuite;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
 
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 import org.eclipse.jdt.testplugin.JavaTestPlugin;
@@ -35,33 +43,21 @@ import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.JavaCore;
 
 import org.eclipse.jdt.ui.PreferenceConstants;
+import org.eclipse.jdt.ui.tests.core.rules.ProjectTestSetup;
 
 import org.eclipse.jdt.internal.ui.util.CoreUtility;
 import org.eclipse.jdt.internal.ui.wizards.ClassPathDetector;
 
-
-public class ClassPathDetectorTest extends TestCase {
-
-	private static final Class<ClassPathDetectorTest> THIS= ClassPathDetectorTest.class;
+public class ClassPathDetectorTest {
+	@Rule
+	public ProjectTestSetup pts= new ProjectTestSetup();
 
 	private IJavaProject fJProject1;
 
 	private boolean fEnableAutoBuildAfterTesting;
 
-	public ClassPathDetectorTest(String name) {
-		super(name);
-	}
-
-	public static Test suite() {
-		return setUpTest(new TestSuite(THIS));
-	}
-
-	public static Test setUpTest(Test test) {
-		return new ProjectTestSetup(test);
-	}
-
-	@Override
-	protected void setUp() throws Exception {
+	@Before
+	public void setUp() throws Exception {
 
 		IWorkspace workspace= JavaTestPlugin.getWorkspace();
 		assertNotNull(workspace);
@@ -79,8 +75,8 @@ public class ClassPathDetectorTest extends TestCase {
 		fJProject1= null;
 	}
 
-	@Override
-	protected void tearDown() throws Exception {
+	@After
+	public void tearDown() throws Exception {
 		if (fJProject1 != null) {
 			JavaProjectHelper.delete(fJProject1);
 		}
@@ -101,10 +97,8 @@ public class ClassPathDetectorTest extends TestCase {
 		return true;
 	}
 
-
 	private IClasspathEntry findEntry(IClasspathEntry entry, IClasspathEntry[] entries) {
-		for (int i= 0; i < entries.length; i++) {
-			IClasspathEntry curr= entries[i];
+		for (IClasspathEntry curr : entries) {
 			if (curr.getPath().equals(entry.getPath()) && curr.getEntryKind() == entry.getEntryKind()) {
 				if (curr.getEntryKind() == IClasspathEntry.CPE_SOURCE) {
 					if (hasSamePaths(curr.getExclusionPatterns(), entry.getExclusionPatterns())) {
@@ -123,9 +117,8 @@ public class ClassPathDetectorTest extends TestCase {
 	private void assertSameClasspath(IClasspathEntry[] projectEntries, IClasspathEntry[] entries) throws Exception {
 		assertEquals("Number of classpath entries", projectEntries.length, entries.length);
 
-		for (int i= 0; i < projectEntries.length; i++) {
-			IClasspathEntry curr= projectEntries[i];
-			assertTrue("entry not found: " + curr.getPath(), findEntry(curr, entries) != null);
+		for (IClasspathEntry curr : projectEntries) {
+			assertNotNull("entry not found: " + curr.getPath(), findEntry(curr, entries));
 		}
 	}
 
@@ -140,24 +133,26 @@ public class ClassPathDetectorTest extends TestCase {
 
 
 
-	public void testSourceAndLibrary() throws Exception {
+	@Test
+	public void sourceAndLibrary() throws Exception {
 		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "bin");
 
 		// source folder & internal JAR
 
 		File junitSrcArchive= JavaTestPlugin.getDefault().getFileInPlugin(JavaProjectHelper.JUNIT_SRC_381);
-		assertTrue("junit src not found", junitSrcArchive != null && junitSrcArchive.exists());
+		assertNotNull("junit src not found", junitSrcArchive);
+		assertTrue("junit src not found", junitSrcArchive.exists());
 
 		JavaProjectHelper.addSourceContainerWithImport(fJProject1, "src", junitSrcArchive, JavaProjectHelper.JUNIT_SRC_ENCODING);
 
 		File mylibJar= JavaTestPlugin.getDefault().getFileInPlugin(JavaProjectHelper.MYLIB);
-		assertTrue("lib not found", junitSrcArchive != null && junitSrcArchive.exists());
+		assertNotNull("lib not found", junitSrcArchive);
+		assertTrue("lib not found", junitSrcArchive.exists());
 
 		JavaProjectHelper.addLibraryWithImport(fJProject1, Path.fromOSString(mylibJar.getPath()), null, null);
 
-		IClasspathEntry[] jreEntries= PreferenceConstants.getDefaultJRELibrary();
-		for (int i= 0; i < jreEntries.length; i++) {
-			JavaProjectHelper.addToClasspath(fJProject1, jreEntries[i]);
+		for (IClasspathEntry jreEntry : PreferenceConstants.getDefaultJRELibrary()) {
+			JavaProjectHelper.addToClasspath(fJProject1, jreEntry);
 		}
 		fJProject1.getProject().build(IncrementalProjectBuilder.FULL_BUILD, null);
 
@@ -177,29 +172,31 @@ public class ClassPathDetectorTest extends TestCase {
 		assertTrue("Output folder", outputLocation.equals(projectOutput));
 	}
 
-	public void testTwoSourceFolders() throws Exception {
+	@Test
+	public void twoSourceFolders() throws Exception {
 		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "bin");
 		// 2 source folders
 
 		File junitSrcArchive= JavaTestPlugin.getDefault().getFileInPlugin(JavaProjectHelper.JUNIT_SRC_381);
-		assertTrue("junit src not found", junitSrcArchive != null && junitSrcArchive.exists());
+		assertNotNull("junit src not found", junitSrcArchive);
+		assertTrue("junit src not found", junitSrcArchive.exists());
 
 		JavaProjectHelper.addSourceContainerWithImport(fJProject1, "src1", junitSrcArchive, JavaProjectHelper.JUNIT_SRC_ENCODING);
 
 		IPackageFragmentRoot root= JavaProjectHelper.addSourceContainer(fJProject1, "src2");
 		IPackageFragment pack1= root.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        getClass();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo() {
+			        getClass();
+			    }
+			}
+			""";
+		pack1.createCompilationUnit("E.java", str, false, null);
 
-		IClasspathEntry[] jreEntries= PreferenceConstants.getDefaultJRELibrary();
-		for (int i= 0; i < jreEntries.length; i++) {
-			JavaProjectHelper.addToClasspath(fJProject1, jreEntries[i]);
+		for (IClasspathEntry jreEntry : PreferenceConstants.getDefaultJRELibrary()) {
+			JavaProjectHelper.addToClasspath(fJProject1, jreEntry);
 		}
 		fJProject1.getProject().build(IncrementalProjectBuilder.FULL_BUILD, null);
 
@@ -219,30 +216,32 @@ public class ClassPathDetectorTest extends TestCase {
 		assertTrue("Output folder", outputLocation.equals(projectOutput));
 	}
 
-	public void testNestedSources() throws Exception {
+	@Test
+	public void nestedSources() throws Exception {
 		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "bin");
 		// 2 nested source folders
 
 		File junitSrcArchive= JavaTestPlugin.getDefault().getFileInPlugin(JavaProjectHelper.JUNIT_SRC_381);
-		assertTrue("junit src not found", junitSrcArchive != null && junitSrcArchive.exists());
+		assertNotNull("junit src not found", junitSrcArchive);
+		assertTrue("junit src not found", junitSrcArchive.exists());
 
 		IPath[] exclusionFilter= new IPath[] { new Path("src2/") };
 		JavaProjectHelper.addSourceContainerWithImport(fJProject1, "src1", junitSrcArchive, JavaProjectHelper.JUNIT_SRC_ENCODING, exclusionFilter);
 
 		IPackageFragmentRoot root= JavaProjectHelper.addSourceContainer(fJProject1, "src1/src2");
 		IPackageFragment pack1= root.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        getClass();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo() {
+			        getClass();
+			    }
+			}
+			""";
+		pack1.createCompilationUnit("E.java", str, false, null);
 
-		IClasspathEntry[] jreEntries= PreferenceConstants.getDefaultJRELibrary();
-		for (int i= 0; i < jreEntries.length; i++) {
-			JavaProjectHelper.addToClasspath(fJProject1, jreEntries[i]);
+		for (IClasspathEntry jreEntry : PreferenceConstants.getDefaultJRELibrary()) {
+			JavaProjectHelper.addToClasspath(fJProject1, jreEntry);
 		}
 		fJProject1.getProject().build(IncrementalProjectBuilder.FULL_BUILD, null);
 
@@ -262,18 +261,19 @@ public class ClassPathDetectorTest extends TestCase {
 		assertTrue("Output folder", outputLocation.equals(projectOutput));
 	}
 
-	public void testSourceAndOutputOnProject() throws Exception {
+	@Test
+	public void sourceAndOutputOnProject() throws Exception {
 		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "");
 
 		// source folder & internal JAR
 
 		File junitSrcArchive= JavaTestPlugin.getDefault().getFileInPlugin(JavaProjectHelper.JUNIT_SRC_381);
-		assertTrue("junit src not found", junitSrcArchive != null && junitSrcArchive.exists());
+		assertNotNull("junit src not found", junitSrcArchive);
+		assertTrue("junit src not found", junitSrcArchive.exists());
 		JavaProjectHelper.addSourceContainerWithImport(fJProject1, "", junitSrcArchive, JavaProjectHelper.JUNIT_SRC_ENCODING);
 
-		IClasspathEntry[] jreEntries= PreferenceConstants.getDefaultJRELibrary();
-		for (int i= 0; i < jreEntries.length; i++) {
-			JavaProjectHelper.addToClasspath(fJProject1, jreEntries[i]);
+		for (IClasspathEntry jreEntry : PreferenceConstants.getDefaultJRELibrary()) {
+			JavaProjectHelper.addToClasspath(fJProject1, jreEntry);
 		}
 		fJProject1.getProject().build(IncrementalProjectBuilder.FULL_BUILD, null);
 
@@ -293,29 +293,31 @@ public class ClassPathDetectorTest extends TestCase {
 		assertTrue("Output folder", outputLocation.equals(projectOutput));
 	}
 
-	public void testClassFolder() throws Exception {
+	@Test
+	public void classFolder() throws Exception {
 		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "bin");
 		// class folder:
 
 		IPackageFragmentRoot root= JavaProjectHelper.addSourceContainer(fJProject1, "src1");
 		IPackageFragment pack1= root.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        getClass();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo() {
+			        getClass();
+			    }
+			}
+			""";
+		pack1.createCompilationUnit("E.java", str, false, null);
 
 		File lib= JavaTestPlugin.getDefault().getFileInPlugin(JavaProjectHelper.MYLIB);
-		assertTrue("lib not found", lib != null && lib.exists());
+		assertNotNull("lib not found", lib);
+		assertTrue("lib not found", lib.exists());
 
 		IPackageFragmentRoot cfroot= JavaProjectHelper.addClassFolderWithImport(fJProject1, "cf", null, null, lib);
 
-		IClasspathEntry[] jreEntries= PreferenceConstants.getDefaultJRELibrary();
-		for (int i= 0; i < jreEntries.length; i++) {
-			JavaProjectHelper.addToClasspath(fJProject1, jreEntries[i]);
+		for (IClasspathEntry jreEntry : PreferenceConstants.getDefaultJRELibrary()) {
+			JavaProjectHelper.addToClasspath(fJProject1, jreEntry);
 		}
 		fJProject1.getProject().build(IncrementalProjectBuilder.FULL_BUILD, null);
 
@@ -335,5 +337,4 @@ public class ClassPathDetectorTest extends TestCase {
 		assertSameClasspath(projectEntries, entries);
 		assertTrue("Output folder", outputLocation.equals(projectOutput));
 	}
-
 }

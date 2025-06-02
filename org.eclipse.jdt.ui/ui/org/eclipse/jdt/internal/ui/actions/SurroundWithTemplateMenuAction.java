@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -19,7 +22,6 @@ import org.eclipse.swt.graphics.Point;
 import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Menu;
 import org.eclipse.swt.widgets.MenuItem;
-import org.eclipse.swt.widgets.Shell;
 
 import org.eclipse.core.runtime.Assert;
 import org.eclipse.core.runtime.CoreException;
@@ -59,6 +61,7 @@ import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.ui.JavaUI;
 import org.eclipse.jdt.ui.actions.SurroundWithTryCatchAction;
 import org.eclipse.jdt.ui.actions.SurroundWithTryMultiCatchAction;
+import org.eclipse.jdt.ui.actions.SurroundWithTryWithResourcesAction;
 import org.eclipse.jdt.ui.text.IJavaPartitions;
 import org.eclipse.jdt.ui.text.java.IInvocationContext;
 import org.eclipse.jdt.ui.text.java.IJavaCompletionProposal;
@@ -91,14 +94,11 @@ public class SurroundWithTemplateMenuAction implements IWorkbenchWindowPulldownD
 
 		@Override
 		public void run() {
-			PreferenceDialog preferenceDialog= PreferencesUtil.createPreferenceDialogOn(getShell(), JAVA_TEMPLATE_PREFERENCE_PAGE_ID, new String[] { JAVA_TEMPLATE_PREFERENCE_PAGE_ID, CODE_TEMPLATE_PREFERENCE_PAGE_ID }, null);
+			PreferenceDialog preferenceDialog= PreferencesUtil.createPreferenceDialogOn(JavaPlugin.getActiveWorkbenchShell(), JAVA_TEMPLATE_PREFERENCE_PAGE_ID, new String[] { JAVA_TEMPLATE_PREFERENCE_PAGE_ID, CODE_TEMPLATE_PREFERENCE_PAGE_ID }, null);
 			preferenceDialog.getTreeViewer().expandAll();
 			preferenceDialog.open();
 		}
 
-		private Shell getShell() {
-			return JavaPlugin.getActiveWorkbenchWindow().getShell();
-		}
 	}
 
 	private static Action NONE_APPLICABLE_ACTION= new Action(ActionMessages.SurroundWithTemplateMenuAction_NoneApplicable) {
@@ -143,9 +143,7 @@ public class SurroundWithTemplateMenuAction implements IWorkbenchWindowPulldownD
 		if (fMenu == null || fMenu.isDisposed()) {
 			return;
 		}
-		MenuItem[] items = fMenu.getItems();
-		for (int i=0; i < items.length; i++) {
-			MenuItem menuItem= items[i];
+		for (MenuItem menuItem : fMenu.getItems()) {
 			if (!menuItem.isDisposed()) {
 				menuItem.dispose();
 			}
@@ -168,14 +166,17 @@ public class SurroundWithTemplateMenuAction implements IWorkbenchWindowPulldownD
 		return fMenu;
 	}
 
-	public static void fillMenu(IMenuManager menu, CompilationUnitEditor editor, SurroundWithTryCatchAction surroundWithTryCatchAction, SurroundWithTryMultiCatchAction surroundWithTryMultiCatchAction) {
+	public static void fillMenu(IMenuManager menu, CompilationUnitEditor editor, SurroundWithTryCatchAction surroundWithTryCatchAction,
+			SurroundWithTryMultiCatchAction surroundWithTryMultiCatchAction, SurroundWithTryWithResourcesAction surroundWithTryWithResourcesAction) {
 		IAction[] actions= getTemplateActions(editor);
 
 		surroundWithTryCatchAction.update(editor.getSelectionProvider().getSelection());
 		boolean addSurroundWithTryCatchAction= surroundWithTryCatchAction.isEnabled() && !isInJavadoc(editor);
 		boolean addSurroundWithTryMultiCatchAction= surroundWithTryMultiCatchAction.isEnabled() && !isInJavadoc(editor);
+		boolean addSurroundWithTryWithResourcesAction= surroundWithTryWithResourcesAction.isEnabled() && !isInJavadoc(editor);
 
-		if ((actions == null || actions.length == 0) && (!addSurroundWithTryCatchAction && !addSurroundWithTryMultiCatchAction)) {
+		if ((actions == null || actions.length == 0) &&
+				(!addSurroundWithTryCatchAction && !addSurroundWithTryMultiCatchAction && !addSurroundWithTryWithResourcesAction)) {
 			menu.add(NONE_APPLICABLE_ACTION);
 		} else {
 			if (addSurroundWithTryCatchAction)
@@ -183,6 +184,10 @@ public class SurroundWithTemplateMenuAction implements IWorkbenchWindowPulldownD
 
 			if (addSurroundWithTryMultiCatchAction)
 				menu.add(surroundWithTryMultiCatchAction);
+
+			if (addSurroundWithTryWithResourcesAction) {
+				menu.add(surroundWithTryWithResourcesAction);
+			}
 
 			menu.add(new Separator(TEMPLATE_GROUP));
 			for (int i= 0; actions != null && i < actions.length; i++)
@@ -232,7 +237,8 @@ public class SurroundWithTemplateMenuAction implements IWorkbenchWindowPulldownD
 			protected void fillMenu(IMenuManager menu) {
 				SurroundWithTryCatchAction surroundWithTryCatch= SurroundWithActionGroup.createSurroundWithTryCatchAction(editor);
 				SurroundWithTryMultiCatchAction surroundWithTryMultiCatch= SurroundWithActionGroup.createSurroundWithTryMultiCatchAction(editor);
-				SurroundWithTemplateMenuAction.fillMenu(menu, editor, surroundWithTryCatch, surroundWithTryMultiCatch);
+				SurroundWithTryWithResourcesAction surroundWithTryWithResources= SurroundWithActionGroup.createSurroundWithTryWithResourcesAction(editor);
+				SurroundWithTemplateMenuAction.fillMenu(menu, editor, surroundWithTryCatch, surroundWithTryMultiCatch, surroundWithTryWithResources);
 			}
 		}.createMenu();
 	}
@@ -268,28 +274,30 @@ public class SurroundWithTemplateMenuAction implements IWorkbenchWindowPulldownD
 		if (addSurroundWith) {
 			SurroundWithTryCatchAction surroundWithTryCatch= SurroundWithActionGroup.createSurroundWithTryCatchAction(editor);
 			SurroundWithTryMultiCatchAction surroundWithTryMultiCatch= SurroundWithActionGroup.createSurroundWithTryMultiCatchAction(editor);
+			SurroundWithTryWithResourcesAction surroundWithTryWithResources= SurroundWithActionGroup.createSurroundWithTryWithResourcesAction(editor);
 
 			ActionContributionItem surroundWithTryCatchItem= new ActionContributionItem(surroundWithTryCatch);
 			ActionContributionItem surroundWithTryMultiCatchItem= new ActionContributionItem(surroundWithTryMultiCatch);
+			ActionContributionItem surroundWithTryWithResourcesItem= new ActionContributionItem(surroundWithTryWithResources);
 			surroundWithTryCatchItem.fill(menu, -1);
+			surroundWithTryWithResourcesItem.fill(menu, -1);
 			surroundWithTryMultiCatchItem.fill(menu, -1);
 		}
 
 
-		boolean hasTemplateActions= actions != null && actions.length > 0;
-		if (!hasTemplateActions && !addSurroundWith) {
-			ActionContributionItem item= new ActionContributionItem(NONE_APPLICABLE_ACTION);
-			item.fill(menu, -1);
-		} else if (hasTemplateActions) {
+		if (actions != null && actions.length > 0) {
 			if (addSurroundWith) {
 				Separator templateGroup= new Separator(TEMPLATE_GROUP);
 				templateGroup.fill(menu, -1);
 			}
 
-			for (int i= 0; i < actions.length; i++) {
-				ActionContributionItem item= new ActionContributionItem(actions[i]);
+			for (IAction action : actions) {
+				ActionContributionItem item= new ActionContributionItem(action);
 				item.fill(menu, -1);
 			}
+		} else if (!addSurroundWith) {
+			ActionContributionItem item= new ActionContributionItem(NONE_APPLICABLE_ACTION);
+			item.fill(menu, -1);
 		}
 
 		Separator configGroup= new Separator(CONFIG_GROUP);
@@ -305,9 +313,8 @@ public class SurroundWithTemplateMenuAction implements IWorkbenchWindowPulldownD
 			@Override
 			public void menuShown(MenuEvent e) {
 				Menu m = (Menu)e.widget;
-				MenuItem[] items = m.getItems();
-				for (int i=0; i < items.length; i++) {
-					items[i].dispose();
+				for (MenuItem item : m.getItems()) {
+					item.dispose();
 				}
 				fillMenu(m);
 			}
@@ -361,11 +368,11 @@ public class SurroundWithTemplateMenuAction implements IWorkbenchWindowPulldownD
 		ITextSelection selection= getTextSelection(editor);
 		if (selection == null)
 			return false;
-		
+
 		IDocument document= editor.getDocumentProvider().getDocument(editor.getEditorInput());
 		try {
 			String contentType= TextUtilities.getContentType(document, IJavaPartitions.JAVA_PARTITIONING, selection.getOffset(), true);
-			return contentType.equals(IJavaPartitions.JAVA_DOC);
+			return IJavaPartitions.JAVA_DOC.equals(contentType);
 		} catch (BadLocationException e) {
 			return false;
 		}
@@ -378,7 +385,7 @@ public class SurroundWithTemplateMenuAction implements IWorkbenchWindowPulldownD
 			if (proposals[i] instanceof ICompletionProposalExtension2) {
 				final IJavaCompletionProposal proposal= proposals[i];
 
-				StringBuffer actionName= new StringBuffer();
+				StringBuilder actionName= new StringBuilder();
 				if (j<10) {
 					actionName.append('&').append(j).append(' ');
 				}
@@ -396,7 +403,7 @@ public class SurroundWithTemplateMenuAction implements IWorkbenchWindowPulldownD
 				j++;
 			}
 		}
-		if (result.size() == 0)
+		if (result.isEmpty())
 			return null;
 
 		return result.toArray(new IAction[result.size()]);

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *   Jesper Kamstrup Linnet (eclipse@kamstrup-linnet.dk) - initial API and implementation
@@ -12,7 +15,6 @@
 package org.eclipse.jdt.internal.ui.viewsupport;
 
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 
 import org.eclipse.swt.SWT;
@@ -37,7 +39,6 @@ import org.eclipse.jdt.internal.corext.util.Messages;
 import org.eclipse.jdt.internal.ui.JavaUIMessages;
 import org.eclipse.jdt.internal.ui.dialogs.StatusInfo;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.DialogField;
-import org.eclipse.jdt.internal.ui.wizards.dialogfields.IDialogFieldListener;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.IListAdapter;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.LayoutUtil;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.ListDialogField;
@@ -73,7 +74,7 @@ import org.eclipse.jdt.internal.ui.wizards.dialogfields.StringDialogField;
 		}
 
 		private void createHistoryList() {
-			IListAdapter<E> adapter= new IListAdapter<E>() {
+			IListAdapter<E> adapter= new IListAdapter<>() {
 				@Override
 				public void customButtonPressed(ListDialogField<E> field, int index) {
 					doCustomButtonPressed(index);
@@ -109,22 +110,19 @@ import org.eclipse.jdt.internal.ui.wizards.dialogfields.StringDialogField;
 		private void createMaxEntriesField() {
 			fMaxEntriesField= new StringDialogField();
 			fMaxEntriesField.setLabelText(fHistory.getMaxEntriesMessage());
-			fMaxEntriesField.setDialogFieldListener(new IDialogFieldListener() {
-				@Override
-				public void dialogFieldChanged(DialogField field) {
-					String maxString= fMaxEntriesField.getText();
-					boolean valid;
-					try {
-						fMaxEntries= Integer.parseInt(maxString);
-						valid= fMaxEntries > 0 && fMaxEntries < MAX_MAX_ENTRIES;
-					} catch (NumberFormatException e) {
-						valid= false;
-					}
-					if (valid)
-						updateStatus(StatusInfo.OK_STATUS);
-					else
-						updateStatus(new StatusInfo(IStatus.ERROR, Messages.format(JavaUIMessages.HistoryListAction_max_entries_constraint, Integer.toString(MAX_MAX_ENTRIES))));
+			fMaxEntriesField.setDialogFieldListener(field -> {
+				String maxString= fMaxEntriesField.getText();
+				boolean valid;
+				try {
+					fMaxEntries= Integer.parseInt(maxString);
+					valid= fMaxEntries > 0 && fMaxEntries < MAX_MAX_ENTRIES;
+				} catch (NumberFormatException e) {
+					valid= false;
 				}
+				if (valid)
+					updateStatus(StatusInfo.OK_STATUS);
+				else
+					updateStatus(new StatusInfo(IStatus.ERROR, Messages.format(JavaUIMessages.HistoryListAction_max_entries_constraint, Integer.toString(MAX_MAX_ENTRIES))));
 			});
 			fMaxEntriesField.setText(Integer.toString(fHistory.getMaxEntries()));
 		}
@@ -181,7 +179,7 @@ import org.eclipse.jdt.internal.ui.wizards.dialogfields.StringDialogField;
 			} else {
 				fResult= null;
 			}
-			fHistoryList.enableButton(0, selected.size() != 0);
+			fHistoryList.enableButton(0, !selected.isEmpty());
 		}
 
 		public E getResult() {
@@ -224,8 +222,7 @@ import org.eclipse.jdt.internal.ui.wizards.dialogfields.StringDialogField;
 
 		@Override
 		public void dispose() {
-			for (Iterator<Image> iter= fImages.values().iterator(); iter.hasNext();) {
-				Image image= iter.next();
+			for (Image image : fImages.values()) {
 				image.dispose();
 			}
 			fImages.clear();

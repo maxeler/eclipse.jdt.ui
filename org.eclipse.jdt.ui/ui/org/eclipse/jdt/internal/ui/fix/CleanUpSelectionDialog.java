@@ -1,14 +1,19 @@
 /*******************************************************************************
  * Copyright (c) 2007, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.fix;
+
+import static org.eclipse.swt.events.SelectionListener.widgetSelectedAdapter;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -20,6 +25,7 @@ import org.eclipse.swt.events.SelectionListener;
 import org.eclipse.swt.graphics.Point;
 import org.eclipse.swt.graphics.Rectangle;
 import org.eclipse.swt.layout.GridData;
+import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Label;
@@ -30,6 +36,7 @@ import org.eclipse.swt.widgets.TabItem;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.Status;
 
+import org.eclipse.jface.dialogs.IDialogConstants;
 import org.eclipse.jface.dialogs.IDialogSettings;
 import org.eclipse.jface.dialogs.StatusDialog;
 
@@ -42,7 +49,7 @@ import org.eclipse.jdt.internal.ui.preferences.formatter.IModifyDialogTabPage;
 
 public abstract class CleanUpSelectionDialog extends StatusDialog implements IModifyDialogTabPage.IModificationListener {
 
-	protected final class NamedCleanUpTabPage {
+	protected final static class NamedCleanUpTabPage {
 
 		private final String fName;
 		private final CleanUpTabPage fPage;
@@ -136,6 +143,25 @@ public abstract class CleanUpSelectionDialog extends StatusDialog implements IMo
 	}
 
 	@Override
+	protected void createButtonsForButtonBar(Composite parent) {
+		super.createButtonsForButtonBar(parent);
+		Button restoreDefaults= createButton(parent, IDialogConstants.CLIENT_ID + 1,
+				MultiFixMessages.CleanUpSelectionDialog_restoreDefaults_label, false);
+		restoreDefaults.addSelectionListener(widgetSelectedAdapter((e) -> {
+			for (CleanUpTabPage page : fPages) {
+				page.setDefaults();
+			}
+		}));
+		Button restoreValues= createButton(parent, IDialogConstants.CLIENT_ID + 2,
+				MultiFixMessages.CleanUpSelectionDialog_resetProfile_label, false);
+		restoreValues.addSelectionListener(widgetSelectedAdapter((e) -> {
+			for (CleanUpTabPage page : fPages) {
+				page.resetValues();
+			}
+		}));
+
+	}
+	@Override
 	protected Control createDialogArea(Composite parent) {
 		final Composite composite= (Composite) super.createDialogArea(parent);
 
@@ -180,8 +206,8 @@ public abstract class CleanUpSelectionDialog extends StatusDialog implements IMo
 	@Override
 	public void updateStatus(IStatus status) {
 		int count= 0;
-		for (int i= 0; i < fPages.length; i++) {
-			count+= fPages[i].getSelectedCleanUpCount();
+		for (CleanUpTabPage page : fPages) {
+			count+= page.getSelectedCleanUpCount();
 		}
 		if (count == 0) {
 			super.updateStatus(new Status(IStatus.ERROR, JavaUI.ID_PLUGIN, getEmptySelectionMessage()));
@@ -236,9 +262,9 @@ public abstract class CleanUpSelectionDialog extends StatusDialog implements IMo
 
 	private void updateCountLabel() {
 		int size= 0, count= 0;
-		for (int i= 0; i < fPages.length; i++) {
-			size+= fPages[i].getCleanUpCount();
-			count+= fPages[i].getSelectedCleanUpCount();
+		for (CleanUpTabPage page : fPages) {
+			size+= page.getCleanUpCount();
+			count+= page.getSelectedCleanUpCount();
 		}
 
 		fCountLabel.setText(getSelectionCountMessage(count, size));

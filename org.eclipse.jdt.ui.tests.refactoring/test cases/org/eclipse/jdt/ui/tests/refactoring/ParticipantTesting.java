@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -60,8 +63,7 @@ public class ParticipantTesting {
 
 	public static String[] createHandles(Object[] elements) {
 		List<String> result= new ArrayList<>();
-		for (int i= 0; i < elements.length; i++) {
-			Object element= elements[i];
+		for (Object element : elements) {
 			if (element instanceof IJavaElement) {
 				result.add(((IJavaElement)element).getHandleIdentifier());
 			} else if (element instanceof IResource) {
@@ -144,7 +146,7 @@ public class ParticipantTesting {
 
 	public static void testSimilarElements(List<String> similarList, List<String> similarNewNameList, List<String> similarNewHandleList) {
 		Assert.assertEquals(similarList.size(), similarNewNameList.size());
-		if (similarList.size() == 0) {
+		if (similarList.isEmpty()) {
 			TestRenameParticipantShared.testNumberOfSimilarElements(0);
 		} else {
 			TestRenameParticipantShared.testSimilarElements(similarList, similarNewNameList, similarNewHandleList);
@@ -153,8 +155,7 @@ public class ParticipantTesting {
 	}
 
 	private static void testElementsShared(String[] expected, List<String> actual) {
-		for (int i= 0; i < expected.length; i++) {
-			String handle= expected[i];
+		for (String handle : expected) {
 			Assert.assertTrue("Expected handle not found: " + handle, actual.contains(handle));
 		}
 		testNumberOfElements(expected.length, actual);

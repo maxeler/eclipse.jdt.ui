@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2023 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -13,7 +16,6 @@ package org.eclipse.jdt.ui.actions;
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Iterator;
 import java.util.List;
 
 import org.eclipse.swt.SWT;
@@ -31,17 +33,14 @@ import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.OperationCanceledException;
 import org.eclipse.core.runtime.Status;
-import org.eclipse.core.runtime.SubProgressMonitor;
 
 import org.eclipse.jface.dialogs.IDialogConstants;
 import org.eclipse.jface.dialogs.MessageDialog;
 import org.eclipse.jface.operation.IRunnableWithProgress;
 import org.eclipse.jface.viewers.ArrayContentProvider;
 import org.eclipse.jface.viewers.ISelection;
-import org.eclipse.jface.viewers.ISelectionChangedListener;
 import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.jface.viewers.LabelProvider;
-import org.eclipse.jface.viewers.SelectionChangedEvent;
 
 import org.eclipse.jface.text.BadLocationException;
 
@@ -57,10 +56,11 @@ import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.JavaModelException;
 import org.eclipse.jdt.core.compiler.InvalidInputException;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.refactoring.nls.NLSElement;
 import org.eclipse.jdt.internal.corext.refactoring.nls.NLSLine;
 import org.eclipse.jdt.internal.corext.refactoring.nls.NLSScanner;
-import org.eclipse.jdt.internal.corext.refactoring.reorg.ReorgUtils;
+import org.eclipse.jdt.internal.corext.refactoring.reorg.ReorgUtilsCore;
 import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
@@ -72,7 +72,7 @@ import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.actions.ActionMessages;
 import org.eclipse.jdt.internal.ui.refactoring.nls.ExternalizeWizard;
 import org.eclipse.jdt.internal.ui.util.ExceptionHandler;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
+import org.eclipse.jdt.internal.ui.util.Progress;
 
 
 /**
@@ -121,8 +121,7 @@ public class FindStringsToExternalizeAction extends SelectionDispatchAction {
 	private boolean computeEnablementState(IStructuredSelection selection) throws JavaModelException {
 		if (selection.isEmpty())
 			return false;
-		for (Iterator<?> iter= selection.iterator(); iter.hasNext();) {
-			Object element= iter.next();
+		for (Object element : selection) {
 			if (!(element instanceof IJavaElement))
 				return false;
 			IJavaElement javaElement= (IJavaElement)element;
@@ -135,7 +134,7 @@ public class FindStringsToExternalizeAction extends SelectionDispatchAction {
 				return false;
 			if (elementType == IJavaElement.PACKAGE_FRAGMENT_ROOT){
 				IPackageFragmentRoot root= (IPackageFragmentRoot)javaElement;
-				if (root.isExternal() || ReorgUtils.isClassFolder(root))
+				if (root.isExternal() || ReorgUtilsCore.isClassFolder(root))
 					return false;
 			}
 		}
@@ -159,14 +158,11 @@ public class FindStringsToExternalizeAction extends SelectionDispatchAction {
 	}
 
 	private IRunnableWithProgress createRunnable(final IStructuredSelection selection) {
-		return new IRunnableWithProgress() {
-			@Override
-			public void run(IProgressMonitor pm) throws InvocationTargetException {
-				try {
-					fElements= doRun(selection, pm);
-				} catch (CoreException e) {
-					throw new InvocationTargetException(e);
-				}
+		return pm -> {
+			try {
+				fElements= doRun(selection, pm);
+			} catch (CoreException e) {
+				throw new InvocationTargetException(e);
 			}
 		};
 	}
@@ -180,14 +176,14 @@ public class FindStringsToExternalizeAction extends SelectionDispatchAction {
 
 		try{
 			List<NonNLSElement> l= new ArrayList<>();
-			for (Iterator<?> iter= elements.iterator(); iter.hasNext();) {
-				IJavaElement element= (IJavaElement) iter.next();
+			for (Object e : (List<?>)elements) {
+				IJavaElement element=(IJavaElement) e;
 				if (element.getElementType() == IJavaElement.PACKAGE_FRAGMENT)
-					l.addAll(analyze((IPackageFragment) element, new SubProgressMonitor(pm, 1)));
+					l.addAll(analyze((IPackageFragment) element, Progress.subMonitor(pm, 1)));
 				else if (element.getElementType() == IJavaElement.PACKAGE_FRAGMENT_ROOT)
-					l.addAll(analyze((IPackageFragmentRoot) element, new SubProgressMonitor(pm, 1)));
+					l.addAll(analyze((IPackageFragmentRoot) element, Progress.subMonitor(pm, 1)));
 				if (element.getElementType() == IJavaElement.JAVA_PROJECT)
-					l.addAll(analyze((IJavaProject) element, new SubProgressMonitor(pm, 1)));
+					l.addAll(analyze((IJavaProject) element, Progress.subMonitor(pm, 1)));
 			}
 			return l.toArray(new NonNLSElement[l.size()]);
 		} finally{
@@ -204,9 +200,10 @@ public class FindStringsToExternalizeAction extends SelectionDispatchAction {
 
 	private boolean noStrings() {
 		if (fElements != null) {
-			for (int i= 0; i < fElements.length; i++) {
-				if (fElements[i].count != 0)
+			for (NonNLSElement fElement : fElements) {
+				if (fElement.count != 0) {
 					return false;
+				}
 			}
 		}
 		return true;
@@ -226,9 +223,9 @@ public class FindStringsToExternalizeAction extends SelectionDispatchAction {
 			pm.setTaskName(pack.getElementName());
 
 			List<NonNLSElement> l= new ArrayList<>(cus.length);
-			for (int i= 0; i < cus.length; i++){
-				pm.subTask(BasicElementLabels.getFileName(cus[i]));
-				NonNLSElement element= analyze(cus[i]);
+			for (ICompilationUnit cu : cus) {
+				pm.subTask(BasicElementLabels.getFileName(cu));
+				NonNLSElement element= analyze(cu);
 				if (element != null)
 					l.add(element);
 				pm.worked(1);
@@ -250,12 +247,11 @@ public class FindStringsToExternalizeAction extends SelectionDispatchAction {
 			pm.beginTask("", children.length); //$NON-NLS-1$
 			pm.setTaskName(JavaElementLabels.getElementLabel(sourceFolder, JavaElementLabels.ALL_DEFAULT));
 			List<NonNLSElement> result= new ArrayList<>();
-			for (int i= 0; i < children.length; i++) {
-				IJavaElement iJavaElement= children[i];
+			for (IJavaElement iJavaElement : children) {
 				if (iJavaElement.getElementType() == IJavaElement.PACKAGE_FRAGMENT){
 					IPackageFragment pack= (IPackageFragment)iJavaElement;
 					if (! pack.isReadOnly())
-						result.addAll(analyze(pack, new SubProgressMonitor(pm, 1)));
+						result.addAll(analyze(pack, Progress.subMonitor(pm, 1)));
 					else
 						pm.worked(1);
 				} else
@@ -275,11 +271,12 @@ public class FindStringsToExternalizeAction extends SelectionDispatchAction {
 			IPackageFragment[] packs= project.getPackageFragments();
 			pm.beginTask("", packs.length); //$NON-NLS-1$
 			List<NonNLSElement> result= new ArrayList<>();
-			for (int i= 0; i < packs.length; i++) {
-				if (! packs[i].isReadOnly())
-					result.addAll(analyze(packs[i], new SubProgressMonitor(pm, 1)));
-				else
+			for (IPackageFragment pack : packs) {
+				if (!pack.isReadOnly()) {
+					result.addAll(analyze(pack, Progress.subMonitor(pm, 1)));
+				} else {
 					pm.worked(1);
+				}
 			}
 			return result;
 		} finally{
@@ -290,8 +287,9 @@ public class FindStringsToExternalizeAction extends SelectionDispatchAction {
 	private int countStrings() {
 		int found= 0;
 		if (fElements != null) {
-			for (int i= 0; i < fElements.length; i++)
-				found+= fElements[i].count;
+			for (NonNLSElement fElement : fElements) {
+				found+= fElement.count;
+			}
 		}
 		return found;
 	}
@@ -306,17 +304,12 @@ public class FindStringsToExternalizeAction extends SelectionDispatchAction {
 
 	private int countNonExternalizedStrings(ICompilationUnit cu) throws CoreException {
 		try{
-			NLSLine[] lines= NLSScanner.scan(cu);
 			int result= 0;
-			for (int i= 0; i < lines.length; i++) {
-				result += countNonExternalizedStrings(lines[i]);
+			for (NLSLine line : NLSScanner.scan(cu)) {
+				result += countNonExternalizedStrings(line);
 			}
 			return result;
-		} catch (InvalidInputException e) {
-			throw new CoreException(new Status(IStatus.ERROR, JavaPlugin.getPluginId(), IStatus.ERROR,
-				Messages.format(ActionMessages.FindStringsToExternalizeAction_error_cannotBeParsed, BasicElementLabels.getFileName(cu)),
-				e));
-		} catch (BadLocationException e) {
+		} catch (InvalidInputException | BadLocationException e) {
 			throw new CoreException(new Status(IStatus.ERROR, JavaPlugin.getPluginId(), IStatus.ERROR, Messages.format(ActionMessages.FindStringsToExternalizeAction_error_cannotBeParsed,
 					BasicElementLabels.getFileName(cu)), e));
 		}
@@ -324,10 +317,10 @@ public class FindStringsToExternalizeAction extends SelectionDispatchAction {
 
 	private int countNonExternalizedStrings(NLSLine line){
 		int result= 0;
-		NLSElement[] elements= line.getElements();
-		for (int i= 0; i < elements.length; i++){
-			if (! elements[i].hasTag())
+		for (NLSElement element : line.getElements()) {
+			if (!element.hasTag()) {
 				result++;
+			}
 		}
 		return result;
 	}
@@ -358,9 +351,9 @@ public class FindStringsToExternalizeAction extends SelectionDispatchAction {
 			setInput(Arrays.asList(input));
 			setTitle(ActionMessages.FindStringsToExternalizeAction_dialog_title);
 			String message= count == 1 ? ActionMessages.FindStringsToExternalizeAction_non_externalized_singular : Messages.format(
-					ActionMessages.FindStringsToExternalizeAction_non_externalized_plural, new Object[] { new Integer(count) });
+					ActionMessages.FindStringsToExternalizeAction_non_externalized_plural, new Object[] { Integer.valueOf(count) });
 			setMessage(message);
-			setContentProvider(new ArrayContentProvider());
+			setContentProvider(ArrayContentProvider.getInstance());
 			setLabelProvider(createLabelProvider());
 		}
 
@@ -372,12 +365,9 @@ public class FindStringsToExternalizeAction extends SelectionDispatchAction {
 		@Override
 		protected Control createDialogArea(Composite parent) {
 			Composite result= (Composite)super.createDialogArea(parent);
-			getTableViewer().addSelectionChangedListener(new ISelectionChangedListener(){
-				@Override
-				public void selectionChanged(SelectionChangedEvent event){
-					if (fOpenButton != null){
-						fOpenButton.setEnabled(! getTableViewer().getSelection().isEmpty());
-					}
+			getTableViewer().addSelectionChangedListener(event -> {
+				if (fOpenButton != null){
+					fOpenButton.setEnabled(! getTableViewer().getSelection().isEmpty());
 				}
 			});
 			getTableViewer().getTable().addSelectionListener(new SelectionAdapter(){
@@ -423,7 +413,7 @@ public class FindStringsToExternalizeAction extends SelectionDispatchAction {
 					String elementName= BasicElementLabels.getPathLabel(nlsel.cu.getResource().getFullPath(), false);
 					return Messages.format(
 						ActionMessages.FindStringsToExternalizeAction_foundStrings,
-						new Object[] {new Integer(nlsel.count), elementName} );
+						new Object[] {Integer.valueOf(nlsel.count), elementName} );
 				}
 				@Override
 				public Image getImage(Object element) {

@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,7 +15,6 @@ package org.eclipse.jdt.internal.ui.javadocexport;
 
 import java.net.URL;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
 import java.util.StringTokenizer;
@@ -34,11 +36,11 @@ import org.eclipse.jdt.ui.JavaUI;
 
 public class RecentSettingsStore {
 
-	private final String HREF= "href"; //$NON-NLS-1$
-	private final String DESTINATION= "destdir"; //$NON-NLS-1$
-	private final String ANTPATH= "antpath"; //$NON-NLS-1$
+	private static final String HREF= "href"; //$NON-NLS-1$
+	private static final String DESTINATION= "destdir"; //$NON-NLS-1$
+	private static final String ANTPATH= "antpath"; //$NON-NLS-1$
 
-	private final String SECTION_PROJECTS= "projects"; //$NON-NLS-1$
+	private static final String SECTION_PROJECTS= "projects"; //$NON-NLS-1$
 
 	private final static char REF_SEPARATOR= ';';
 
@@ -68,9 +70,7 @@ public class RecentSettingsStore {
 
 		IDialogSettings projectsSection= settings.getSection(SECTION_PROJECTS);
 		if (projectsSection != null) {
-			IDialogSettings[] sections= projectsSection.getSections();
-			for (int i= 0; i < sections.length; i++) {
-				IDialogSettings curr= sections[i];
+			for (IDialogSettings curr : projectsSection.getSections()) {
 				String projectName= curr.getName();
 				IProject project= root.getProject(projectName);
 				//make sure project has not been removed
@@ -93,17 +93,14 @@ public class RecentSettingsStore {
 						data.setDestination(destdir);
 						data.setAntpath(antpath);
 						data.setHRefs(hrefs);
-						if (!fPerProjectSettings.containsValue(javaProject))
-							fPerProjectSettings.put(javaProject, data);
+						fPerProjectSettings.put(javaProject, data);
 					}
 				}
 			}
 		}
 		//finds projects in the workspace that have been added since the
 		//last time the wizard was run
-		IProject[] projects= root.getProjects();
-		for (int i= 0; i < projects.length; i++) {
-			IProject project= projects[i];
+		for (IProject project : root.getProjects()) {
 			if (project.isAccessible()) {
 				IJavaProject curr= JavaCore.create(project);
 				if (!fPerProjectSettings.containsKey(curr)) {
@@ -123,9 +120,7 @@ public class RecentSettingsStore {
 
 		//Write all project information to DialogSettings.
 		Set<IJavaProject> keys= fPerProjectSettings.keySet();
-		for (Iterator<IJavaProject> iter= keys.iterator(); iter.hasNext();) {
-
-			IJavaProject curr= iter.next();
+		for (IJavaProject curr : keys) {
 
 			IDialogSettings proj= projectsSection.addNewSection(curr.getElementName());
 			if (!keys.contains(curr)) {
@@ -146,19 +141,11 @@ public class RecentSettingsStore {
 		ProjectData data= fPerProjectSettings.get(project);
 		if (data == null) {
 			data= new ProjectData();
+			fPerProjectSettings.put(project, data);
 		}
 		data.setDestination(destination);
 		data.setAntpath(antpath);
-
-		StringBuffer refs= new StringBuffer();
-		for (int i= 0; i < hrefs.length; i++) {
-			if (i > 0) {
-				refs.append(REF_SEPARATOR);
-			}
-			refs.append(hrefs[i]);
-
-		}
-		data.setHRefs(refs.toString());
+		data.setHRefs(String.join(String.valueOf(REF_SEPARATOR), hrefs));
 	}
 
 	public static String[] getRefTokens(String refs) {
@@ -220,7 +207,7 @@ public class RecentSettingsStore {
 		if (project != null) {
 			URL url= JavaUI.getProjectJavadocLocation(project);
 			//uses default if source is has http protocol
-			if (url == null || !url.getProtocol().equals("file")) { //$NON-NLS-1$
+			if (url == null || !"file".equals(url.getProtocol())) { //$NON-NLS-1$
 				// Since Javadoc.exe is a local tool its output is local.
 				// So if the project isn't local then the default location
 				// can't be local to a project. So use #getLocation() to

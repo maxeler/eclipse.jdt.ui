@@ -1,18 +1,25 @@
 /*******************************************************************************
- * Copyright (c) 2005, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2005, 2023 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
+ *     Nikolay Metchev <nikolaymetchev@gmail.com> - [rename] https://bugs.eclipse.org/99622
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.refactoring.reorg;
 
 import java.lang.reflect.InvocationTargetException;
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.StyledText;
@@ -33,12 +40,11 @@ import org.eclipse.core.commands.operations.OperationHistoryFactory;
 
 import org.eclipse.core.runtime.Assert;
 import org.eclipse.core.runtime.CoreException;
-import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
+import org.eclipse.core.runtime.NullProgressMonitor;
 import org.eclipse.core.runtime.Status;
 
 import org.eclipse.jface.dialogs.IDialogSettings;
-import org.eclipse.jface.operation.IRunnableWithProgress;
 
 import org.eclipse.jface.text.BadLocationException;
 import org.eclipse.jface.text.DocumentEvent;
@@ -70,17 +76,21 @@ import org.eclipse.jdt.core.IMethod;
 import org.eclipse.jdt.core.JavaModelException;
 import org.eclipse.jdt.core.dom.ASTNode;
 import org.eclipse.jdt.core.dom.CompilationUnit;
+import org.eclipse.jdt.core.dom.IBinding;
+import org.eclipse.jdt.core.dom.IMethodBinding;
+import org.eclipse.jdt.core.dom.Name;
 import org.eclipse.jdt.core.dom.NodeFinder;
 import org.eclipse.jdt.core.dom.SimpleName;
+import org.eclipse.jdt.core.manipulation.SharedASTProviderCore;
 import org.eclipse.jdt.core.refactoring.IJavaRefactorings;
 import org.eclipse.jdt.core.refactoring.descriptors.RenameJavaElementDescriptor;
 
 import org.eclipse.jdt.internal.corext.dom.LinkedNodeFinder;
 import org.eclipse.jdt.internal.corext.refactoring.rename.RenamingNameSuggestor;
+import org.eclipse.jdt.internal.corext.refactoring.rename.RippleMethodFinder2;
 import org.eclipse.jdt.internal.corext.util.JavaConventionsUtil;
 import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 
-import org.eclipse.jdt.ui.SharedASTProvider;
 import org.eclipse.jdt.ui.refactoring.RenameSupport;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
@@ -165,7 +175,7 @@ public class RenameLinkedMode {
 	/**
 	 * The operation on top of the undo stack when the rename is {@link #start()}ed, or
 	 * <code>null</code> if rename has not been started or the undo stack was empty.
-	 * 
+	 *
 	 * @since 3.5
 	 */
 	private IUndoableOperation fStartingUndoOperation;
@@ -207,14 +217,32 @@ public class RenameLinkedMode {
 		int offset= fOriginalSelection.x;
 
 		try {
-			CompilationUnit root= SharedASTProvider.getAST(getCompilationUnit(), SharedASTProvider.WAIT_YES, null);
+			CompilationUnit root= SharedASTProviderCore.getAST(getCompilationUnit(), SharedASTProviderCore.WAIT_YES, null);
 
 			fLinkedPositionGroup= new LinkedPositionGroup();
 			ASTNode selectedNode= NodeFinder.perform(root, fOriginalSelection.x, fOriginalSelection.y);
-			if (! (selectedNode instanceof SimpleName)) {
+
+			final int pos;
+			Name nameNode= null;
+			if (! (selectedNode instanceof Name)) {
 				return; // TODO: show dialog
+			} else if (this.fJavaElement != null &&
+					this.fJavaElement.getElementType() ==  IJavaElement.JAVA_MODULE) {
+				nameNode = (Name) selectedNode;
+				ASTNode parent = nameNode.getParent();
+				while(parent instanceof Name) {
+					nameNode = (Name) parent;
+					parent = nameNode.getParent();
+				}
+				fOriginalName= nameNode.getFullyQualifiedName();
+				pos= nameNode.getStartPosition();
+			} else if (! (selectedNode instanceof SimpleName)) {
+				return; // TODO: show dialog
+			} else {
+				nameNode = (SimpleName)selectedNode;
+				fOriginalName = ((SimpleName)nameNode).getIdentifier();
+				pos = nameNode.getStartPosition();
 			}
-			SimpleName nameNode= (SimpleName) selectedNode;
 
 			if (viewer instanceof ITextViewerExtension6) {
 				IUndoManager undoManager= ((ITextViewerExtension6)viewer).getUndoManager();
@@ -225,14 +253,8 @@ public class RenameLinkedMode {
 					fStartingUndoOperation= operationHistory.getUndoOperation(undoContext);
 				}
 			}
-			
-			fOriginalName= nameNode.getIdentifier();
-			final int pos= nameNode.getStartPosition();
-			ASTNode[] sameNodes= LinkedNodeFinder.findByNode(root, nameNode);
 
-			//TODO: copied from LinkedNamesAssistProposal#apply(..):
-			// sort for iteration order, starting with the node @ offset
-			Arrays.sort(sameNodes, new Comparator<ASTNode>() {
+			Set<ASTNode> sameNodes= new TreeSet<>(new Comparator<ASTNode>() {
 				@Override
 				public int compare(ASTNode o1, ASTNode o2) {
 					return rank(o1) - rank(o2);
@@ -252,12 +274,39 @@ public class RenameLinkedMode {
 						return relativeRank;
 				}
 			});
-			for (int i= 0; i < sameNodes.length; i++) {
-				ASTNode elem= sameNodes[i];
+			List<ASTNode> nodes= new ArrayList<>();
+			nodes.add(nameNode);
+			IBinding resolvedNameNode= nameNode.resolveBinding();
+			if (resolvedNameNode != null && resolvedNameNode instanceof IMethodBinding) {
+				IJavaElement javaElement= resolvedNameNode.getJavaElement();
+				if (javaElement instanceof IMethod) {
+					IMethod[] relatedMethods= RippleMethodFinder2.getRelatedMethodsInCompilationUnit((IMethod) javaElement, new NullProgressMonitor(), null);
+					for (IMethod iMethod : relatedMethods) {
+						if (root.getJavaElement() == iMethod.getCompilationUnit()) {
+							ASTNode n= NodeFinder.perform(root, iMethod.getNameRange());
+							if (n != null) {
+								nodes.add(n);
+							}
+						}
+					}
+				}
+			}
+			for (ASTNode astNode : nodes) {
+				if (astNode instanceof SimpleName) {
+					for (SimpleName sameNode : LinkedNodeFinder.findByNode(root, (SimpleName) astNode)) {
+						sameNodes.add(sameNode);
+					}
+				}
+			}
+			//TODO: copied from LinkedNamesAssistProposal#apply(..):
+			// sort for iteration order, starting with the node @ offset
+			int i=0;
+			for (ASTNode elem : sameNodes) {
 				LinkedPosition linkedPosition= new LinkedPosition(document, elem.getStartPosition(), elem.getLength(), i);
 				if (i == 0)
 					fNamePosition= linkedPosition;
 				fLinkedPositionGroup.addPosition(linkedPosition);
+				i++;
 			}
 
 			fLinkedModeModel= new LinkedModeModel();
@@ -282,7 +331,7 @@ public class RenameLinkedMode {
 //			startAnimation();
 			fgActiveLinkedMode= this;
 
-		} catch (BadLocationException e) {
+		} catch (BadLocationException | CoreException e) {
 			JavaPlugin.log(e);
 		}
 	}
@@ -338,7 +387,7 @@ public class RenameLinkedMode {
 					Point size;
 					try {
 						size= composite.getSize();
-						image= new Image(gc.getDevice(), size.x, size.y);
+						image= new Image(gc.getDevice(), (iGc, width, height) -> {}, size.x, size.y) ;
 						gc.copyArea(image, 0, 0);
 					} finally {
 						gc.dispose();
@@ -372,13 +421,9 @@ public class RenameLinkedMode {
 				restoreFullSelection();
 			}
 			JavaModelUtil.reconcile(getCompilationUnit());
-		} catch (CoreException ex) {
-			JavaPlugin.log(ex);
 		} catch (InterruptedException ex) {
 			// canceling is OK -> redo text changes in that case?
-		} catch (InvocationTargetException ex) {
-			JavaPlugin.log(ex);
-		} catch (BadLocationException e) {
+		} catch (CoreException |InvocationTargetException | BadLocationException e) {
 			JavaPlugin.log(e);
 		} finally {
 			if (label != null)
@@ -398,9 +443,7 @@ public class RenameLinkedMode {
 	private void restoreFullSelection() {
 		if (fOriginalSelection.y != 0) {
 			int originalOffset= fOriginalSelection.x;
-			LinkedPosition[] positions= fLinkedPositionGroup.getPositions();
-			for (int i= 0; i < positions.length; i++) {
-				LinkedPosition position= positions[i];
+			for (LinkedPosition position : fLinkedPositionGroup.getPositions()) {
 				if (! position.isDeleted() && position.includes(originalOffset)) {
 					fEditor.getViewer().setSelectedRange(position.offset, position.length);
 					return;
@@ -416,20 +459,17 @@ public class RenameLinkedMode {
 
 		try {
 			if (! fOriginalName.equals(newName)) {
-				fEditor.getSite().getWorkbenchWindow().run(false, true, new IRunnableWithProgress() {
-					@Override
-					public void run(IProgressMonitor monitor) throws InvocationTargetException, InterruptedException {
-						if (viewer instanceof ITextViewerExtension6) {
-							IUndoManager undoManager= ((ITextViewerExtension6)viewer).getUndoManager();
-							if (undoManager instanceof IUndoManagerExtension) {
-								IUndoManagerExtension undoManagerExtension= (IUndoManagerExtension)undoManager;
-								IUndoContext undoContext= undoManagerExtension.getUndoContext();
-								IOperationHistory operationHistory= OperationHistoryFactory.getOperationHistory();
-								while (undoManager.undoable()) {
-									if (fStartingUndoOperation != null && fStartingUndoOperation.equals(operationHistory.getUndoOperation(undoContext)))
-										return;
-									undoManager.undo();
-								}
+				fEditor.getSite().getWorkbenchWindow().run(false, true, monitor -> {
+					if (viewer instanceof ITextViewerExtension6) {
+						IUndoManager undoManager= ((ITextViewerExtension6)viewer).getUndoManager();
+						if (undoManager instanceof IUndoManagerExtension) {
+							IUndoManagerExtension undoManagerExtension= (IUndoManagerExtension)undoManager;
+							IUndoContext undoContext= undoManagerExtension.getUndoContext();
+							IOperationHistory operationHistory= OperationHistoryFactory.getOperationHistory();
+							while (undoManager.undoable()) {
+								if (fStartingUndoOperation != null && fStartingUndoOperation.equals(operationHistory.getUndoOperation(undoContext)))
+									return;
+								undoManager.undo();
 							}
 						}
 					}
@@ -448,7 +488,7 @@ public class RenameLinkedMode {
 
 		if (newName.length() == 0)
 			return null;
-		
+
 		RenameJavaElementDescriptor descriptor= createRenameDescriptor(fJavaElement, newName);
 		RenameSupport renameSupport= RenameSupport.create(descriptor);
 		return renameSupport;
@@ -466,17 +506,15 @@ public class RenameLinkedMode {
 			RenameSupport renameSupport= undoAndCreateRenameSupport(newName);
 			if (renameSupport != null)
 				renameSupport.openDialog(fEditor.getSite().getShell());
-		} catch (CoreException e) {
-			JavaPlugin.log(e);
-		} catch (BadLocationException e) {
+		} catch (CoreException | BadLocationException e) {
 			JavaPlugin.log(e);
 		}
 	}
 
 	/**
 	 * Creates a rename descriptor.
-	 * 
-	 * @param javaElement element to rename 
+	 *
+	 * @param javaElement element to rename
 	 * @param newName new name
 	 * @return a rename descriptor with current settings as used in the refactoring dialogs
 	 * @throws JavaModelException if an error occurs while accessing the element
@@ -520,6 +558,9 @@ public class RenameLinkedMode {
 				break;
 			case IJavaElement.LOCAL_VARIABLE:
 				contributionId= IJavaRefactorings.RENAME_LOCAL_VARIABLE;
+				break;
+			case IJavaElement.JAVA_MODULE:
+				contributionId= IJavaRefactorings.RENAME_MODULE;
 				break;
 			default:
 				return null;
@@ -609,12 +650,14 @@ public class RenameLinkedMode {
 	}
 
 	public LinkedPosition getCurrentLinkedPosition() {
-		Point selection= fEditor.getViewer().getSelectedRange();
+		ISourceViewer viewer= fEditor.getViewer();
+		if (viewer == null) {
+			return null; // happens on eclipse restart
+		}
+		Point selection= viewer.getSelectedRange();
 		int start= selection.x;
 		int end= start + selection.y;
-		LinkedPosition[] positions= fLinkedPositionGroup.getPositions();
-		for (int i= 0; i < positions.length; i++) {
-			LinkedPosition position= positions[i];
+		for (LinkedPosition position : fLinkedPositionGroup.getPositions()) {
 			if (position.includes(start) && position.includes(end))
 				return position;
 		}

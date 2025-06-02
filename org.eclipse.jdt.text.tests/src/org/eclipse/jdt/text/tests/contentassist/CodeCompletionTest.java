@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,27 +14,42 @@
  *******************************************************************************/
 package org.eclipse.jdt.text.tests.contentassist;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.FileReader;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Hashtable;
 import java.util.List;
-import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
+
+import org.junit.FixMethodOrder;
+import org.junit.Ignore;
+import org.junit.Test;
+import org.junit.runners.MethodSorters;
 
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
+import org.eclipse.jdt.testplugin.NullTestUtils;
 import org.eclipse.jdt.testplugin.TestOptions;
-import org.eclipse.test.OrderedTestSuite;
 
 import org.eclipse.core.runtime.CoreException;
+import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.NullProgressMonitor;
 
 import org.eclipse.jface.preference.IPreferenceStore;
 
 import org.eclipse.jface.text.Document;
 import org.eclipse.jface.text.IDocument;
+import org.eclipse.jface.text.contentassist.ContentAssistant;
 import org.eclipse.jface.text.contentassist.ICompletionProposal;
 import org.eclipse.jface.text.source.ISourceViewer;
 import org.eclipse.jface.text.templates.Template;
@@ -56,16 +74,16 @@ import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
 import org.eclipse.jdt.core.formatter.DefaultCodeFormatterConstants;
+import org.eclipse.jdt.core.manipulation.SharedASTProviderCore;
 
-import org.eclipse.jdt.internal.corext.codemanipulation.StubUtility;
-import org.eclipse.jdt.internal.corext.template.java.CodeTemplateContextType;
+import org.eclipse.jdt.internal.core.manipulation.CodeTemplateContextType;
+import org.eclipse.jdt.internal.core.manipulation.StubUtility;
 import org.eclipse.jdt.internal.corext.template.java.JavaContextType;
 import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 
 import org.eclipse.jdt.ui.JavaUI;
 import org.eclipse.jdt.ui.PreferenceConstants;
-import org.eclipse.jdt.ui.SharedASTProvider;
-import org.eclipse.jdt.ui.tests.core.ProjectTestSetup;
+import org.eclipse.jdt.ui.text.IJavaPartitions;
 import org.eclipse.jdt.ui.text.java.CompletionProposalCollector;
 import org.eclipse.jdt.ui.text.java.CompletionProposalComparator;
 import org.eclipse.jdt.ui.text.java.IJavaCompletionProposal;
@@ -73,39 +91,18 @@ import org.eclipse.jdt.ui.text.java.JavaContentAssistInvocationContext;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.javaeditor.JavaEditor;
+import org.eclipse.jdt.internal.ui.text.java.AbstractJavaCompletionProposal;
 import org.eclipse.jdt.internal.ui.text.java.FillArgumentNamesCompletionProposalCollector;
+import org.eclipse.jdt.internal.ui.text.java.JavaCompletionProcessor;
 import org.eclipse.jdt.internal.ui.text.java.JavaCompletionProposalComputer;
 import org.eclipse.jdt.internal.ui.text.java.JavaNoTypeCompletionProposalComputer;
+import org.eclipse.jdt.internal.ui.text.java.JavaTypeCompletionProposalComputer;
 
-import junit.extensions.TestSetup;
-import junit.framework.Test;
-
-
+//predictable order for https://bugs.eclipse.org/bugs/show_bug.cgi?id=423416
+@FixMethodOrder(MethodSorters.NAME_ASCENDING)
 public class CodeCompletionTest extends AbstractCompletionTest {
 
-	private final static boolean BUG_80782= true;
-
-	private static final Class<CodeCompletionTest> THIS= CodeCompletionTest.class;
-
-	public static Test suite() {
-		OrderedTestSuite suite= new OrderedTestSuite(THIS); //predictable order for https://bugs.eclipse.org/bugs/show_bug.cgi?id=423416
-		return new TestSetup(suite) {
-			@Override
-			protected void setUp() throws Exception {
-				JavaProjectHelper.PERFORM_DUMMY_SEARCH++;
-				super.setUp();
-			}
-
-			@Override
-			protected void tearDown() throws Exception {
-				super.tearDown();
-				JavaProjectHelper.PERFORM_DUMMY_SEARCH--;
-			}
-		};
-	}
-
 	private IJavaProject fJProject1;
-
 
 	private void assertAppliedProposal(String contents, IJavaCompletionProposal proposal, String completion) {
 		IDocument doc= new Document(contents);
@@ -128,20 +125,20 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 		System.out.print("file contents: |");
 		File file= cu.getResource().getLocation().toFile();
 		try {
-			BufferedReader reader= new BufferedReader(new FileReader(file));
-			String line;
-			while ((line= reader.readLine()) != null) {
-				System.out.println(line);
+			try (BufferedReader reader= new BufferedReader(new FileReader(file))) {
+				String line;
+				while ((line= reader.readLine()) != null) {
+					System.out.println(line);
+				}
+				System.out.println("|");
 			}
-			System.out.println("|");
-			reader.close();
 		} catch (FileNotFoundException e1) {
 			e1.printStackTrace();
 		} catch (IOException e1) {
 			e1.printStackTrace();
 		}
 		System.out.println();
-		
+
 		IJavaProject project= cu.getJavaProject();
 		System.out.println(project);
 		for (IPackageFragmentRoot root : project.getAllPackageFragmentRoots()) {
@@ -158,10 +155,9 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 	}
 
 	@Override
-	protected void setUp() throws Exception {
+	public void setUp() throws Exception {
 		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "bin");
 		JavaProjectHelper.addRTJar(fJProject1);
-		JavaProjectHelper.addRequiredProject(fJProject1, ProjectTestSetup.getProject());
 
 		Hashtable<String, String> options= TestOptions.getDefaultOptions();
 		options.put(DefaultCodeFormatterConstants.FORMATTER_NUMBER_OF_EMPTY_LINES_TO_PRESERVE, "1");
@@ -174,6 +170,7 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 		store.setValue(PreferenceConstants.CODEGEN_ADD_COMMENTS, true);
 		store.setValue(PreferenceConstants.CODEASSIST_GUESS_METHOD_ARGUMENTS, false);
 		store.setValue(PreferenceConstants.CODEASSIST_SHOW_VISIBLE_PROPOSALS, false);
+		store.setValue(PreferenceConstants.CODEASSIST_INSERT_COMPLETION, true);
 
 		StubUtility.setCodeTemplate(CodeTemplateContextType.OVERRIDECOMMENT_ID, "/* (non-Javadoc)\n * ${see_to_overridden}\n */", null);
 		StubUtility.setCodeTemplate(CodeTemplateContextType.DELEGATECOMMENT_ID, "/* (non-Javadoc)\n * ${see_to_target}\n */", null);
@@ -186,7 +183,7 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 	}
 
 	@Override
-	protected void tearDown() throws Exception {
+	public void tearDown() throws Exception {
 		IPreferenceStore store= JavaPlugin.getDefault().getPreferenceStore();
 		store.setToDefault(PreferenceConstants.CODEGEN_ADD_COMMENTS);
 		store.setToDefault(PreferenceConstants.CODEASSIST_GUESS_METHOD_ARGUMENTS);
@@ -198,34 +195,34 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 	public static void closeEditor(IEditorPart editor) {
 		IWorkbenchPartSite site;
 		IWorkbenchPage page;
-		if (editor != null && (site= editor.getSite()) != null && (page= site.getPage()) != null)
+		if (editor != null && (site= editor.getSite()) != null && (page= site.getPage()) != null) {
 			page.closeEditor(editor, false);
+		}
 	}
 
 	public static void closeAllEditors() {
-		IWorkbenchWindow[] windows= PlatformUI.getWorkbench().getWorkbenchWindows();
-		for (int i= 0; i < windows.length; i++) {
-			IWorkbenchPage[] pages= windows[i].getPages();
-			for (int j= 0; j < pages.length; j++) {
-				IEditorReference[] editorReferences= pages[j].getEditorReferences();
-				for (int k= 0; k < editorReferences.length; k++)
-					closeEditor(editorReferences[k].getEditor(false));
+		for (IWorkbenchWindow window : PlatformUI.getWorkbench().getWorkbenchWindows()) {
+			for (IWorkbenchPage page : window.getPages()) {
+				for (IEditorReference editorReference : page.getEditorReferences()) {
+					closeEditor(editorReference.getEditor(false));
+				}
 			}
 		}
 	}
 
+	@Test
 	public void testAnonymousTypeCompletion1() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class A {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        Runnable run= new Runnable(\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String contents= buf.toString();
+		String contents= """
+			package test1;
+			public class A {
+			    public void foo() {
+			        Runnable run= new Runnable(
+			    }
+			}
+			""";
 
 		ICompilationUnit cu= pack1.createCompilationUnit("A.java", contents, false, null);
 
@@ -246,35 +243,37 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 
 		proposals[0].apply(doc);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n" +
-				"public class A {\n" +
-				"    public void foo() {\n" +
-				"        Runnable run= new Runnable() {\n" +
-				"            \n" +
-				"            public void run() {\n" +
-				"                //TODO\n" +
-				"                \n" +
-				"            }\n" +
-				"        };\n" +
-				"    }\n" +
-				"}\n" +
-				"");
-		assertEquals(buf.toString(), doc.get());
+		String str1= """
+			package test1;
+			public class A {
+			    public void foo() {
+			        Runnable run= new Runnable() {
+			           \s
+			            @Override
+			            public void run() {
+			                //TODO
+			               \s
+			            }
+			        };
+			    }
+			}
+			""";
+		assertEquals(str1, doc.get());
 	}
 
+	@Test
 	public void testAnonymousTypeCompletion2() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class A {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        Runnable run= new Runnable();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String contents= buf.toString();
+		String contents= """
+			package test1;
+			public class A {
+			    public void foo() {
+			        Runnable run= new Runnable();
+			    }
+			}
+			""";
 
 		ICompilationUnit cu= pack1.createCompilationUnit("A.java", contents, false, null);
 
@@ -295,38 +294,40 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 
 		proposals[0].apply(doc);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n" +
-				"public class A {\n" +
-				"    public void foo() {\n" +
-				"        Runnable run= new Runnable() {\n" +
-				"            \n" +
-				"            public void run() {\n" +
-				"                //TODO\n" +
-				"                \n" +
-				"            }\n" +
-				"        };\n" +
-				"    }\n" +
-				"}\n" +
-				"");
-		assertEquals(buf.toString(), doc.get());
+		String str1= """
+			package test1;
+			public class A {
+			    public void foo() {
+			        Runnable run= new Runnable() {
+			           \s
+			            @Override
+			            public void run() {
+			                //TODO
+			               \s
+			            }
+			        };
+			    }
+			}
+			""";
+		assertEquals(str1, doc.get());
 	}
 
+	@Test
 	public void testAnonymousTypeCompletion3() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class A {\n");
-		buf.append("    interface Inner {\n");
-		buf.append("        void doIt();\n");
-		buf.append("    }\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        Inner inner= new Inner();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String contents= buf.toString();
+		String contents= """
+			package test1;
+			public class A {
+			    interface Inner {
+			        void doIt();
+			    }
+			    public void foo() {
+			        Inner inner= new Inner();
+			    }
+			}
+			""";
 
 		ICompilationUnit cu= pack1.createCompilationUnit("A.java", contents, false, null);
 
@@ -347,40 +348,43 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 
 		proposals[0].apply(doc);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class A {\n");
-		buf.append("    interface Inner {\n");
-		buf.append("        void doIt();\n");
-		buf.append("    }\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        Inner inner= new Inner() {\n");
-		buf.append("            \n");
-		buf.append("            public void doIt() {\n");
-		buf.append("                //TODO\n");
-		buf.append("                \n");
-		buf.append("            }\n");
-		buf.append("        };\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		assertEquals(buf.toString(), doc.get());
+		String str1= """
+			package test1;
+			public class A {
+			    interface Inner {
+			        void doIt();
+			    }
+			    public void foo() {
+			        Inner inner= new Inner() {
+			           \s
+			            @Override
+			            public void doIt() {
+			                //TODO
+			               \s
+			            }
+			        };
+			    }
+			}
+			""";
+		assertEquals(str1, doc.get());
 	}
 
+	@Test
 	public void testAnonymousTypeCompletion4() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class A {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        abstract class Local {\n");
-		buf.append("            abstract void doIt();\n");
-		buf.append("        }\n");
-		buf.append("        Local loc= new Local();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String contents= buf.toString();
+		String contents= """
+			package test1;
+			public class A {
+			    public void foo() {
+			        abstract class Local {
+			            abstract void doIt();
+			        }
+			        Local loc= new Local();
+			    }
+			}
+			""";
 
 		ICompilationUnit cu= pack1.createCompilationUnit("A.java", contents, false, null);
 
@@ -401,42 +405,43 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 
 		proposals[0].apply(doc);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class A {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        abstract class Local {\n");
-		buf.append("            abstract void doIt();\n");
-		buf.append("        }\n");
-		buf.append("        Local loc= new Local() {\n");
-		buf.append("            \n");
-		buf.append("            @Override\n");
-		buf.append("            void doIt() {\n");
-		buf.append("                //TODO\n");
-		buf.append("                \n");
-		buf.append("            }\n");
-		buf.append("        };\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		assertEquals(buf.toString(), doc.get());
+		String str1= """
+			package test1;
+			public class A {
+			    public void foo() {
+			        abstract class Local {
+			            abstract void doIt();
+			        }
+			        Local loc= new Local() {
+			           \s
+			            @Override
+			            void doIt() {
+			                //TODO
+			               \s
+			            }
+			        };
+			    }
+			}
+			""";
+		assertEquals(str1, doc.get());
 	}
 
+	@Test
 	public void testAnonymousTypeCompletion5() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class A {\n");
-		buf.append("    abstract class Local<E> {\n");
-		buf.append("        abstract E doIt();\n");
-		buf.append("    }\n");
-		buf.append("    public void foo() {\n");
-
-		buf.append("        new Local<String>(\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String contents= buf.toString();
+		String contents= """
+			package test1;
+			public class A {
+			    abstract class Local<E> {
+			        abstract E doIt();
+			    }
+			    public void foo() {
+			        new Local<String>(
+			    }
+			}
+			""";
 
 		ICompilationUnit cu= pack1.createCompilationUnit("A.java", contents, false, null);
 
@@ -457,40 +462,42 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 
 		proposals[0].apply(doc);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class A {\n");
-		buf.append("    abstract class Local<E> {\n");
-		buf.append("        abstract E doIt();\n");
-		buf.append("    }\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        new Local<String>() {\n");
-		buf.append("            \n");
-		buf.append("            @Override\n");
-		buf.append("            String doIt() {\n");
-		buf.append("                //TODO\n");
-		buf.append("                return null;\n");
-		buf.append("            }\n");
-		buf.append("        };\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		assertEquals(buf.toString(), doc.get());
+		String str1= """
+			package test1;
+			public class A {
+			    abstract class Local<E> {
+			        abstract E doIt();
+			    }
+			    public void foo() {
+			        new Local<String>() {
+			           \s
+			            @Override
+			            String doIt() {
+			                //TODO
+			                return null;
+			            }
+			        };
+			    }
+			}
+			""";
+		assertEquals(str1, doc.get());
 	}
 
+	@Test
 	public void testAnonymousTypeCompletion6() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("import java.io.Serializable;\n");
-		buf.append("//BUG\n");
-		buf.append("public class A {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        Serializable run= new Serializable(\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String contents= buf.toString();
+		String contents= """
+			package test1;
+			import java.io.Serializable;
+			//BUG
+			public class A {
+			    public void foo() {
+			        Serializable run= new Serializable(
+			    }
+			}
+			""";
 
 		ICompilationUnit cu= pack1.createCompilationUnit("A.java", contents, false, null);
 
@@ -511,68 +518,39 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 
 		proposals[0].apply(doc);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n" +
-				"import java.io.Serializable;\n"+
-				"//BUG\n"+
-				"public class A {\n" +
-				"    public void foo() {\n" +
-				"        Serializable run= new Serializable() {\n" +
-				"        };\n" +
-				"    }\n" +
-				"}\n" +
-				"");
-		assertEquals(buf.toString(), doc.get());
-	}
-	
-	private void prepareNullAnnotations(IPackageFragmentRoot sourceFolder) throws JavaModelException {
-		Map<String, String> options= fJProject1.getOptions(true);
-		options.put(JavaCore.COMPILER_ANNOTATION_NULL_ANALYSIS, JavaCore.ENABLED);
-		options.put(JavaCore.COMPILER_NONNULL_ANNOTATION_NAME, "annots.NonNull");
-		options.put(JavaCore.COMPILER_NULLABLE_ANNOTATION_NAME, "annots.Nullable");
-		options.put(JavaCore.COMPILER_NONNULL_BY_DEFAULT_ANNOTATION_NAME, "annots.NonNullByDefault");
-		fJProject1.setOptions(options);
-		
-		IPackageFragment pack0= sourceFolder.createPackageFragment("annots", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package annots;\n");
-		buf.append("\n");
-		buf.append("@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)\n");
-		buf.append("public @interface NonNull {}\n");
-		pack0.createCompilationUnit("NonNull.java", buf.toString(), false, null);
-
-		buf= new StringBuffer();
-		buf.append("package annots;\n");
-		buf.append("\n");
-		buf.append("@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)\n");
-		buf.append("public @interface Nullable {}\n");
-		pack0.createCompilationUnit("Nullable.java", buf.toString(), false, null);
-
-		buf= new StringBuffer();
-		buf.append("package annots;\n");
-		buf.append("\n");
-		buf.append("@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)\n");
-		buf.append("public @interface NonNullByDefault {}\n");
-		pack0.createCompilationUnit("NonNullByDefault.java", buf.toString(), false, null);
+		String str1= """
+			package test1;
+			import java.io.Serializable;
+			//BUG
+			public class A {
+			    public void foo() {
+			        Serializable run= new Serializable() {
+			        };
+			    }
+			}
+			""";
+		assertEquals(str1, doc.get());
 	}
 
 	// same CU
 	// @NonNullByDefault on class
 	// -> don't insert redundant @NonNull
+	@Test
 	public void testAnonymousTypeCompletion7() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
-		prepareNullAnnotations(sourceFolder);
+		NullTestUtils.prepareNullDeclarationAnnotations(sourceFolder);
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		String before= "package test1;\n" +
-				"import annots.*;\n" +
-				"interface Ifc {\n" +
-				"    @NonNull Object test(@Nullable Object i1, @NonNull Object i2);\n" +
-				"}\n" +
-				"@NonNullByDefault\n" +
-				"public class A {\n" +
-				"    public void foo() {\n" +
-				"        Ifc ifc= new Ifc(";
+		String before= """
+			package test1;
+			import annots.*;
+			interface Ifc {
+			    @NonNull Object test(@Nullable Object i1, @NonNull Object i2);
+			}
+			@NonNullByDefault
+			public class A {
+			    public void foo() {
+			        Ifc ifc= new Ifc(""";
 		String after= "    }\n" +
 				"}\n";
 		String contents= before + '\n' + after;
@@ -598,6 +576,7 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 				+
 				") {\n" +
 				"            \n" +
+				"            @Override\n" +
 				"            public Object test(@Nullable Object i1, Object i2) {\n" +
 				"                //TODO\n" +
 				"                return null;\n" +
@@ -611,32 +590,38 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 	// @NonNullByDefault on method
 	// anonymous class is argument in a method invocation.
 	// -> don't insert redundant @NonNull
+	@Test
 	public void testAnonymousTypeCompletion8() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
-		prepareNullAnnotations(sourceFolder);
+		NullTestUtils.prepareNullDeclarationAnnotations(sourceFolder);
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		
+
 		String ifcContents=
-				"package test1;\n" +
-				"import annots.*;\n" +
-				"public interface Ifc {\n" +
-				"    @NonNull Object test(@Nullable Object i1, @NonNull Object i2);\n" +
-				"}\n";
+				"""
+			package test1;
+			import annots.*;
+			public interface Ifc {
+			    @NonNull Object test(@Nullable Object i1, @NonNull Object i2);
+			}
+			""";
 		pack1.createCompilationUnit("Ifc.java", ifcContents, false, null);
 
 		String before=
-				"package test1;\n" +
-				"import annots.*;\n" +
-				"public class A {\n" +
-				"    void bar(Ifc i) {}\n" +
-				"    @NonNullByDefault\n" +
-				"    public void foo() {\n" +
-				"        bar(new Ifc(";
+				"""
+			package test1;
+			import annots.*;
+			public class A {
+			    void bar(Ifc i) {}
+			    @NonNullByDefault
+			    public void foo() {
+			        bar(new Ifc(""";
 		String after=
-				");\n" +
-				"    }\n" +
-				"}\n";
+				"""
+			);
+			    }
+			}
+			""";
 		String contents= before + '\n' + after;
 
 		ICompilationUnit cu= pack1.createCompilationUnit("A.java", contents, false, null);
@@ -660,6 +645,7 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 				+
 				") {\n" +
 				"            \n" +
+				"            @Override\n" +
 				"            public Object test(@Nullable Object i1, Object i2) {\n" +
 				"                //TODO\n" +
 				"                return null;\n" +
@@ -672,26 +658,30 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 	// not same CU
 	// @NonNullByDefault on field
 	// -> don't insert redundant @NonNull
+	@Test
 	public void testAnonymousTypeCompletion9() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
-		prepareNullAnnotations(sourceFolder);
+		NullTestUtils.prepareNullDeclarationAnnotations(sourceFolder);
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		
+
 		String ifcContents=
-				"package test1;\n" +
-				"import annots.*;\n" +
-				"public interface Ifc {\n" +
-				"    @NonNull Object test(@Nullable Object i1, @NonNull Object i2);\n" +
-				"}\n";
+				"""
+			package test1;
+			import annots.*;
+			public interface Ifc {
+			    @NonNull Object test(@Nullable Object i1, @NonNull Object i2);
+			}
+			""";
 		pack1.createCompilationUnit("Ifc.java", ifcContents, false, null);
 
 		String before=
-				"package test1;\n" +
-				"import annots.*;\n" +
-				"public class A {\n" +
-				"    @NonNullByDefault\n" +
-				"    Ifc ifc= new Ifc(";
+				"""
+			package test1;
+			import annots.*;
+			public class A {
+			    @NonNullByDefault
+			    Ifc ifc= new Ifc(""";
 		String after=
 				"}\n";
 		String contents= before + '\n' + after;
@@ -717,6 +707,7 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 				+
 				") {\n" +
 				"        \n" +
+				"        @Override\n" +
 				"        public Object test(@Nullable Object i1, Object i2) {\n" +
 				"            //TODO\n" +
 				"            return null;\n" +
@@ -729,27 +720,32 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 	// not same CU
 	// @NonNullByDefault on class, completion in instance initializer
 	// -> don't insert redundant @NonNull
+	@Test
 	public void testAnonymousTypeCompletion10() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
-		prepareNullAnnotations(sourceFolder);
+		NullTestUtils.prepareNullDeclarationAnnotations(sourceFolder);
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		
+
 		String ifcContents=
-				"package test1;\n" +
-				"import annots.*;\n" +
-				"public interface Ifc {\n" +
-				"    @NonNull Object test(@Nullable Object i1, @NonNull Object i2);\n" +
-				"}\n";
+				"""
+			package test1;
+			import annots.*;
+			public interface Ifc {
+			    @Override
+			    @NonNull Object test(@Nullable Object i1, @NonNull Object i2);
+			}
+			""";
 		pack1.createCompilationUnit("Ifc.java", ifcContents, false, null);
 
 		String before=
-				"package test1;\n" +
-				"import annots.*;\n" +
-				"@NonNullByDefault\n" +
-				"public class A {\n" +
-				"    {\n" +
-				"        Ifc ifc= new Ifc(";
+				"""
+			package test1;
+			import annots.*;
+			@NonNullByDefault
+			public class A {
+			    {
+			        Ifc ifc= new Ifc(""";
 		String after=
 				"    }\n" +
 				"}\n";
@@ -776,6 +772,7 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 				+
 				") {\n" +
 				"            \n" +
+				"            @Override\n" +
 				"            public Object test(@Nullable Object i1, Object i2) {\n" +
 				"                //TODO\n" +
 				"                return null;\n" +
@@ -785,18 +782,19 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 		assertEquals(expected, doc.get());
 	}
 
+	@Test
 	public void testAnonymousTypeCompletionBug280801() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class Try {\n");
-		buf.append("    Object m() {\n");
-		buf.append("        return new Run;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String contents= buf.toString();
+		String contents= """
+			package test1;
+			public class Try {
+			    Object m() {
+			        return new Run;
+			    }
+			}
+			""";
 
 		ICompilationUnit cu= pack1.createCompilationUnit("Try.java", contents, false, null);
 
@@ -817,34 +815,37 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 
 		proposals[0].apply(doc);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class Try {\n");
-		buf.append("    Object m() {\n");
-		buf.append("        return new Runnable() {\n");
-		buf.append("            \n");
-		buf.append("            public void run() {\n");
-		buf.append("                //TODO\n");
-		buf.append("                \n");
-		buf.append("            }\n");
-		buf.append("        };\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		assertEquals("", buf.toString(), doc.get());
+		String str1= """
+			package test1;
+			public class Try {
+			    Object m() {
+			        return new Runnable() {
+			           \s
+			            @Override
+			            public void run() {
+			                //TODO
+			               \s
+			            }
+			        };
+			    }
+			}
+			""";
+		assertEquals("", str1, doc.get());
 	}
 
+	@Test
 	public void testAnonymousTypeCompletionBug324391() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class Try {\n");
-		buf.append("    Object m() {\n");
-		buf.append("        take(new Run, (String) o);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String contents= buf.toString();
+		String contents= """
+			package test1;
+			public class Try {
+			    Object m() {
+			        take(new Run, (String) o);
+			    }
+			}
+			""";
 
 		ICompilationUnit cu= pack1.createCompilationUnit("Try.java", contents, false, null);
 
@@ -865,34 +866,37 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 
 		proposals[0].apply(doc);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class Try {\n");
-		buf.append("    Object m() {\n");
-		buf.append("        take(new Runnable() {\n");
-		buf.append("            \n");
-		buf.append("            public void run() {\n");
-		buf.append("                //TODO\n");
-		buf.append("                \n");
-		buf.append("            }\n");
-		buf.append("        }, (String) o);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		assertEquals("", buf.toString(), doc.get());
+		String str1= """
+			package test1;
+			public class Try {
+			    Object m() {
+			        take(new Runnable() {
+			           \s
+			            @Override
+			            public void run() {
+			                //TODO
+			               \s
+			            }
+			        }, (String) o);
+			    }
+			}
+			""";
+		assertEquals("", str1, doc.get());
 	}
 
+	@Test
 	public void testAnonymousTypeCompletionBug326377() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class Try {\n");
-		buf.append("    Object m() {\n");
-		buf.append("        take(new Run)\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String contents= buf.toString();
+		String contents= """
+			package test1;
+			public class Try {
+			    Object m() {
+			        take(new Run)
+			    }
+			}
+			""";
 
 		ICompilationUnit cu= pack1.createCompilationUnit("Try.java", contents, false, null);
 
@@ -913,36 +917,98 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 
 		proposals[0].apply(doc);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class Try {\n");
-		buf.append("    Object m() {\n");
-		buf.append("        take(new Runnable() {\n");
-		buf.append("            \n");
-		buf.append("            public void run() {\n");
-		buf.append("                //TODO\n");
-		buf.append("                \n");
-		buf.append("            }\n");
-		buf.append("        })\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		assertEquals("", buf.toString(), doc.get());
+		String str1= """
+			package test1;
+			public class Try {
+			    Object m() {
+			        take(new Runnable() {
+			           \s
+			            @Override
+			            public void run() {
+			                //TODO
+			               \s
+			            }
+			        })
+			    }
+			}
+			""";
+		assertEquals("", str1, doc.get());
 	}
 
+	@Test
+	public void testAnonymousTypeCompletionBug526615() throws Exception {
+		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
+
+		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
+
+		pack1.createCompilationUnit("B.java",
+				"package test1;\n" +
+				"public abstract class B {}",
+				false, null);
+
+		String contents= """
+			package test1;
+			/**
+			 * Lore ipsum dolor sit amet, consectetur adipisici elit,
+			 * sed eiusmod tempor incidunt ut labore et dolore magna aliqua.
+			 */
+			@SuppressWarnings({"rawtypes", "unchecked"})
+			public class A {
+			    B run= new B(
+			    static class C {}
+			}
+			""";
+
+		ICompilationUnit cu= pack1.createCompilationUnit("A.java", contents, false, null);
+
+		String str= "B run= new B(";
+
+		int offset= contents.indexOf(str) + str.length();
+
+		CompletionProposalCollector collector= createCollector(cu, offset);
+		collector.setReplacementLength(0);
+
+		codeComplete(cu, offset, collector);
+
+		IJavaCompletionProposal[] proposals= collector.getJavaCompletionProposals();
+
+		assertNumberOf("proposals", proposals.length, 1);
+
+		IDocument doc= new Document(contents);
+
+		proposals[0].apply(doc);
+
+		String str1= """
+			package test1;
+			/**
+			 * Lore ipsum dolor sit amet, consectetur adipisici elit,
+			 * sed eiusmod tempor incidunt ut labore et dolore magna aliqua.
+			 */
+			@SuppressWarnings({"rawtypes", "unchecked"})
+			public class A {
+			    B run= new B() {
+			    };
+			    static class C {}
+			}
+			""";
+		assertEquals(str1, doc.get());
+	}
+
+	@Test
 	public void testConstructorCompletion() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("\n");
-		buf.append("import java.io.BufferedWriter;\n");
-		buf.append("\n");
-		buf.append("public class MyClass {\n");
-		buf.append("    private BufferedWriter writer;\n");
-		buf.append("    //here\n");
-		buf.append("}\n");
-		String contents= buf.toString();
+		String contents= """
+			package test1;
+
+			import java.io.BufferedWriter;
+
+			public class MyClass {
+			    private BufferedWriter writer;
+			    //here
+			}
+			""";
 
 		ICompilationUnit cu= pack1.createCompilationUnit("MyClass.java", contents, false, null);
 
@@ -957,13 +1023,11 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 
 			codeComplete(cu, offset, collector);
 
-			IJavaCompletionProposal[] proposals= collector.getJavaCompletionProposals();
-
 			IJavaCompletionProposal proposal= null;
 
-			for (int i= 0; i < proposals.length; i++) {
-				if (proposals[i].getDisplayString().startsWith("MyClass")) {
-					proposal= proposals[i];
+			for (IJavaCompletionProposal p : collector.getJavaCompletionProposals()) {
+				if (p.getDisplayString().startsWith("MyClass")) {
+					proposal= p;
 				}
 			}
 			assertNotNull("no proposal for MyClass()", proposal);
@@ -971,45 +1035,49 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 			IDocument doc= JavaUI.getDocumentProvider().getDocument(part.getEditorInput());
 			proposal.apply(doc);
 
-			buf= new StringBuffer();
-			buf.append("package test1;\n");
-			buf.append("\n");
-			buf.append("import java.io.BufferedWriter;\n");
-			buf.append("\n");
-			buf.append("public class MyClass {\n");
-			buf.append("    private BufferedWriter writer;\n");
-			buf.append("    /**\n");
-			buf.append("     * Constructor.\n");
-			buf.append("     */\n");
-			buf.append("    public MyClass() {\n");
-			buf.append("        //TODO\n");
-			buf.append("\n");
-			buf.append("    }//here\n");
-			buf.append("}\n");
-			assertEquals(buf.toString(), doc.get());
+			String str1= """
+				package test1;
+
+				import java.io.BufferedWriter;
+
+				public class MyClass {
+				    private BufferedWriter writer;
+				    /**
+				     * Constructor.
+				     */
+				    public MyClass() {
+				        //TODO
+
+				    }//here
+				}
+				""";
+			assertEquals(str1, doc.get());
 		} finally {
 			part.getSite().getPage().closeAllEditors(false);
 		}
 	}
 
+	@Test
 	public void testEnumCompletions() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		String contents= "package test1;\n" +
-				"\n" +
-				"enum Natural {\n" +
-				"	ONE,\n" +
-				"	TWO,\n" +
-				"	THREE\n" +
-				"}\n" +
-				"\n" +
-				"public class Completion {\n" +
-				"    \n" +
-				"    void foomethod() {\n" +
-				"        Natu//here\n" +
-				"    }\n" +
-				"}\n";
+		String contents= """
+			package test1;
+
+			enum Natural {
+				ONE,
+				TWO,
+				THREE
+			}
+
+			public class Completion {
+			   \s
+			    void foomethod() {
+			        Natu//here
+			    }
+			}
+			""";
 		ICompilationUnit cu= pack1.createCompilationUnit("Completion.java", contents, false, null);
 
 		String str= "//here";
@@ -1022,12 +1090,10 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 
 		codeComplete(cu, offset, collector);
 
-		IJavaCompletionProposal[] proposals= collector.getJavaCompletionProposals();
-
 		IJavaCompletionProposal proposal= null;
-		for (int i= 0; i < proposals.length; i++) {
-			if (proposals[i].getDisplayString().startsWith("Natural")) {
-				proposal= proposals[i];
+		for (IJavaCompletionProposal p : collector.getJavaCompletionProposals()) {
+			if (p.getDisplayString().startsWith("Natural")) {
+				proposal= p;
 			}
 		}
 		assertNotNull("no proposal for enum Natural()", proposal);
@@ -1035,20 +1101,22 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 		IDocument doc= new Document(contents);
 		proposal.apply(doc);
 
-		String result= "package test1;\n" +
-				"\n" +
-				"enum Natural {\n" +
-				"	ONE,\n" +
-				"	TWO,\n" +
-				"	THREE\n" +
-				"}\n" +
-				"\n" +
-				"public class Completion {\n" +
-				"    \n" +
-				"    void foomethod() {\n" +
-				"        Natural//here\n" +
-				"    }\n" +
-				"}\n";
+		String result= """
+			package test1;
+
+			enum Natural {
+				ONE,
+				TWO,
+				THREE
+			}
+
+			public class Completion {
+			   \s
+			    void foomethod() {
+			        Natural//here
+			    }
+			}
+			""";
 
 		assertEquals(result, doc.get());
 	}
@@ -1065,20 +1133,21 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 		return new JavaContentAssistInvocationContext(viewer, offset, editor);
 	}
 
+	@Test
 	public void testGetterCompletion1() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("\n");
-		buf.append("import java.io.BufferedWriter;\n");
-		buf.append("\n");
-		buf.append("public class A {\n");
-		buf.append("    private BufferedWriter fWriter;\n");
-		buf.append("    get//here\n");
-		buf.append("}\n");
-		String contents= buf.toString();
+		String contents= """
+			package test1;
+
+			import java.io.BufferedWriter;
+
+			public class A {
+			    private BufferedWriter fWriter;
+			    get//here
+			}
+			""";
 
 		ICompilationUnit cu= pack1.createCompilationUnit("A.java", contents, false, null);
 
@@ -1093,13 +1162,11 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 
 			codeComplete(cu, offset, collector);
 
-			IJavaCompletionProposal[] proposals= collector.getJavaCompletionProposals();
-
 			IJavaCompletionProposal proposal= null;
 
-			for (int i= 0; i < proposals.length; i++) {
-				if (proposals[i].getDisplayString().startsWith("getWriter")) {
-					proposal= proposals[i];
+			for (IJavaCompletionProposal p : collector.getJavaCompletionProposals()) {
+				if (p.getDisplayString().startsWith("getWriter")) {
+					proposal= p;
 				}
 			}
 			assertNotNull("no proposal for getWriter()", proposal);
@@ -1107,40 +1174,42 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 			IDocument doc= JavaUI.getDocumentProvider().getDocument(part.getEditorInput());
 			proposal.apply(doc);
 
-			buf= new StringBuffer();
-			buf.append("package test1;\n");
-			buf.append("\n");
-			buf.append("import java.io.BufferedWriter;\n");
-			buf.append("\n");
-			buf.append("public class A {\n");
-			buf.append("    private BufferedWriter fWriter;\n");
-			buf.append("    /**\n");
-			buf.append("     * @return the writer\n");
-			buf.append("     */\n");
-			buf.append("    public BufferedWriter getWriter() {\n");
-			buf.append("        return fWriter;\n");
-			buf.append("    }//here\n");
-			buf.append("}\n");
-			assertEquals(buf.toString(), doc.get());
+			String str1= """
+				package test1;
+
+				import java.io.BufferedWriter;
+
+				public class A {
+				    private BufferedWriter fWriter;
+				    /**
+				     * @return the writer
+				     */
+				    public BufferedWriter getWriter() {
+				        return fWriter;
+				    }//here
+				}
+				""";
+			assertEquals(str1, doc.get());
 		} finally {
 			part.getSite().getPage().closeAllEditors(false);
 		}
 	}
 
+	@Test
 	public void testMethodCompletion() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("\n");
-		buf.append("import java.io.BufferedWriter;\n");
-		buf.append("\n");
-		buf.append("public class A {\n");
-		buf.append("    private BufferedWriter writer;\n");
-		buf.append("    foo//here\n");
-		buf.append("}\n");
-		String contents= buf.toString();
+		String contents= """
+			package test1;
+
+			import java.io.BufferedWriter;
+
+			public class A {
+			    private BufferedWriter writer;
+			    foo//here
+			}
+			""";
 
 		ICompilationUnit cu= pack1.createCompilationUnit("A.java", contents, false, null);
 
@@ -1155,12 +1224,11 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 
 			codeComplete(cu, offset, collector);
 
-			IJavaCompletionProposal[] proposals= collector.getJavaCompletionProposals();
 			IJavaCompletionProposal proposal= null;
 
-			for (int i= 0; i < proposals.length; i++) {
-				if (proposals[i].getDisplayString().startsWith("foo")) {
-					proposal= proposals[i];
+			for (IJavaCompletionProposal p : collector.getJavaCompletionProposals()) {
+				if (p.getDisplayString().startsWith("foo")) {
+					proposal= p;
 				}
 			}
 			assertNotNull("no proposal for foo()", proposal);
@@ -1168,40 +1236,44 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 			IDocument doc= JavaUI.getDocumentProvider().getDocument(part.getEditorInput());
 			proposal.apply(doc);
 
-			buf= new StringBuffer();
-			buf.append("package test1;\n");
-			buf.append("\n");
-			buf.append("import java.io.BufferedWriter;\n");
-			buf.append("\n");
-			buf.append("public class A {\n");
-			buf.append("    private BufferedWriter writer;\n");
-			buf.append("    /**\n");
-			buf.append("     * Method.\n");
-			buf.append("     */\n");
-			buf.append("    private void foo() {\n");
-			buf.append("        //TODO\n");
-			buf.append("\n");
-			buf.append("    }//here\n");
-			buf.append("}\n");
-			assertEquals(buf.toString(), doc.get());
+			String str1= """
+				package test1;
+
+				import java.io.BufferedWriter;
+
+				public class A {
+				    private BufferedWriter writer;
+				    /**
+				     * Method.
+				     */
+				    private void foo() {
+				        //TODO
+
+				    }//here
+				}
+				""";
+			assertEquals(str1, doc.get());
 		} finally {
 			part.getSite().getPage().closeAllEditors(false);
 		}
 	}
 
+	@Test
 	public void testNormalAllMethodCompletion() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		String contents= "package test1;\n" +
-				"\n" +
-				"public class Completion {\n" +
-				"    \n" +
-				"    void foomethod() {\n" +
-				"        Runnable run;\n" +
-				"        run.//here\n" +
-				"    }\n" +
-				"}\n";
+		String contents= """
+			package test1;
+
+			public class Completion {
+			   \s
+			    void foomethod() {
+			        Runnable run;
+			        run.//here
+			    }
+			}
+			""";
 		ICompilationUnit cu= pack1.createCompilationUnit("Completion.java", contents, false, null);
 
 		String str= "//here";
@@ -1235,6 +1307,7 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 		assertAppliedProposal(contents, proposals[i++], "wait();");
 	}
 
+	@Test
 	public void testNormalAllMethodCompletionWithParametersGuessed() throws Exception {
 		IPreferenceStore store= JavaPlugin.getDefault().getPreferenceStore();
 		store.setValue(PreferenceConstants.CODEASSIST_GUESS_METHOD_ARGUMENTS, true);
@@ -1242,17 +1315,19 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		String contents= "package test1;\n" +
-				 "\n" +
-				 "public class Completion {\n" +
-				 "    \n" +
-				 "    void foomethod() {\n" +
-				 "        int intVal=5;\n" +
-				 "        long longVal=3;\n" +
-				 "        Runnable run;\n" +
-				 "        run.//here\n" +
-				 "    }\n" +
-				 "}\n";
+		String contents= """
+			package test1;
+
+			public class Completion {
+			   \s
+			    void foomethod() {
+			        int intVal=5;
+			        long longVal=3;
+			        Runnable run;
+			        run.//here
+			    }
+			}
+			""";
 		ICompilationUnit cu= pack1.createCompilationUnit("Completion.java", contents, false, null);
 
 		String str= "//here";
@@ -1288,21 +1363,24 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 		assertEquals(i, proposals.length);
 	}
 
+	@Test
 	public void testNormalAllMethodCompletionWithParametersNames() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		String contents= "package test1;\n" +
-				 "\n" +
-				 "public class Completion {\n" +
-				 "    \n" +
-				 "    void foomethod() {\n" +
-				 "        int i=5;\n" +
-				 "        long l=3;\n" +
-				 "        Runnable run;\n" +
-				 "        run.//here\n" +
-				 "    }\n" +
-				 "}\n";
+		String contents= """
+			package test1;
+
+			public class Completion {
+			   \s
+			    void foomethod() {
+			        int i=5;
+			        long l=3;
+			        Runnable run;
+			        run.//here
+			    }
+			}
+			""";
 		ICompilationUnit cu= pack1.createCompilationUnit("Completion.java", contents, false, null);
 
 		String str= "//here";
@@ -1338,18 +1416,21 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 		assertEquals(i, proposals.length);
 	}
 
+	@Test
 	public void testNormalMethodCompletion() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		String contents= "package test1;\n" +
-				 "\n" +
-				 "public class Completion {\n" +
-				 "    \n" +
-				 "    void foomethod() {\n" +
-				 "        this.foo//here\n" +
-				 "    }\n" +
-				 "}\n";
+		String contents= """
+			package test1;
+
+			public class Completion {
+			   \s
+			    void foomethod() {
+			        this.foo//here
+			    }
+			}
+			""";
 		ICompilationUnit cu= pack1.createCompilationUnit("Completion.java", contents, false, null);
 
 		String str= "//here";
@@ -1361,12 +1442,11 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 
 		codeComplete(cu, offset, collector);
 
-		IJavaCompletionProposal[] proposals= collector.getJavaCompletionProposals();
 		IJavaCompletionProposal proposal= null;
 
-		for (int i= 0; i < proposals.length; i++) {
-			if (proposals[i].getDisplayString().startsWith("foo")) {
-				proposal= proposals[i];
+		for (IJavaCompletionProposal p : collector.getJavaCompletionProposals()) {
+			if (p.getDisplayString().startsWith("foo")) {
+				proposal= p;
 			}
 		}
 		assertNotNull("no proposal for foomethod()", proposal);
@@ -1374,33 +1454,36 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 		IDocument doc= new Document(contents);
 		proposal.apply(doc);
 
-		String result= "package test1;\n" +
-				 "\n" +
-				 "public class Completion {\n" +
-				 "    \n" +
-				 "    void foomethod() {\n" +
-				"        this.foomethod();//here\n" +
-				 "    }\n" +
-				 "}\n";
+		String result= """
+			package test1;
+
+			public class Completion {
+			   \s
+			    void foomethod() {
+			        this.foomethod();//here
+			    }
+			}
+			""";
 
 		assertEquals(result, doc.get());
 	}
 
+	@Test
 	public void testOverrideCompletion1() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("\n");
-		buf.append("import java.io.Writer;\n");
-		buf.append("\n");
-		buf.append("public class A extends Writer {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("    }\n");
-		buf.append("    //here\n");
-		buf.append("}\n");
-		String contents= buf.toString();
+		String contents= """
+			package test1;
+
+			import java.io.Writer;
+
+			public class A extends Writer {
+			    public void foo() {
+			    }
+			    //here
+			}
+			""";
 
 		ICompilationUnit cu= pack1.createCompilationUnit("A.java", contents, false, null);
 
@@ -1417,9 +1500,9 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 
 		IJavaCompletionProposal toStringProposal= null;
 
-		for (int i= 0; i < proposals.length; i++) {
-			if (proposals[i].getDisplayString().startsWith("toString()")) {
-				toStringProposal= proposals[i];
+		for (IJavaCompletionProposal proposal : proposals) {
+			if (proposal.getDisplayString().startsWith("toString()")) {
+				toStringProposal= proposal;
 			}
 		}
 		assertNotNull("no proposal for toString()", toStringProposal);
@@ -1427,41 +1510,42 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 		IDocument doc= new Document(contents);
 		toStringProposal.apply(doc);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("\n");
-		buf.append("import java.io.Writer;\n");
-		buf.append("\n");
-		buf.append("public class A extends Writer {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("    }\n");
-		buf.append("    /* (non-Javadoc)\n");
-		buf.append("     * @see java.lang.Object#toString()\n");
-		buf.append("     */\n");
-		buf.append("    @Override\n");
-		buf.append("    public String toString() {\n");
-		buf.append("        //TODO\n");
-		buf.append("        return super.toString();\n");
-		buf.append("    }//here\n");
-		buf.append("}\n");
-		assertEquals(buf.toString(), doc.get());
+		String str1= """
+			package test1;
+
+			import java.io.Writer;
+
+			public class A extends Writer {
+			    public void foo() {
+			    }
+			    /* (non-Javadoc)
+			     * @see java.lang.Object#toString()
+			     */
+			    @Override
+			    public String toString() {
+			        //TODO
+			        return super.toString();
+			    }//here
+			}
+			""";
+		assertEquals(str1, doc.get());
 	}
 
+	@Test
 	public void testOverrideCompletion2() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("\n");
-		buf.append("import java.io.Writer;\n");
-		buf.append("\n");
-		buf.append("public class A extends Writer {\n" +
-				"    public void foo() {\n" +
-				"    }\n" +
-				"    //here\n" +
-				"}");
-		String contents= buf.toString();
+		String contents= """
+			package test1;
+
+			import java.io.Writer;
+
+			public class A extends Writer {
+			    public void foo() {
+			    }
+			    //here
+			}""";
 
 		ICompilationUnit cu= pack1.createCompilationUnit("A.java", contents, false, null);
 
@@ -1478,9 +1562,9 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 
 		IJavaCompletionProposal closeProposal= null;
 
-		for (int i= 0; i < proposals.length; i++) {
-			if (proposals[i].getDisplayString().startsWith("close()")) {
-				closeProposal= proposals[i];
+		for (IJavaCompletionProposal proposal : proposals) {
+			if (proposal.getDisplayString().startsWith("close()")) {
+				closeProposal= proposal;
 			}
 		}
 		assertNotNull("no proposal for close()", closeProposal);
@@ -1488,42 +1572,43 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 		IDocument doc= new Document(contents);
 		closeProposal.apply(doc);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("\n");
-		buf.append("import java.io.IOException;\n");
-		buf.append("import java.io.Writer;\n");
-		buf.append("\n");
-		buf.append("public class A extends Writer {\n" +
-				"    public void foo() {\n" +
-				"    }\n" +
-				"    /* (non-Javadoc)\n" +
-				"     * @see java.io.Writer#close()\n" +
-				"     */\n" +
-				"    @Override\n" +
-				"    public void close() throws IOException {\n" +
-				"        //TODO\n" +
-				"        \n" +
-				"    }//here\n" +
-				"}");
-		assertEquals(buf.toString(), doc.get());
+		String str1= """
+			package test1;
+
+			import java.io.IOException;
+			import java.io.Writer;
+
+			public class A extends Writer {
+			    public void foo() {
+			    }
+			    /* (non-Javadoc)
+			     * @see java.io.Writer#close()
+			     */
+			    @Override
+			    public void close() throws IOException {
+			        //TODO
+			       \s
+			    }//here
+			}""";
+		assertEquals(str1, doc.get());
 	}
 
+	@Test
 	public void testOverrideCompletion3() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("\n");
-		buf.append("import java.io.BufferedWriter;\n");
-		buf.append("\n");
-		buf.append("public class A extends BufferedWriter {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("    }\n");
-		buf.append("    //here\n");
-		buf.append("}\n");
-		String contents= buf.toString();
+		String contents= """
+			package test1;
+
+			import java.io.BufferedWriter;
+
+			public class A extends BufferedWriter {
+			    public void foo() {
+			    }
+			    //here
+			}
+			""";
 
 		ICompilationUnit cu= pack1.createCompilationUnit("A.java", contents, false, null);
 
@@ -1540,9 +1625,9 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 
 		IJavaCompletionProposal closeProposal= null;
 
-		for (int i= 0; i < proposals.length; i++) {
-			if (proposals[i].getDisplayString().startsWith("close()")) {
-				closeProposal= proposals[i];
+		for (IJavaCompletionProposal proposal : proposals) {
+			if (proposal.getDisplayString().startsWith("close()")) {
+				closeProposal= proposal;
 			}
 		}
 		assertNotNull("no proposal for close()", closeProposal);
@@ -1550,57 +1635,62 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 		IDocument doc= new Document(contents);
 		closeProposal.apply(doc);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("\n");
-		buf.append("import java.io.BufferedWriter;\n");
-		buf.append("import java.io.IOException;\n");
-		buf.append("\n");
-		buf.append("public class A extends BufferedWriter {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("    }\n");
-		buf.append("    /* (non-Javadoc)\n");
-		buf.append("     * @see java.io.BufferedWriter#close()\n");
-		buf.append("     */\n");
-		buf.append("    @Override\n");
-		buf.append("    public void close() throws IOException {\n");
-		buf.append("        //TODO\n");
-		buf.append("        super.close();\n");
-		buf.append("    }//here\n");
-		buf.append("}\n");
-		assertEquals(buf.toString(), doc.get());
+		String str1= """
+			package test1;
+
+			import java.io.BufferedWriter;
+			import java.io.IOException;
+
+			public class A extends BufferedWriter {
+			    public void foo() {
+			    }
+			    /* (non-Javadoc)
+			     * @see java.io.BufferedWriter#close()
+			     */
+			    @Override
+			    public void close() throws IOException {
+			        //TODO
+			        super.close();
+			    }//here
+			}
+			""";
+		assertEquals(str1, doc.get());
 	}
 
+	@Test
 	public void testOverrideCompletion4() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("\n");
-		buf.append("public class A {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		pack1.createCompilationUnit("A.java", buf.toString(), false, null);
+		String str1= """
+			package test1;
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("\n");
-		buf.append("public interface Inter {\n");
-		buf.append("    public void foo();\n");
-		buf.append("}\n");
-		pack1.createCompilationUnit("Inter.java", buf.toString(), false, null);
+			public class A {
+			    public void foo() {
+			    }
+			}
+			""";
+		pack1.createCompilationUnit("A.java", str1, false, null);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("\n");
-		buf.append("public class B extends A implements Inter {\n");
-		buf.append("    foo//here\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("B.java", buf.toString(), false, null);
+		String str2= """
+			package test1;
 
-		String contents= buf.toString();
+			public interface Inter {
+			    public void foo();
+			}
+			""";
+		pack1.createCompilationUnit("Inter.java", str2, false, null);
+
+		String str3= """
+			package test1;
+
+			public class B extends A implements Inter {
+			    foo//here
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("B.java", str3, false, null);
+
+		String contents= str3;
 
 		String str= "//here";
 
@@ -1615,9 +1705,9 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 
 		IJavaCompletionProposal closeProposal= null;
 
-		for (int i= 0; i < proposals.length; i++) {
-			if (proposals[i].getDisplayString().startsWith("foo()")) {
-				closeProposal= proposals[i];
+		for (IJavaCompletionProposal proposal : proposals) {
+			if (proposal.getDisplayString().startsWith("foo()")) {
+				closeProposal= proposal;
 			}
 		}
 		assertNotNull("no proposal for foo()", closeProposal);
@@ -1625,41 +1715,41 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 		IDocument doc= new Document(contents);
 		closeProposal.apply(doc);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("\n");
-		buf.append("public class B extends A implements Inter {\n");
-		buf.append("    /* (non-Javadoc)\n");
-		buf.append("     * @see test1.A#foo()\n");
-		buf.append("     */\n");
-		buf.append("    @Override\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        //TODO\n");
-		buf.append("        super.foo();\n");
-		buf.append("    }//here\n");
-		buf.append("}\n");
-		assertEquals(buf.toString(), doc.get());
+		String str4= """
+			package test1;
+
+			public class B extends A implements Inter {
+			    /* (non-Javadoc)
+			     * @see test1.A#foo()
+			     */
+			    @Override
+			    public void foo() {
+			        //TODO
+			        super.foo();
+			    }//here
+			}
+			""";
+		assertEquals(str4, doc.get());
 	}
 
+	@Ignore("BUG_80782")
+	@Test
 	public void testOverrideCompletion5() throws Exception {
-		if (BUG_80782) {
-			return;
-		}
 
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("\n");
-		buf.append("public class A {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        new Runnable() {\n");
-		buf.append("            ru//here\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String contents= buf.toString();
+		String contents= """
+			package test1;
+
+			public class A {
+			    public void foo() {
+			        new Runnable() {
+			            ru//here
+			        }
+			    }
+			}
+			""";
 
 		ICompilationUnit cu= pack1.createCompilationUnit("A.java", contents, false, null);
 
@@ -1676,9 +1766,9 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 
 		IJavaCompletionProposal toStringProposal= null;
 
-		for (int i= 0; i < proposals.length; i++) {
-			if (proposals[i].getDisplayString().startsWith("run()")) {
-				toStringProposal= proposals[i];
+		for (IJavaCompletionProposal proposal : proposals) {
+			if (proposal.getDisplayString().startsWith("run()")) {
+				toStringProposal= proposal;
 			}
 		}
 		assertNotNull("no proposal for toString()", toStringProposal);
@@ -1686,48 +1776,52 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 		IDocument doc= new Document(contents);
 		toStringProposal.apply(doc);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("\n");
-		buf.append("public class A {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        new Runnable() {\n");
-		buf.append("            /* (non-Javadoc)\n");
-		buf.append("             * @see java.lang.Runnable#run()\n");
-		buf.append("             */\n");
-		buf.append("            public void run() {\n");
-		buf.append("                //TODO\n");
-		buf.append("\n");
-		buf.append("            }//here\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		assertEquals(buf.toString(), doc.get());
+		String str1= """
+			package test1;
+
+			public class A {
+			    public void foo() {
+			        new Runnable() {
+			            /* (non-Javadoc)
+			             * @see java.lang.Runnable#run()
+			             */
+			            public void run() {
+			                //TODO
+
+			            }//here
+			        }
+			    }
+			}
+			""";
+		assertEquals(str1, doc.get());
 	}
 
+	@Test
 	public void testOverrideCompletion6_bug157069() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("\n");
-		buf.append("public class A {\n");
-		buf.append("    public class Sub { }\n");
-		buf.append("    public void foo(Sub sub) {\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		pack1.createCompilationUnit("A.java", buf.toString(), false, null);
+		String str1= """
+			package test1;
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("\n");
-		buf.append("public class B extends A {\n");
-		buf.append("    foo//here\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("B.java", buf.toString(), false, null);
+			public class A {
+			    public class Sub { }
+			    public void foo(Sub sub) {
+			    }
+			}
+			""";
+		pack1.createCompilationUnit("A.java", str1, false, null);
 
-		String contents= buf.toString();
+		String str2= """
+			package test1;
+
+			public class B extends A {
+			    foo//here
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("B.java", str2, false, null);
+
+		String contents= str2;
 
 		String str= "//here";
 
@@ -1742,9 +1836,9 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 
 		IJavaCompletionProposal closeProposal= null;
 
-		for (int i= 0; i < proposals.length; i++) {
-			if (proposals[i].getDisplayString().startsWith("foo(")) {
-				closeProposal= proposals[i];
+		for (IJavaCompletionProposal proposal : proposals) {
+			if (proposal.getDisplayString().startsWith("foo(")) {
+				closeProposal= proposal;
 			}
 		}
 		assertNotNull("no proposal for foo(Sub)", closeProposal);
@@ -1752,40 +1846,42 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 		IDocument doc= new Document(contents);
 		closeProposal.apply(doc);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("\n");
-		buf.append("public class B extends A {\n");
-		buf.append("    /* (non-Javadoc)\n");
-		buf.append("     * @see test1.A#foo(test1.A.Sub)\n");
-		buf.append("     */\n");
-		buf.append("    @Override\n");
-		buf.append("    public void foo(Sub sub) {\n");
-		buf.append("        //TODO\n");
-		buf.append("        super.foo(sub);\n");
-		buf.append("    }//here\n");
-		buf.append("}\n");
-		assertEquals(buf.toString(), doc.get());
+		String str3= """
+			package test1;
+
+			public class B extends A {
+			    /* (non-Javadoc)
+			     * @see test1.A#foo(test1.A.Sub)
+			     */
+			    @Override
+			    public void foo(Sub sub) {
+			        //TODO
+			        super.foo(sub);
+			    }//here
+			}
+			""";
+		assertEquals(str3, doc.get());
 	}
 
+	@Test
 	public void testOverrideCompletion7_bug355926() throws Exception {
 		//https://bugs.eclipse.org/bugs/show_bug.cgi?id=355926
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("\n");
-		buf.append("interface Z<T> {}\n");
-		buf.append("\n");
-		buf.append("class A {\n");
-		buf.append("    void foo(Z<?>... zs) {\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		buf.append("class B extends A {\n");
-		buf.append("    //here\n");
-		buf.append("}\n");
-		String contents= buf.toString();
+		String contents= """
+			package test1;
+
+			interface Z<T> {}
+
+			class A {
+			    void foo(Z<?>... zs) {
+			    }
+			}
+			class B extends A {
+			    //here
+			}
+			""";
 
 		ICompilationUnit cu= pack1.createCompilationUnit("A.java", contents, false, null);
 
@@ -1802,9 +1898,9 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 
 		IJavaCompletionProposal toStringProposal= null;
 
-		for (int i= 0; i < proposals.length; i++) {
-			if (proposals[i].getDisplayString().startsWith("foo")) {
-				toStringProposal= proposals[i];
+		for (IJavaCompletionProposal proposal : proposals) {
+			if (proposal.getDisplayString().startsWith("foo")) {
+				toStringProposal= proposal;
 			}
 		}
 		assertNotNull("no proposal for foo(...)", toStringProposal);
@@ -1812,46 +1908,48 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 		IDocument doc= new Document(contents);
 		toStringProposal.apply(doc);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("\n");
-		buf.append("interface Z<T> {}\n");
-		buf.append("\n");
-		buf.append("class A {\n");
-		buf.append("    void foo(Z<?>... zs) {\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		buf.append("class B extends A {\n");
-		buf.append("    /* (non-Javadoc)\n");
-		buf.append("     * @see test1.A#foo(test1.Z[])\n");
-		buf.append("     */\n");
-		buf.append("    @Override\n");
-		buf.append("    void foo(Z<?>... zs) {\n");
-		buf.append("        //TODO\n");
-		buf.append("        super.foo(zs);\n");
-		buf.append("    }//here\n");
-		buf.append("}\n");
-		assertEquals(buf.toString(), doc.get());
+		String str1= """
+			package test1;
+
+			interface Z<T> {}
+
+			class A {
+			    void foo(Z<?>... zs) {
+			    }
+			}
+			class B extends A {
+			    /* (non-Javadoc)
+			     * @see test1.A#foo(test1.Z[])
+			     */
+			    @Override
+			    void foo(Z<?>... zs) {
+			        //TODO
+			        super.foo(zs);
+			    }//here
+			}
+			""";
+		assertEquals(str1, doc.get());
 	}
 
+	@Test
 	public void testOverrideCompletion8_bug355926() throws Exception {
 		//https://bugs.eclipse.org/bugs/show_bug.cgi?id=355926
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("\n");
-		buf.append("interface Z<T> {}\n");
-		buf.append("\n");
-		buf.append("class A {\n");
-		buf.append("    void foo(Z<?>[] zs) {\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		buf.append("class B extends A {\n");
-		buf.append("    //here\n");
-		buf.append("}\n");
-		String contents= buf.toString();
+		String contents= """
+			package test1;
+
+			interface Z<T> {}
+
+			class A {
+			    void foo(Z<?>[] zs) {
+			    }
+			}
+			class B extends A {
+			    //here
+			}
+			""";
 
 		ICompilationUnit cu= pack1.createCompilationUnit("A.java", contents, false, null);
 
@@ -1868,9 +1966,9 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 
 		IJavaCompletionProposal toStringProposal= null;
 
-		for (int i= 0; i < proposals.length; i++) {
-			if (proposals[i].getDisplayString().startsWith("foo")) {
-				toStringProposal= proposals[i];
+		for (IJavaCompletionProposal proposal : proposals) {
+			if (proposal.getDisplayString().startsWith("foo")) {
+				toStringProposal= proposal;
 			}
 		}
 		assertNotNull("no proposal for foo(...)", toStringProposal);
@@ -1878,48 +1976,50 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 		IDocument doc= new Document(contents);
 		toStringProposal.apply(doc);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("\n");
-		buf.append("interface Z<T> {}\n");
-		buf.append("\n");
-		buf.append("class A {\n");
-		buf.append("    void foo(Z<?>[] zs) {\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		buf.append("class B extends A {\n");
-		buf.append("    /* (non-Javadoc)\n");
-		buf.append("     * @see test1.A#foo(test1.Z[])\n");
-		buf.append("     */\n");
-		buf.append("    @Override\n");
-		buf.append("    void foo(Z<?>[] zs) {\n");
-		buf.append("        //TODO\n");
-		buf.append("        super.foo(zs);\n");
-		buf.append("    }//here\n");
-		buf.append("}\n");
-		assertEquals(buf.toString(), doc.get());
+		String str1= """
+			package test1;
+
+			interface Z<T> {}
+
+			class A {
+			    void foo(Z<?>[] zs) {
+			    }
+			}
+			class B extends A {
+			    /* (non-Javadoc)
+			     * @see test1.A#foo(test1.Z[])
+			     */
+			    @Override
+			    void foo(Z<?>[] zs) {
+			        //TODO
+			        super.foo(zs);
+			    }//here
+			}
+			""";
+		assertEquals(str1, doc.get());
 	}
 
+	@Test
 	public void testOverrideCompletion9_bug355926() throws Exception {
 		//https://bugs.eclipse.org/bugs/show_bug.cgi?id=355926
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("\n");
-		buf.append("import java.util.List;\n");
-		buf.append("\n");
-		buf.append("interface Z<T, U> {}\n");
-		buf.append("\n");
-		buf.append("class A {\n");
-		buf.append("    void foo(Z<String, List<String>> zs) {\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		buf.append("class B extends A {\n");
-		buf.append("    //here\n");
-		buf.append("}\n");
-		String contents= buf.toString();
+		String contents= """
+			package test1;
+
+			import java.util.List;
+
+			interface Z<T, U> {}
+
+			class A {
+			    void foo(Z<String, List<String>> zs) {
+			    }
+			}
+			class B extends A {
+			    //here
+			}
+			""";
 
 		ICompilationUnit cu= pack1.createCompilationUnit("A.java", contents, false, null);
 
@@ -1936,9 +2036,9 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 
 		IJavaCompletionProposal toStringProposal= null;
 
-		for (int i= 0; i < proposals.length; i++) {
-			if (proposals[i].getDisplayString().startsWith("foo")) {
-				toStringProposal= proposals[i];
+		for (IJavaCompletionProposal proposal : proposals) {
+			if (proposal.getDisplayString().startsWith("foo")) {
+				toStringProposal= proposal;
 			}
 		}
 		assertNotNull("no proposal for foo(...)", toStringProposal);
@@ -1946,164 +2046,164 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 		IDocument doc= new Document(contents);
 		toStringProposal.apply(doc);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("\n");
-		buf.append("import java.util.List;\n");
-		buf.append("\n");
-		buf.append("interface Z<T, U> {}\n");
-		buf.append("\n");
-		buf.append("class A {\n");
-		buf.append("    void foo(Z<String, List<String>> zs) {\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		buf.append("class B extends A {\n");
-		buf.append("    /* (non-Javadoc)\n");
-		buf.append("     * @see test1.A#foo(test1.Z)\n");
-		buf.append("     */\n");
-		buf.append("    @Override\n");
-		buf.append("    void foo(Z<String, List<String>> zs) {\n");
-		buf.append("        //TODO\n");
-		buf.append("        super.foo(zs);\n");
-		buf.append("    }//here\n");
-		buf.append("}\n");
-		assertEquals(buf.toString(), doc.get());
+		String str1= """
+			package test1;
+
+			import java.util.List;
+
+			interface Z<T, U> {}
+
+			class A {
+			    void foo(Z<String, List<String>> zs) {
+			    }
+			}
+			class B extends A {
+			    /* (non-Javadoc)
+			     * @see test1.A#foo(test1.Z)
+			     */
+			    @Override
+			    void foo(Z<String, List<String>> zs) {
+			        //TODO
+			        super.foo(zs);
+			    }//here
+			}
+			""";
+		assertEquals(str1, doc.get());
 	}
 
+	@Test
 	public void testOverrideCompletion10_bug377184() throws Exception {
 		//https://bugs.eclipse.org/bugs/show_bug.cgi?id=377184
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
-	
+
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("class Super<T> {\n");
-		buf.append("    void foo(T t) {\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		buf.append("public class Impl<T2 extends Number> extends Super<T2> {\n");
-		buf.append("    foo//here\n");
-		buf.append("}\n");
-		String contents= buf.toString();
-	
+		String contents= """
+			package test1;
+			class Super<T> {
+			    void foo(T t) {
+			    }
+			}
+			public class Impl<T2 extends Number> extends Super<T2> {
+			    foo//here
+			}
+			""";
+
 		ICompilationUnit cu= pack1.createCompilationUnit("Impl.java", contents, false, null);
-	
+
 		String str= "//here";
-	
+
 		int offset= contents.indexOf(str);
-	
+
 		CompletionProposalCollector collector= createCollector(cu, offset);
 		collector.setReplacementLength(0);
-	
+
 		codeComplete(cu, offset, collector);
-	
-		IJavaCompletionProposal[] proposals= collector.getJavaCompletionProposals();
-	
+
 		IJavaCompletionProposal toStringProposal= null;
-	
-		for (int i= 0; i < proposals.length; i++) {
-			if (proposals[i].getDisplayString().startsWith("foo")) {
-				toStringProposal= proposals[i];
+		for (IJavaCompletionProposal proposal : collector.getJavaCompletionProposals()) {
+			if (proposal.getDisplayString().startsWith("foo")) {
+				toStringProposal= proposal;
 			}
 		}
 		assertNotNull("no proposal for foo(...)", toStringProposal);
-	
+
 		IDocument doc= new Document(contents);
 		toStringProposal.apply(doc);
-	
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("class Super<T> {\n");
-		buf.append("    void foo(T t) {\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		buf.append("public class Impl<T2 extends Number> extends Super<T2> {\n");
-		buf.append("    /* (non-Javadoc)\n");
-		buf.append("     * @see test1.Super#foo(java.lang.Object)\n");
-		buf.append("     */\n");
-		buf.append("    @Override\n");
-		buf.append("    void foo(T2 t) {\n");
-		buf.append("        //TODO\n");
-		buf.append("        super.foo(t);\n");
-		buf.append("    }//here\n");
-		buf.append("}\n");
-		assertEquals(buf.toString(), doc.get());
+
+		String str1= """
+			package test1;
+			class Super<T> {
+			    void foo(T t) {
+			    }
+			}
+			public class Impl<T2 extends Number> extends Super<T2> {
+			    /* (non-Javadoc)
+			     * @see test1.Super#foo(java.lang.Object)
+			     */
+			    @Override
+			    void foo(T2 t) {
+			        //TODO
+			        super.foo(t);
+			    }//here
+			}
+			""";
+		assertEquals(str1, doc.get());
 	}
 
+	@Test
 	public void testOverrideCompletionArrayOfTypeVariable() throws Exception {
 		//https://bugs.eclipse.org/bugs/show_bug.cgi?id=391265
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
-	
+
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("class Super {\n");
-		buf.append("    public <T extends Number> void foo(T[] t) {\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		buf.append("public class Impl extends Super {\n");
-		buf.append("    foo//here\n");
-		buf.append("}\n");
-		String contents= buf.toString();
-	
+		String contents= """
+			package test1;
+			class Super {
+			    public <T extends Number> void foo(T[] t) {
+			    }
+			}
+			public class Impl extends Super {
+			    foo//here
+			}
+			""";
+
 		ICompilationUnit cu= pack1.createCompilationUnit("Impl.java", contents, false, null);
-	
+
 		String str= "//here";
-	
+
 		int offset= contents.indexOf(str);
-	
+
 		CompletionProposalCollector collector= createCollector(cu, offset);
 		collector.setReplacementLength(0);
-	
+
 		codeComplete(cu, offset, collector);
-	
-		IJavaCompletionProposal[] proposals= collector.getJavaCompletionProposals();
-	
+
 		IJavaCompletionProposal toStringProposal= null;
-	
-		for (int i= 0; i < proposals.length; i++) {
-			if (proposals[i].getDisplayString().startsWith("foo")) {
-				toStringProposal= proposals[i];
+		for (IJavaCompletionProposal proposal : collector.getJavaCompletionProposals()) {
+			if (proposal.getDisplayString().startsWith("foo")) {
+				toStringProposal= proposal;
 			}
 		}
 		assertNotNull("no proposal for foo(...)", toStringProposal);
-	
+
 		IDocument doc= new Document(contents);
 		toStringProposal.apply(doc);
-	
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("class Super {\n");
-		buf.append("    public <T extends Number> void foo(T[] t) {\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		buf.append("public class Impl extends Super {\n");
-		buf.append("    /* (non-Javadoc)\n");
-		buf.append("     * @see test1.Super#foo(java.lang.Number[])\n");
-		buf.append("     */\n");
-		buf.append("    @Override\n");
-		buf.append("    public <T extends Number> void foo(T[] t) {\n");
-		buf.append("        //TODO\n");
-		buf.append("        super.foo(t);\n");
-		buf.append("    }//here\n");
-		buf.append("}\n");
-		assertEquals(buf.toString(), doc.get());
+
+		String str1= """
+			package test1;
+			class Super {
+			    public <T extends Number> void foo(T[] t) {
+			    }
+			}
+			public class Impl extends Super {
+			    /* (non-Javadoc)
+			     * @see test1.Super#foo(java.lang.Number[])
+			     */
+			    @Override
+			    public <T extends Number> void foo(T[] t) {
+			        //TODO
+			        super.foo(t);
+			    }//here
+			}
+			""";
+		assertEquals(str1, doc.get());
 	}
 
+	@Test
 	public void testSetterCompletion1() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("\n");
-		buf.append("import java.io.BufferedWriter;\n");
-		buf.append("\n");
-		buf.append("public class A {\n");
-		buf.append("    private BufferedWriter writer;\n");
-		buf.append("    se//here\n");
-		buf.append("}\n");
-		String contents= buf.toString();
+		String contents= """
+			package test1;
+
+			import java.io.BufferedWriter;
+
+			public class A {
+			    private BufferedWriter writer;
+			    se//here
+			}
+			""";
 
 		ICompilationUnit cu= pack1.createCompilationUnit("A.java", contents, false, null);
 
@@ -2118,13 +2218,11 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 
 			codeComplete(cu, offset, collector);
 
-			IJavaCompletionProposal[] proposals= collector.getJavaCompletionProposals();
-
 			IJavaCompletionProposal proposal= null;
 
-			for (int i= 0; i < proposals.length; i++) {
-				if (proposals[i].getDisplayString().startsWith("setWriter")) {
-					proposal= proposals[i];
+			for (IJavaCompletionProposal p : collector.getJavaCompletionProposals()) {
+				if (p.getDisplayString().startsWith("setWriter")) {
+					proposal= p;
 				}
 			}
 			assertNotNull("no proposal for setWriter()", proposal);
@@ -2132,26 +2230,28 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 			IDocument doc= JavaUI.getDocumentProvider().getDocument(part.getEditorInput());
 			proposal.apply(doc);
 
-			buf= new StringBuffer();
-			buf.append("package test1;\n");
-			buf.append("\n");
-			buf.append("import java.io.BufferedWriter;\n");
-			buf.append("\n");
-			buf.append("public class A {\n");
-			buf.append("    private BufferedWriter writer;\n");
-			buf.append("    /**\n");
-			buf.append("     * @param writer the writer to set\n");
-			buf.append("     */\n");
-			buf.append("    public void setWriter(BufferedWriter writer) {\n");
-			buf.append("        this.writer = writer;\n");
-			buf.append("    }//here\n");
-			buf.append("}\n");
-			assertEquals(buf.toString(), doc.get());
+			String str1= """
+				package test1;
+
+				import java.io.BufferedWriter;
+
+				public class A {
+				    private BufferedWriter writer;
+				    /**
+				     * @param writer the writer to set
+				     */
+				    public void setWriter(BufferedWriter writer) {
+				        this.writer = writer;
+				    }//here
+				}
+				""";
+			assertEquals(str1, doc.get());
 		} finally {
 			part.getSite().getPage().closeAllEditors(false);
 		}
 	}
 
+	@Test
 	public void testStaticImports1() throws Exception {
 		IPreferenceStore store= PreferenceConstants.getPreferenceStore();
 		store.setValue(PreferenceConstants.CODEASSIST_FAVORITE_STATIC_MEMBERS, "test1.A.foo");
@@ -2159,24 +2259,25 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("\n");
-		buf.append("public class A {\n");
-		buf.append("    public static void foo() {\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		pack1.createCompilationUnit("A.java", buf.toString(), false, null);
+		String str1= """
+			package test1;
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("\n");
-		buf.append("public class B {\n");
-		buf.append("    public void bar() {\n");
-		buf.append("        f//here\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String contents= buf.toString();
+			public class A {
+			    public static void foo() {
+			    }
+			}
+			""";
+		pack1.createCompilationUnit("A.java", str1, false, null);
+
+		String contents= """
+			package test1;
+
+			public class B {
+			    public void bar() {
+			        f//here
+			    }
+			}
+			""";
 
 		ICompilationUnit cu= pack1.createCompilationUnit("B.java", contents, false, null);
 
@@ -2192,14 +2293,11 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 			JavaCompletionProposalComputer computer= new JavaNoTypeCompletionProposalComputer();
 
 			// make sure we get an import rewrite context
-			SharedASTProvider.getAST(cu, SharedASTProvider.WAIT_YES, null);
-
-			List<ICompletionProposal> proposals= computer.computeCompletionProposals(context, null);
+			SharedASTProviderCore.getAST(cu, SharedASTProviderCore.WAIT_YES, null);
 
 			ICompletionProposal proposal= null;
 
-			for (int i= 0; i < proposals.size(); i++) {
-				ICompletionProposal curr= proposals.get(i);
+			for (ICompletionProposal curr : computer.computeCompletionProposals(context, null)) {
 				if (curr.getDisplayString().startsWith("foo")) {
 					proposal= curr;
 				}
@@ -2209,17 +2307,18 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 			IDocument doc= JavaUI.getDocumentProvider().getDocument(part.getEditorInput());
 			proposal.apply(doc);
 
-			buf= new StringBuffer();
-			buf.append("package test1;\n");
-			buf.append("\n");
-			buf.append("import static test1.A.foo;\n");
-			buf.append("\n");
-			buf.append("public class B {\n");
-			buf.append("    public void bar() {\n");
-			buf.append("        foo();//here\n");
-			buf.append("    }\n");
-			buf.append("}\n");
-			assertEquals(buf.toString(), doc.get());
+			String str2= """
+				package test1;
+
+				import static test1.A.foo;
+
+				public class B {
+				    public void bar() {
+				        foo();//here
+				    }
+				}
+				""";
+			assertEquals(str2, doc.get());
 		} finally {
 			store.setToDefault(PreferenceConstants.CODEASSIST_FAVORITE_STATIC_MEMBERS);
 			part.getSite().getPage().closeAllEditors(false);
@@ -2227,6 +2326,7 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 		}
 	}
 
+	@Test
 	public void testStaticImports2() throws Exception {
 		IPreferenceStore store= PreferenceConstants.getPreferenceStore();
 		store.setValue(PreferenceConstants.CODEASSIST_FAVORITE_STATIC_MEMBERS, "test1.A.foo");
@@ -2234,27 +2334,28 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("\n");
-		buf.append("public class A {\n");
-		buf.append("    public static void foo() {\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		pack1.createCompilationUnit("A.java", buf.toString(), false, null);
+		String str1= """
+			package test1;
+
+			public class A {
+			    public static void foo() {
+			    }
+			}
+			""";
+		pack1.createCompilationUnit("A.java", str1, false, null);
 
 		IPackageFragment pack2= sourceFolder.createPackageFragment("test2", false, null);
-		buf= new StringBuffer();
-		buf.append("package test2;\n");
-		buf.append("\n");
-		buf.append("public class B {\n");
-		buf.append("    public void bar() {\n");
-		buf.append("        f//here\n");
-		buf.append("    }\n");
-		buf.append("    public void foo(int x) {\n"); // conflicting method, no static import possible
-		buf.append("    }\n");
-		buf.append("}\n");
-		String contents= buf.toString();
+		String contents= """
+			package test2;
+
+			public class B {
+			    public void bar() {
+			        f//here
+			    }
+			    public void foo(int x) {
+			    }
+			}
+			""";
 
 		ICompilationUnit cu= pack2.createCompilationUnit("B.java", contents, false, null);
 
@@ -2270,14 +2371,13 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 			JavaCompletionProposalComputer computer= new JavaNoTypeCompletionProposalComputer();
 
 			// make sure we get an import rewrite context
-			SharedASTProvider.getAST(cu, SharedASTProvider.WAIT_YES, null);
+			SharedASTProviderCore.getAST(cu, SharedASTProviderCore.WAIT_YES, null);
 
 			List<ICompletionProposal> proposals= computer.computeCompletionProposals(context, null);
 
 			ICompletionProposal proposal= null;
 
-			for (int i= 0; i < proposals.size(); i++) {
-				ICompletionProposal curr= proposals.get(i);
+			for (ICompletionProposal curr : proposals) {
 				if (curr.getDisplayString().startsWith("foo()")) {
 					proposal= curr;
 				}
@@ -2287,19 +2387,20 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 			IDocument doc= JavaUI.getDocumentProvider().getDocument(part.getEditorInput());
 			proposal.apply(doc);
 
-			buf= new StringBuffer();
-			buf.append("package test2;\n");
-			buf.append("\n");
-			buf.append("import test1.A;\n");
-			buf.append("\n");
-			buf.append("public class B {\n");
-			buf.append("    public void bar() {\n");
-			buf.append("        A.foo();//here\n");
-			buf.append("    }\n");
-			buf.append("    public void foo(int x) {\n");
-			buf.append("    }\n");
-			buf.append("}\n");
-			assertEquals(buf.toString(), doc.get());
+			String str2= """
+				package test2;
+
+				import test1.A;
+
+				public class B {
+				    public void bar() {
+				        A.foo();//here
+				    }
+				    public void foo(int x) {
+				    }
+				}
+				""";
+			assertEquals(str2, doc.get());
 		} finally {
 			store.setToDefault(PreferenceConstants.CODEASSIST_FAVORITE_STATIC_MEMBERS);
 			part.getSite().getPage().closeAllEditors(false);
@@ -2307,38 +2408,166 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 		}
 	}
 
+	/*
+	 * Ensure no extra ';' is inserted
+	 */
+	@Test
+	public void testImport() throws Exception {
+		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
+
+		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
+		String contents= """
+			package test1;
+			import java.util.ArrayL; // here
+			public class A {
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("A.java", contents, false, null);
+
+		String str= "; // here";
+		int offset= contents.indexOf(str);
+
+		IEditorPart part= JavaUI.openInEditor(cu);
+		ISourceViewer viewer= ((JavaEditor) part).getViewer();
+		JavaContentAssistInvocationContext context= new JavaContentAssistInvocationContext(viewer, offset, part);
+		JavaCompletionProposalComputer computer= new JavaTypeCompletionProposalComputer();
+
+		// make sure we get an import rewrite context
+		SharedASTProviderCore.getAST(cu, SharedASTProviderCore.WAIT_YES, null);
+
+		List<ICompletionProposal> proposals= computer.computeCompletionProposals(context, null);
+		assertEquals("Expecting 1 proposal", 1, proposals.size());
+
+		IDocument doc= JavaUI.getDocumentProvider().getDocument(part.getEditorInput());
+		proposals.get(0).apply(doc);
+
+		String str1= """
+			package test1;
+			import java.util.ArrayList; // here
+			public class A {
+			}
+			""";
+		assertEquals(str1, doc.get());
+	}
+
+	/*
+	 * Ensure no extra ';' is inserted, whereas a selected text part is correctly replaced
+	 */
+	@Test
+	public void testImportReplacingSelection() throws Exception {
+		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
+
+		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
+		String contents= """
+			package test1;
+			import java.util.ArrayLWrong;
+			public class A {
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("A.java", contents, false, null);
+
+		IEditorPart part= JavaUI.openInEditor(cu);
+		String str= "Wrong";
+
+		int offset= contents.indexOf(str);
+
+		CompletionProposalCollector collector= createCollector(cu, offset);
+		collector.setAllowsRequiredProposals(CompletionProposal.CONSTRUCTOR_INVOCATION, CompletionProposal.TYPE_REF, true);
+		collector.setReplacementLength("Wrong".length());
+
+		codeComplete(cu, offset, collector);
+		IJavaCompletionProposal[] proposals= collector.getJavaCompletionProposals();
+
+		assertEquals("expect 1 proposal", 1, proposals.length);
+
+		IDocument doc= JavaUI.getDocumentProvider().getDocument(part.getEditorInput());
+		proposals[0].apply(doc);
+
+		String str1= """
+			package test1;
+			import java.util.ArrayList;
+			public class A {
+			}
+			""";
+		assertEquals(str1, doc.get());
+	}
+
+	/*
+	 * Ensure no extra ';' is inserted, whereas remain text is replaced as per the preference option
+	 */
+	@Test
+	public void testImportReplacing() throws Exception {
+		getJDTUIPrefs().setValue(PreferenceConstants.CODEASSIST_INSERT_COMPLETION, false);
+
+		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
+
+		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
+		String contents= """
+			package test1;
+			import java.util.ArrayLWrong;
+			public class A {
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("A.java", contents, false, null);
+
+		IEditorPart part= JavaUI.openInEditor(cu);
+		String str= "Wrong";
+
+		int offset= contents.indexOf(str);
+
+		CompletionProposalCollector collector= createCollector(cu, offset);
+		collector.setAllowsRequiredProposals(CompletionProposal.CONSTRUCTOR_INVOCATION, CompletionProposal.TYPE_REF, true);
+
+		codeComplete(cu, offset, collector);
+		IJavaCompletionProposal[] proposals= collector.getJavaCompletionProposals();
+
+		assertEquals("expect 1 proposal", 1, proposals.length);
+
+		IDocument doc= JavaUI.getDocumentProvider().getDocument(part.getEditorInput());
+		proposals[0].apply(doc);
+
+		String str1= """
+			package test1;
+			import java.util.ArrayList;
+			public class A {
+			}
+			""";
+		assertEquals(str1, doc.get());
+	}
+
+	@Test
 	public void testConstructorCompletion_Bug336451() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("public class EclipseTest {\n");
-		buf.append("   private static interface InvokerIF{\n");
-		buf.append("       public <T extends ArgIF, Y> T invoke(T arg) throws RuntimeException, IndexOutOfBoundsException;\n");
-		buf.append("   }\n");
-		buf.append("   private static class Invoker implements InvokerIF{        \n");
-		buf.append("       public <T extends ArgIF, Y> T invoke(T arg){          \n");
-		buf.append("           return arg;                                       \n");
-		buf.append("       }                                                     \n");
-		buf.append("   }                                                         \n");
-		buf.append("                                                             \n");
-		buf.append("   private static interface ArgIF{                           \n");
-		buf.append("   }                                                         \n");
-		buf.append("                                                             \n");
-		buf.append("   private static interface ArgIF2<C> extends ArgIF{         \n");
-		buf.append("                                                             \n");
-		buf.append("   }                                                         \n");
-		buf.append("   private static class ArgImpl<C> implements ArgIF2<C>{     \n");
-		buf.append("       public ArgImpl() {                                    \n");
-		buf.append("           super();                                          \n");
-		buf.append("       }                                                     \n");
-		buf.append("   }                                                         \n");
-		buf.append("   public static void main(String[] args) throws Exception { \n");
-		buf.append("       InvokerIF test = new Invoker();                       \n");
-		buf.append("       test.invoke(new ArgImpl)                              \n");
-		buf.append("   }                                                         \n");
-		buf.append("}                                                             \n");
-		String contents= buf.toString();
+		String contents= """
+			public class EclipseTest {
+			   private static interface InvokerIF{
+			       public <T extends ArgIF, Y> T invoke(T arg) throws RuntimeException, IndexOutOfBoundsException;
+			   }
+			   private static class Invoker implements InvokerIF{       \s
+			       public <T extends ArgIF, Y> T invoke(T arg){         \s
+			           return arg;                                      \s
+			       }                                                    \s
+			   }                                                        \s
+			                                                            \s
+			   private static interface ArgIF{                          \s
+			   }                                                        \s
+			                                                            \s
+			   private static interface ArgIF2<C> extends ArgIF{        \s
+			                                                            \s
+			   }                                                        \s
+			   private static class ArgImpl<C> implements ArgIF2<C>{    \s
+			       public ArgImpl() {                                   \s
+			           super();                                         \s
+			       }                                                    \s
+			   }                                                        \s
+			   public static void main(String[] args) throws Exception {\s
+			       InvokerIF test = new Invoker();                      \s
+			       test.invoke(new ArgImpl)                             \s
+			   }                                                        \s
+			}                                                            \s
+			""";
 
 		ICompilationUnit cu= pack1.createCompilationUnit("EclipseTest.java", contents, false, null);
 
@@ -2361,63 +2590,66 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 
 		proposals[0].apply(doc);
 
-		buf= new StringBuffer();
-		buf.append("public class EclipseTest {\n");
-		buf.append("   private static interface InvokerIF{\n");
-		buf.append("       public <T extends ArgIF, Y> T invoke(T arg) throws RuntimeException, IndexOutOfBoundsException;\n");
-		buf.append("   }\n");
-		buf.append("   private static class Invoker implements InvokerIF{        \n");
-		buf.append("       public <T extends ArgIF, Y> T invoke(T arg){          \n");
-		buf.append("           return arg;                                       \n");
-		buf.append("       }                                                     \n");
-		buf.append("   }                                                         \n");
-		buf.append("                                                             \n");
-		buf.append("   private static interface ArgIF{                           \n");
-		buf.append("   }                                                         \n");
-		buf.append("                                                             \n");
-		buf.append("   private static interface ArgIF2<C> extends ArgIF{         \n");
-		buf.append("                                                             \n");
-		buf.append("   }                                                         \n");
-		buf.append("   private static class ArgImpl<C> implements ArgIF2<C>{     \n");
-		buf.append("       public ArgImpl() {                                    \n");
-		buf.append("           super();                                          \n");
-		buf.append("       }                                                     \n");
-		buf.append("   }                                                         \n");
-		buf.append("   public static void main(String[] args) throws Exception { \n");
-		buf.append("       InvokerIF test = new Invoker();                       \n");
-		buf.append("       test.invoke(new ArgImpl<C>())                              \n");
-		buf.append("   }                                                         \n");
-		buf.append("}                                                             \n");
-		assertEquals(buf.toString(), doc.get());
+		String str1= """
+			public class EclipseTest {
+			   private static interface InvokerIF{
+			       public <T extends ArgIF, Y> T invoke(T arg) throws RuntimeException, IndexOutOfBoundsException;
+			   }
+			   private static class Invoker implements InvokerIF{       \s
+			       public <T extends ArgIF, Y> T invoke(T arg){         \s
+			           return arg;                                      \s
+			       }                                                    \s
+			   }                                                        \s
+			                                                            \s
+			   private static interface ArgIF{                          \s
+			   }                                                        \s
+			                                                            \s
+			   private static interface ArgIF2<C> extends ArgIF{        \s
+			                                                            \s
+			   }                                                        \s
+			   private static class ArgImpl<C> implements ArgIF2<C>{    \s
+			       public ArgImpl() {                                   \s
+			           super();                                         \s
+			       }                                                    \s
+			   }                                                        \s
+			   public static void main(String[] args) throws Exception {\s
+			       InvokerIF test = new Invoker();                      \s
+			       test.invoke(new ArgImpl<>())                             \s
+			   }                                                        \s
+			}                                                            \s
+			""";
+		assertEquals(str1, doc.get());
 	}
 
+	@Test
 	public void testBug466252() throws CoreException {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 		IPackageFragment pack1= sourceFolder.createPackageFragment("p", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package p;\n");
-		buf.append("\n");
-		buf.append("public class C {\n");
-		buf.append("    void foo() {\n");
-		buf.append("        try {\n");
-		buf.append("        } \n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("CC.java", buf.toString(), false, null);
+		String str1= """
+			package p;
+
+			public class C {
+			    void foo() {
+			        try {
+			        }\s
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("CC.java", str1, false, null);
 
 
 		String str= "}";
-		int offset= buf.toString().indexOf(str) + str.length();
+		int offset= str1.indexOf(str) + str.length();
 
 		TemplateStore templateStore= JavaPlugin.getDefault().getTemplateStore();
 		int tokenLocation= createContext(offset, cu).getCoreContext().getTokenLocation();
-		assertTrue((tokenLocation & CompletionContext.TL_STATEMENT_START) != 0);
+		assertNotEquals(0, tokenLocation & CompletionContext.TL_STATEMENT_START);
 
 		Template[] templates= templateStore.getTemplates(JavaContextType.ID_STATEMENTS);
 
 		boolean finallyTemplateFound= false;
 		for (Template template : templates) {
-			if (template.getName().equals("finally")) {
+			if ("finally".equals(template.getName())) {
 				finallyTemplateFound= true;
 				break;
 			}
@@ -2425,8 +2657,385 @@ public class CodeCompletionTest extends AbstractCompletionTest {
 		assertTrue(finallyTemplateFound);
 	}
 
-	private static void assertNumberOf(String name, int is, int expected) {
-		assertTrue("Wrong number of " + name + ", is: " + is + ", expected: " + expected, is == expected);
+	@Test
+	public void testCompletionInPackageInfo() throws Exception {
+		IPreferenceStore store= PreferenceConstants.getPreferenceStore();
+		store.setValue(PreferenceConstants.CODEASSIST_FAVORITE_STATIC_MEMBERS, "annots.DefaultLocation.*");
+		try {
+			IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
+			IPackageFragment pack0= sourceFolder.createPackageFragment("annots", false, null);
+
+			String str= """
+				package annots;
+
+				public enum DefaultLocation { PARAMETER, RETURN_TYPE, FIELD, TYPE_BOUND, TYPE_ARGUMENT, ARRAY_CONTENTS, TYPE_PARAMETER }
+				""";
+			pack0.createCompilationUnit("DefaultLocation.java", str, false, null);
+
+			String str1= """
+				package annots;
+
+				import java.lang.annotation.*;
+				import static annots.DefaultLocation.*;
+
+				@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)
+				@Target({ ElementType.PACKAGE, ElementType.TYPE, ElementType.METHOD, ElementType.CONSTRUCTOR, ElementType.FIELD, ElementType.LOCAL_VARIABLE })
+				public @interface NonNullByDefault { DefaultLocation[] value() default {PARAMETER, RETURN_TYPE, FIELD, TYPE_BOUND, TYPE_ARGUMENT}; }
+				""";
+			pack0.createCompilationUnit("NonNullByDefault.java", str1, false, null);
+
+			IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
+			String contents= """
+				@annots.NonNullByDefault({ARRAY})
+				package test1;
+				""";
+
+			ICompilationUnit cu= pack1.createCompilationUnit("package-info.java", contents, false, null);
+
+			int offset= contents.indexOf("{ARRAY}") + 6;
+
+			JavaCompletionProposalComputer computer= new JavaNoTypeCompletionProposalComputer();
+
+			// make sure we get an import rewrite context
+			SharedASTProviderCore.getAST(cu, SharedASTProviderCore.WAIT_YES, null);
+
+			List<ICompletionProposal> proposals= computer.computeCompletionProposals(createContext(offset, cu), null);
+
+
+			ICompletionProposal proposal= null;
+
+			for (ICompletionProposal curr : proposals) {
+				if (curr instanceof AbstractJavaCompletionProposal) {
+					AbstractJavaCompletionProposal javaProposal= (AbstractJavaCompletionProposal) curr;
+					if ("ARRAY_CONTENTS".equals(javaProposal.getReplacementString())) {
+						proposal= curr;
+						break;
+					}
+				}
+			}
+			assertNotNull("proposal not found", proposal);
+
+			IDocument doc= new Document(contents);
+			proposal.apply(doc);
+
+			String expected= """
+				@annots.NonNullByDefault({ARRAY_CONTENTS})
+				package test1;
+
+				import static annots.DefaultLocation.ARRAY_CONTENTS;
+				""";
+			assertEquals(expected, doc.get());
+		} finally {
+			store.setToDefault(PreferenceConstants.CODEASSIST_FAVORITE_STATIC_MEMBERS);
+		}
 	}
 
+	private static void assertNumberOf(String name, int is, int expected) {
+		assertEquals("Wrong number of " + name + ", is: " + is + ", expected: " + expected, expected, is);
+	}
+
+	@Test
+	public void testComputeCompletionInNonUIThread() throws Exception {
+		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
+		IPackageFragment pack1= sourceFolder.createPackageFragment("test1", false, null);
+		ICompilationUnit cu= pack1.createCompilationUnit("Blah.java", "", true, new NullProgressMonitor());
+		JavaEditor part= (JavaEditor) JavaUI.openInEditor(cu);
+		ContentAssistant assistant= new ContentAssistant();
+		assistant.setDocumentPartitioning(IJavaPartitions.JAVA_PARTITIONING);
+		JavaCompletionProcessor javaProcessor= new JavaCompletionProcessor(part, assistant, getContentType());
+		AtomicReference<Throwable> exception = new AtomicReference<>();
+		List<IStatus> errors = new ArrayList<>();
+		JavaPlugin.getDefault().getLog().addLogListener((status, plugin) -> {
+			if (status.getSeverity() >= IStatus.WARNING) {
+				errors.add(status);
+			}
+		});
+		Thread thread = new Thread(() -> {
+			try {
+				javaProcessor.computeCompletionProposals(part.getViewer(), 0);
+				// a popup can be shown and block the thread in case of error
+			} catch (Exception e) {
+				exception.set(e);
+			}
+		});
+		thread.start();
+		thread.join();
+		if (exception.get() != null) {
+			exception.get().printStackTrace();
+		}
+		assertNull(exception.get());
+		assertEquals(Collections.emptyList(), errors);
+	}
+
+	@Test
+	public void testCastExpressionUnaryExpression() throws CoreException {
+		// copy-adjusted from JDT/Core's FieldAccessCompletionTest.testCastExpressionUnaryExpression() to validate replacement
+		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
+		IPackageFragment pack0= sourceFolder.createPackageFragment("pack", false, null);
+		String contents=
+				"""
+			package pack;
+			class Fred {
+				Object xyzObject;
+			}
+			public class Bar {
+				Fred fred() { return new Fred(); }n\
+				Bar foo() {
+					return (Bar)(fred().xyz);
+				}
+			}
+			""";
+		ICompilationUnit cu= pack0.createCompilationUnit("Bar.java", contents, false, null);
+		int offset = contents.indexOf("(fred().x") + "(fred().x".length();
+		JavaCompletionProposalComputer computer= new JavaNoTypeCompletionProposalComputer();
+		List<ICompletionProposal> proposals= computer.computeCompletionProposals(createContext(offset, cu), null);
+		assertEquals("expect 1 proposal", 1, proposals.size());
+
+		IDocument doc= new Document(contents);
+		proposals.get(0).apply(doc);
+
+		String expected=
+				"""
+			package pack;
+			class Fred {
+				Object xyzObject;
+			}
+			public class Bar {
+				Fred fred() { return new Fred(); }n	Bar foo() {
+					return (Bar)(fred().xyzObject);
+				}
+			}
+			""";
+		assertEquals(expected, doc.get());
+	}
+
+	@Test
+	public void testArgumentName() throws CoreException {
+		// copy-adjusted from JDT/Core's CompletionRecoveryTest.test12() to validate replacement
+		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
+		IPackageFragment pack0= sourceFolder.createPackageFragment("pack", false, null);
+		String contents=
+				"""
+			package pack;
+			class A  {
+
+				public static void main(String[] argv
+						new Member().f
+						;
+				}
+				class Member {
+					int foo()
+					}
+				}
+			};
+			""";
+		ICompilationUnit cu= pack0.createCompilationUnit("A.java", contents, false, null);
+		int offset = contents.indexOf("argv") + "argv".length();
+		JavaCompletionProposalComputer computer= new JavaNoTypeCompletionProposalComputer();
+		List<ICompletionProposal> proposals= computer.computeCompletionProposals(createContext(offset, cu), null);
+		assertEquals("expect 1 proposal", 1, proposals.size());
+
+		IDocument doc= new Document(contents);
+		proposals.get(0).apply(doc);
+
+		String expected=
+				"""
+			package pack;
+			class A  {
+
+				public static void main(String[] argvStrings
+						new Member().f
+						;
+				}
+				class Member {
+					int foo()
+					}
+				}
+			};
+			""";
+		assertEquals(expected, doc.get());
+	}
+
+	@Test
+	public void superCallInAnonymous() throws CoreException {
+		// copy-adjusted from JDT/Core's CompletionParserTest2.test0137_Method() to validate replacement
+		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
+		IPackageFragment pack0= sourceFolder.createPackageFragment("pack", false, null);
+		String contents=
+				"""
+			package pack;\
+			class MyObject {
+				void zzzX() {}
+			}
+			public class X {
+				void foo(){
+					new MyObject(){
+						void bar(){
+							super.zzz();
+						}
+					};
+				}
+			}
+			""";
+		String completeBehind = "zzz(";
+		int cursorLocation = contents.indexOf(completeBehind) + completeBehind.length() - 1;
+		ICompilationUnit cu= pack0.createCompilationUnit("X.java", contents, false, null);
+		JavaCompletionProposalComputer computer= new JavaNoTypeCompletionProposalComputer();
+		List<ICompletionProposal> proposals= computer.computeCompletionProposals(createContext(cursorLocation, cu), null);
+		assertEquals("expect 1 proposal", 1, proposals.size());
+
+		IDocument doc= new Document(contents);
+		proposals.get(0).apply(doc);
+
+		String expected=
+				"""
+			package pack;\
+			class MyObject {
+				void zzzX() {}
+			}
+			public class X {
+				void foo(){
+					new MyObject(){
+						void bar(){
+							super.zzzX();
+						}
+					};
+				}
+			}
+			""";
+		assertEquals(expected, doc.get());
+	}
+
+	@Test
+	public void testInIfStatement() throws CoreException {
+		// copy-adjusted from JDT/Core's MethodInvocationCompletionTest.testInIfStatement() to validate replacement
+		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
+		IPackageFragment pack0= sourceFolder.createPackageFragment("pack", false, null);
+		String contents =
+				"""
+			package pack;\
+			class Bar {
+				void freddy() {}
+			}
+			class X {
+				void foo(Bar bar) {
+					if (true) {
+						bar.fred();
+					}
+				}
+			}
+			""";
+		String completeBehind = "fred(";
+		int cursorLocation = contents.indexOf(completeBehind) + completeBehind.length() - 1;
+		ICompilationUnit cu= pack0.createCompilationUnit("X.java", contents, false, null);
+		JavaCompletionProposalComputer computer= new JavaNoTypeCompletionProposalComputer();
+		List<ICompletionProposal> proposals= computer.computeCompletionProposals(createContext(cursorLocation, cu), null);
+		assertEquals("expect 1 proposal", 1, proposals.size());
+
+		IDocument doc= new Document(contents);
+		proposals.get(0).apply(doc);
+
+		String expected=
+				"""
+			package pack;\
+			class Bar {
+				void freddy() {}
+			}
+			class X {
+				void foo(Bar bar) {
+					if (true) {
+						bar.freddy();
+					}
+				}
+			}
+			""";
+		assertEquals(expected, doc.get());
+	}
+
+	@Test
+	public void testWithExpressionReceiver() throws CoreException {
+		// copy-adjusted from JDT/Core's MethodInvocationCompletionTest.testWithExpressionReceiver() to validate replacement
+		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
+		IPackageFragment pack0= sourceFolder.createPackageFragment("pack", false, null);
+		String contents =
+				"""
+			package pack;\
+			class Bar {
+				void freddy() {}
+			}
+			class X {
+				Bar bar() { return new Bar(); }
+				void foo() {
+					if (true) {
+						bar().fred();
+					}
+				}
+			}
+			""";
+		String completeBehind = "fred(";
+		int cursorLocation = contents.indexOf(completeBehind) + completeBehind.length() - 1;
+		ICompilationUnit cu= pack0.createCompilationUnit("X.java", contents, false, null);
+		JavaCompletionProposalComputer computer= new JavaNoTypeCompletionProposalComputer();
+		List<ICompletionProposal> proposals= computer.computeCompletionProposals(createContext(cursorLocation, cu), null);
+		assertEquals("expect 1 proposal", 1, proposals.size());
+
+		IDocument doc= new Document(contents);
+		proposals.get(0).apply(doc);
+
+		String expected=
+				"""
+			package pack;\
+			class Bar {
+				void freddy() {}
+			}
+			class X {
+				Bar bar() { return new Bar(); }
+				void foo() {
+					if (true) {
+						bar().freddy();
+					}
+				}
+			}
+			""";
+		assertEquals(expected, doc.get());
+	}
+
+	@Test
+	public void test0215_Method() throws CoreException {
+		// copy-adjusted from JDT/Core's GenericsCompletionParserTest.test0215_Method() to validate replacement
+		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
+		IPackageFragment pack0= sourceFolder.createPackageFragment("pack", false, null);
+		String contents =
+				"""
+			package pack;
+			public class X {
+				<T> void bar(T t) { }
+				void foo() {
+			      this.<X>bar();
+			   }\
+			}
+			""";
+
+		String completeBehind = "<X>bar(";
+		int cursorLocation = contents.indexOf(completeBehind) + completeBehind.length() - 1;
+		ICompilationUnit cu= pack0.createCompilationUnit("X.java", contents, false, null);
+		JavaCompletionProposalComputer computer= new JavaNoTypeCompletionProposalComputer();
+		List<ICompletionProposal> proposals= computer.computeCompletionProposals(createContext(cursorLocation, cu), null);
+		assertEquals("expect 1 proposal", 1, proposals.size());
+
+		IDocument doc= new Document(contents);
+		proposals.get(0).apply(doc);
+
+		String expected=
+				"""
+			package pack;
+			public class X {
+				<T> void bar(T t) { }
+				void foo() {
+			      this.<X>bar(t);
+			   }\
+			}
+			""";
+		assertEquals(expected, doc.get());
+	}
 }

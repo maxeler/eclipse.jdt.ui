@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2014 Moritz Eysholdt and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2014, 2021 Moritz Eysholdt and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     Moritz Eysholdt <moritz.eysholdt@itemis.de> - initial API and implementation
@@ -21,7 +24,7 @@ import org.junit.runner.manipulation.NoTestsRemainException;
 /**
  * This filter keeps all matched {@link Description}s in a tree, including the children and
  * container of the matched Description.
- * 
+ *
  * It is allowed to match more than one Description.
  */
 public class SubForestFilter extends Filter {
@@ -37,7 +40,7 @@ public class SubForestFilter extends Filter {
 	@Override
 	public void apply(Object child) throws NoTestsRemainException {
 		if (child instanceof Runner && fIncluded == null) {
-			fIncluded= new HashSet<Description>();
+			fIncluded= new HashSet<>();
 			collectIncludedDescriptions(((Runner)child).getDescription());
 			if (fIncluded.isEmpty())
 				throw new NoTestsRemainException();

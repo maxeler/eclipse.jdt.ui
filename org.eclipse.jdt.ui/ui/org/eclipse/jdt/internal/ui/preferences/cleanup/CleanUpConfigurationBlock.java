@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,11 +15,8 @@
 package org.eclipse.jdt.internal.ui.preferences.cleanup;
 
 import java.util.Hashtable;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Observable;
-import java.util.Observer;
 
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
@@ -49,14 +49,13 @@ import org.eclipse.jdt.internal.ui.preferences.formatter.ProfileManager;
 import org.eclipse.jdt.internal.ui.preferences.formatter.ProfileManager.CustomProfile;
 import org.eclipse.jdt.internal.ui.preferences.formatter.ProfileManager.Profile;
 import org.eclipse.jdt.internal.ui.preferences.formatter.ProfileStore;
-import org.eclipse.jdt.internal.ui.wizards.dialogfields.DialogField;
-import org.eclipse.jdt.internal.ui.wizards.dialogfields.IDialogFieldListener;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.SelectionButtonDialogField;
 
 
 /**
  * The clean up configuration block for the clean up preference page.
  */
+@SuppressWarnings("deprecation") // java.util.Observable since 9;
 public class CleanUpConfigurationBlock extends ProfileConfigurationBlock {
 
 	private static final String CLEANUP_PAGE_SETTINGS_KEY= "cleanup_page"; //$NON-NLS-1$
@@ -103,8 +102,8 @@ public class CleanUpConfigurationBlock extends ProfileConfigurationBlock {
 
 		final ICleanUp[] cleanUps= JavaPlugin.getDefault().getCleanUpRegistry().createCleanUps();
 		CleanUpOptions options= new MapCleanUpOptions(sharedSettings);
-		for (int i= 0; i < cleanUps.length; i++) {
-			cleanUps[i].setOptions(options);
+		for (ICleanUp cleanUp : cleanUps) {
+			cleanUp.setOptions(options);
 		}
 
 		createLabel(composite, CleanUpMessages.CleanUpConfigurationBlock_SelectedCleanUps_label, numColumns);
@@ -115,21 +114,16 @@ public class CleanUpConfigurationBlock extends ProfileConfigurationBlock {
 		cleanUpListBlock.setLayoutData(gridData);
 		cleanUpListBlock.setText(getSelectedCleanUpsInfo(cleanUps));
 
-		profileManager.addObserver(new Observer() {
-
-			@Override
-			public void update(Observable o, Object arg) {
-				final int value= ((Integer)arg).intValue();
-				switch (value) {
-				case ProfileManager.PROFILE_CREATED_EVENT:
-				case ProfileManager.PROFILE_DELETED_EVENT:
-				case ProfileManager.SELECTION_CHANGED_EVENT:
-				case ProfileManager.SETTINGS_CHANGED_EVENT:
-					fill(profileManager.getSelected().getSettings(), sharedSettings);
-					cleanUpListBlock.setText(getSelectedCleanUpsInfo(cleanUps));
-				}
-            }
-
+		profileManager.addObserver((o, arg) -> {
+			final int value= ((Integer)arg);
+			switch (value) {
+			case ProfileManager.PROFILE_CREATED_EVENT:
+			case ProfileManager.PROFILE_DELETED_EVENT:
+			case ProfileManager.SELECTION_CHANGED_EVENT:
+			case ProfileManager.SETTINGS_CHANGED_EVENT:
+				fill(profileManager.getSelected().getSettings(), sharedSettings);
+				cleanUpListBlock.setText(getSelectedCleanUpsInfo(cleanUps));
+			}
 		});
     }
 
@@ -137,32 +131,29 @@ public class CleanUpConfigurationBlock extends ProfileConfigurationBlock {
     	if (cleanUps.length == 0)
     		return ""; //$NON-NLS-1$
 
-    	StringBuffer buf= new StringBuffer();
+    	StringBuilder buf= new StringBuilder();
 
     	boolean first= true;
-    	for (int i= 0; i < cleanUps.length; i++) {
-	        String[] descriptions= cleanUps[i].getStepDescriptions();
-	        if (descriptions != null) {
-    	        for (int j= 0; j < descriptions.length; j++) {
-    	        	if (first) {
-    	        		first= false;
-    	        	} else {
-    	        		buf.append('\n');
-    	        	}
-    	            buf.append(descriptions[j]);
-                }
-	        }
-        }
+		for (ICleanUp cleanUp : cleanUps) {
+			String[] descriptions= cleanUp.getStepDescriptions();
+			if (descriptions != null) {
+				for (String description : descriptions) {
+					if (first) {
+						first= false;
+					} else {
+						buf.append('\n');
+					}
+					buf.append(description);
+				}
+			}
+		}
 
     	return buf.toString();
     }
 
 	private void fill(Map<String, String> settings, Map<String, String> sharedSettings) {
 		sharedSettings.clear();
-		for (Iterator<String> iterator= settings.keySet().iterator(); iterator.hasNext();) {
-	        String key= iterator.next();
-	        sharedSettings.put(key, settings.get(key));
-        }
+		sharedSettings.putAll(settings);
     }
 
 	@Override
@@ -191,12 +182,7 @@ public class CleanUpConfigurationBlock extends ProfileConfigurationBlock {
 		if (showWizard)
 			fShowCleanUpWizardDialogField.setSelection(true);
 
-	    fShowCleanUpWizardDialogField.setDialogFieldListener(new IDialogFieldListener() {
-			@Override
-			public void dialogFieldChanged(DialogField field) {
-				doShowCleanUpWizard(fShowCleanUpWizardDialogField.isSelected());
-            }
-	    });
+	    fShowCleanUpWizardDialogField.setDialogFieldListener(field -> doShowCleanUpWizard(fShowCleanUpWizardDialogField.isSelected()));
 
 		return composite;
 	}
@@ -220,12 +206,7 @@ public class CleanUpConfigurationBlock extends ProfileConfigurationBlock {
 		boolean showWizard= DefaultScope.INSTANCE.getNode(JavaUI.ID_PLUGIN).getBoolean(CleanUpConstants.SHOW_CLEAN_UP_WIZARD, true);
 		fShowCleanUpWizardDialogField.setDialogFieldListener(null);
 		fShowCleanUpWizardDialogField.setSelection(showWizard);
-		fShowCleanUpWizardDialogField.setDialogFieldListener(new IDialogFieldListener() {
-			@Override
-			public void dialogFieldChanged(DialogField field) {
-				doShowCleanUpWizard(fShowCleanUpWizardDialogField.isSelected());
-            }
-	    });
+		fShowCleanUpWizardDialogField.setDialogFieldListener(field -> doShowCleanUpWizard(fShowCleanUpWizardDialogField.isSelected()));
 	}
 
 	@Override
@@ -234,19 +215,19 @@ public class CleanUpConfigurationBlock extends ProfileConfigurationBlock {
 			try {
 				String id= fCurrContext.getNode(JavaUI.ID_PLUGIN).get(CleanUpConstants.CLEANUP_PROFILE, null);
 				if (id == null)
-					fProfileManager.getDefaultProfile().getID();
+					id= fProfileManager.getDefaultProfile().getID();
 
 				List<Profile> oldProfiles= fProfileManager.getSortedProfiles();
 				Profile[] oldProfilesArray= oldProfiles.toArray(new Profile[oldProfiles.size()]);
-				for (int i= 0; i < oldProfilesArray.length; i++) {
-					if (oldProfilesArray[i] instanceof CustomProfile) {
-						fProfileManager.deleteProfile((CustomProfile)oldProfilesArray[i]);
+				for (Profile oldProfile : oldProfilesArray) {
+					if (oldProfile instanceof CustomProfile) {
+						fProfileManager.deleteProfile((CustomProfile) oldProfile);
 					}
 				}
 
 				List<Profile> newProfiles= fProfileStore.readProfilesFromString((String)event.getNewValue());
-				for (Iterator<Profile> iterator= newProfiles.iterator(); iterator.hasNext();) {
-					CustomProfile profile= (CustomProfile)iterator.next();
+				for (Profile profile2 : newProfiles) {
+					CustomProfile profile= (CustomProfile)profile2;
 					fProfileManager.addProfile(profile);
 				}
 

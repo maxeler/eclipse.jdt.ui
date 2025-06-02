@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,7 +14,6 @@
 package org.eclipse.jdt.internal.ui.refactoring;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 
 import org.eclipse.swt.SWT;
@@ -29,19 +31,16 @@ import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.NullProgressMonitor;
 
 import org.eclipse.jface.viewers.ISelection;
-import org.eclipse.jface.viewers.ISelectionChangedListener;
 import org.eclipse.jface.viewers.IStructuredContentProvider;
 import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.jface.viewers.ITableLabelProvider;
 import org.eclipse.jface.viewers.LabelProvider;
-import org.eclipse.jface.viewers.SelectionChangedEvent;
 import org.eclipse.jface.viewers.StructuredSelection;
 import org.eclipse.jface.viewers.TableViewer;
 import org.eclipse.jface.viewers.Viewer;
 import org.eclipse.jface.window.Window;
 
 import org.eclipse.ui.PlatformUI;
-import org.eclipse.ui.dialogs.ISelectionStatusValidator;
 
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IJavaProject;
@@ -52,6 +51,7 @@ import org.eclipse.jdt.core.search.IJavaSearchConstants;
 import org.eclipse.jdt.core.search.IJavaSearchScope;
 import org.eclipse.jdt.core.search.SearchEngine;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.refactoring.ExceptionInfo;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
@@ -60,7 +60,6 @@ import org.eclipse.jdt.internal.ui.JavaUIStatus;
 import org.eclipse.jdt.internal.ui.dialogs.FilteredTypesSelectionDialog;
 import org.eclipse.jdt.internal.ui.dialogs.StatusInfo;
 import org.eclipse.jdt.internal.ui.util.SWTUtil;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 
 /**
  * A special control to add and remove thrown exceptions.
@@ -76,8 +75,7 @@ public class ChangeExceptionsControl extends Composite {
 		}
 		private ExceptionInfo[] removeMarkedAsDeleted(List<ExceptionInfo> exceptionInfos){
 			List<ExceptionInfo> result= new ArrayList<>(exceptionInfos.size());
-			for (Iterator<ExceptionInfo> iter= exceptionInfos.iterator(); iter.hasNext();) {
-				ExceptionInfo info= iter.next();
+			for (ExceptionInfo info : exceptionInfos) {
 				if (! info.isDeleted())
 					result.add(info);
 			}
@@ -151,12 +149,7 @@ public class ChangeExceptionsControl extends Composite {
 		fTableViewer.setUseHashlookup(true);
 		fTableViewer.setContentProvider(new ExceptionInfoContentProvider());
 		fTableViewer.setLabelProvider(new ExceptionInfoLabelProvider());
-		fTableViewer.addSelectionChangedListener(new ISelectionChangedListener() {
-			@Override
-			public void selectionChanged(SelectionChangedEvent event) {
-				updateButtonsEnabledState();
-			}
-		});
+		fTableViewer.addSelectionChangedListener(event -> updateButtonsEnabledState());
 	}
 
 	private ExceptionInfo[] getSelectedItems() {
@@ -255,17 +248,14 @@ public class ChangeExceptionsControl extends Composite {
 		dialog.setTitle(RefactoringMessages.ChangeExceptionsControl_choose_title);
 		dialog.setMessage(RefactoringMessages.ChangeExceptionsControl_choose_message);
 		dialog.setInitialPattern("*Exception*"); //$NON-NLS-1$
-		dialog.setValidator(new ISelectionStatusValidator() {
-			@Override
-			public IStatus validate(Object[] selection) {
-				if (selection.length == 0)
-					return new StatusInfo(IStatus.ERROR, ""); //$NON-NLS-1$
-				try {
-					return checkException((IType)selection[0]);
-				} catch (JavaModelException e) {
-					JavaPlugin.log(e);
-					return StatusInfo.OK_STATUS;
-				}
+		dialog.setValidator(selection -> {
+			if (selection.length == 0)
+				return new StatusInfo(IStatus.ERROR, ""); //$NON-NLS-1$
+			try {
+				return checkException((IType)selection[0]);
+			} catch (JavaModelException e) {
+				JavaPlugin.log(e);
+				return StatusInfo.OK_STATUS;
 			}
 		});
 
@@ -289,8 +279,7 @@ public class ChangeExceptionsControl extends Composite {
 	}
 
 	private ExceptionInfo findExceptionInfo(IType exception) {
-		for (Iterator<ExceptionInfo> iter= fExceptionInfos.iterator(); iter.hasNext(); ) {
-			ExceptionInfo info= iter.next();
+		for (ExceptionInfo info : fExceptionInfos) {
 			if (info.getElement().equals(exception))
 				return info;
 		}
@@ -306,12 +295,12 @@ public class ChangeExceptionsControl extends Composite {
 			@Override
 			public void widgetSelected(SelectionEvent e) {
 				int index= getTable().getSelectionIndices()[0];
-				ExceptionInfo[] selected= getSelectedItems();
-				for (int i= 0; i < selected.length; i++) {
-					if (selected[i].isAdded())
-						fExceptionInfos.remove(selected[i]);
-					else
-						selected[i].markAsDeleted();
+				for (ExceptionInfo s : getSelectedItems()) {
+					if (s.isAdded()) {
+						fExceptionInfos.remove(s);
+					} else {
+						s.markAsDeleted();
+					}
 				}
 				restoreSelection(index);
 			}

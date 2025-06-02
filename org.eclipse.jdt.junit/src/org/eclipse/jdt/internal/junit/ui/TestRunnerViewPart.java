@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -17,6 +20,7 @@
  *     Thirumala Reddy Mutchukota <thirumala@google.com> - [JUnit] Avoid rerun test launch on UI thread - https://bugs.eclipse.org/bugs/show_bug.cgi?id=411841
  *     Andrew Eisenberg <andrew@eisenberg.as> - [JUnit] Add a monospace font option for the junit results view - https://bugs.eclipse.org/bugs/show_bug.cgi?id=411794
  *     Andrej Zachar <andrej@chocolatejar.eu> - [JUnit] Add a filter for ignored tests - https://bugs.eclipse.org/bugs/show_bug.cgi?id=298603
+ *     Sandra Lions <sandra.lions-piron@oracle.com> - [JUnit] allow to sort by name and by execution time - https://bugs.eclipse.org/bugs/show_bug.cgi?id=219466
  *******************************************************************************/
 package org.eclipse.jdt.internal.junit.ui;
 
@@ -28,6 +32,7 @@ import java.io.OutputStreamWriter;
 import java.lang.reflect.InvocationTargetException;
 import java.net.MalformedURLException;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.text.DateFormat;
 import java.text.MessageFormat;
 import java.text.NumberFormat;
@@ -49,7 +54,6 @@ import org.eclipse.swt.dnd.DropTarget;
 import org.eclipse.swt.dnd.DropTargetAdapter;
 import org.eclipse.swt.dnd.DropTargetEvent;
 import org.eclipse.swt.dnd.TextTransfer;
-import org.eclipse.swt.dnd.Transfer;
 import org.eclipse.swt.dnd.URLTransfer;
 import org.eclipse.swt.events.ControlEvent;
 import org.eclipse.swt.events.ControlListener;
@@ -72,6 +76,7 @@ import org.eclipse.core.commands.IHandler;
 
 import org.eclipse.core.runtime.Assert;
 import org.eclipse.core.runtime.CoreException;
+import org.eclipse.core.runtime.ILog;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.Platform;
@@ -95,7 +100,6 @@ import org.eclipse.jface.dialogs.IDialogSettings;
 import org.eclipse.jface.dialogs.IInputValidator;
 import org.eclipse.jface.dialogs.InputDialog;
 import org.eclipse.jface.dialogs.MessageDialog;
-import org.eclipse.jface.operation.IRunnableWithProgress;
 import org.eclipse.jface.resource.ImageDescriptor;
 
 import org.eclipse.ui.IActionBars;
@@ -141,6 +145,7 @@ import org.eclipse.jdt.internal.junit.JUnitPreferencesConstants;
 import org.eclipse.jdt.internal.junit.Messages;
 import org.eclipse.jdt.internal.junit.launcher.ITestKind;
 import org.eclipse.jdt.internal.junit.launcher.JUnitLaunchConfigurationConstants;
+import org.eclipse.jdt.internal.junit.launcher.TestKindRegistry;
 import org.eclipse.jdt.internal.junit.model.ITestRunSessionListener;
 import org.eclipse.jdt.internal.junit.model.ITestSessionListener;
 import org.eclipse.jdt.internal.junit.model.JUnitModel;
@@ -164,8 +169,8 @@ public class TestRunnerViewPart extends ViewPart {
 
 	static final int REFRESH_INTERVAL= 200;
 
-	static final int LAYOUT_FLAT= 0;
-	static final int LAYOUT_HIERARCHICAL= 1;
+	public static final int LAYOUT_FLAT= 0;
+	public static final int LAYOUT_HIERARCHICAL= 1;
 
 	/**
 	 * Whether the output scrolls and reveals tests as they are executed.
@@ -204,6 +209,14 @@ public class TestRunnerViewPart extends ViewPart {
 	 */
 	private boolean fIsDisposed= false;
 
+	public enum SortingCriterion {
+		SORT_BY_NAME, SORT_BY_EXECUTION_ORDER, SORT_BY_EXECUTION_TIME
+	}
+	/**
+	 * The current sorting criterion.
+	 */
+	private SortingCriterion fSortingCriterion= SortingCriterion.SORT_BY_EXECUTION_ORDER;
+
 	/**
 	 * Actions
 	 */
@@ -228,6 +241,9 @@ public class TestRunnerViewPart extends ViewPart {
 	private ActivateOnErrorAction fActivateOnErrorAction;
 	private IMenuListener fViewMenuListener;
 
+	private MenuManager fSortByMenu;
+	private ToggleSortingAction[] fToggleSortingActions;
+
 	private TestRunSession fTestRunSession;
 	private TestSessionListener fTestSessionListener;
 
@@ -248,11 +264,11 @@ public class TestRunnerViewPart extends ViewPart {
 	final Image fTestRunningIcon;
 	final Image fTestIgnoredIcon;
 
-	final ImageDescriptor fSuiteIconDescriptor= JUnitPlugin.getImageDescriptor("obj16/tsuite.gif"); //$NON-NLS-1$
-	final ImageDescriptor fSuiteOkIconDescriptor= JUnitPlugin.getImageDescriptor("obj16/tsuiteok.gif"); //$NON-NLS-1$
-	final ImageDescriptor fSuiteErrorIconDescriptor= JUnitPlugin.getImageDescriptor("obj16/tsuiteerror.gif"); //$NON-NLS-1$
-	final ImageDescriptor fSuiteFailIconDescriptor= JUnitPlugin.getImageDescriptor("obj16/tsuitefail.gif"); //$NON-NLS-1$
-	final ImageDescriptor fSuiteRunningIconDescriptor= JUnitPlugin.getImageDescriptor("obj16/tsuiterun.gif"); //$NON-NLS-1$
+	final ImageDescriptor fSuiteIconDescriptor= JUnitPlugin.getImageDescriptor("obj16/tsuite.svg"); //$NON-NLS-1$
+	final ImageDescriptor fSuiteOkIconDescriptor= JUnitPlugin.getImageDescriptor("obj16/tsuiteok.svg"); //$NON-NLS-1$
+	final ImageDescriptor fSuiteErrorIconDescriptor= JUnitPlugin.getImageDescriptor("obj16/tsuiteerror.svg"); //$NON-NLS-1$
+	final ImageDescriptor fSuiteFailIconDescriptor= JUnitPlugin.getImageDescriptor("obj16/tsuitefail.svg"); //$NON-NLS-1$
+	final ImageDescriptor fSuiteRunningIconDescriptor= JUnitPlugin.getImageDescriptor("obj16/tsuiterun.svg"); //$NON-NLS-1$
 
 	final Image fSuiteIcon;
 	final Image fSuiteOkIcon;
@@ -286,6 +302,8 @@ public class TestRunnerViewPart extends ViewPart {
 	 */
 	static final String TAG_SHOW_TIME= "time"; //$NON-NLS-1$
 
+	static final String TAG_SORTING_CRITERION= "sortingCriterion"; //$NON-NLS-1$
+
 	/**
 	 * @since 3.5
 	 */
@@ -295,7 +313,7 @@ public class TestRunnerViewPart extends ViewPart {
 	 * @since 3.6
 	 */
 	static final String PREF_LAST_URL= "lastImportURL"; //$NON-NLS-1$
-	
+
 	//orientations
 	static final int VIEW_ORIENTATION_VERTICAL= 0;
 	static final int VIEW_ORIENTATION_HORIZONTAL= 1;
@@ -368,7 +386,7 @@ public class TestRunnerViewPart extends ViewPart {
 		@Override
 		public void configureHistoryDropDownAction(IAction action) {
 			action.setToolTipText(JUnitMessages.TestRunnerViewPart_test_run_history);
-			JUnitPlugin.setLocalImageDescriptors(action, "history_list.gif"); //$NON-NLS-1$
+			JUnitPlugin.setLocalImageDescriptors(action, "history_list.svg"); //$NON-NLS-1$
 		}
 
 		@Override
@@ -417,8 +435,7 @@ public class TestRunnerViewPart extends ViewPart {
 			for (TestRunSession testRunSession : testRunSessions) {
 				JUnitCorePlugin.getModel().removeTestRunSession(testRunSession);
 			}
-			for (Iterator<TestRunSession> iter= remainingEntries.iterator(); iter.hasNext();) {
-				TestRunSession remaining= iter.next();
+			for (TestRunSession remaining : remainingEntries) {
 				remaining.swapOut();
 			}
 		}
@@ -484,12 +501,13 @@ public class TestRunnerViewPart extends ViewPart {
 
 		public ImportTestRunSessionAction(Shell shell) {
 			super(JUnitMessages.TestRunnerViewPart_ImportTestRunSessionAction_name);
+			setImageDescriptor(JUnitPlugin.getImageDescriptor("etool16/import_wiz.svg")); //$NON-NLS-1$
 			fShell= shell;
 		}
 
 		@Override
 		public void run() {
-			FileDialog importDialog= new FileDialog(fShell, SWT.OPEN);
+			FileDialog importDialog= new FileDialog(fShell, SWT.OPEN | SWT.SHEET);
 			importDialog.setText(JUnitMessages.TestRunnerViewPart_ImportTestRunSessionAction_title);
 			IDialogSettings dialogSettings= JUnitPlugin.getDefault().getDialogSettings();
 			String lastPath= dialogSettings.get(PREF_LAST_PATH);
@@ -512,18 +530,18 @@ public class TestRunnerViewPart extends ViewPart {
 			}
 		}
 	}
-	
+
 	private static class JUnitPasteAction extends Action {
 		private final Shell fShell;
 		private Clipboard fClipboard;
-		
+
 		public JUnitPasteAction(Shell shell, Clipboard clipboard) {
 			super(JUnitMessages.TestRunnerViewPart_JUnitPasteAction_label);
 			Assert.isNotNull(clipboard);
 			fShell= shell;
 			fClipboard= clipboard;
 		}
-		
+
 		@Override
 		public void run() {
 			String urlData= (String) fClipboard.getContents(URLTransfer.getInstance());
@@ -552,7 +570,7 @@ public class TestRunnerViewPart extends ViewPart {
 			return true;
 		}
 	}
-	
+
 	private static class ImportTestRunSessionFromURLAction extends Action {
 		private static class URLValidator implements IInputValidator {
 			@Override
@@ -570,24 +588,24 @@ public class TestRunnerViewPart extends ViewPart {
 		}
 
 		private static final String DIALOG_SETTINGS= "ImportTestRunSessionFromURLAction"; //$NON-NLS-1$
-		
+
 		private final Shell fShell;
-		
+
 		public ImportTestRunSessionFromURLAction(Shell shell) {
 			super(JUnitMessages.TestRunnerViewPart_ImportTestRunSessionFromURLAction_import_from_url);
 			fShell= shell;
 		}
-		
+
 		@Override
 		public void run() {
 			String title= JUnitMessages.TestRunnerViewPart_ImportTestRunSessionAction_title;
 			String message= JUnitMessages.TestRunnerViewPart_ImportTestRunSessionFromURLAction_url;
-			
+
 			final IDialogSettings dialogSettings= JUnitPlugin.getDefault().getDialogSettings();
 			String url= dialogSettings.get(PREF_LAST_URL);
-			
+
 			IInputValidator validator= new URLValidator();
-			
+
 			InputDialog inputDialog= new InputDialog(fShell, title, message, url, validator) {
 				@Override
 				protected Control createDialogArea(Composite parent) {
@@ -613,7 +631,7 @@ public class TestRunnerViewPart extends ViewPart {
 					return true;
 				}
 			};
-			
+
 			int res= inputDialog.open();
 			if (res == IDialogConstants.OK_ID) {
 				url= inputDialog.getValue();
@@ -629,13 +647,14 @@ public class TestRunnerViewPart extends ViewPart {
 
 		public ExportTestRunSessionAction(Shell shell, TestRunSession testRunSession) {
 			super(JUnitMessages.TestRunnerViewPart_ExportTestRunSessionAction_name);
+			setImageDescriptor(JUnitPlugin.getImageDescriptor("etool16/export_wiz.svg")); //$NON-NLS-1$
 			fShell= shell;
 			fTestRunSession= testRunSession;
 		}
 
 		@Override
 		public void run() {
-			FileDialog exportDialog= new FileDialog(fShell, SWT.SAVE);
+			FileDialog exportDialog= new FileDialog(fShell, SWT.SAVE | SWT.SHEET);
 			exportDialog.setText(JUnitMessages.TestRunnerViewPart_ExportTestRunSessionAction_title);
 			IDialogSettings dialogSettings= JUnitPlugin.getDefault().getDialogSettings();
 			String lastPath= dialogSettings.get(PREF_LAST_PATH);
@@ -673,45 +692,39 @@ public class TestRunnerViewPart extends ViewPart {
 	private class TestRunSessionListener implements ITestRunSessionListener {
 		@Override
 		public void sessionAdded(final TestRunSession testRunSession) {
-			getDisplay().asyncExec(new Runnable() {
-				@Override
-				public void run() {
-					if (JUnitUIPreferencesConstants.getShowInAllViews() ||
-							getSite().getWorkbenchWindow() == JUnitPlugin.getActiveWorkbenchWindow()) {
-						if (fInfoMessage == null) {
-							String testRunLabel= BasicElementLabels.getJavaElementName(testRunSession.getTestRunName());
-							String msg;
-							if (testRunSession.getLaunch() != null) {
-								msg= Messages.format(JUnitMessages.TestRunnerViewPart_Launching, new Object[]{ testRunLabel });
-							} else {
-								msg= testRunLabel;
-							}
-							registerInfoMessage(msg);
+			getDisplay().asyncExec(() -> {
+				if (JUnitUIPreferencesConstants.getShowInAllViews() ||
+						getSite().getWorkbenchWindow() == JUnitPlugin.getActiveWorkbenchWindow()) {
+					if (fInfoMessage == null) {
+						String testRunLabel= BasicElementLabels.getJavaElementName(testRunSession.getTestRunName());
+						String msg;
+						if (testRunSession.getLaunch() != null) {
+							msg= Messages.format(JUnitMessages.TestRunnerViewPart_Launching, new Object[]{ testRunLabel });
+						} else {
+							msg= testRunLabel;
 						}
-						
-						TestRunSession deactivatedSession= setActiveTestRunSession(testRunSession);
-						if (deactivatedSession != null)
-							deactivatedSession.swapOut();
+						registerInfoMessage(msg);
 					}
+
+					TestRunSession deactivatedSession= setActiveTestRunSession(testRunSession);
+					if (deactivatedSession != null)
+						deactivatedSession.swapOut();
 				}
 			});
 		}
 		@Override
 		public void sessionRemoved(final TestRunSession testRunSession) {
-			getDisplay().asyncExec(new Runnable() {
-				@Override
-				public void run() {
-					if (testRunSession.equals(fTestRunSession)) {
-						List<TestRunSession> testRunSessions= JUnitCorePlugin.getModel().getTestRunSessions();
-						TestRunSession deactivatedSession;
-						if (! testRunSessions.isEmpty()) {
-							deactivatedSession= setActiveTestRunSession(testRunSessions.get(0));
-						} else {
-							deactivatedSession= setActiveTestRunSession(null);
-						}
-						if (deactivatedSession != null)
-							deactivatedSession.swapOut();
+			getDisplay().asyncExec(() -> {
+				if (testRunSession.equals(fTestRunSession)) {
+					List<TestRunSession> testRunSessions= JUnitCorePlugin.getModel().getTestRunSessions();
+					TestRunSession deactivatedSession;
+					if (! testRunSessions.isEmpty()) {
+						deactivatedSession= setActiveTestRunSession(testRunSessions.get(0));
+					} else {
+						deactivatedSession= setActiveTestRunSession(null);
 					}
+					if (deactivatedSession != null)
+						deactivatedSession.swapOut();
 				}
 			});
 		}
@@ -727,43 +740,57 @@ public class TestRunnerViewPart extends ViewPart {
 
 			fStopAction.setEnabled(true);
 			fRerunLastTestAction.setEnabled(true);
+
+			// While tests are running, always use the execution order
+			getDisplay().asyncExec(new Runnable() {
+				@Override
+				public void run() {
+					fTestViewer.setSortingCriterion(SortingCriterion.SORT_BY_EXECUTION_ORDER);
+				}
+			});
 		}
 
 		@Override
 		public void sessionEnded(long elapsedTime){
 			deregisterTestSessionListener(false);
-			
+
 			fTestViewer.registerAutoScrollTarget(null);
 
 			String[] keys= {elapsedTimeAsString(elapsedTime)};
 			String msg= Messages.format(JUnitMessages.TestRunnerViewPart_message_finish, keys);
 			registerInfoMessage(msg);
 
-			postSyncRunnable(new Runnable() {
-				@Override
-				public void run() {
-					if (isDisposed())
-						return;
-					fStopAction.setEnabled(lastLaunchIsKeptAlive());
-					updateRerunFailedFirstAction();
-					processChangesInUI();
-					if (hasErrorsOrFailures()) {
-						selectFirstFailure();
-					}
-					if (fDirtyListener == null) {
-						fDirtyListener= new DirtyListener();
-						JavaCore.addElementChangedListener(fDirtyListener);
-					}
-					warnOfContentChange();
+			postSyncRunnable(() -> {
+				if (isDisposed())
+					return;
+				fStopAction.setEnabled(lastLaunchIsKeptAlive());
+				updateRerunFailedFirstAction();
+				processChangesInUI();
+				if (hasErrorsOrFailures()) {
+					selectFirstFailure();
 				}
+				if (fDirtyListener == null) {
+					fDirtyListener= new DirtyListener();
+					JavaCore.addElementChangedListener(fDirtyListener);
+				}
+				warnOfContentChange();
 			});
 			stopUpdateJobs();
+			logMessageIfNoTests();
+
+			// When test session ended, apply user sorting criterion
+			getDisplay().asyncExec(new Runnable() {
+				@Override
+				public void run() {
+					setSortingCriterion(fSortingCriterion);
+				}
+			});
 		}
 
 		@Override
 		public void sessionStopped(final long elapsedTime) {
 			deregisterTestSessionListener(false);
-			
+
 			fTestViewer.registerAutoScrollTarget(null);
 
 			registerInfoMessage(JUnitMessages.TestRunnerViewPart_message_stopped);
@@ -773,7 +800,7 @@ public class TestRunnerViewPart extends ViewPart {
 		@Override
 		public void sessionTerminated() {
 			deregisterTestSessionListener(true);
-			
+
 			fTestViewer.registerAutoScrollTarget(null);
 
 			registerInfoMessage(JUnitMessages.TestRunnerViewPart_message_terminated);
@@ -886,6 +913,7 @@ public class TestRunnerViewPart extends ViewPart {
 	private class ClearAction extends Action {
 		public ClearAction() {
 			setText(JUnitMessages.TestRunnerViewPart_clear_history_label);
+			setImageDescriptor(JUnitPlugin.getImageDescriptor("elcl16/rem_all_co.svg")); //$NON-NLS-1$
 
 			boolean enabled= false;
 			List<TestRunSession> testRunSessions= JUnitCorePlugin.getModel().getTestRunSessions();
@@ -921,7 +949,7 @@ public class TestRunnerViewPart extends ViewPart {
 		public StopAction() {
 			setText(JUnitMessages.TestRunnerViewPart_stopaction_text);
 			setToolTipText(JUnitMessages.TestRunnerViewPart_stopaction_tooltip);
-			JUnitPlugin.setLocalImageDescriptors(this, "stop.gif"); //$NON-NLS-1$
+			JUnitPlugin.setLocalImageDescriptors(this, "stop.svg"); //$NON-NLS-1$
 		}
 
 		@Override
@@ -935,7 +963,7 @@ public class TestRunnerViewPart extends ViewPart {
 		public RerunLastAction() {
 			setText(JUnitMessages.TestRunnerViewPart_rerunaction_label);
 			setToolTipText(JUnitMessages.TestRunnerViewPart_rerunaction_tooltip);
-			JUnitPlugin.setLocalImageDescriptors(this, "relaunch.gif"); //$NON-NLS-1$
+			JUnitPlugin.setLocalImageDescriptors(this, "relaunch.svg"); //$NON-NLS-1$
 			setEnabled(false);
 			setActionDefinitionId(RERUN_LAST_COMMAND);
 		}
@@ -950,7 +978,7 @@ public class TestRunnerViewPart extends ViewPart {
 		public RerunLastFailedFirstAction() {
 			setText(JUnitMessages.TestRunnerViewPart_rerunfailuresaction_label);
 			setToolTipText(JUnitMessages.TestRunnerViewPart_rerunfailuresaction_tooltip);
-			JUnitPlugin.setLocalImageDescriptors(this, "relaunchf.gif"); //$NON-NLS-1$
+			JUnitPlugin.setLocalImageDescriptors(this, "relaunchf.svg"); //$NON-NLS-1$
 			setEnabled(false);
 			setActionDefinitionId(RERUN_FAILED_FIRST_COMMAND);
 		}
@@ -966,15 +994,21 @@ public class TestRunnerViewPart extends ViewPart {
 
 		public ToggleOrientationAction(int orientation) {
 			super("", AS_RADIO_BUTTON); //$NON-NLS-1$
-			if (orientation == TestRunnerViewPart.VIEW_ORIENTATION_HORIZONTAL) {
+			switch (orientation) {
+			case TestRunnerViewPart.VIEW_ORIENTATION_HORIZONTAL:
 				setText(JUnitMessages.TestRunnerViewPart_toggle_horizontal_label);
-				setImageDescriptor(JUnitPlugin.getImageDescriptor("elcl16/th_horizontal.gif")); //$NON-NLS-1$
-			} else if (orientation == TestRunnerViewPart.VIEW_ORIENTATION_VERTICAL) {
+				setImageDescriptor(JUnitPlugin.getImageDescriptor("elcl16/th_horizontal.svg")); //$NON-NLS-1$
+				break;
+			case TestRunnerViewPart.VIEW_ORIENTATION_VERTICAL:
 				setText(JUnitMessages.TestRunnerViewPart_toggle_vertical_label);
-				setImageDescriptor(JUnitPlugin.getImageDescriptor("elcl16/th_vertical.gif")); //$NON-NLS-1$
-			} else if (orientation == TestRunnerViewPart.VIEW_ORIENTATION_AUTOMATIC) {
+				setImageDescriptor(JUnitPlugin.getImageDescriptor("elcl16/th_vertical.svg")); //$NON-NLS-1$
+				break;
+			case TestRunnerViewPart.VIEW_ORIENTATION_AUTOMATIC:
 				setText(JUnitMessages.TestRunnerViewPart_toggle_automatic_label);
-				setImageDescriptor(JUnitPlugin.getImageDescriptor("elcl16/th_automatic.gif")); //$NON-NLS-1$
+				setImageDescriptor(JUnitPlugin.getImageDescriptor("elcl16/th_automatic.svg")); //$NON-NLS-1$
+				break;
+			default:
+				break;
 			}
 			fActionOrientation= orientation;
 			PlatformUI.getWorkbench().getHelpSystem().setHelp(this, IJUnitHelpContextIds.RESULTS_VIEW_TOGGLE_ORIENTATION_ACTION);
@@ -990,6 +1024,53 @@ public class TestRunnerViewPart extends ViewPart {
 				fOrientation= fActionOrientation;
 				computeOrientation();
 			}
+		}
+	}
+
+	private class ToggleSortingAction extends Action {
+		private final SortingCriterion fActionSortingCriterion;
+
+		public ToggleSortingAction(SortingCriterion sortingCriterion) {
+			super("", AS_RADIO_BUTTON); //$NON-NLS-1$
+			switch (sortingCriterion) {
+				case SORT_BY_NAME:
+					setText(JUnitMessages.TestRunnerViewPart_toggle_name_label);
+					setImageDescriptor(JUnitPlugin.getImageDescriptor("elcl16/alphab_sort_co.svg")); //$NON-NLS-1$
+					break;
+				case SORT_BY_EXECUTION_ORDER:
+					setText(JUnitMessages.TestRunnerViewPart_toggle_execution_order_label);
+					setImageDescriptor(JUnitPlugin.getImageDescriptor("obj16/stckframe_running_obj.svg")); //$NON-NLS-1$
+					break;
+				case SORT_BY_EXECUTION_TIME:
+					setText(JUnitMessages.TestRunnerViewPart_toggle_execution_time_label);
+					setImageDescriptor(JUnitPlugin.getImageDescriptor("obj16/time_obj.svg")); //$NON-NLS-1$
+					break;
+				default:
+					break;
+			}
+			fActionSortingCriterion= sortingCriterion;
+		}
+
+		@Override
+		public void run() {
+			if (isChecked()) {
+				setSortingCriterion(fActionSortingCriterion);
+			}
+		}
+
+		public SortingCriterion getActionSortingCriterion() {
+			return fActionSortingCriterion;
+		}
+	}
+
+	public SortingCriterion getSortingCriterion() {
+		return fSortingCriterion;
+	}
+
+	public void setSortingCriterion(SortingCriterion sortingCriterion) {
+		fSortingCriterion= sortingCriterion;
+		if (fTestRunSession != null && !fTestRunSession.isStarting() && !fTestRunSession.isRunning()) {
+			fTestViewer.setSortingCriterion(sortingCriterion);
 		}
 	}
 
@@ -1039,9 +1120,10 @@ public class TestRunnerViewPart extends ViewPart {
 			if (affectedChildren == null)
 				return true;
 
-			for (int i= 0; i < affectedChildren.length; i++) {
-				if (!processDelta(affectedChildren[i]))
+			for (IJavaElementDelta affectedChild : affectedChildren) {
+				if (!processDelta(affectedChild)) {
 					return false;
+				}
 			}
 			return true;
 		}
@@ -1051,7 +1133,7 @@ public class TestRunnerViewPart extends ViewPart {
 		public FailuresOnlyFilterAction() {
 			super(JUnitMessages.TestRunnerViewPart_show_failures_only, AS_CHECK_BOX);
 			setToolTipText(JUnitMessages.TestRunnerViewPart_show_failures_only);
-			setImageDescriptor(JUnitPlugin.getImageDescriptor("obj16/failures.gif")); //$NON-NLS-1$
+			setImageDescriptor(JUnitPlugin.getImageDescriptor("obj16/failures.svg")); //$NON-NLS-1$
 		}
 
 		@Override
@@ -1059,14 +1141,14 @@ public class TestRunnerViewPart extends ViewPart {
 			setShowFailuresOnly(isChecked());
 		}
 	}
-	
+
 	private class IgnoredOnlyFilterAction extends Action {
 		public IgnoredOnlyFilterAction() {
 			super(JUnitMessages.TestRunnerViewPart_show_ignored_only, AS_CHECK_BOX);
 			setToolTipText(JUnitMessages.TestRunnerViewPart_show_ignored_only);
-			setImageDescriptor(JUnitPlugin.getImageDescriptor("obj16/testignored.gif")); //$NON-NLS-1$
+			setImageDescriptor(JUnitPlugin.getImageDescriptor("obj16/testignored.svg")); //$NON-NLS-1$
 		}
-		
+
 		@Override
 		public void run() {
 			setShowIgnoredOnly(isChecked());
@@ -1089,7 +1171,7 @@ public class TestRunnerViewPart extends ViewPart {
 
 		public ShowTestHierarchyAction() {
 			super(JUnitMessages.TestRunnerViewPart_hierarchical_layout, IAction.AS_CHECK_BOX);
-			setImageDescriptor(JUnitPlugin.getImageDescriptor("elcl16/hierarchicalLayout.gif")); //$NON-NLS-1$
+			setImageDescriptor(JUnitPlugin.getImageDescriptor("elcl16/hierarchicalLayout.svg")); //$NON-NLS-1$
 		}
 
 		@Override
@@ -1102,7 +1184,7 @@ public class TestRunnerViewPart extends ViewPart {
 	private class ActivateOnErrorAction extends Action {
 		public ActivateOnErrorAction() {
 			super(JUnitMessages.TestRunnerViewPart_activate_on_failure_only, IAction.AS_CHECK_BOX);
-			//setImageDescriptor(JUnitPlugin.getImageDescriptor("obj16/failures.gif")); //$NON-NLS-1$
+			//setImageDescriptor(JUnitPlugin.getImageDescriptor("obj16/failures.svg")); //$NON-NLS-1$
 			update();
 		}
 		public void update() {
@@ -1119,19 +1201,19 @@ public class TestRunnerViewPart extends ViewPart {
 	public TestRunnerViewPart() {
 		fImagesToDispose= new ArrayList<>();
 
-		fStackViewIcon= createManagedImage("eview16/stackframe.gif");//$NON-NLS-1$
-		fTestRunOKIcon= createManagedImage("eview16/junitsucc.gif"); //$NON-NLS-1$
-		fTestRunFailIcon= createManagedImage("eview16/juniterr.gif"); //$NON-NLS-1$
-		fTestRunOKDirtyIcon= createManagedImage("eview16/junitsuccq.gif"); //$NON-NLS-1$
-		fTestRunFailDirtyIcon= createManagedImage("eview16/juniterrq.gif"); //$NON-NLS-1$
+		fStackViewIcon= createManagedImage("eview16/stackframe.svg");//$NON-NLS-1$
+		fTestRunOKIcon= createManagedImage("eview16/junitsucc.svg"); //$NON-NLS-1$
+		fTestRunFailIcon= createManagedImage("eview16/juniterr.svg"); //$NON-NLS-1$
+		fTestRunOKDirtyIcon= createManagedImage("eview16/junitsuccq.svg"); //$NON-NLS-1$
+		fTestRunFailDirtyIcon= createManagedImage("eview16/juniterrq.svg"); //$NON-NLS-1$
 
-		fTestIcon= createManagedImage("obj16/test.gif"); //$NON-NLS-1$
-		fTestOkIcon= createManagedImage("obj16/testok.gif"); //$NON-NLS-1$
-		fTestErrorIcon= createManagedImage("obj16/testerr.gif"); //$NON-NLS-1$
-		fTestFailIcon= createManagedImage("obj16/testfail.gif"); //$NON-NLS-1$
-		fTestRunningIcon= createManagedImage("obj16/testrun.gif"); //$NON-NLS-1$
-		fTestIgnoredIcon= createManagedImage("obj16/testignored.gif"); //$NON-NLS-1$
-		fTestAssumptionFailureIcon = createManagedImage("obj16/testassumptionfailed.gif"); //$NON-NLS-1$
+		fTestIcon= createManagedImage("obj16/test.svg"); //$NON-NLS-1$
+		fTestOkIcon= createManagedImage("obj16/testok.svg"); //$NON-NLS-1$
+		fTestErrorIcon= createManagedImage("obj16/testerr.svg"); //$NON-NLS-1$
+		fTestFailIcon= createManagedImage("obj16/testfail.svg"); //$NON-NLS-1$
+		fTestRunningIcon= createManagedImage("obj16/testrun.svg"); //$NON-NLS-1$
+		fTestIgnoredIcon= createManagedImage("obj16/testignored.svg"); //$NON-NLS-1$
+		fTestAssumptionFailureIcon = createManagedImage("obj16/testassumptionfailed.svg"); //$NON-NLS-1$
 
 		fSuiteIcon= createManagedImage(fSuiteIconDescriptor);
 		fSuiteOkIcon= createManagedImage(fSuiteOkIconDescriptor);
@@ -1192,6 +1274,7 @@ public class TestRunnerViewPart extends ViewPart {
 		memento.putString(TAG_IGNORED_ONLY, fIgnoredOnlyFilterAction.isChecked() ? "true" : "false"); //$NON-NLS-1$ //$NON-NLS-2$
 		memento.putInteger(TAG_LAYOUT, fLayout);
 		memento.putString(TAG_SHOW_TIME, fShowTimeAction.isChecked() ? "true" : "false"); //$NON-NLS-1$ //$NON-NLS-2$
+		memento.putInteger(TAG_SORTING_CRITERION, fSortingCriterion.ordinal());
 	}
 
 	private void restoreLayoutState(IMemento memento) {
@@ -1205,36 +1288,46 @@ public class TestRunnerViewPart extends ViewPart {
 //		}
 		Integer ratio= memento.getInteger(TAG_RATIO);
 		if (ratio != null)
-			fSashForm.setWeights(new int[] { ratio.intValue(), 1000 - ratio.intValue()} );
+			fSashForm.setWeights(new int[] { ratio, 1000 - ratio} );
 		Integer orientation= memento.getInteger(TAG_ORIENTATION);
 		if (orientation != null)
-			fOrientation= orientation.intValue();
+			fOrientation= orientation;
 		computeOrientation();
 		String scrollLock= memento.getString(TAG_SCROLL);
 		if (scrollLock != null) {
-			fScrollLockAction.setChecked(scrollLock.equals("true")); //$NON-NLS-1$
+			fScrollLockAction.setChecked("true".equals(scrollLock)); //$NON-NLS-1$
 			setAutoScroll(!fScrollLockAction.isChecked());
 		}
 
 		Integer layout= memento.getInteger(TAG_LAYOUT);
 		int layoutValue= LAYOUT_HIERARCHICAL;
 		if (layout != null)
-			layoutValue= layout.intValue();
+			layoutValue= layout;
 
 		String failuresOnly= memento.getString(TAG_FAILURES_ONLY);
 		boolean showFailuresOnly= false;
 		if (failuresOnly != null)
-			showFailuresOnly= failuresOnly.equals("true"); //$NON-NLS-1$
+			showFailuresOnly= "true".equals(failuresOnly); //$NON-NLS-1$
 
 		String ignoredOnly= memento.getString(TAG_IGNORED_ONLY);
 		boolean showIgnoredOnly= false;
 		if (ignoredOnly != null)
-			showIgnoredOnly= ignoredOnly.equals("true"); //$NON-NLS-1$
+			showIgnoredOnly= "true".equals(ignoredOnly); //$NON-NLS-1$
 
 		String time= memento.getString(TAG_SHOW_TIME);
 		boolean showTime= true;
 		if (time != null)
-			showTime= time.equals("true"); //$NON-NLS-1$
+			showTime= "true".equals(time); //$NON-NLS-1$
+
+		SortingCriterion sortingCriterion= SortingCriterion.SORT_BY_EXECUTION_ORDER;
+		Integer tagSortingCriterion= memento.getInteger(TAG_SORTING_CRITERION);
+		if (tagSortingCriterion != null) {
+			sortingCriterion= SortingCriterion.values() [tagSortingCriterion];
+		}
+		setSortingCriterion(sortingCriterion);
+		for (ToggleSortingAction fToggleSortingAction : fToggleSortingActions) {
+			fToggleSortingAction.setChecked(sortingCriterion == fToggleSortingAction.getActionSortingCriterion());
+		}
 
 		setFilterAndLayout(showFailuresOnly, showIgnoredOnly, layoutValue);
 		setShowExecutionTime(showTime);
@@ -1333,9 +1426,12 @@ public class TestRunnerViewPart extends ViewPart {
 		try {
 			String attribute= configuration.getAttribute(JUnitLaunchConfigurationConstants.ATTR_FAILURES_NAMES, ""); //$NON-NLS-1$
 			if (attribute.length() != 0) {
-				String configName= Messages.format(JUnitMessages.TestRunnerViewPart_configName, configuration.getName());
+				String configName= configuration.getName();
+				if (configName.endsWith(JUnitMessages.TestRunnerViewPart_failures_first_suffix)) {
+					configName= configName.substring(0, configName.length() - JUnitMessages.TestRunnerViewPart_failures_first_suffix.length());
+				}
 				ILaunchConfigurationWorkingCopy tmp= configuration.copy(configName);
-				tmp.setAttribute(JUnitLaunchConfigurationConstants.ATTR_FAILURES_NAMES, ""); //$NON-NLS-1$
+				tmp.setAttribute(JUnitLaunchConfigurationConstants.ATTR_FAILURES_NAMES, (String)null);
 				return tmp;
 			}
 		} catch (CoreException e) {
@@ -1391,16 +1487,10 @@ public class TestRunnerViewPart extends ViewPart {
 			File file= File.createTempFile("testFailures", ".txt"); //$NON-NLS-1$ //$NON-NLS-2$
 			file.deleteOnExit();
 			TestElement[] failures= fTestRunSession.getAllFailedTestElements();
-			BufferedWriter bw= null;
-			try {
-				bw= new BufferedWriter(new OutputStreamWriter(new FileOutputStream(file), "UTF-8")); //$NON-NLS-1$
+			try (BufferedWriter bw= new BufferedWriter(new OutputStreamWriter(new FileOutputStream(file), StandardCharsets.UTF_8))){
 				for (TestElement testElement : failures) {
 					bw.write(testElement.getTestName());
 					bw.newLine();
-				}
-			} finally {
-				if (bw != null) {
-					bw.close();
 				}
 			}
 			return file.getAbsolutePath();
@@ -1445,17 +1535,22 @@ public class TestRunnerViewPart extends ViewPart {
 	}
 
 	private void handleStopped() {
-		postSyncRunnable(new Runnable() {
-			@Override
-			public void run() {
-				if (isDisposed())
-					return;
-				resetViewIcon();
-				fStopAction.setEnabled(false);
-				updateRerunFailedFirstAction();
-			}
+		postSyncRunnable(() -> {
+			if (isDisposed())
+				return;
+			resetViewIcon();
+			fStopAction.setEnabled(false);
+			updateRerunFailedFirstAction();
 		});
 		stopUpdateJobs();
+		logMessageIfNoTests();
+	}
+
+	private void logMessageIfNoTests() {
+		if (fTestRunSession != null && TestKindRegistry.JUNIT5_TEST_KIND_ID.equals(fTestRunSession.getTestRunnerKind().getId()) && fTestRunSession.getTotalCount() == 0) {
+			String msg= Messages.format(JUnitMessages.TestRunnerViewPart_error_notests_kind, fTestRunSession.getTestRunnerKind().getDisplayName());
+			ILog.of(getClass()).error(msg);
+		}
 	}
 
 	private void resetViewIcon() {
@@ -1550,7 +1645,7 @@ action enablement
 			}
 			if (!fTestRunSession.isStarting() && !fShowOnErrorOnly)
 				showTestResultsView();
-			
+
 			setTitleToolTip();
 
 			clearStatus();
@@ -1564,12 +1659,14 @@ action enablement
 				startUpdateJobs();
 
 				fStopAction.setEnabled(true);
+				fTestViewer.setSortingCriterion(SortingCriterion.SORT_BY_EXECUTION_ORDER);
 
 			} else /* old or fresh session: don't want jobs at this stage */ {
 				stopUpdateJobs();
 
 				fStopAction.setEnabled(fTestRunSession.isKeptAlive());
 				fTestViewer.expandFirstLevel();
+				setSortingCriterion(fSortingCriterion);
 			}
 		}
 		return deactivatedSession;
@@ -1584,10 +1681,10 @@ action enablement
 
 	private void updateRerunFailedFirstAction() {
 		boolean state= hasErrorsOrFailures() && fTestRunSession.getLaunch() != null;
-	    fRerunFailedFirstAction.setEnabled(state);
-    }
+		fRerunFailedFirstAction.setEnabled(state);
+	}
 
-    /**
+	/**
      * @return the display name of the current test run sessions kind, or <code>null</code>
      */
     public String getTestKindDisplayName() {
@@ -1603,7 +1700,7 @@ action enablement
 
 		String testRunLabel= BasicElementLabels.getJavaElementName(fTestRunSession.getTestRunName());
 		if (testKindDisplayStr != null)
-			setTitleToolTip(MessageFormat.format(JUnitMessages.TestRunnerViewPart_titleToolTip, new Object[] {testRunLabel, testKindDisplayStr}));
+			setTitleToolTip(MessageFormat.format(JUnitMessages.TestRunnerViewPart_titleToolTip, testRunLabel, testKindDisplayStr));
 		else
 			setTitleToolTip(testRunLabel);
 	}
@@ -1639,8 +1736,8 @@ action enablement
 	}
 
 	private void disposeImages() {
-		for (int i= 0; i < fImagesToDispose.size(); i++) {
-			fImagesToDispose.get(i).dispose();
+		for (Image imageToDispose : fImagesToDispose) {
+			imageToDispose.dispose();
 		}
 	}
 
@@ -1700,13 +1797,10 @@ action enablement
 	}
 
 	protected void postShowTestResultsView() {
-		postSyncRunnable(new Runnable() {
-			@Override
-			public void run() {
-				if (isDisposed())
-					return;
-				showTestResultsView();
-			}
+		postSyncRunnable(() -> {
+			if (isDisposed())
+				return;
+			showTestResultsView();
 		});
 	}
 
@@ -1808,15 +1902,15 @@ action enablement
 		sashForm.setLayoutData(new GridData(GridData.FILL_BOTH));
 
 		IActionBars actionBars= getViewSite().getActionBars();
-		
+
 		fCopyAction = new JUnitCopyAction(fFailureTrace, fClipboard);
 		fCopyAction.setActionDefinitionId(ActionFactory.COPY.getCommandId());
 		actionBars.setGlobalActionHandler(ActionFactory.COPY.getId(), fCopyAction);
-		
+
 		fPasteAction= new JUnitPasteAction(parent.getShell(), fClipboard);
 		fPasteAction.setActionDefinitionId(ActionFactory.PASTE.getCommandId());
 		actionBars.setGlobalActionHandler(ActionFactory.PASTE.getId(), fPasteAction);
-		
+
 		initPageSwitcher();
 		addDropAdapter(parent);
 
@@ -1835,7 +1929,7 @@ action enablement
 
 		fTestRunSessionListener= new TestRunSessionListener();
 		JUnitCorePlugin.getModel().addTestRunSessionListener(fTestRunSessionListener);
-		
+
 		// always show youngest test run in view. simulate "sessionAdded" event to do that
 		List<TestRunSession> testRunSessions= JUnitCorePlugin.getModel().getTestRunSessions();
 		if (!testRunSessions.isEmpty()) {
@@ -1845,7 +1939,7 @@ action enablement
 
 	private void addDropAdapter(Composite parent) {
 		DropTarget dropTarget = new DropTarget(parent, DND.DROP_MOVE | DND.DROP_COPY | DND.DROP_LINK | DND.DROP_DEFAULT);
-		dropTarget.setTransfer(new Transfer[] { TextTransfer.getInstance() });
+		dropTarget.setTransfer(TextTransfer.getInstance());
 		class DropAdapter extends DropTargetAdapter {
 		    @Override
 			public void dragEnter(DropTargetEvent event) {
@@ -2007,9 +2101,21 @@ action enablement
 		viewMenu.add(fShowTimeAction);
 		viewMenu.add(new Separator());
 
+		fToggleSortingActions=
+				new ToggleSortingAction[] {
+						new ToggleSortingAction(SortingCriterion.SORT_BY_EXECUTION_ORDER),
+						new ToggleSortingAction(SortingCriterion.SORT_BY_EXECUTION_TIME),
+						new ToggleSortingAction(SortingCriterion.SORT_BY_NAME)};
+		fSortByMenu= new MenuManager(JUnitMessages.TestRunnerViewPart_sort_by_menu);
+		for (ToggleSortingAction fToggleSortingAction : fToggleSortingActions) {
+			fSortByMenu.add(fToggleSortingAction);
+		}
+		viewMenu.add(fSortByMenu);
+		viewMenu.add(new Separator());
+
 		MenuManager layoutSubMenu= new MenuManager(JUnitMessages.TestRunnerViewPart_layout_menu);
-		for (int i = 0; i < fToggleOrientationActions.length; ++i) {
-			layoutSubMenu.add(fToggleOrientationActions[i]);
+		for (ToggleOrientationAction toggleOrientationAction : fToggleOrientationActions) {
+			layoutSubMenu.add(toggleOrientationAction);
 		}
 		viewMenu.add(layoutSubMenu);
 		viewMenu.add(new Separator());
@@ -2020,12 +2126,7 @@ action enablement
 
 		fActivateOnErrorAction= new ActivateOnErrorAction();
 		viewMenu.add(fActivateOnErrorAction);
-		fViewMenuListener= new IMenuListener() {
-			@Override
-			public void menuAboutToShow(IMenuManager manager) {
-				fActivateOnErrorAction.update();
-			}
-		};
+		fViewMenuListener= manager -> fActivateOnErrorAction.update();
 
 		viewMenu.addMenuListener(fViewMenuListener);
 
@@ -2076,12 +2177,9 @@ action enablement
 	}
 
 	private void showFailure(final TestElement test) {
-		postSyncRunnable(new Runnable() {
-			@Override
-			public void run() {
-				if (!isDisposed())
-					fFailureTrace.showFailure(test);
-			}
+		postSyncRunnable(() -> {
+			if (!isDisposed())
+				fFailureTrace.showFailure(test);
 		});
 	}
 
@@ -2123,19 +2221,16 @@ action enablement
 		else if (fViewImage == fTestRunFailIcon)
 			fViewImage= fTestRunFailDirtyIcon;
 
-		Runnable r= new Runnable() {
-			@Override
-			public void run() {
-				if (isDisposed())
-					return;
-				firePropertyChange(IWorkbenchPart.PROP_TITLE);
-			}
+		Runnable r= () -> {
+			if (isDisposed())
+				return;
+			firePropertyChange(IWorkbenchPart.PROP_TITLE);
 		};
 		if (!isDisposed())
 			getDisplay().asyncExec(r);
 	}
 
-	public void rerunTest(String testId, String className, String testName, String launchMode) {
+	public void rerunTest(String testId, String className, String testName, String testDisplayName, String uniqueId, String launchMode) {
 		if (lastLaunchIsKeptAlive()) {
 			fTestRunSession.rerunTest(testId, className, testName);
 			TestCaseElement testCaseElement= (TestCaseElement) fTestRunSession.getTestElement(testId);
@@ -2152,18 +2247,22 @@ action enablement
 				ILaunchConfiguration launchConfiguration= launch.getLaunchConfiguration();
 				if (launchConfiguration != null) {
 					try {
-						String name= className;
-						if (testName != null)
-							name+= "."+testName; //$NON-NLS-1$
+						String name;
+						if (testDisplayName != null) {
+							name= testDisplayName;
+						} else {
+							name= className;
+							if (testName != null)
+								name+= "."+testName; //$NON-NLS-1$
+						}
 						String configName= Messages.format(JUnitMessages.TestRunnerViewPart_configName, name);
 						ILaunchConfigurationWorkingCopy tmp = launchConfiguration.copy(configName);
 						// fix for bug: 64838  junit view run single test does not use correct class [JUnit]
 						tmp.setAttribute(IJavaLaunchConfigurationConstants.ATTR_MAIN_TYPE_NAME, className);
 						// reset the container
 						tmp.setAttribute(JUnitLaunchConfigurationConstants.ATTR_TEST_CONTAINER, ""); //$NON-NLS-1$
-						if (testName != null) {
-							tmp.setAttribute(JUnitLaunchConfigurationConstants.ATTR_TEST_NAME, testName);
-						}
+						tmp.setAttribute(JUnitLaunchConfigurationConstants.ATTR_TEST_NAME, testName);
+						tmp.setAttribute(JUnitLaunchConfigurationConstants.ATTR_TEST_UNIQUE_ID, uniqueId);
 						relaunch(tmp, launchMode);
 						return;
 						} catch (CoreException e) {
@@ -2182,12 +2281,7 @@ action enablement
 	}
 
 	private void postSyncProcessChanges() {
-		postSyncRunnable(new Runnable() {
-			@Override
-			public void run() {
-				processChangesInUI();
-			}
-		});
+		postSyncRunnable(this::processChangesInUI);
 	}
 
 	public void warnOfContentChange() {
@@ -2205,8 +2299,8 @@ action enablement
 			return;
 		boolean horizontal = orientation == VIEW_ORIENTATION_HORIZONTAL;
 		fSashForm.setOrientation(horizontal ? SWT.HORIZONTAL : SWT.VERTICAL);
-		for (int i = 0; i < fToggleOrientationActions.length; ++i)
-			fToggleOrientationActions[i].setChecked(fOrientation == fToggleOrientationActions[i].getOrientation());
+		for (ToggleOrientationAction toggleOrientationAction : fToggleOrientationActions)
+			toggleOrientationAction.setChecked(fOrientation == toggleOrientationAction.getOrientation());
 		fCurrentOrientation = orientation;
 		GridLayout layout= (GridLayout) fCounterComposite.getLayout();
 		setCounterColumns(layout);
@@ -2226,12 +2320,7 @@ action enablement
 
 	static void importTestRunSession(final String url) {
 		try {
-			PlatformUI.getWorkbench().getProgressService().busyCursorWhile(new IRunnableWithProgress() {
-				@Override
-				public void run(IProgressMonitor monitor) throws InvocationTargetException, InterruptedException {
-					JUnitModel.importTestRunSession(url, monitor);
-				}
-			});
+			PlatformUI.getWorkbench().getProgressService().busyCursorWhile(monitor -> JUnitModel.importTestRunSession(url, monitor));
 		} catch (InterruptedException e) {
 			// cancelled
 		} catch (InvocationTargetException e) {
@@ -2244,16 +2333,23 @@ action enablement
 		return fFailureTrace;
 	}
 
+	public TestViewer getTestViewer() {
+		return fTestViewer;
+	}
+
+	public TestRunSession getTestRunSession() {
+		return fTestRunSession;
+	}
 
 	void setShowFailuresOnly(boolean failuresOnly) {
 		setFilterAndLayout(failuresOnly, false /*ignoredOnly must be off*/, fLayout);
 	}
-	
+
 	void setShowIgnoredOnly(boolean ignoredOnly) {
 		setFilterAndLayout( false /*failuresOnly must be off*/, ignoredOnly, fLayout);
 	}
 
-	private void setLayoutMode(int mode) {
+	public void setLayoutMode(int mode) {
 		setFilterAndLayout(fFailuresOnlyFilterAction.isChecked(), fIgnoredOnlyFilterAction.isChecked(), mode);
 	}
 

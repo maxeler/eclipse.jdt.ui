@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -14,7 +17,6 @@ package org.eclipse.jdt.internal.ui.refactoring.nls.search;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 
@@ -93,8 +95,7 @@ public class NLSSearchResult extends AbstractTextSearchResult implements IEditor
 	@Override
 	public Match[] computeContainedMatches(AbstractTextSearchResult result, IFile file) {
 		Set<Match> matches= new HashSet<>();
-		for (Iterator<FileEntry> iter= fFileEntryGroups.iterator(); iter.hasNext();) {
-			FileEntry element= iter.next();
+		for (FileEntry element : fFileEntryGroups) {
 			if (element.getPropertiesFile().equals(file)) {
 				matches.addAll(Arrays.asList(getMatches(element)));
 			}
@@ -103,8 +104,7 @@ public class NLSSearchResult extends AbstractTextSearchResult implements IEditor
 			return matches.toArray(new Match[matches.size()]);
 
 		try {
-			for (Iterator<CompilationUnitEntry> iter= fCompilationUnitGroups.iterator(); iter.hasNext();) {
-				CompilationUnitEntry element= iter.next();
+			for (CompilationUnitEntry element : fCompilationUnitGroups) {
 				ICompilationUnit cu= element.getCompilationUnit();
 				if (cu.exists() && file.equals(cu.getCorrespondingResource())) {
 					matches.addAll(Arrays.asList(getMatches(element)));
@@ -125,16 +125,13 @@ public class NLSSearchResult extends AbstractTextSearchResult implements IEditor
 		//TODO: copied from JavaSearchResult:
 		Match[] m= getMatches(element);
 		if (m.length != 0) {
-			for (int i= 0; i < m.length; i++) {
-				matches.add(m[i]);
-			}
+			matches.addAll(Arrays.asList(m));
 		}
 		if (element instanceof IParent) {
 			IParent parent= (IParent) element;
 			try {
-				IJavaElement[] children= parent.getChildren();
-				for (int i= 0; i < children.length; i++) {
-					collectMatches(matches, children[i]);
+				for (IJavaElement child : parent.getChildren()) {
+					collectMatches(matches, child);
 				}
 			} catch (JavaModelException e) {
 				// we will not be tracking these results

@@ -1,17 +1,19 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2010 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.text.tests.performance;
 
-import junit.framework.Test;
-import junit.framework.TestSuite;
+import java.util.Objects;
 
 import org.eclipse.test.performance.Performance;
 import org.eclipse.test.performance.PerformanceMeter;
@@ -30,7 +32,9 @@ import org.eclipse.jface.preference.PreferenceDialog;
 
 import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.dialogs.PreferencesUtil;
-import org.eclipse.ui.internal.IWorkbenchHelpContextIds;
+
+import junit.framework.Test;
+import junit.framework.TestSuite;
 
 
 /**
@@ -50,7 +54,9 @@ public class OpenPreferencePageTest extends TextPerformanceTestCase {
 		Display display= EditorTestHelper.getActiveDisplay();
 
 		PreferenceDialog d= PreferencesUtil.createPreferenceDialogOn(null, null, null, null);
-		PlatformUI.getWorkbench().getHelpSystem().setHelp(d.getShell(), IWorkbenchHelpContextIds.PREFERENCE_DIALOG);
+		@SuppressWarnings("restriction")
+		String preferenceDialog= org.eclipse.ui.internal.IWorkbenchHelpContextIds.PREFERENCE_DIALOG;
+		PlatformUI.getWorkbench().getHelpSystem().setHelp(d.getShell(), preferenceDialog);
 		// HACK to get control back instantly
 		d.setBlockOnOpen(false);
 		d.open();
@@ -62,7 +68,7 @@ public class OpenPreferencePageTest extends TextPerformanceTestCase {
 		tree.forceFocus();
 
 		TreeItem javaNode= findTreeItem(tree.getItems(), "Java"); //$NON-NLS-1$
-		assertTrue(javaNode != null);
+		assertNotNull(javaNode);
 		tree.setSelection(new TreeItem[] {javaNode});
 		EditorTestHelper.runEventQueue();
 
@@ -76,7 +82,7 @@ public class OpenPreferencePageTest extends TextPerformanceTestCase {
 			EditorTestHelper.runEventQueue();
 			editorNode= findTreeItem(javaNode.getItems(), "Editor");
 		}
-		assertNotNull(editorNode);
+		Objects.requireNonNull(editorNode);
 
 		EditorTestHelper.runEventQueue();
 
@@ -106,12 +112,11 @@ public class OpenPreferencePageTest extends TextPerformanceTestCase {
 	}
 
 	private Tree findTree(Composite composite) {
-		Control[] children= composite.getChildren();
-		for (int i= 0; i < children.length; i++) {
-			if (children[i] instanceof Tree)
-				return (Tree)children[i];
-			else if (children[i] instanceof Composite) {
-				Tree tree= findTree((Composite)children[i]);
+		for (Control child : composite.getChildren()) {
+			if (child instanceof Tree) {
+				return (Tree) child;
+			} else if (child instanceof Composite) {
+				Tree tree= findTree((Composite) child);
 				if (tree != null)
 					return tree;
 			}
@@ -135,9 +140,10 @@ public class OpenPreferencePageTest extends TextPerformanceTestCase {
 
 	private TreeItem findTreeItem(TreeItem[] items, String string) {
 		// depth first
-		for (int i= 0; i < items.length; i++) {
-			if (string.equals(items[i].getText()))
-				return items[i];
+		for (TreeItem item : items) {
+			if (string.equals(item.getText())) {
+				return item;
+			}
 		}
 		return null;
 	}

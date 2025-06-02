@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2022 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -22,6 +25,8 @@ import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.MultiStatus;
 import org.eclipse.core.runtime.Status;
 
+import org.eclipse.core.resources.IProject;
+
 import org.eclipse.jface.dialogs.ErrorDialog;
 import org.eclipse.jface.dialogs.MessageDialog;
 import org.eclipse.jface.viewers.IStructuredSelection;
@@ -36,8 +41,10 @@ import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.jdt.core.IPackageFragmentRoot;
+import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.refactoring.RefactoringExecutionStarter;
 import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 import org.eclipse.jdt.internal.corext.util.Messages;
@@ -50,7 +57,6 @@ import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.browsing.LogicalPackage;
 import org.eclipse.jdt.internal.ui.javaeditor.JavaEditor;
 import org.eclipse.jdt.internal.ui.util.ElementValidator;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 import org.eclipse.jdt.internal.ui.workingsets.IWorkingSetIDs;
 
 public abstract class CleanUpAction extends SelectionDispatchAction {
@@ -102,12 +108,16 @@ public abstract class CleanUpAction extends SelectionDispatchAction {
 	@Override
 	public void run(IStructuredSelection selection) {
 		ICompilationUnit[] cus= getCompilationUnits(selection);
-		if (cus.length == 0) {
+		switch (cus.length) {
+		case 0:
 			MessageDialog.openInformation(getShell(), getActionName(), ActionMessages.CleanUpAction_EmptySelection_description);
-		} else if (cus.length == 1) {
+			break;
+		case 1:
 			run(cus[0]);
-		} else {
+			break;
+		default:
 			runOnMultiple(cus);
+			break;
 		}
 	}
 
@@ -123,34 +133,34 @@ public abstract class CleanUpAction extends SelectionDispatchAction {
 
 	private boolean isEnabled(IStructuredSelection selection) {
 		Object[] selected= selection.toArray();
-		for (int i= 0; i < selected.length; i++) {
+		for (Object s : selected) {
 			try {
-				if (selected[i] instanceof IJavaElement) {
-					IJavaElement elem= (IJavaElement)selected[i];
+				if (s instanceof IProject) {
+				   s= JavaCore.create((IProject)s);
+				}
+				if (s instanceof IJavaElement) {
+					IJavaElement elem= (IJavaElement) s;
 					if (elem.exists()) {
 						switch (elem.getElementType()) {
 							case IJavaElement.TYPE:
 								return elem.getParent().getElementType() == IJavaElement.COMPILATION_UNIT; // for browsing perspective
 							case IJavaElement.COMPILATION_UNIT:
-								return true;
 							case IJavaElement.IMPORT_CONTAINER:
+							case IJavaElement.JAVA_PROJECT: // https://bugs.eclipse.org/bugs/show_bug.cgi?id=65638
 								return true;
 							case IJavaElement.PACKAGE_FRAGMENT:
 							case IJavaElement.PACKAGE_FRAGMENT_ROOT:
 								IPackageFragmentRoot root= (IPackageFragmentRoot)elem.getAncestor(IJavaElement.PACKAGE_FRAGMENT_ROOT);
 								return (root.getKind() == IPackageFragmentRoot.K_SOURCE);
-							case IJavaElement.JAVA_PROJECT:
-								// https://bugs.eclipse.org/bugs/show_bug.cgi?id=65638
-								return true;
 						}
 					}
-				} else if (selected[i] instanceof LogicalPackage) {
+				} else if (s instanceof LogicalPackage) {
 					return true;
-				} else if (selected[i] instanceof IWorkingSet) {
-					IWorkingSet workingSet= (IWorkingSet) selected[i];
+				} else if (s instanceof IWorkingSet) {
+					IWorkingSet workingSet= (IWorkingSet) s;
 					return IWorkingSetIDs.JAVA.equals(workingSet.getId());
 				}
-			} catch (JavaModelException e) {
+			}catch (JavaModelException e) {
 				if (!e.isDoesNotExist()) {
 					JavaPlugin.log(e);
 				}
@@ -189,9 +199,7 @@ public abstract class CleanUpAction extends SelectionDispatchAction {
 			return;
 
 		MultiStatus status= new MultiStatus(JavaUI.ID_PLUGIN, IStatus.OK, ActionMessages.CleanUpAction_MultiStateErrorTitle, null);
-		for (int i= 0; i < cus.length; i++) {
-			ICompilationUnit cu= cus[i];
-
+		for (ICompilationUnit cu : cus) {
 			if (!ActionUtil.isOnBuildPath(cu)) {
 				String cuLocation= BasicElementLabels.getPathLabel(cu.getPath(), false);
 				String message= Messages.format(ActionMessages.CleanUpAction_CUNotOnBuildpathMessage, cuLocation);
@@ -221,8 +229,7 @@ public abstract class CleanUpAction extends SelectionDispatchAction {
 	public ICompilationUnit[] getCompilationUnits(IStructuredSelection selection) {
 		HashSet<IJavaElement> result= new HashSet<>();
 		Object[] selected= selection.toArray();
-		for (int i= 0; i < selected.length; i++) {
-			Object element= selected[i];
+		for (Object element : selected) {
 			collectCompilationUnits(element, result);
 		}
 		return result.toArray(new ICompilationUnit[result.size()]);
@@ -230,6 +237,9 @@ public abstract class CleanUpAction extends SelectionDispatchAction {
 
 	private void collectCompilationUnits(Object element, Collection<IJavaElement> result) {
 		try {
+			if (element instanceof IProject) {
+				   element= JavaCore.create((IProject)element);
+			}
 			if (element instanceof IJavaElement) {
 				IJavaElement elem= (IJavaElement)element;
 				if (elem.exists()) {
@@ -253,16 +263,15 @@ public abstract class CleanUpAction extends SelectionDispatchAction {
 							break;
 						case IJavaElement.JAVA_PROJECT:
 							IPackageFragmentRoot[] roots= ((IJavaProject)elem).getPackageFragmentRoots();
-							for (int k= 0; k < roots.length; k++) {
-								collectCompilationUnits(roots[k], result);
+							for (IPackageFragmentRoot root : roots) {
+								collectCompilationUnits(root, result);
 							}
 							break;
 					}
 				}
 			} else if (element instanceof LogicalPackage) {
 				IPackageFragment[] packageFragments= ((LogicalPackage)element).getFragments();
-				for (int k= 0; k < packageFragments.length; k++) {
-					IPackageFragment pack= packageFragments[k];
+				for (IPackageFragment pack : packageFragments) {
 					if (pack.exists()) {
 						collectCompilationUnits(pack, result);
 					}
@@ -270,8 +279,8 @@ public abstract class CleanUpAction extends SelectionDispatchAction {
 			} else if (element instanceof IWorkingSet) {
 				IWorkingSet workingSet= (IWorkingSet) element;
 				IAdaptable[] elements= workingSet.getElements();
-				for (int j= 0; j < elements.length; j++) {
-					collectCompilationUnits(elements[j], result);
+				for (IAdaptable e : elements) {
+					collectCompilationUnits(e, result);
 				}
 			}
 		} catch (JavaModelException e) {
@@ -287,8 +296,8 @@ public abstract class CleanUpAction extends SelectionDispatchAction {
 	private void collectCompilationUnits(IPackageFragmentRoot root, Collection<IJavaElement> result) throws JavaModelException {
 		if (root.getKind() == IPackageFragmentRoot.K_SOURCE) {
 			IJavaElement[] children= root.getChildren();
-			for (int i= 0; i < children.length; i++) {
-				collectCompilationUnits((IPackageFragment)children[i], result);
+			for (IJavaElement child : children) {
+				collectCompilationUnits((IPackageFragment) child, result);
 			}
 		}
 	}

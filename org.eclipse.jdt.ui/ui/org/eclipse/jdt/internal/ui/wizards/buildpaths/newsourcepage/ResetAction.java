@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -18,7 +21,6 @@ import java.util.List;
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.NullProgressMonitor;
-import org.eclipse.core.runtime.SubProgressMonitor;
 
 import org.eclipse.jface.operation.IRunnableContext;
 import org.eclipse.jface.operation.IRunnableWithProgress;
@@ -39,6 +41,7 @@ import org.eclipse.jdt.internal.corext.buildpath.BuildpathDelta;
 import org.eclipse.jdt.internal.corext.buildpath.ClasspathModifier;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
+import org.eclipse.jdt.internal.ui.util.Progress;
 import org.eclipse.jdt.internal.ui.wizards.NewWizardMessages;
 import org.eclipse.jdt.internal.ui.wizards.buildpaths.CPListElement;
 import org.eclipse.jdt.internal.ui.wizards.buildpaths.CPListElementAttribute;
@@ -92,25 +95,22 @@ public class ResetAction extends BuildpathModifierAction {
 
 	@Override
 	public void run() {
-		final IRunnableWithProgress runnable= new IRunnableWithProgress() {
-			@Override
-			public void run(IProgressMonitor monitor) throws InvocationTargetException, InterruptedException {
-				try {
-					Object firstElement= getSelectedElements().get(0);
-					IJavaProject project= null;
-					if (firstElement instanceof IJavaProject) {
-						project= (IJavaProject)firstElement;
-					} else if (firstElement instanceof IPackageFragmentRoot) {
-						project= ((IPackageFragmentRoot)firstElement).getJavaProject();
-					} else {
-						project= ((CPListElementAttribute)firstElement).getParent().getJavaProject();
-					}
-
-					List<Object> result= reset(getSelectedElements(), project, monitor);
-					selectAndReveal(new StructuredSelection(result));
-				} catch (CoreException e) {
-					throw new InvocationTargetException(e);
+		final IRunnableWithProgress runnable= monitor -> {
+			try {
+				Object firstElement= getSelectedElements().get(0);
+				IJavaProject project= null;
+				if (firstElement instanceof IJavaProject) {
+					project= (IJavaProject)firstElement;
+				} else if (firstElement instanceof IPackageFragmentRoot) {
+					project= ((IPackageFragmentRoot)firstElement).getJavaProject();
+				} else {
+					project= ((CPListElementAttribute)firstElement).getParent().getJavaProject();
 				}
+
+				List<Object> result= reset(getSelectedElements(), project, monitor);
+				selectAndReveal(new StructuredSelection(result));
+			} catch (CoreException e) {
+				throw new InvocationTargetException(e);
 			}
 		};
 		try {
@@ -142,7 +142,7 @@ public class ResetAction extends BuildpathModifierAction {
         			else
         				root= (IPackageFragmentRoot) element;
         			CPListElement entry= ClasspathModifier.getClasspathEntry(entries, root);
-        			ClasspathModifier.resetFilters(javaElement, entry, project, new SubProgressMonitor(monitor, 1));
+        			ClasspathModifier.resetFilters(javaElement, entry, project, Progress.subMonitor(monitor, 1));
         			result.add(javaElement);
         		} else {
         			CPListElement selElement= ((CPListElementAttribute) element).getParent();
@@ -167,8 +167,7 @@ public class ResetAction extends BuildpathModifierAction {
 	@Override
 	protected boolean canHandle(IStructuredSelection elements) {
 		try {
-	        for (Iterator<?> iterator= elements.iterator(); iterator.hasNext();) {
-	            Object element= iterator.next();
+	        for (Object element : elements) {
 	            if (element instanceof IJavaProject) {
 	            	IJavaProject project= (IJavaProject)element;
 	            	if (!project.isOnClasspath(project))

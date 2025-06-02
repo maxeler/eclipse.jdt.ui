@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -13,7 +16,6 @@ package org.eclipse.jdt.internal.ui.text.correction;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Iterator;
 
 import org.eclipse.core.commands.AbstractHandler;
 import org.eclipse.core.commands.ExecutionEvent;
@@ -47,6 +49,7 @@ import org.eclipse.jdt.ui.text.java.correction.ICommandAccess;
 import org.eclipse.jdt.internal.ui.actions.ActionUtil;
 import org.eclipse.jdt.internal.ui.javaeditor.JavaEditor;
 import org.eclipse.jdt.internal.ui.text.correction.proposals.LinkedNamesAssistProposal;
+import org.eclipse.jdt.internal.ui.util.ASTHelper;
 
 /**
  * Handler to be used to run a quick fix or assist by keyboard shortcut
@@ -71,7 +74,7 @@ public class CorrectionCommandHandler extends AbstractHandler {
 
 	/**
 	 * Try to execute the correction command.
-	 * 
+	 *
 	 * @return <code>true</code> iff the correction could be started
 	 * @since 3.6
 	 */
@@ -96,7 +99,7 @@ public class CorrectionCommandHandler extends AbstractHandler {
 		AssistContext context= new AssistContext(cu, fEditor.getViewer(), fEditor, selection.getOffset(), selection.getLength());
 		Collection<IJavaCompletionProposal> proposals= new ArrayList<>(10);
 		if (isAssist) {
-			if (id.equals(LinkedNamesAssistProposal.ASSIST_ID)) {
+			if (LinkedNamesAssistProposal.ASSIST_ID.equals(id)) {
 				return getLocalRenameProposal(context); // shortcut for local rename
 			}
 			JavaCorrectionProcessor.collectAssists(context, new ProblemLocation[0], proposals);
@@ -109,11 +112,10 @@ public class CorrectionCommandHandler extends AbstractHandler {
 				return null;
 			}
 		}
-		for (Iterator<IJavaCompletionProposal> iter= proposals.iterator(); iter.hasNext();) {
-			Object curr= iter.next();
+		for (IJavaCompletionProposal curr : proposals) {
 			if (curr instanceof ICommandAccess) {
 				if (id.equals(((ICommandAccess) curr).getCommandId())) {
-					return (ICompletionProposal) curr;
+					return curr;
 				}
 			}
 		}
@@ -129,7 +131,11 @@ public class CorrectionCommandHandler extends AbstractHandler {
 	private ICompletionProposal getLocalRenameProposal(IInvocationContext context) {
 		ASTNode node= context.getCoveringNode();
 		if (node instanceof SimpleName) {
-			return new LinkedNamesAssistProposal(context, (SimpleName) node);
+			SimpleName name= (SimpleName) node;
+			if (name.getAST().apiLevel() >= ASTHelper.JLS10 && name.isVar()) {
+				return null;
+			}
+			return new LinkedNamesAssistProposal(context, name);
 		}
 		return null;
 	}

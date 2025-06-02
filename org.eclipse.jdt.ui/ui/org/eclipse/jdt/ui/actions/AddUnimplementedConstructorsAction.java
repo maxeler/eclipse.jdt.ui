@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,6 +15,7 @@ package org.eclipse.jdt.ui.actions;
 
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
+import java.util.Map;
 
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.events.SelectionAdapter;
@@ -61,12 +65,13 @@ import org.eclipse.jdt.core.dom.IMethodBinding;
 import org.eclipse.jdt.core.dom.ITypeBinding;
 import org.eclipse.jdt.core.dom.NodeFinder;
 
+import org.eclipse.jdt.internal.core.manipulation.CodeTemplateContextType;
 import org.eclipse.jdt.internal.corext.codemanipulation.AddUnimplementedConstructorsOperation;
 import org.eclipse.jdt.internal.corext.codemanipulation.CodeGenerationSettings;
-import org.eclipse.jdt.internal.corext.codemanipulation.StubUtility2;
+import org.eclipse.jdt.internal.corext.codemanipulation.StubUtility2Core;
 import org.eclipse.jdt.internal.corext.dom.ASTNodes;
+import org.eclipse.jdt.internal.corext.dom.IASTSharedValues;
 import org.eclipse.jdt.internal.corext.refactoring.util.RefactoringASTParser;
-import org.eclipse.jdt.internal.corext.template.java.CodeTemplateContextType;
 import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
@@ -81,9 +86,9 @@ import org.eclipse.jdt.internal.ui.actions.SelectionConverter;
 import org.eclipse.jdt.internal.ui.actions.WorkbenchRunnableAdapter;
 import org.eclipse.jdt.internal.ui.dialogs.SourceActionDialog;
 import org.eclipse.jdt.internal.ui.dialogs.StatusInfo;
-import org.eclipse.jdt.internal.ui.javaeditor.ASTProvider;
 import org.eclipse.jdt.internal.ui.javaeditor.CompilationUnitEditor;
 import org.eclipse.jdt.internal.ui.preferences.JavaPreferencesSettings;
+import org.eclipse.jdt.internal.ui.preferences.formatter.FormatterProfileManager;
 import org.eclipse.jdt.internal.ui.refactoring.IVisibilityChangeListener;
 import org.eclipse.jdt.internal.ui.util.BusyIndicatorRunnableContext;
 import org.eclipse.jdt.internal.ui.util.ElementValidator;
@@ -120,13 +125,13 @@ public class AddUnimplementedConstructorsAction extends SelectionDispatchAction 
 		private final CompilationUnit fUnit;
 
 		public AddUnimplementedConstructorsContentProvider(IType type) throws JavaModelException {
-			RefactoringASTParser parser= new RefactoringASTParser(ASTProvider.SHARED_AST_LEVEL);
+			RefactoringASTParser parser= new RefactoringASTParser(IASTSharedValues.SHARED_AST_LEVEL);
 			fUnit= parser.parse(type.getCompilationUnit(), true);
-			AbstractTypeDeclaration declaration= (AbstractTypeDeclaration) ASTNodes.getParent(NodeFinder.perform(fUnit, type.getNameRange()), AbstractTypeDeclaration.class);
+			AbstractTypeDeclaration declaration= ASTNodes.getParent(NodeFinder.perform(fUnit, type.getNameRange()), AbstractTypeDeclaration.class);
 			if (declaration != null) {
 				ITypeBinding binding= declaration.resolveBinding();
 				if (binding != null)
-					fMethodsList= StubUtility2.getVisibleConstructors(binding, true, false);
+					fMethodsList= StubUtility2Core.getVisibleConstructors(binding, true, false);
 			}
 		}
 
@@ -192,9 +197,9 @@ public class AddUnimplementedConstructorsAction extends SelectionDispatchAction 
 
 		private int fWidth= 60;
 
-		private final String OMIT_SUPER= "OmitCallToSuper"; //$NON-NLS-1$
+		private static final String OMIT_SUPER= "OmitCallToSuper"; //$NON-NLS-1$
 
-		private final String SETTINGS_SECTION= "AddUnimplementedConstructorsDialog"; //$NON-NLS-1$
+		private static final String SETTINGS_SECTION= "AddUnimplementedConstructorsDialog"; //$NON-NLS-1$
 
 		public AddUnimplementedConstructorsDialog(Shell parent, ILabelProvider labelProvider, ITreeContentProvider contentProvider, CompilationUnitEditor editor, IType type) throws JavaModelException {
 			super(parent, labelProvider, contentProvider, editor, type, true);
@@ -286,9 +291,12 @@ public class AddUnimplementedConstructorsAction extends SelectionDispatchAction 
 			return entryComposite;
 		}
 
-		/*
-		 * @see org.eclipse.jdt.internal.ui.dialogs.SourceActionDialog#createLinkControl(org.eclipse.swt.widgets.Composite)
-		 */
+		@Override
+		protected void createButtonsForButtonBar(Composite parent) {
+			createButton(parent, IDialogConstants.OK_ID, ActionMessages.AddUnimplementedConstructorsAction_button_generate, true);
+			createButton(parent, IDialogConstants.CANCEL_ID, IDialogConstants.CANCEL_LABEL, false);
+		}
+
 		@Override
 		protected Control createLinkControl(Composite composite) {
 			Link link= new Link(composite, SWT.WRAP);
@@ -369,9 +377,10 @@ public class AddUnimplementedConstructorsAction extends SelectionDispatchAction 
 
 		private int countSelectedMethods(Object[] selection) {
 			int count= 0;
-			for (int i= 0; i < selection.length; i++) {
-				if (selection[i] instanceof IMethodBinding)
+			for (Object s : selection) {
+				if (s instanceof IMethodBinding) {
 					count++;
+				}
 			}
 			return count;
 		}
@@ -424,13 +433,22 @@ public class AddUnimplementedConstructorsAction extends SelectionDispatchAction 
 	private boolean canEnable(IStructuredSelection selection) throws JavaModelException {
 		if ((selection.size() == 1) && (selection.getFirstElement() instanceof IType)) {
 			IType type= (IType) selection.getFirstElement();
-			return type.getCompilationUnit() != null && !type.isInterface() && !type.isEnum() && !type.isAnonymous();
+			return type.getCompilationUnit() != null && !type.isInterface() && !type.isEnum() && !type.isRecord() && !type.isAnonymous();
 		}
 
 		if ((selection.size() == 1) && (selection.getFirstElement() instanceof ICompilationUnit))
 			return true;
 
 		return false;
+	}
+
+	private boolean canEnable(ITextSelection selection) throws JavaModelException {
+		if (selection != null && ActionUtil.isProcessable(fEditor)) {
+			IType type= SelectionConverter.getTypeAtOffset(fEditor);
+			return type != null && type.getCompilationUnit() != null && !type.isInterface() && !type.isEnum() && !type.isRecord() && !type.isAnonymous();
+		}
+
+		return true;
 	}
 
 	private boolean checkEnabledEditor() {
@@ -451,7 +469,7 @@ public class AddUnimplementedConstructorsAction extends SelectionDispatchAction 
 		} else if (elements[0] instanceof ICompilationUnit) {
 			ICompilationUnit cu= (ICompilationUnit) elements[0];
 			IType type= cu.findPrimaryType();
-			if (type != null && !type.isInterface() && !type.isEnum())
+			if (type != null)
 				return type;
 		}
 		return null;
@@ -462,21 +480,9 @@ public class AddUnimplementedConstructorsAction extends SelectionDispatchAction 
 		Shell shell= getShell();
 		try {
 			IType type= getSelectedType(selection);
-			if (type == null) {
-				MessageDialog.openInformation(getShell(), getDialogTitle(), ActionMessages.AddUnimplementedConstructorsAction_not_applicable);
-				return;
+			if (isValidType(type)) {
+				run(shell, type, false);
 			}
-			if (type.isAnnotation()) {
-				MessageDialog.openInformation(getShell(), getDialogTitle(), ActionMessages.AddUnimplementedConstructorsAction_annotation_not_applicable);
-				return;
-			} else if (type.isInterface()) {
-				MessageDialog.openInformation(getShell(), getDialogTitle(), ActionMessages.AddUnimplementedConstructorsAction_interface_not_applicable);
-				return;
-			} else if (type.isEnum()) {
-				MessageDialog.openInformation(getShell(), getDialogTitle(), ActionMessages.AddUnimplementedConstructorsAction_enum_not_applicable);
-				return;
-			}
-			run(shell, type, false);
 		} catch (CoreException e) {
 			ExceptionHandler.handle(e, shell, getDialogTitle(), null);
 		}
@@ -489,18 +495,36 @@ public class AddUnimplementedConstructorsAction extends SelectionDispatchAction 
 		try {
 			Shell shell= getShell();
 			IType type= SelectionConverter.getTypeAtOffset(fEditor);
-			if (type != null)
+			if (isValidType(type)) {
 				run(shell, type, true);
-			else
-				MessageDialog.openInformation(shell, getDialogTitle(), ActionMessages.AddUnimplementedConstructorsAction_not_applicable);
-		} catch (JavaModelException e) {
-			ExceptionHandler.handle(e, getShell(), getDialogTitle(), null);
+			}
 		} catch (CoreException e) {
 			ExceptionHandler.handle(e, getShell(), getDialogTitle(), null);
 		}
 	}
 
 	// ---- Helpers -------------------------------------------------------------------
+
+	private boolean isValidType(IType type) throws CoreException {
+		if (type == null) {
+			MessageDialog.openInformation(getShell(), getDialogTitle(), ActionMessages.AddUnimplementedConstructorsAction_not_applicable);
+			return false;
+		}
+		if (type.isAnnotation()) {
+			MessageDialog.openInformation(getShell(), getDialogTitle(), ActionMessages.AddUnimplementedConstructorsAction_annotation_not_applicable);
+			return false;
+		} else if (type.isInterface()) {
+			MessageDialog.openInformation(getShell(), getDialogTitle(), ActionMessages.AddUnimplementedConstructorsAction_interface_not_applicable);
+			return false;
+		} else if (type.isEnum()) {
+			MessageDialog.openInformation(getShell(), getDialogTitle(), ActionMessages.AddUnimplementedConstructorsAction_enum_not_applicable);
+			return false;
+		} else if (type.isRecord()) {
+			MessageDialog.openInformation(getShell(), getDialogTitle(), ActionMessages.AddUnimplementedConstructorsAction_record_not_applicable);
+			return false;
+		}
+		return true;
+	}
 
 	private void run(Shell shell, IType type, boolean activatedFromEditor) throws CoreException {
 		if (!ElementValidator.check(type, getShell(), getDialogTitle(), activatedFromEditor)) {
@@ -540,8 +564,7 @@ public class AddUnimplementedConstructorsAction extends SelectionDispatchAction 
 			}
 
 			ArrayList<IMethodBinding> result= new ArrayList<>();
-			for (int i= 0; i < elements.length; i++) {
-				Object elem= elements[i];
+			for (Object elem : elements) {
 				if (elem instanceof IMethodBinding) {
 					result.add((IMethodBinding) elem);
 				}
@@ -597,7 +620,12 @@ public class AddUnimplementedConstructorsAction extends SelectionDispatchAction 
 	 * @since 3.2
 	 */
 	public static IWorkspaceRunnable createRunnable(CompilationUnit astRoot, ITypeBinding type, IMethodBinding[] constructorsToOverride, int insertPos, boolean createComments, int visibility, boolean omitSuper) {
-		AddUnimplementedConstructorsOperation operation= new AddUnimplementedConstructorsOperation(astRoot, type, constructorsToOverride, insertPos, true, true, false);
+		if (astRoot == null || !(astRoot.getJavaElement() instanceof ICompilationUnit)) {
+			throw new IllegalArgumentException("AST must not be null and has to be created from a ICompilationUnit"); //$NON-NLS-1$
+		}
+		ICompilationUnit cu= (ICompilationUnit) astRoot.getJavaElement();
+		Map<String, String> formatSettings= FormatterProfileManager.getProjectSettings(cu.getJavaProject());
+		AddUnimplementedConstructorsOperation operation= new AddUnimplementedConstructorsOperation(astRoot, type, constructorsToOverride, insertPos, true, true, false, formatSettings);
 		operation.setCreateComments(createComments);
 		operation.setOmitSuper(omitSuper);
 		operation.setVisibility(visibility);
@@ -622,5 +650,12 @@ public class AddUnimplementedConstructorsAction extends SelectionDispatchAction 
 
 	@Override
 	public void selectionChanged(ITextSelection selection) {
+		try {
+			setEnabled(canEnable(selection));
+		} catch (JavaModelException e) {
+			if (JavaModelUtil.isExceptionToBeLogged(e))
+				JavaPlugin.log(e);
+			setEnabled(false);
+		}
 	}
 }

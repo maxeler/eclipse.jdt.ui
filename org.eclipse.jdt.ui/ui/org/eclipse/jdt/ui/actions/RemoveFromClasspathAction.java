@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,15 +15,9 @@ package org.eclipse.jdt.ui.actions;
 
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 
-import org.eclipse.core.runtime.CoreException;
-import org.eclipse.core.runtime.IProgressMonitor;
-import org.eclipse.core.runtime.SubProgressMonitor;
-
 import org.eclipse.core.resources.IResource;
-import org.eclipse.core.resources.IWorkspaceRunnable;
 
 import org.eclipse.jface.viewers.IStructuredSelection;
 
@@ -38,6 +35,7 @@ import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.actions.ActionMessages;
 import org.eclipse.jdt.internal.ui.actions.WorkbenchRunnableAdapter;
 import org.eclipse.jdt.internal.ui.util.ExceptionHandler;
+import org.eclipse.jdt.internal.ui.util.Progress;
 
 /**
  * Action to remove package fragment roots from the classpath of its parent
@@ -76,8 +74,8 @@ public class RemoveFromClasspathAction extends SelectionDispatchAction {
 	private static boolean checkEnabled(IStructuredSelection selection) {
 		if (selection.isEmpty())
 			return false;
-		for (Iterator<?> iter= selection.iterator(); iter.hasNext();) {
-			if (! canRemove(iter.next()))
+		for (Object name : selection) {
+			if (! canRemove(name))
 				return false;
 		}
 		return true;
@@ -86,21 +84,18 @@ public class RemoveFromClasspathAction extends SelectionDispatchAction {
 	@Override
 	public void run(final IStructuredSelection selection) {
 		try {
-			PlatformUI.getWorkbench().getActiveWorkbenchWindow().run(true, true, new WorkbenchRunnableAdapter(new IWorkspaceRunnable() {
-				@Override
-				public void run(IProgressMonitor pm) throws CoreException {
-					try{
-						IPackageFragmentRoot[] roots= getRootsToRemove(selection);
-						pm.beginTask(ActionMessages.RemoveFromClasspathAction_Removing, roots.length);
-						for (int i= 0; i < roots.length; i++) {
-							int jCoreFlags= IPackageFragmentRoot.NO_RESOURCE_MODIFICATION | IPackageFragmentRoot.ORIGINATING_PROJECT_CLASSPATH;
-							roots[i].delete(IResource.NONE, jCoreFlags, new SubProgressMonitor(pm, 1));
-						}
-					} finally {
-						pm.done();
+			PlatformUI.getWorkbench().getActiveWorkbenchWindow().run(true, true, new WorkbenchRunnableAdapter(pm -> {
+				try{
+					IPackageFragmentRoot[] roots= getRootsToRemove(selection);
+					pm.beginTask(ActionMessages.RemoveFromClasspathAction_Removing, roots.length);
+					for (IPackageFragmentRoot root : roots) {
+						int jCoreFlags= IPackageFragmentRoot.NO_RESOURCE_MODIFICATION | IPackageFragmentRoot.ORIGINATING_PROJECT_CLASSPATH;
+						root.delete(IResource.NONE, jCoreFlags, Progress.subMonitor(pm, 1));
 					}
+				} finally {
+					pm.done();
 				}
-		}));
+			}));
 		} catch (InvocationTargetException e) {
 			ExceptionHandler.handle(e, getShell(),
 					ActionMessages.RemoveFromClasspathAction_exception_dialog_title,
@@ -112,8 +107,7 @@ public class RemoveFromClasspathAction extends SelectionDispatchAction {
 
 	private static IPackageFragmentRoot[] getRootsToRemove(IStructuredSelection selection){
 		List<Object> result= new ArrayList<>(selection.size());
-		for (Iterator<?> iter= selection.iterator(); iter.hasNext();) {
-			Object element= iter.next();
+		for (Object element : selection) {
 			if (canRemove(element))
 				result.add(element);
 		}

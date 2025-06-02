@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,7 +14,6 @@
 package org.eclipse.jdt.internal.ui.packageview;
 
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.Map;
 
 import org.eclipse.swt.graphics.Image;
@@ -50,7 +52,7 @@ public class PackageExplorerLabelProvider extends AppearanceAwareLabelProvider {
 	private PackageExplorerProblemsDecorator fProblemDecorator;
 
 	public PackageExplorerLabelProvider(PackageExplorerContentProvider cp) {
-		super(DEFAULT_TEXTFLAGS | JavaElementLabels.P_COMPRESSED | JavaElementLabels.ALL_CATEGORY, DEFAULT_IMAGEFLAGS | JavaElementImageProvider.SMALL_ICONS);
+		super(DEFAULT_TEXTFLAGS | JavaElementLabels.P_COMPRESSED | JavaElementLabels.ALL_CATEGORY2, DEFAULT_IMAGEFLAGS | JavaElementImageProvider.SMALL_ICONS);
 
 		fProblemDecorator= new PackageExplorerProblemsDecorator();
 		addLabelDecorator(fProblemDecorator);
@@ -105,7 +107,7 @@ public class PackageExplorerLabelProvider extends AppearanceAwareLabelProvider {
 		IPath prefix= parent.getFullPath();
 		IPath fullPath= fragment.getPath();
 		if (prefix.isPrefixOf(fullPath)) {
-			StringBuffer buf= new StringBuffer();
+			StringBuilder buf= new StringBuilder();
 			for (int i= prefix.segmentCount(); i < fullPath.segmentCount(); i++) {
 				if (buf.length() > 0)
 					buf.append('.');
@@ -145,8 +147,8 @@ public class PackageExplorerLabelProvider extends AppearanceAwareLabelProvider {
 	@Override
 	public void dispose() {
 		if (fWorkingSetImages != null) {
-			for (Iterator<Image> iter= fWorkingSetImages.values().iterator(); iter.hasNext();) {
-				iter.next().dispose();
+			for (Image image : fWorkingSetImages.values()) {
+				image.dispose();
 			}
 		}
 		super.dispose();

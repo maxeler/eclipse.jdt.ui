@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -24,7 +27,6 @@ import org.eclipse.core.runtime.IStatus;
 
 import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.IResourceDelta;
-import org.eclipse.core.resources.IResourceDeltaVisitor;
 import org.eclipse.core.resources.mapping.ModelProvider;
 
 public class TestModelProvider extends ModelProvider {
@@ -121,8 +123,8 @@ public class TestModelProvider extends ModelProvider {
 		IResourceDelta[] affectedChildren= delta.getAffectedChildren();
 		Arrays.sort(affectedChildren, COMPARATOR);
 
-		for (int i= 0; i < affectedChildren.length; i++) {
-			appendDelta(affectedChildren[i], indent + 1, buf);
+		for (IResourceDelta resourcedelta : affectedChildren) {
+			appendDelta(resourcedelta, indent + 1, buf);
 		}
 		return buf;
 	}
@@ -182,7 +184,7 @@ public class TestModelProvider extends ModelProvider {
 			Assert.assertEquals("Same path length", expectedPath.segmentCount(), actualPath.segmentCount());
 			for(int i= 0; i < expectedPath.segmentCount(); i++) {
 				String expectedSegment= expectedPath.segment(i);
-				if (expectedSegment.startsWith("UnusedName") || expectedSegment.equals("unusedName"))
+				if (expectedSegment.startsWith("UnusedName") || "unusedName".equals(expectedSegment))
 					continue;
 				Assert.assertEquals("Different path segment", expectedSegment, actualPath.segment(i));
 			}
@@ -193,9 +195,7 @@ public class TestModelProvider extends ModelProvider {
 
 	private static IResourceDelta[] getExpectedChildren(IResourceDelta delta) {
 		List<IResourceDelta> result= new ArrayList<>();
-		IResourceDelta[] children= delta.getAffectedChildren();
-		for (int i= 0; i < children.length; i++) {
-			IResourceDelta child= children[i];
+		for (IResourceDelta child : delta.getAffectedChildren()) {
 			IResource resource= child.getResource();
 			if (resource != null && isIgnorable(resource))
 				continue;
@@ -221,25 +221,21 @@ public class TestModelProvider extends ModelProvider {
 	private static IResourceDelta[] getActualChildren(IResourceDelta delta, IResourceDelta[] expectedChildren) {
 		List<IResourceDelta> result= new ArrayList<>();
 		if (!IS_COPY_TEST) {
-			IResourceDelta[] children= delta.getAffectedChildren();
-			for (int i= 0; i < children.length; i++) {
-				IResourceDelta child= children[i];
-				IResource resource= child.getResource();
+			for (IResourceDelta resourcedelta : delta.getAffectedChildren()) {
+				IResource resource= resourcedelta.getResource();
 				if (resource != null && isIgnorable(resource))
 					continue;
-				result.add(child);
+				result.add(resourcedelta);
 			}
 		} else {
-			IResourceDelta[] candidates= delta.getAffectedChildren();
-			for (int i= 0; i < candidates.length; i++) {
-				IResourceDelta candidate= candidates[i];
-				IResource resource= candidate.getResource();
+			for (IResourceDelta resourcedelta : delta.getAffectedChildren()) {
+				IResource resource= resourcedelta.getResource();
 				if (resource != null && isIgnorable(resource))
 					continue;
-				if (contains(expectedChildren, candidate)) {
-					result.add(candidate);
+				if (contains(expectedChildren, resourcedelta)) {
+					result.add(resourcedelta);
 				} else {
-					assertCopySource(candidate);
+					assertCopySource(resourcedelta);
 				}
 			}
 		}
@@ -248,9 +244,10 @@ public class TestModelProvider extends ModelProvider {
 
 	private static boolean contains(IResourceDelta[] expectedChildren, IResourceDelta actualDelta) {
 		IResource actualResource= actualDelta.getResource();
-		for (int i= 0; i < expectedChildren.length; i++) {
-			if (isSameResourceInCopy(expectedChildren[i].getResource(), actualResource))
+		for (IResourceDelta resourcedelta : expectedChildren) {
+			if (isSameResourceInCopy(resourcedelta.getResource(), actualResource)) {
 				return true;
+			}
 		}
 		return false;
 	}
@@ -262,7 +259,7 @@ public class TestModelProvider extends ModelProvider {
 			return false;
 		for(int i= 0; i < expectedPath.segmentCount(); i++) {
 			String expectedSegment= expectedPath.segment(i);
-			if (expectedSegment.startsWith("UnusedName") || expectedSegment.equals("unusedName"))
+			if (expectedSegment.startsWith("UnusedName") || "unusedName".equals(expectedSegment))
 				continue;
 			if (!expectedSegment.equals(actualPath.segment(i)))
 				return false;
@@ -272,15 +269,12 @@ public class TestModelProvider extends ModelProvider {
 
 	private static void assertCopySource(IResourceDelta delta) {
 		try {
-			delta.accept(new IResourceDeltaVisitor() {
-				@Override
-				public boolean visit(IResourceDelta d) throws CoreException {
-					Assert.assertTrue("Not a copy delta", (d.getKind() & ~IResourceDelta.CHANGED) == 0);
-					return true;
-				}
+			delta.accept(d -> {
+				Assert.assertEquals("Not a copy delta", 0, (d.getKind() & ~IResourceDelta.CHANGED));
+				return true;
 			});
 		} catch (CoreException e) {
-			Assert.assertTrue("Shouldn't happen", false);
+			Assert.fail("Shouldn't happen");
 		}
 	}
 }

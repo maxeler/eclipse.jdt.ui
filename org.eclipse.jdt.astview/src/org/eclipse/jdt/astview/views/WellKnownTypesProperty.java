@@ -1,10 +1,13 @@
 /*******************************************************************************
  * Copyright (c) 2007 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials 
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
- * 
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
@@ -16,7 +19,7 @@ import org.eclipse.jdt.core.dom.AST;
 import org.eclipse.jdt.core.dom.CompilationUnit;
 
 public class WellKnownTypesProperty extends ASTAttribute {
-	
+
 	public static final String[] WELL_KNOWN_TYPES = {
 		"boolean",
 		"byte",
@@ -49,7 +52,7 @@ public class WellKnownTypesProperty extends ASTAttribute {
 
 		"_.$UnknownType$"
 	};
-	
+
 	private final CompilationUnit fRoot;
 
 	public WellKnownTypesProperty(CompilationUnit root) {
@@ -64,7 +67,7 @@ public class WellKnownTypesProperty extends ASTAttribute {
 	@Override
 	public Object[] getChildren() {
 		AST ast= fRoot.getAST();
-		
+
 		Binding[] res= new Binding[WELL_KNOWN_TYPES.length];
 		for (int i= 0; i < WELL_KNOWN_TYPES.length; i++) {
 			String type= WELL_KNOWN_TYPES[i];
@@ -95,7 +98,7 @@ public class WellKnownTypesProperty extends ASTAttribute {
 		}
 		return true;
 	}
-	
+
 	/*
 	 * @see java.lang.Object#hashCode()
 	 */

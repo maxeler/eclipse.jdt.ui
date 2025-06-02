@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *   Jesper Kamstrup Linnet (eclipse@kamstrup-linnet.dk) - initial API and implementation
@@ -20,6 +23,8 @@ import org.eclipse.core.runtime.jobs.ISchedulingRule;
 import org.eclipse.ui.progress.IDeferredWorkbenchAdapter;
 import org.eclipse.ui.progress.IElementCollector;
 
+import org.eclipse.jdt.core.JavaCore;
+
 import org.eclipse.jdt.internal.corext.callhierarchy.MethodWrapper;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
@@ -31,7 +36,7 @@ public class DeferredMethodWrapper extends MethodWrapperWorkbenchAdapter impleme
      * A simple job scheduling rule for serializing jobs that shouldn't be run
      * concurrently.
      */
-    private class BatchSimilarSchedulingRule implements ISchedulingRule {
+    private static class BatchSimilarSchedulingRule implements ISchedulingRule {
         public String id;
 
         public BatchSimilarSchedulingRule(String id) {
@@ -72,19 +77,16 @@ public class DeferredMethodWrapper extends MethodWrapperWorkbenchAdapter impleme
     	final DeferredMethodWrapper deferredMethodWrapper= (DeferredMethodWrapper)object;
     	try {
             fProvider.startFetching();
-            collector.add((Object[]) deferredMethodWrapper.getCalls(monitor), monitor);
+            JavaCore.runReadOnly(() -> collector.add((Object[]) deferredMethodWrapper.getCalls(monitor), monitor));
             collector.done();
         } catch (OperationCanceledException e) {
         	final MethodWrapper methodWrapper= deferredMethodWrapper.getMethodWrapper();
 			if (!CallHierarchyContentProvider.isExpandWithConstructors(methodWrapper)) {
-	        	Display.getDefault().asyncExec(new Runnable(){
-	        		@Override
-					public void run(){
-						CallHierarchyViewPart viewPart= fProvider.getViewPart();
-						if (viewPart != null && !viewPart.getViewer().getControl().isDisposed())
-							fProvider.collapseAndRefresh(methodWrapper);
-	        		}
-	        	});
+	        	Display.getDefault().asyncExec(() -> {
+					CallHierarchyViewPart viewPart= fProvider.getViewPart();
+					if (viewPart != null && !viewPart.getViewer().getControl().isDisposed())
+						fProvider.collapseAndRefresh(methodWrapper);
+				});
         	}
         } catch (Exception e) {
             JavaPlugin.log(e);

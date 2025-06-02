@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2010 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2022 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,7 +14,6 @@
  *******************************************************************************/
 package org.eclipse.jdt.internal.junit.wizards;
 
-import java.lang.reflect.InvocationTargetException;
 import java.util.Set;
 
 import org.eclipse.jdt.junit.wizards.NewTestSuiteWizardPage;
@@ -22,7 +24,6 @@ import org.eclipse.core.runtime.Assert;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.NullProgressMonitor;
-import org.eclipse.core.runtime.SubProgressMonitor;
 
 import org.eclipse.core.resources.IFile;
 
@@ -64,6 +65,8 @@ import org.eclipse.jdt.internal.junit.util.Resources;
 
 import org.eclipse.jdt.ui.JavaElementLabelProvider;
 
+import org.eclipse.jdt.internal.ui.util.Progress;
+
 /**
  * An object contribution action that updates existing AllTests classes.
  */
@@ -76,6 +79,7 @@ public class UpdateTestSuite implements IObjectActionDelegate {
 	private static boolean fEmptySelectionAllowed= false;
 	private Object[] fSelectedTestCases;
 	private boolean fIsJunit4;
+	private boolean fIsJunit5;
 	private IAnnotation fSuiteClasses;
 
 	private class UpdateAllTestsValidator implements ISelectionStatusValidator {
@@ -100,23 +104,23 @@ public class UpdateTestSuite implements IObjectActionDelegate {
 
 			String message;
 			if (count == 1) {
-				message= Messages.format(WizardMessages.UpdateAllTests_selected_methods_label_one, new Integer(count));
+				message= Messages.format(WizardMessages.UpdateAllTests_selected_methods_label_one, Integer.valueOf(count));
 			} else {
-				message= Messages.format(WizardMessages.UpdateAllTests_selected_methods_label_many, new Integer(count));
+				message= Messages.format(WizardMessages.UpdateAllTests_selected_methods_label_many, Integer.valueOf(count));
 			}
 			return new JUnitStatus(IStatus.INFO, message);
 		}
 
 		private IStatus checkRecursiveSuiteInclusion(Object[] selection){
 			IType suiteClass= null;
-			if (fIsJunit4) {
+			if (fIsJunit4 || fIsJunit5) {
 				suiteClass= (IType) fSuiteClasses.getParent();
 			} else {
 				suiteClass= fSuiteMethod.getDeclaringType();
 			}
 			for (Object element : selection) {
 				if (element instanceof IType){
-					if (((IType)element).equals(suiteClass)){
+					if (element.equals(suiteClass)){
 						return new JUnitStatus(IStatus.WARNING, WizardMessages.UpdateTestSuite_infinite_recursion);
 					}
 				}
@@ -142,7 +146,7 @@ public class UpdateTestSuite implements IObjectActionDelegate {
 	@Override
 	public void run(IAction action) {
 		ILabelProvider lprovider= new JavaElementLabelProvider(JavaElementLabelProvider.SHOW_DEFAULT);
-		SuiteClassesContentProvider cprovider= new SuiteClassesContentProvider(fIsJunit4);
+		SuiteClassesContentProvider cprovider= new SuiteClassesContentProvider(fIsJunit4, fIsJunit5);
 
 		if (fIsJunit4) {
 			/* find TestClasses already in Test Suite */
@@ -153,8 +157,17 @@ public class UpdateTestSuite implements IObjectActionDelegate {
 			} else {
 				noSuiteError();
 			}
-			
-		} else{
+
+		} else if (fIsJunit5) {
+			/* find TestClasses already in Test Suite */
+			IType testSuiteType= fTestSuite.findPrimaryType();
+			fSuiteClasses= testSuiteType.getAnnotation("SelectClasses"); //$NON-NLS-1$
+			if (fSuiteClasses.exists()) {
+				openTestSelectionDialog(lprovider, cprovider, testSuiteType);
+			} else {
+				noSuiteError();
+			}
+		} else {
 			/* find TestClasses already in Test Suite */
 			IType testSuiteType= fTestSuite.findPrimaryType();
 			fSuiteMethod= testSuiteType.getMethod("suite", new String[] {}); //$NON-NLS-1$
@@ -206,7 +219,7 @@ public class UpdateTestSuite implements IObjectActionDelegate {
 		fShell= JUnitPlugin.getActiveWorkbenchShell();
 		if (selection instanceof IStructuredSelection) {
 			Object testSuiteObj= ((IStructuredSelection) selection).getFirstElement();
-			if (testSuiteObj != null && testSuiteObj instanceof ICompilationUnit) {
+			if (testSuiteObj instanceof ICompilationUnit) {
 				fTestSuite= (ICompilationUnit) testSuiteObj;
 				IJavaElement packIJE= fTestSuite.getParent();
 				if (packIJE instanceof IPackageFragment) {
@@ -215,8 +228,10 @@ public class UpdateTestSuite implements IObjectActionDelegate {
 				IType primaryType = fTestSuite.findPrimaryType();
 				if (primaryType != null) {
 					fIsJunit4 = primaryType.getAnnotation("RunWith").exists(); //$NON-NLS-1$
+					fIsJunit5 = primaryType.getAnnotation("Test").exists() //$NON-NLS-1$
+							&& primaryType.getAnnotation("Test").getElementName().startsWith("org.junit.jupiter"); //$NON-NLS-1$ //$NON-NLS-2$
 				}
-				
+
 			}
 		}
 	}
@@ -227,7 +242,7 @@ public class UpdateTestSuite implements IObjectActionDelegate {
 
 			ISourceRange range= testClassesAnnotation.getSourceRange();
 			IDocument fullSource= new Document(testSuite.getBuffer().getContents());
-			StringBuffer source= new StringBuffer();
+			StringBuilder source= new StringBuilder();
 			monitor.worked(1);
 			source.append(getUpdatableAnnotations(selectedTestCases));
 			fullSource.replace(range.getOffset(), range.getLength(), source.toString());
@@ -236,7 +251,7 @@ public class UpdateTestSuite implements IObjectActionDelegate {
 			IBuffer buf= testSuite.getBuffer();
 			buf.replace(0, buf.getLength(), formattedContent);
 			monitor.worked(1);
-			testSuite.save(new SubProgressMonitor(monitor, 1), true);
+			testSuite.save(Progress.subMonitor(monitor, 1), true);
 			monitor.worked(1);
 
 
@@ -246,7 +261,33 @@ public class UpdateTestSuite implements IObjectActionDelegate {
 			monitor.done();
 		}
 	}
-	
+
+	public static void updateTestCasesInJunit5Suite(IProgressMonitor monitor, ICompilationUnit testSuite, IAnnotation testClassesAnnotation, Object[] selectedTestCases) throws JavaModelException {
+		try {
+			monitor.beginTask(WizardMessages.UpdateAllTests_beginTask, 5);
+
+			ISourceRange range= testClassesAnnotation.getSourceRange();
+			IDocument fullSource= new Document(testSuite.getBuffer().getContents());
+			StringBuilder source= new StringBuilder();
+			monitor.worked(1);
+			source.append(getUpdatableJUnit5Annotations(selectedTestCases));
+			fullSource.replace(range.getOffset(), range.getLength(), source.toString());
+			monitor.worked(1);
+			String formattedContent= JUnitStubUtility.formatCompilationUnit(testSuite.getJavaProject(), fullSource.get(), testSuite.findRecommendedLineSeparator());
+			IBuffer buf= testSuite.getBuffer();
+			buf.replace(0, buf.getLength(), formattedContent);
+			monitor.worked(1);
+			testSuite.save(Progress.subMonitor(monitor, 1), true);
+			monitor.worked(1);
+
+
+		}  catch (BadLocationException e) {
+			Assert.isTrue(false, "Should never happen"); //$NON-NLS-1$
+		} finally{
+			monitor.done();
+		}
+	}
+
 	public static void updateTestCasesInSuite(IProgressMonitor monitor, ICompilationUnit testSuite, IMethod suiteMethod, Object[] selectedTestCases) throws JavaModelException {
 		try {
 			monitor.beginTask(WizardMessages.UpdateAllTests_beginTask, 5);
@@ -254,7 +295,7 @@ public class UpdateTestSuite implements IObjectActionDelegate {
 			ISourceRange range= suiteMethod.getSourceRange();
 			IDocument fullSource= new Document(testSuite.getBuffer().getContents());
 			String originalContent= fullSource.get(range.getOffset(), range.getLength());
-			StringBuffer source= new StringBuffer(originalContent);
+			StringBuilder source= new StringBuilder(originalContent);
 			TestSuiteClassListRange classRange= getTestSuiteClassListRange(source.toString());
 			if (classRange != null) {
 				monitor.worked(1);
@@ -267,7 +308,7 @@ public class UpdateTestSuite implements IObjectActionDelegate {
 				IBuffer buf= testSuite.getBuffer();
 				buf.replace(0, buf.getLength(), formattedContent);
 				monitor.worked(1);
-				testSuite.save(new SubProgressMonitor(monitor, 1), true);
+				testSuite.save(Progress.subMonitor(monitor, 1), true);
 				monitor.worked(1);
 			}
 
@@ -291,14 +332,14 @@ public class UpdateTestSuite implements IObjectActionDelegate {
 		end += NewTestSuiteWizardPage.NON_COMMENT_END_MARKER.length();
 		return new TestSuiteClassListRange(start, end);
 	}
-	
-	
+
+
 
 	/*
 	 * Returns the new code to be included in a new suite() or which replaces old code in an existing suite().
 	 */
 	public static String getUpdatableString(Object[] selectedClasses) {
-		StringBuffer suite= new StringBuffer();
+		StringBuilder suite= new StringBuilder();
 		suite.append(NewTestSuiteWizardPage.START_MARKER+"\n"); //$NON-NLS-1$
 		for (Object selectedClasse : selectedClasses) {
 			if (selectedClasse instanceof IType) {
@@ -314,12 +355,31 @@ public class UpdateTestSuite implements IObjectActionDelegate {
 		suite.append("\n"+NewTestSuiteWizardPage.END_MARKER); //$NON-NLS-1$
 		return suite.toString();
 	}
-	
+
 	/*
 	 * Returns the new test suite annotations which replace old annotations in the existing suite
 	 */
 	public static String getUpdatableAnnotations(Object[] selectedClasses) {
-		StringBuffer buffer = new StringBuffer("@SuiteClasses({"); //$NON-NLS-1$
+		StringBuilder buffer = new StringBuilder("@SuiteClasses({"); //$NON-NLS-1$
+		for (int i= 0; i < selectedClasses.length; i++) {
+			if (selectedClasses[i] instanceof IType) {
+				IType testType= (IType) selectedClasses[i];
+				buffer.append(testType.getElementName());
+				buffer.append(".class"); //$NON-NLS-1$
+				if (i < selectedClasses.length - 1)
+					buffer.append(',');
+			}
+		}
+		buffer.append("})"); //$NON-NLS-1$
+		buffer.append("\n"); //$NON-NLS-1$
+		return buffer.toString();
+	}
+
+	/*
+	 * Returns the new test suite annotations which replace old annotations in the existing suite
+	 */
+	public static String getUpdatableJUnit5Annotations(Object[] selectedClasses) {
+		StringBuilder buffer = new StringBuilder("@SelectClasses({"); //$NON-NLS-1$
 		for (int i= 0; i < selectedClasses.length; i++) {
 			if (selectedClasses[i] instanceof IType) {
 				IType testType= (IType) selectedClasses[i];
@@ -358,22 +418,21 @@ public class UpdateTestSuite implements IObjectActionDelegate {
 	}
 
 	public IRunnableWithProgress getRunnable() {
-		return new IRunnableWithProgress() {
-			@Override
-			public void run(IProgressMonitor monitor) throws InvocationTargetException, InterruptedException {
-				if (monitor == null) {
-					monitor= new NullProgressMonitor();
-				}
-				if (! checkValidateEditStatus(fTestSuite, fShell))
-					return;
-				try {
-					if (fIsJunit4)
-						updateTestCasesInJunit4Suite(monitor, fTestSuite, fSuiteClasses, fSelectedTestCases);
-					else
-						updateTestCasesInSuite(monitor, fTestSuite, fSuiteMethod, fSelectedTestCases);
-				} catch (JavaModelException e) {
-					ExceptionHandler.handle(e, fShell, WizardMessages.UpdateTestSuite_update, WizardMessages.UpdateTestSuite_error);
-				}
+		return monitor -> {
+			if (monitor == null) {
+				monitor= new NullProgressMonitor();
+			}
+			if (! checkValidateEditStatus(fTestSuite, fShell))
+				return;
+			try {
+				if (fIsJunit4)
+					updateTestCasesInJunit4Suite(monitor, fTestSuite, fSuiteClasses, fSelectedTestCases);
+				else if (fIsJunit5)
+					updateTestCasesInJunit5Suite(monitor, fTestSuite, fSuiteClasses, fSelectedTestCases);
+				else
+					updateTestCasesInSuite(monitor, fTestSuite, fSuiteMethod, fSelectedTestCases);
+			} catch (JavaModelException e) {
+				ExceptionHandler.handle(e, fShell, WizardMessages.UpdateTestSuite_update, WizardMessages.UpdateTestSuite_error);
 			}
 		};
 	}
@@ -387,6 +446,8 @@ public class UpdateTestSuite implements IObjectActionDelegate {
 	private void noSuiteError() {
 		if (fIsJunit4) {
 			MessageDialog.openError(fShell, WizardMessages.UpdateAllTests_cannotFind_annotation_errorDialog_title, WizardMessages.UpdateAllTests_cannotFind_annotation_errorDialog_message);
+		} else if (fIsJunit5) {
+			MessageDialog.openError(fShell, WizardMessages.UpdateAllTests_cannotFind_annotation5_errorDialog_title, WizardMessages.UpdateAllTests_cannotFind_annotation5_errorDialog_message);
 		} else {
 			MessageDialog.openError(fShell, WizardMessages.UpdateAllTests_cannotFind_errorDialog_title, WizardMessages.UpdateAllTests_cannotFind_errorDialog_message);
 		}

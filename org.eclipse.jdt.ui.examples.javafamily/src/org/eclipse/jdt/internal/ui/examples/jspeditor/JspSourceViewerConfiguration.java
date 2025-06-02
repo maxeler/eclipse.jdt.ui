@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2007 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -26,26 +29,24 @@ import org.eclipse.ui.texteditor.ITextEditor;
 
 /**
  * Configuration information for a simple JSP source viewer.
- * 
+ *
  * @since 3.0
  */
 public class JspSourceViewerConfiguration extends SourceViewerConfiguration {
 
-	private ITextEditor fTextEditor;
+	private final ITextEditor fTextEditor;
 
 	/**
 	 * Creates a new JSP source viewer configuration that behaves according to
 	 * the specification of this class' methods.
-	 * 
+	 *
 	 * @param textEditor the text editor
 	 */
 	public JspSourceViewerConfiguration(ITextEditor textEditor) {
 		fTextEditor= textEditor;
 	}
-	
-	/*
-	 * @see org.eclipse.jface.text.source.SourceViewerConfiguration#getReconciler(org.eclipse.jface.text.source.ISourceViewer)
-	 */
+
+	@Override
 	public IReconciler getReconciler(ISourceViewer sourceViewer) {
 		IReconcilingStrategy reconcilingStrategy= new JspReconcilingStrategy(sourceViewer, fTextEditor);
 		MonoReconciler reconciler= new MonoReconciler(reconcilingStrategy, false);
@@ -53,16 +54,12 @@ public class JspSourceViewerConfiguration extends SourceViewerConfiguration {
 		return reconciler;
 	}
 
-	/*
-	 * @see SourceViewerConfiguration#getAnnotationHover(ISourceViewer)
-	 */
+	@Override
 	public IAnnotationHover getAnnotationHover(ISourceViewer sourceViewer) {
 		return new DefaultAnnotationHover();
 	}
 
-	/*
-	 * @see SourceViewerConfiguration#getTextHover(ISourceViewer, String)
-	 */
+	@Override
 	public ITextHover getTextHover(ISourceViewer sourceViewer, String contentType) {
 		return new DefaultTextHover(sourceViewer);
 	}

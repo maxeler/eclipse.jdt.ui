@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -18,7 +21,6 @@ import org.eclipse.core.runtime.IExecutableExtension;
 import org.eclipse.core.runtime.IPath;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.NullProgressMonitor;
-import org.eclipse.core.runtime.SubProgressMonitor;
 
 import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IProjectDescription;
@@ -40,6 +42,8 @@ import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.launching.JavaRuntime;
 
 import org.eclipse.jdt.ui.wizards.JavaCapabilityConfigurationPage;
+
+import org.eclipse.jdt.internal.ui.util.Progress;
 
 /**
 <extension
@@ -135,11 +139,11 @@ public class MyProjectCreationWizard extends Wizard implements IExecutableExtens
 			if (!fMainPage.useDefaults()) {
 				desc.setLocation(locationPath);
 			}
-			project.create(desc, new SubProgressMonitor(monitor, 1));
-			project.open(new SubProgressMonitor(monitor, 1));
+			project.create(desc, Progress.subMonitor(monitor, 1));
+			project.open(Progress.subMonitor(monitor, 1));
 
 			updatePage();
-			fJavaPage.configureJavaProject(new SubProgressMonitor(monitor, 1));
+			fJavaPage.configureJavaProject(Progress.subMonitor(monitor, 1));
 			// TODO: configure your page / nature
 
 			// change to the perspective specified in the plugin.xml

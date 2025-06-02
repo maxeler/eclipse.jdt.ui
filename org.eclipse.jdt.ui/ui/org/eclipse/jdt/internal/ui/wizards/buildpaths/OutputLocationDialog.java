@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -24,7 +27,6 @@ import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Shell;
 import org.eclipse.swt.widgets.Text;
 
-import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IPath;
 import org.eclipse.core.runtime.IStatus;
 
@@ -49,15 +51,14 @@ import org.eclipse.ui.views.navigator.ResourceComparator;
 
 import org.eclipse.jdt.core.IJavaProject;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.buildpath.CPJavaProject;
 import org.eclipse.jdt.internal.corext.buildpath.ClasspathModifier;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
 import org.eclipse.jdt.internal.ui.IJavaHelpContextIds;
-import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.dialogs.StatusInfo;
 import org.eclipse.jdt.internal.ui.util.SWTUtil;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 import org.eclipse.jdt.internal.ui.wizards.NewWizardMessages;
 import org.eclipse.jdt.internal.ui.wizards.TypedElementSelectionValidator;
 import org.eclipse.jdt.internal.ui.wizards.TypedViewerFilter;
@@ -198,13 +199,9 @@ public class OutputLocationDialog extends StatusDialog {
 		IPath projectPath= fCPJavaProject.getJavaProject().getProject().getFullPath();
 		IPath outputPath= projectPath.append(pathStr);
 
-		try {
-	        fContainerFieldStatus= ClasspathModifier.checkSetOutputLocationPrecondition(fEntryToEdit, outputPath, fAllowInvalidClasspath, fCPJavaProject);
-	        if (fContainerFieldStatus.getSeverity() != IStatus.ERROR) {
-	        	fOutputLocation= outputPath;
-	        }
-        } catch (CoreException e) {
-	        JavaPlugin.log(e);
+        fContainerFieldStatus= ClasspathModifier.checkSetOutputLocationPrecondition(fEntryToEdit, outputPath, fAllowInvalidClasspath, fCPJavaProject);
+        if (fContainerFieldStatus.getSeverity() != IStatus.ERROR) {
+        	fOutputLocation= outputPath;
         }
 	}
 
@@ -228,9 +225,9 @@ public class OutputLocationDialog extends StatusDialog {
 		final Class<?>[] acceptedClasses= new Class[] { IProject.class, IFolder.class };
 		IProject[] allProjects= root.getProjects();
 		ArrayList<IProject> rejectedElements= new ArrayList<>(allProjects.length);
-		for (int i= 0; i < allProjects.length; i++) {
-			if (!allProjects[i].equals(fCurrProject)) {
-				rejectedElements.add(allProjects[i]);
+		for (IProject project : allProjects) {
+			if (!project.equals(fCurrProject)) {
+				rejectedElements.add(project);
 			}
 		}
 		ViewerFilter filter= new TypedViewerFilter(acceptedClasses, rejectedElements.toArray());
@@ -255,13 +252,10 @@ public class OutputLocationDialog extends StatusDialog {
                     return typedStatus;
                 if (selection[0] instanceof IFolder) {
                     IFolder folder= (IFolder) selection[0];
-                    try {
-                    	IStatus result= ClasspathModifier.checkSetOutputLocationPrecondition(fEntryToEdit, folder.getFullPath(), fAllowInvalidClasspath, fCPJavaProject);
-                    	if (result.getSeverity() == IStatus.ERROR)
-	                    	return result;
-                    } catch (CoreException e) {
-	                    JavaPlugin.log(e);
-                    }
+                	IStatus result= ClasspathModifier.checkSetOutputLocationPrecondition(fEntryToEdit, folder.getFullPath(), fAllowInvalidClasspath, fCPJavaProject);
+                	if (result.getSeverity() == IStatus.ERROR) {
+                    	return result;
+                	}
                     return new StatusInfo();
                 } else {
                 	return new StatusInfo(IStatus.ERROR, ""); //$NON-NLS-1$

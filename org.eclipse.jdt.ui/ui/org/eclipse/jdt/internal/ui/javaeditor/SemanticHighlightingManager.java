@@ -1,12 +1,16 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
+ *     Red Hat Inc. - use HighlightedPositionCore
  *******************************************************************************/
 
 package org.eclipse.jdt.internal.ui.javaeditor;
@@ -25,7 +29,6 @@ import org.eclipse.jface.resource.StringConverter;
 import org.eclipse.jface.util.IPropertyChangeListener;
 import org.eclipse.jface.util.PropertyChangeEvent;
 
-import org.eclipse.jface.text.Position;
 import org.eclipse.jface.text.Region;
 import org.eclipse.jface.text.TextAttribute;
 
@@ -33,6 +36,7 @@ import org.eclipse.jdt.ui.text.IColorManager;
 import org.eclipse.jdt.ui.text.IColorManagerExtension;
 import org.eclipse.jdt.ui.text.JavaSourceViewerConfiguration;
 
+import org.eclipse.jdt.internal.ui.preferences.SyntaxColorHighlighting;
 import org.eclipse.jdt.internal.ui.text.JavaPresentationReconciler;
 
 /**
@@ -51,15 +55,18 @@ public class SemanticHighlightingManager implements IPropertyChangeListener {
 		private TextAttribute fTextAttribute;
 		/** Enabled state */
 		private boolean fIsEnabled;
+		/** Preference Key */
+		private final String fPreferenceKey;
 
 		/**
 		 * Initialize with the given text attribute.
 		 * @param textAttribute The text attribute
 		 * @param isEnabled the enabled state
 		 */
-		public Highlighting(TextAttribute textAttribute, boolean isEnabled) {
+		public Highlighting(String preferenceKey, TextAttribute textAttribute, boolean isEnabled) {
 			setTextAttribute(textAttribute);
 			setEnabled(isEnabled);
+			this.fPreferenceKey = preferenceKey;
 		}
 
 		/**
@@ -89,18 +96,17 @@ public class SemanticHighlightingManager implements IPropertyChangeListener {
 		public void setEnabled(boolean isEnabled) {
 			fIsEnabled= isEnabled;
 		}
+
+		public String getPreferenceKey() {
+			return fPreferenceKey;
+		}
+
 	}
 
 	/**
 	 * Highlighted Positions.
 	 */
-	static class HighlightedPosition extends Position {
-
-		/** Highlighting of the position */
-		private Highlighting fStyle;
-
-		/** Lock object */
-		private Object fLock;
+	static class HighlightedPosition extends HighlightedPositionCore {
 
 		/**
 		 * Initialize the styled positions with the given offset, length and foreground color.
@@ -111,9 +117,7 @@ public class SemanticHighlightingManager implements IPropertyChangeListener {
 		 * @param lock The lock object
 		 */
 		public HighlightedPosition(int offset, int length, Highlighting highlighting, Object lock) {
-			super(offset, length);
-			fStyle= highlighting;
-			fLock= lock;
+			super(offset, length, highlighting, lock);
 		}
 
 		/**
@@ -121,10 +125,10 @@ public class SemanticHighlightingManager implements IPropertyChangeListener {
 		 */
 		public StyleRange createStyleRange() {
 			int len= 0;
-			if (fStyle.isEnabled())
+			if (getHighlighting().isEnabled())
 				len= getLength();
 
-			TextAttribute textAttribute= fStyle.getTextAttribute();
+			TextAttribute textAttribute= getHighlighting().getTextAttribute();
 			int style= textAttribute.getStyle();
 			int fontStyle= style & (SWT.ITALIC | SWT.BOLD | SWT.NORMAL);
 			StyleRange styleRange= new StyleRange(getOffset(), len, textAttribute.getForeground(), textAttribute.getBackground(), fontStyle);
@@ -143,9 +147,7 @@ public class SemanticHighlightingManager implements IPropertyChangeListener {
 		 * @return <code>true</code> iff the given offset, length and highlighting are equal to the internal ones.
 		 */
 		public boolean isEqual(int off, int len, Highlighting highlighting) {
-			synchronized (fLock) {
-				return !isDeleted() && getOffset() == off && getLength() == len && fStyle == highlighting;
-			}
+			return super.isEqual(off, len, highlighting);
 		}
 
 		/**
@@ -155,17 +157,14 @@ public class SemanticHighlightingManager implements IPropertyChangeListener {
 		 * @param len The range length
 		 * @return <code>true</code> iff this position is not delete and contained in the given range.
 		 */
+		@Override
 		public boolean isContained(int off, int len) {
-			synchronized (fLock) {
-				return !isDeleted() && off <= getOffset() && off + len >= getOffset() + getLength();
-			}
+			return super.isContained(off, len);
 		}
 
+		@Override
 		public void update(int off, int len) {
-			synchronized (fLock) {
-				super.setOffset(off);
-				super.setLength(len);
-			}
+			super.update(off, len);
 		}
 
 		/*
@@ -173,9 +172,7 @@ public class SemanticHighlightingManager implements IPropertyChangeListener {
 		 */
 		@Override
 		public void setLength(int length) {
-			synchronized (fLock) {
-				super.setLength(length);
-			}
+			super.setLength(length);
 		}
 
 		/*
@@ -183,9 +180,7 @@ public class SemanticHighlightingManager implements IPropertyChangeListener {
 		 */
 		@Override
 		public void setOffset(int offset) {
-			synchronized (fLock) {
-				super.setOffset(offset);
-			}
+			super.setOffset(offset);
 		}
 
 		/*
@@ -193,9 +188,7 @@ public class SemanticHighlightingManager implements IPropertyChangeListener {
 		 */
 		@Override
 		public void delete() {
-			synchronized (fLock) {
-				super.delete();
-			}
+			super.delete();
 		}
 
 		/*
@@ -203,16 +196,15 @@ public class SemanticHighlightingManager implements IPropertyChangeListener {
 		 */
 		@Override
 		public void undelete() {
-			synchronized (fLock) {
-				super.undelete();
-			}
+			super.undelete();
 		}
 
 		/**
 		 * @return Returns the highlighting.
 		 */
+		@Override
 		public Highlighting getHighlighting() {
-			return fStyle;
+			return (Highlighting)super.getHighlighting();
 		}
 	}
 
@@ -225,7 +217,7 @@ public class SemanticHighlightingManager implements IPropertyChangeListener {
 
 		/**
 		 * Initialize with the given offset, length and highlighting key.
-		 * 
+		 *
 		 * @param offset the offset
 		 * @param length the length
 		 * @param key the highlighting key as returned by
@@ -269,6 +261,7 @@ public class SemanticHighlightingManager implements IPropertyChangeListener {
 	private SemanticHighlighting[] fSemanticHighlightings;
 	/** Highlightings */
 	private Highlighting[] fHighlightings;
+	private Highlighting[] fSyntaxHighlightings;
 
 	/** The editor */
 	private JavaEditor fEditor;
@@ -327,17 +320,35 @@ public class SemanticHighlightingManager implements IPropertyChangeListener {
 	}
 
 	/**
+	 * Create semantic highlighting presenter instance to use.
+	 *
+	 * @return semantic highlighting presenter to use
+	 */
+	protected SemanticHighlightingPresenter createSemanticHighlightingPresenter() {
+		return new SemanticHighlightingPresenter();
+	}
+
+	/**
+	 * Create semantic highlighting reconciler instance to use.
+	 *
+	 * @return semantic highlighting reconciler to use
+	 */
+	protected SemanticHighlightingReconciler createSemanticHighlightingReconciler() {
+		return new SemanticHighlightingReconciler();
+	}
+
+	/**
 	 * Enable semantic highlighting.
 	 */
 	private void enable() {
 		initializeHighlightings();
 
-		fPresenter= new SemanticHighlightingPresenter();
+		fPresenter= createSemanticHighlightingPresenter();
 		fPresenter.install(fSourceViewer, fPresentationReconciler);
 
 		if (fEditor != null) {
-			fReconciler= new SemanticHighlightingReconciler();
-			fReconciler.install(fEditor, fSourceViewer, fPresenter, fSemanticHighlightings, fHighlightings);
+			fReconciler= createSemanticHighlightingReconciler();
+			fReconciler.install(fEditor, fSourceViewer, fPresenter, fSemanticHighlightings, fHighlightings, fSyntaxHighlightings);
 		} else {
 			fPresenter.updatePresentation(null, createHardcodedPositions(), new HighlightedPosition[0]);
 		}
@@ -350,17 +361,16 @@ public class SemanticHighlightingManager implements IPropertyChangeListener {
 	 */
 	private HighlightedPosition[] createHardcodedPositions() {
 		List<HighlightedPosition> positions= new ArrayList<>();
-		for (int i= 0; i < fHardcodedRanges.length; i++) {
+		for (HighlightedRange[] hardcodedRange : fHardcodedRanges) {
 			HighlightedRange range= null;
 			Highlighting hl= null;
-			for (int j= 0; j < fHardcodedRanges[i].length; j++ ) {
-				hl= getHighlighting(fHardcodedRanges[i][j].getKey());
+			for (HighlightedRange r : hardcodedRange) {
+				hl= getHighlighting(r.getKey());
 				if (hl.isEnabled()) {
-					range= fHardcodedRanges[i][j];
+					range= r;
 					break;
 				}
 			}
-
 			if (range != null)
 				positions.add(fPresenter.createHighlightedPosition(range.getOffset(), range.getLength(), hl));
 		}
@@ -374,10 +384,9 @@ public class SemanticHighlightingManager implements IPropertyChangeListener {
 	 * @return the corresponding highlighting
 	 */
 	private Highlighting getHighlighting(String key) {
-		for (int i= 0; i < fSemanticHighlightings.length; i++) {
-			SemanticHighlighting semanticHighlighting= fSemanticHighlightings[i];
-			if (key.equals(semanticHighlighting.getPreferenceKey()))
-				return fHighlightings[i];
+		for (Highlighting highlighting : fHighlightings) {
+			if (key.equals(highlighting.getPreferenceKey()))
+				return highlighting;
 		}
 		return null;
 	}
@@ -432,42 +441,58 @@ public class SemanticHighlightingManager implements IPropertyChangeListener {
 	private void initializeHighlightings() {
 		fSemanticHighlightings= SemanticHighlightings.getSemanticHighlightings();
 		fHighlightings= new Highlighting[fSemanticHighlightings.length];
-
 		for (int i= 0, n= fSemanticHighlightings.length; i < n; i++) {
 			SemanticHighlighting semanticHighlighting= fSemanticHighlightings[i];
+
 			String colorKey= SemanticHighlightings.getColorPreferenceKey(semanticHighlighting);
-			addColor(colorKey);
-
 			String boldKey= SemanticHighlightings.getBoldPreferenceKey(semanticHighlighting);
-			int style= fPreferenceStore.getBoolean(boldKey) ? SWT.BOLD : SWT.NORMAL;
-
 			String italicKey= SemanticHighlightings.getItalicPreferenceKey(semanticHighlighting);
-			if (fPreferenceStore.getBoolean(italicKey))
-				style |= SWT.ITALIC;
-
 			String strikethroughKey= SemanticHighlightings.getStrikethroughPreferenceKey(semanticHighlighting);
-			if (fPreferenceStore.getBoolean(strikethroughKey))
-				style |= TextAttribute.STRIKETHROUGH;
-
 			String underlineKey= SemanticHighlightings.getUnderlinePreferenceKey(semanticHighlighting);
-			if (fPreferenceStore.getBoolean(underlineKey))
-				style |= TextAttribute.UNDERLINE;
-
 			boolean isEnabled= fPreferenceStore.getBoolean(SemanticHighlightings.getEnabledPreferenceKey(semanticHighlighting));
 
-			fHighlightings[i]= new Highlighting(new TextAttribute(fColorManager.getColor(PreferenceConverter.getColor(fPreferenceStore, colorKey)), null, style), isEnabled);
+			fHighlightings[i]= createHighlightingFromPereferences(semanticHighlighting.getPreferenceKey(), isEnabled, colorKey, boldKey, italicKey, strikethroughKey, underlineKey);
 		}
+
+		SyntaxColorHighlighting[] syntaxHighlightings= SyntaxColorHighlighting.getSyntaxColorHighlightings();
+		fSyntaxHighlightings= new Highlighting[syntaxHighlightings.length];
+		for (int i= 0; i < syntaxHighlightings.length; i++) {
+			SyntaxColorHighlighting h= syntaxHighlightings[i];
+			fSyntaxHighlightings[i]= createHighlightingFromPereferences(h.preferenceKey(), true, h.preferenceKey(), h.getBoldPreferenceKey(), h.getItalicPreferenceKey(), h.getStrikethroughPreferenceKey(), h.getUnderlinePreferenceKey());
+		}
+	}
+
+	private Highlighting createHighlightingFromPereferences(String key, boolean isEnabled, String colorKey, String boldKey, String italicKey, String strikethroughKey, String underlineKey) {
+		addColor(colorKey);
+
+		int style= fPreferenceStore.getBoolean(boldKey) ? SWT.BOLD : SWT.NORMAL;
+
+		if (fPreferenceStore.getBoolean(italicKey))
+			style |= SWT.ITALIC;
+
+		if (fPreferenceStore.getBoolean(strikethroughKey))
+			style |= TextAttribute.STRIKETHROUGH;
+
+		if (fPreferenceStore.getBoolean(underlineKey))
+			style |= TextAttribute.UNDERLINE;
+
+		return new Highlighting(key, new TextAttribute(fColorManager.getColor(PreferenceConverter.getColor(fPreferenceStore, colorKey)), null, style), isEnabled);
 	}
 
 	/**
 	 * Dispose the semantic highlightings.
 	 */
 	private void disposeHighlightings() {
-		for (int i= 0, n= fSemanticHighlightings.length; i < n; i++)
-			removeColor(SemanticHighlightings.getColorPreferenceKey(fSemanticHighlightings[i]));
+		for (SemanticHighlighting fSemanticHighlighting : fSemanticHighlightings) {
+			removeColor(SemanticHighlightings.getColorPreferenceKey(fSemanticHighlighting));
+		}
+		for (Highlighting h : fSyntaxHighlightings) {
+			removeColor(h.getPreferenceKey());
+		}
 
 		fSemanticHighlightings= null;
 		fHighlightings= null;
+		fSyntaxHighlightings= null;
 	}
 
 	/*
@@ -554,6 +579,52 @@ public class SemanticHighlightingManager implements IPropertyChangeListener {
 			}
 		}
 
+		SyntaxColorHighlighting[] editorHighlightings= SyntaxColorHighlighting.getSyntaxColorHighlightings();
+		for (int i= 0, n= editorHighlightings.length; i < n; i++) {
+			SyntaxColorHighlighting h= editorHighlightings[i];
+
+			String colorKey= h.preferenceKey();
+			if (colorKey.equals(event.getProperty())) {
+				adaptToTextForegroundChange(fSyntaxHighlightings[i], event);
+				fPresenter.highlightingStyleChanged(fSyntaxHighlightings[i]);
+				refreshNeeded= true;
+				continue;
+			}
+
+			String boldKey= h.getBoldPreferenceKey();
+			if (boldKey.equals(event.getProperty())) {
+				adaptToTextStyleChange(fSyntaxHighlightings[i], event, SWT.BOLD);
+				fPresenter.highlightingStyleChanged(fSyntaxHighlightings[i]);
+				refreshNeeded= true;
+				continue;
+			}
+
+			String italicKey= h.getItalicPreferenceKey();
+			if (italicKey.equals(event.getProperty())) {
+				adaptToTextStyleChange(fSyntaxHighlightings[i], event, SWT.ITALIC);
+				fPresenter.highlightingStyleChanged(fSyntaxHighlightings[i]);
+				refreshNeeded= true;
+				continue;
+			}
+
+			String strikethroughKey= h.getStrikethroughPreferenceKey();
+			if (strikethroughKey.equals(event.getProperty())) {
+				adaptToTextStyleChange(fSyntaxHighlightings[i], event, TextAttribute.STRIKETHROUGH);
+				fPresenter.highlightingStyleChanged(fSyntaxHighlightings[i]);
+				refreshNeeded= true;
+				continue;
+			}
+
+			String underlineKey= h.getUnderlinePreferenceKey();
+			if (underlineKey.equals(event.getProperty())) {
+				adaptToTextStyleChange(fSyntaxHighlightings[i], event, TextAttribute.UNDERLINE);
+				fPresenter.highlightingStyleChanged(fSyntaxHighlightings[i]);
+				refreshNeeded= true;
+				continue;
+			}
+
+		}
+
 		if (refreshNeeded && fReconciler != null)
 			fReconciler.refresh();
 	}
@@ -562,7 +633,7 @@ public class SemanticHighlightingManager implements IPropertyChangeListener {
 		Object value= event.getNewValue();
 		boolean eventValue;
 		if (value instanceof Boolean)
-			eventValue= ((Boolean) value).booleanValue();
+			eventValue= ((Boolean) value);
 		else if (IPreferenceStore.TRUE.equals(value))
 			eventValue= true;
 		else
@@ -600,7 +671,7 @@ public class SemanticHighlightingManager implements IPropertyChangeListener {
 		boolean eventValue= false;
 		Object value= event.getNewValue();
 		if (value instanceof Boolean)
-			eventValue= ((Boolean) value).booleanValue();
+			eventValue= ((Boolean) value);
 		else if (IPreferenceStore.TRUE.equals(value))
 			eventValue= true;
 

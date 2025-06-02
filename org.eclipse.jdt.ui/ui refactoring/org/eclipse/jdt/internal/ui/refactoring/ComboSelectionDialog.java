@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -71,8 +74,8 @@ class ComboSelectionDialog extends Dialog{
 
 		final Combo combo= new Combo(innerComposite, SWT.READ_ONLY);
 		SWTUtil.setDefaultVisibleItemCount(combo);
-		for (int i = 0; i < fAllowedStrings.length; i++) {
-			combo.add(fAllowedStrings[i]);
+		for (String allowedString : fAllowedStrings) {
+			combo.add(allowedString);
 		}
 		combo.select(fInitialSelectionIndex);
 		fSelection= combo.getItem(combo.getSelectionIndex());
@@ -91,8 +94,8 @@ class ComboSelectionDialog extends Dialog{
 
 	private int getMaxStringLength() {
 		int max= 0;
-		for (int i= 0; i < fAllowedStrings.length; i++) {
-			max= Math.max(max, fAllowedStrings[i].length());
+		for (String allowedString : fAllowedStrings) {
+			max= Math.max(max, allowedString.length());
 		}
 		return max;
 	}

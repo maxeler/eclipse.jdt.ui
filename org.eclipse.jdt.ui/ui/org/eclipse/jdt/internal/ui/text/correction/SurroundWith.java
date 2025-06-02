@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2018 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -43,9 +46,10 @@ import org.eclipse.jdt.core.dom.rewrite.ITrackedNodePosition;
 import org.eclipse.jdt.core.dom.rewrite.ImportRewrite;
 import org.eclipse.jdt.core.dom.rewrite.ImportRewrite.ImportRewriteContext;
 import org.eclipse.jdt.core.dom.rewrite.ListRewrite;
+import org.eclipse.jdt.core.manipulation.SharedASTProviderCore;
 
+import org.eclipse.jdt.internal.core.manipulation.StubUtility;
 import org.eclipse.jdt.internal.corext.codemanipulation.ContextSensitiveImportRewriteContext;
-import org.eclipse.jdt.internal.corext.codemanipulation.StubUtility;
 import org.eclipse.jdt.internal.corext.dom.ASTNodes;
 import org.eclipse.jdt.internal.corext.dom.GenericVisitor;
 import org.eclipse.jdt.internal.corext.dom.LocalVariableIndex;
@@ -55,9 +59,8 @@ import org.eclipse.jdt.internal.corext.dom.VariableDeclarationRewrite;
 import org.eclipse.jdt.internal.corext.refactoring.code.flow.FlowContext;
 import org.eclipse.jdt.internal.corext.refactoring.code.flow.FlowInfo;
 import org.eclipse.jdt.internal.corext.refactoring.code.flow.InOutFlowAnalyzer;
-import org.eclipse.jdt.internal.corext.refactoring.surround.SurroundWithAnalyzer;
+import org.eclipse.jdt.internal.corext.refactoring.util.SurroundWithAnalyzer;
 
-import org.eclipse.jdt.ui.SharedASTProvider;
 import org.eclipse.jdt.ui.text.java.IInvocationContext;
 
 public abstract class SurroundWith {
@@ -170,7 +173,7 @@ public abstract class SurroundWith {
 
 	public static boolean isApplicable(IInvocationContext context) throws CoreException {
 		ICompilationUnit unit= context.getCompilationUnit();
-		CompilationUnit ast= SharedASTProvider.getAST(unit, SharedASTProvider.WAIT_NO, null);
+		CompilationUnit ast= SharedASTProviderCore.getAST(unit, SharedASTProviderCore.WAIT_NO, null);
 		if (ast == null)
 			return true;
 
@@ -184,7 +187,7 @@ public abstract class SurroundWith {
 	/**
 	 * Selected nodes in <code>context</code> under <code>selection</code> or null if no valid
 	 * selection.
-	 * 
+	 *
 	 * @param context The context in which the proposal is applied.
 	 * @return Selected nodes or null if no valid selection.
 	 * @throws CoreException if the analyzer cannot be created
@@ -220,7 +223,7 @@ public abstract class SurroundWith {
 
 		ASTRewrite rewrite= ASTRewrite.create(ast);
 
-		BodyDeclaration enclosingBodyDeclaration= (BodyDeclaration)ASTNodes.getParent(selectedNodes[0], BodyDeclaration.class);
+		BodyDeclaration enclosingBodyDeclaration= ASTNodes.getParent(selectedNodes[0], BodyDeclaration.class);
 		int maxVariableId= LocalVariableIndex.perform(enclosingBodyDeclaration) + 1;
 
 		fIsNewContext= isNewContext();
@@ -234,8 +237,8 @@ public abstract class SurroundWith {
 		if (fIsNewContext) {
 			ImportRewrite importRewrite= StubUtility.createImportRewrite((CompilationUnit)selectedNodes[0].getRoot(), false);
 			ImportRewriteContext importRewriteContext= new ContextSensitiveImportRewriteContext(selectedNodes[0], importRewrite);
-			for (int i= 0; i < selectedNodes.length; i++) {
-				qualifyThisExpressions(selectedNodes[i], rewrite, importRewrite, importRewriteContext);
+			for (ASTNode selectedNode : selectedNodes) {
+				qualifyThisExpressions(selectedNode, rewrite, importRewrite, importRewriteContext);
 			}
 		}
 
@@ -244,8 +247,7 @@ public abstract class SurroundWith {
 			rewrite.replace(selectedNodes[0], wrap, null);
 			ListRewrite listRewrite= rewrite.getListRewrite(wrap, Block.STATEMENTS_PROPERTY);
 
-			for (Iterator<ASTNode> iterator= inserted.iterator(); iterator.hasNext();) {
-				ASTNode node= iterator.next();
+			for (ASTNode node : inserted) {
 				listRewrite.insertLast(node, null);
 			}
 
@@ -253,8 +255,7 @@ public abstract class SurroundWith {
 			ListRewrite listRewrite= getListRewrite(selectedNodes[0], rewrite);
 
 			ASTNode current= selectedNodes[selectedNodes.length - 1];
-			for (Iterator<ASTNode> iterator= inserted.iterator(); iterator.hasNext();) {
-				ASTNode node= iterator.next();
+			for (ASTNode node : inserted) {
 				listRewrite.insertAfter(node, current, null);
 				current= node;
 			}
@@ -284,9 +285,7 @@ public abstract class SurroundWith {
 		if (!fIsNewContext)
 			return result;
 
-		IVariableBinding[] reads= getReads(selectedNodes, maxVariableId);
-		for (int i= 0; i < reads.length; i++) {
-			IVariableBinding read= reads[i];
+		for (IVariableBinding read : getReads(selectedNodes, maxVariableId)) {
 			if (!read.isField()) {
 				ASTNode readDecl= getRootNode().findDeclaringNode(read);
 				if (readDecl instanceof VariableDeclaration) {
@@ -309,10 +308,10 @@ public abstract class SurroundWith {
 
 		List<Statement> statements;
 		if (startNode.getLocationInParent() == SwitchStatement.STATEMENTS_PROPERTY) {
-			SwitchStatement block= (SwitchStatement)ASTNodes.getParent(startNode, SwitchStatement.class);
+			SwitchStatement block= ASTNodes.getParent(startNode, SwitchStatement.class);
 			statements= block.statements();
 		} else {
-			Block block= (Block)ASTNodes.getParent(startNode, Block.class);
+			Block block= ASTNodes.getParent(startNode, Block.class);
 			statements= block.statements();
 		}
 		List<Statement> bodyAfterSelection= statements.subList(statements.indexOf(startNode) + 1, statements.size());
@@ -320,10 +319,7 @@ public abstract class SurroundWith {
 		List<VariableDeclarationFragment> result= new ArrayList<>();
 		if (!bodyAfterSelection.isEmpty()) {
 
-			IVariableBinding[] accesses= getAccesses(bodyAfterSelection.toArray(new ASTNode[bodyAfterSelection.size()]), maxVariableId);
-
-			for (int i= 0; i < accesses.length; i++) {
-				IVariableBinding curVar= accesses[i];
+			for (IVariableBinding curVar : getAccesses(bodyAfterSelection.toArray(new ASTNode[bodyAfterSelection.size()]), maxVariableId)) {
 				if (!curVar.isField()) {
 					ASTNode readDecl= ASTNodes.findDeclaration(curVar, getRootNode());
 					if (readDecl instanceof VariableDeclarationFragment) {
@@ -384,8 +380,7 @@ public abstract class SurroundWith {
 	 */
 	private final void moveToBlock(ASTNode[] toMove, List<ASTNode> statements, final List<VariableDeclarationFragment> accessedAfter, final List<VariableDeclaration> accessedInside, final ASTRewrite rewrite) {
 
-		for (int i= 0; i < toMove.length; i++) {
-			ASTNode node= toMove[i];
+		for (ASTNode node : toMove) {
 			if (node instanceof VariableDeclarationStatement) {
 				VariableDeclarationStatement statement= (VariableDeclarationStatement)node;
 				final ListRewrite blockRewrite= getListRewrite(statement, rewrite);
@@ -491,7 +486,7 @@ public abstract class SurroundWith {
 
 	/**
 	 * Makes the given statement final.
-	 * 
+	 *
 	 * @param statement the statment
 	 * @param rewrite the AST rewrite
 	 */
@@ -538,7 +533,7 @@ public abstract class SurroundWith {
 
 	/**
 	 * Get a list rewrite for statement sequence node is element
-	 * 
+	 *
 	 * @param node the AST node
 	 * @param rewrite AST rewrite
 	 * @return The list rewrite

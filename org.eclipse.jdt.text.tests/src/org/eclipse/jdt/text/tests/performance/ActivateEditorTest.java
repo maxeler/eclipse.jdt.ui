@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -100,15 +103,14 @@ public abstract class ActivateEditorTest extends TextPerformanceTestCase {
 		for (int i= 0; i < runs; i++) {
 			assertTrue(editors.length == 0 || editors[0] != page.getActivePart());
 			performanceMeter.start();
-			for (int j= 0, n= editors.length; j < n; j++) {
-				AbstractTextEditor editor= editors[j];
+			for (AbstractTextEditor editor : editors) {
 				page.activate(editor);
 				waitUntilReady(editor);
 				EditorTestHelper.runEventQueue(editor);
 			}
 			performanceMeter.stop();
-			for (int j= 0, n= editors.length; j < n; j++)
-				EditorTestHelper.joinReconciler(EditorTestHelper.getSourceViewer(editors[j]), 100, 10000, 100);
+			for (AbstractTextEditor editor : editors)
+				EditorTestHelper.joinReconciler(EditorTestHelper.getSourceViewer(editor), 100, 10000, 100);
 		}
 	}
 

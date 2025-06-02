@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2014 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2017 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,15 +14,12 @@
 package org.eclipse.jdt.internal.ui.search;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.accessibility.ACC;
 import org.eclipse.swt.accessibility.AccessibleAdapter;
 import org.eclipse.swt.accessibility.AccessibleEvent;
-import org.eclipse.swt.events.ModifyEvent;
-import org.eclipse.swt.events.ModifyListener;
 import org.eclipse.swt.events.SelectionAdapter;
 import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.layout.GridData;
@@ -59,12 +59,14 @@ import org.eclipse.search.ui.ISearchPage;
 import org.eclipse.search.ui.ISearchPageContainer;
 import org.eclipse.search.ui.NewSearchUI;
 
-import org.eclipse.jdt.core.IClassFile;
 import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IField;
 import org.eclipse.jdt.core.IImportDeclaration;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IMethod;
+import org.eclipse.jdt.core.IModularClassFile;
+import org.eclipse.jdt.core.IModuleDescription;
+import org.eclipse.jdt.core.IOrdinaryClassFile;
 import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
@@ -240,6 +242,7 @@ public class JavaSearchPage extends DialogPage implements ISearchPage {
 	private final static int METHOD= IJavaSearchConstants.METHOD;
 	private final static int PACKAGE= IJavaSearchConstants.PACKAGE;
 	private final static int CONSTRUCTOR= IJavaSearchConstants.CONSTRUCTOR;
+	private final static int MODULE= IJavaSearchConstants.MODULE;
 	private final static int FIELD= IJavaSearchConstants.FIELD;
 
 	// limit to
@@ -284,9 +287,6 @@ public class JavaSearchPage extends DialogPage implements ISearchPage {
 	private int fMatchLocations;
 	private Link fMatchLocationsLink;
 
-	/**
-	 *
-	 */
 	public JavaSearchPage() {
 		fPreviousSearchPatterns= new ArrayList<>();
 	}
@@ -367,8 +367,7 @@ public class JavaSearchPage extends DialogPage implements ISearchPage {
 	}
 
 	private int getLimitTo() {
-		for (int i= 0; i < fLimitTo.length; i++) {
-			Button button= fLimitTo[i];
+		for (Button button : fLimitTo) {
 			if (button.getSelection()) {
 				return getIntData(button);
 			}
@@ -384,7 +383,7 @@ public class JavaSearchPage extends DialogPage implements ISearchPage {
 		if (searchFor != FIELD && (limitTo == READ_ACCESSES || limitTo == WRITE_ACCESSES)) {
 			limitTo= REFERENCES;
 		}
-		
+
 		if (searchFor != TYPE /*&& searchFor != FIELD*/ && searchFor != METHOD && searchFor != CONSTRUCTOR && limitTo == SPECIFIC_REFERENCES) {
 			limitTo= REFERENCES;
 		}
@@ -394,8 +393,7 @@ public class JavaSearchPage extends DialogPage implements ISearchPage {
 
 	private int getIncludeMask() {
 		int mask= 0;
-		for (int i= 0; i < fIncludeMasks.length; i++) {
-			Button button= fIncludeMasks[i];
+		for (Button button : fIncludeMasks) {
 			if (button.getSelection()) {
 				mask |= getIntData(button);
 			}
@@ -404,8 +402,7 @@ public class JavaSearchPage extends DialogPage implements ISearchPage {
 	}
 
 	private void setIncludeMask(int includeMask) {
-		for (int i= 0; i < fIncludeMasks.length; i++) {
-			Button button= fIncludeMasks[i];
+		for (Button button : fIncludeMasks) {
 			button.setSelection((includeMask & getIntData(button)) != 0);
 		}
 	}
@@ -425,8 +422,7 @@ public class JavaSearchPage extends DialogPage implements ISearchPage {
 	}
 
 	private int getSearchFor() {
-		for (int i= 0; i < fSearchFor.length; i++) {
-			Button button= fSearchFor[i];
+		for (Button button : fSearchFor) {
 			if (button.getSelection()) {
 				return getIntData(button);
 			}
@@ -436,14 +432,13 @@ public class JavaSearchPage extends DialogPage implements ISearchPage {
 	}
 
 	private void setSearchFor(int searchFor) {
-		for (int i= 0; i < fSearchFor.length; i++) {
-			Button button= fSearchFor[i];
+		for (Button button : fSearchFor) {
 			button.setSelection(searchFor == getIntData(button));
 		}
 	}
 
 	private int getIntData(Button button) {
-		return ((Integer) button.getData()).intValue();
+		return ((Integer) button.getData());
 	}
 
 	private String getPattern() {
@@ -452,8 +447,7 @@ public class JavaSearchPage extends DialogPage implements ISearchPage {
 
 
 	private SearchPatternData findInPrevious(String pattern) {
-		for (Iterator<SearchPatternData> iter= fPreviousSearchPatterns.iterator(); iter.hasNext();) {
-			SearchPatternData element= iter.next();
+		for (SearchPatternData element : fPreviousSearchPatterns) {
 			if (pattern.equals(element.getPattern())) {
 				return element;
 			}
@@ -561,8 +555,8 @@ public class JavaSearchPage extends DialogPage implements ISearchPage {
 			}
 		};
 
-		for (int i= 0; i < fSearchFor.length; i++) {
-			fSearchFor[i].addSelectionListener(javaElementInitializer);
+		for (Button b : fSearchFor) {
+			b.addSelectionListener(javaElementInitializer);
 		}
 
 		setControl(result);
@@ -616,13 +610,10 @@ public class JavaSearchPage extends DialogPage implements ISearchPage {
 				updateOKStatus();
 			}
 		});
-		fPattern.addModifyListener(new ModifyListener() {
-			@Override
-			public void modifyText(ModifyEvent e) {
-				doPatternModified();
-				updateOKStatus();
+		fPattern.addModifyListener(e -> {
+			doPatternModified();
+			updateOKStatus();
 
-			}
 		});
 		TextFieldNavigationHandler.install(fPattern);
 		GridData data= new GridData(GridData.FILL, GridData.FILL, true, false, 1, 1);
@@ -716,13 +707,9 @@ public class JavaSearchPage extends DialogPage implements ISearchPage {
 			createButton(result, SWT.RADIO, SearchMessages.SearchPage_searchFor_method, METHOD, false),
 			createButton(result, SWT.RADIO, SearchMessages.SearchPage_searchFor_package, PACKAGE, false),
 			createButton(result, SWT.RADIO, SearchMessages.SearchPage_searchFor_constructor, CONSTRUCTOR, false),
+			createButton(result, SWT.RADIO, SearchMessages.SearchPage_searchFor_module, MODULE, false),
 			createButton(result, SWT.RADIO, SearchMessages.SearchPage_searchFor_field, FIELD, false)
 		};
-
-		// Fill with dummy radio buttons
-		Label filler= new Label(result, SWT.NONE);
-		filler.setVisible(false);
-		filler.setLayoutData(new GridData(SWT.FILL, SWT.FILL, false, false, 1, 1));
 
 		return result;
 	}
@@ -738,9 +725,8 @@ public class JavaSearchPage extends DialogPage implements ISearchPage {
 	}
 
 	private void fillLimitToGroup(int searchFor, int limitTo) {
-		Control[] children= fLimitToGroup.getChildren();
-		for (int i= 0; i < children.length; i++) {
-			children[i].dispose();
+		for (Control child : fLimitToGroup.getChildren()) {
+			child.dispose();
 		}
 		fMatchLocationsLink= null;
 
@@ -759,7 +745,7 @@ public class JavaSearchPage extends DialogPage implements ISearchPage {
 		if (searchFor == FIELD) {
 			buttons.add(createButton(fLimitToGroup, SWT.RADIO, SearchMessages.SearchPage_limitTo_readReferences, READ_ACCESSES, limitTo == READ_ACCESSES));
 			buttons.add(createButton(fLimitToGroup, SWT.RADIO, SearchMessages.SearchPage_limitTo_writeReferences, WRITE_ACCESSES, limitTo == WRITE_ACCESSES));
-			
+
 //			buttons.add(createMethodLocationRadio(limitTo == SPECIFIC_REFERENCES));
 		}
 
@@ -775,8 +761,8 @@ public class JavaSearchPage extends DialogPage implements ISearchPage {
 				performLimitToSelectionChanged((Button) e.widget);
 			}
 		};
-		for (int i= 0; i < fLimitTo.length; i++) {
-			fLimitTo[i].addSelectionListener(listener);
+		for (Button b : fLimitTo) {
+			b.addSelectionListener(listener);
 		}
 		Dialog.applyDialogFont(fLimitToGroup); // re-apply font as we disposed the previous widgets
 
@@ -825,15 +811,14 @@ public class JavaSearchPage extends DialogPage implements ISearchPage {
 			int totNum= MatchLocations.getTotalNumberOfSettings(searchFor);
 			int currNum= MatchLocations.getNumberOfSelectedSettings(fMatchLocations, searchFor);
 
-			fMatchLocationsLink.setText(Messages.format(SearchMessages.JavaSearchPage_match_location_link_label, new Object[] { new Integer(currNum), new Integer(totNum) }));
+			fMatchLocationsLink.setText(Messages.format(SearchMessages.JavaSearchPage_match_location_link_label, new Object[] { Integer.valueOf(currNum), Integer.valueOf(totNum) }));
 			fMatchLocationsLink.setToolTipText(SearchMessages.JavaSearchPage_match_location_link_label_tooltip);
 		}
 	}
 
 	protected final void performLimitToSelectionChanged(Button button) {
 		if (button.getSelection()) {
-			for (int i= 0; i < fLimitTo.length; i++) {
-				Button curr= fLimitTo[i];
+			for (Button curr : fLimitTo) {
 				if (curr != button) {
 					curr.setSelection(false);
 				}
@@ -844,8 +829,7 @@ public class JavaSearchPage extends DialogPage implements ISearchPage {
 
 
 	protected final void performConfigureMatchLocation() {
-		for (int i= 0; i < fLimitTo.length; i++) {
-			Button curr= fLimitTo[i];
+		for (Button curr : fLimitTo) {
 			curr.setSelection(getIntData(curr) == SPECIFIC_REFERENCES);
 		}
 
@@ -874,8 +858,8 @@ public class JavaSearchPage extends DialogPage implements ISearchPage {
 				updateOKStatus();
 			}
 		};
-		for (int i= 0; i < fIncludeMasks.length; i++) {
-			fIncludeMasks[i].addSelectionListener(listener);
+		for (Button fIncludeMask : fIncludeMasks) {
+			fIncludeMask.addSelectionListener(listener);
 		}
 
 		return result;
@@ -884,7 +868,7 @@ public class JavaSearchPage extends DialogPage implements ISearchPage {
 	private Button createButton(Composite parent, int style, String text, int data, boolean isSelected) {
 		Button button= new Button(parent, style);
 		button.setText(text);
-		button.setData(new Integer(data));
+		button.setData(Integer.valueOf(data));
 		button.setLayoutData(new GridData(SWT.BEGINNING, SWT.CENTER, false, false));
 		button.setSelection(isSelected);
 		return button;
@@ -983,6 +967,7 @@ public class JavaSearchPage extends DialogPage implements ISearchPage {
 			case IJavaElement.TYPE:
 			case IJavaElement.FIELD:
 			case IJavaElement.METHOD:
+			case IJavaElement.JAVA_MODULE:
 				return true;
 		}
 		return false;
@@ -995,6 +980,8 @@ public class JavaSearchPage extends DialogPage implements ISearchPage {
 			int includeMask= getLastIncludeMask();
 
 			switch (element.getElementType()) {
+				case IJavaElement.JAVA_MODULE:
+					return new SearchPatternData(MODULE, REFERENCES, 0, true, element.getElementName(), element, includeMask);
 				case IJavaElement.PACKAGE_FRAGMENT:
 				case IJavaElement.PACKAGE_DECLARATION:
 					return new SearchPatternData(PACKAGE, REFERENCES, 0, true, element.getElementName(), element, includeMask);
@@ -1009,16 +996,29 @@ public class JavaSearchPage extends DialogPage implements ISearchPage {
 				case IJavaElement.TYPE:
 					return new SearchPatternData(TYPE, REFERENCES, 0, true, PatternStrings.getTypeSignature((IType) element), element, includeMask);
 				case IJavaElement.COMPILATION_UNIT: {
-					IType mainType= ((ICompilationUnit) element).findPrimaryType();
+					ICompilationUnit cu= (ICompilationUnit) element;
+					IType mainType= cu.findPrimaryType();
 					if (mainType != null) {
 						return new SearchPatternData(TYPE, REFERENCES, 0, true, PatternStrings.getTypeSignature(mainType), mainType, includeMask);
+					}
+					IModuleDescription module= cu.getModule();
+					if (module != null && module.exists()) {
+						return new SearchPatternData(MODULE, REFERENCES, 0, true, PatternStrings.getSignature(module), module, includeMask);
 					}
 					break;
 				}
 				case IJavaElement.CLASS_FILE: {
-					IType mainType= ((IClassFile) element).getType();
-					if (mainType.exists()) {
-						return new SearchPatternData(TYPE, REFERENCES, 0, true, PatternStrings.getTypeSignature(mainType), mainType, includeMask);
+					if (element instanceof IOrdinaryClassFile) {
+						IType mainType= ((IOrdinaryClassFile) element).getType();
+						if (mainType.exists()) {
+							return new SearchPatternData(TYPE, REFERENCES, 0, true, PatternStrings.getTypeSignature(mainType), mainType, includeMask);
+						}
+					} else if (element instanceof IModularClassFile) {
+						IModuleDescription module= ((IModularClassFile) element).getModule();
+						if (module != null && module.exists()) {
+							return new SearchPatternData(MODULE, REFERENCES, 0, true, PatternStrings.getSignature(module), module, includeMask);
+						}
+
 					}
 					break;
 				}

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -27,11 +30,10 @@ public class JavaSearchTableContentProvider extends JavaSearchContentProvider {
 	public Object[] getElements(Object inputElement) {
 		if (inputElement instanceof AbstractTextSearchResult) {
 			Set<Object> filteredElements= new HashSet<>();
-			Object[] rawElements= ((AbstractTextSearchResult)inputElement).getElements();
-			int limit= getPage().getElementLimit().intValue();
-			for (int i= 0; i < rawElements.length; i++) {
-				if (getPage().getDisplayedMatchCount(rawElements[i]) > 0) {
-					filteredElements.add(rawElements[i]);
+			int limit= getPage().getElementLimit();
+			for (Object rawElement : ((AbstractTextSearchResult)inputElement).getElements()) {
+				if (getPage().getDisplayedMatchCount(rawElement) > 0) {
+					filteredElements.add(rawElement);
 					if (limit != -1 && limit < filteredElements.size()) {
 						break;
 					}
@@ -53,18 +55,18 @@ public class JavaSearchTableContentProvider extends JavaSearchContentProvider {
 		Set<Object> updated= new HashSet<>();
 		Set<Object> added= new HashSet<>();
 		Set<Object> removed= new HashSet<>();
-		for (int i= 0; i < updatedElements.length; i++) {
-			if (getPage().getDisplayedMatchCount(updatedElements[i]) > 0) {
-				if (viewer.testFindItem(updatedElements[i]) != null)
-					updated.add(updatedElements[i]);
-				else {
+		for (Object updatedElement : updatedElements) {
+			if (getPage().getDisplayedMatchCount(updatedElement) > 0) {
+				if (viewer.testFindItem(updatedElement) != null) {
+					updated.add(updatedElement);
+				} else {
 					if (addLimit > 0) {
-						added.add(updatedElements[i]);
+						added.add(updatedElement);
 						addLimit--;
 					}
 				}
 			} else {
-				removed.add(updatedElements[i]);
+				removed.add(updatedElement);
 			}
 		}
 
@@ -74,7 +76,7 @@ public class JavaSearchTableContentProvider extends JavaSearchContentProvider {
 	}
 
 	private int getAddLimit() {
-		int limit= getPage().getElementLimit().intValue();
+		int limit= getPage().getElementLimit();
 		if (limit != -1) {
 			Table table= (Table) getPage().getViewer().getControl();
 			int itemCount= table.getItemCount();

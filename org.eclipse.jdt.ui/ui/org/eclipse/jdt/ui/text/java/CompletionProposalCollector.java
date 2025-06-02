@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -19,6 +22,7 @@ import org.eclipse.swt.graphics.Image;
 
 import org.eclipse.core.runtime.Assert;
 import org.eclipse.core.runtime.CoreException;
+import org.eclipse.core.runtime.IPath;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.Status;
 
@@ -30,6 +34,7 @@ import org.eclipse.jface.text.contentassist.IContextInformation;
 import org.eclipse.jdt.core.CompletionContext;
 import org.eclipse.jdt.core.CompletionProposal;
 import org.eclipse.jdt.core.CompletionRequestor;
+import org.eclipse.jdt.core.IClasspathEntry;
 import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IJavaProject;
@@ -44,6 +49,7 @@ import org.eclipse.jdt.internal.corext.util.CollectionsUtil;
 import org.eclipse.jdt.internal.corext.util.TypeFilter;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
+import org.eclipse.jdt.internal.ui.preferences.formatter.FormatterProfileManager;
 import org.eclipse.jdt.internal.ui.text.java.AnnotationAtttributeProposalInfo;
 import org.eclipse.jdt.internal.ui.text.java.AnonymousTypeCompletionProposal;
 import org.eclipse.jdt.internal.ui.text.java.AnonymousTypeProposalInfo;
@@ -51,14 +57,17 @@ import org.eclipse.jdt.internal.ui.text.java.FieldProposalInfo;
 import org.eclipse.jdt.internal.ui.text.java.GetterSetterCompletionProposal;
 import org.eclipse.jdt.internal.ui.text.java.JavaCompletionProposal;
 import org.eclipse.jdt.internal.ui.text.java.JavaFieldWithCastedReceiverCompletionProposal;
+import org.eclipse.jdt.internal.ui.text.java.JavaLambdaCompletionProposal;
 import org.eclipse.jdt.internal.ui.text.java.JavaMethodCompletionProposal;
 import org.eclipse.jdt.internal.ui.text.java.LazyJavaCompletionProposal;
 import org.eclipse.jdt.internal.ui.text.java.LazyJavaTypeCompletionProposal;
+import org.eclipse.jdt.internal.ui.text.java.LazyModuleCompletionProposal;
 import org.eclipse.jdt.internal.ui.text.java.LazyPackageCompletionProposal;
 import org.eclipse.jdt.internal.ui.text.java.MethodDeclarationCompletionProposal;
 import org.eclipse.jdt.internal.ui.text.java.MethodProposalInfo;
 import org.eclipse.jdt.internal.ui.text.java.OverrideCompletionProposal;
 import org.eclipse.jdt.internal.ui.text.java.ProposalContextInformation;
+import org.eclipse.jdt.internal.ui.text.java.RecordAccessorCompletionProposal;
 import org.eclipse.jdt.internal.ui.text.java.RelevanceComputer;
 import org.eclipse.jdt.internal.ui.text.javadoc.JavadocInlineTagCompletionProposal;
 import org.eclipse.jdt.internal.ui.text.javadoc.JavadocLinkTypeCompletionProposal;
@@ -71,6 +80,7 @@ import org.eclipse.jdt.internal.ui.viewsupport.ImageDescriptorRegistry;
  * <p>
  * The lifecycle of a <code>CompletionProposalCollector</code> instance is very
  * simple:
+ * </p>
  * <pre>
  * ICompilationUnit unit= ...
  * int offset= ...
@@ -82,6 +92,7 @@ import org.eclipse.jdt.internal.ui.viewsupport.ImageDescriptorRegistry;
  *
  * &#x2f;&#x2f; display &#x2f; process proposals
  * </pre>
+ * <p>
  * Note that after a code completion operation, the collector will store any
  * received proposals, which may require a considerable amount of memory, so the
  * collector should not be kept as a reference after a completion operation.
@@ -126,6 +137,8 @@ public class CompletionProposalCollector extends CompletionRequestor {
 	 */
 	private JavaContentAssistInvocationContext fInvocationContext;
 
+	private boolean fIsTestCodeExcluded;
+
 	/**
 	 * Creates a new instance ready to collect proposals. If the passed
 	 * <code>ICompilationUnit</code> is not contained in an
@@ -164,10 +177,39 @@ public class CompletionProposalCollector extends CompletionRequestor {
 		fJavaProject= project;
 		fCompilationUnit= cu;
 
+		fIsTestCodeExcluded = cu != null && !isTestSource(project, cu);
+
 		fUserReplacementLength= -1;
 		if (!ignoreAll) {
 			setRequireExtendedContext(true);
 		}
+	}
+
+	private boolean isTestSource(IJavaProject project, ICompilationUnit cu) {
+		try {
+			IClasspathEntry[] resolvedClasspath= project.getResolvedClasspath(true);
+			final IPath resourcePath= cu.getResource().getFullPath();
+			for (IClasspathEntry e : resolvedClasspath) {
+				if (e.getEntryKind() == IClasspathEntry.CPE_SOURCE) {
+					if (e.isTest()) {
+						if (e.getPath().isPrefixOf(resourcePath)) {
+							return true;
+						}
+					}
+				}
+			}
+		} catch (JavaModelException e) {
+			return false;
+		}
+		return false;
+	}
+
+	/**
+	 * @since 3.14
+	 */
+	@Override
+	public boolean isTestCodeExcluded() {
+		return fIsTestCodeExcluded;
 	}
 
 	/**
@@ -240,9 +282,10 @@ public class CompletionProposalCollector extends CompletionRequestor {
 	public void accept(CompletionProposal proposal) {
 		long start= JavaPlugin.DEBUG_RESULT_COLLECTOR ? System.currentTimeMillis() : 0;
 		try {
-			if (isFiltered(proposal))
+			if (isIgnored(proposal.getKind())) {
 				return;
-
+			}
+			getDeclaringType(proposal);
 			if (proposal.getKind() == CompletionProposal.POTENTIAL_METHOD_DECLARATION) {
 				acceptPotentialMethodDeclaration(proposal);
 			} else {
@@ -403,7 +446,10 @@ public class CompletionProposalCollector extends CompletionRequestor {
 				return createKeywordProposal(proposal);
 			case CompletionProposal.PACKAGE_REF:
 				return createPackageProposal(proposal);
-			case CompletionProposal.TYPE_REF:
+			case CompletionProposal.MODULE_REF:
+		case CompletionProposal.MODULE_DECLARATION:
+			return createModuleProposal(proposal);
+		case CompletionProposal.TYPE_REF:
 				return createTypeProposal(proposal);
 			case CompletionProposal.JAVADOC_TYPE_REF:
 				return createJavadocLinkTypeProposal(proposal);
@@ -437,6 +483,8 @@ public class CompletionProposalCollector extends CompletionRequestor {
 				return createJavadocSimpleProposal(proposal);
 			case CompletionProposal.JAVADOC_INLINE_TAG:
 				return createJavadocInlineTagProposal(proposal);
+			case CompletionProposal.LAMBDA_EXPRESSION:
+				return createLambdaProposal(proposal);
 			case CompletionProposal.POTENTIAL_METHOD_DECLARATION:
 			default:
 				return null;
@@ -545,6 +593,11 @@ public class CompletionProposalCollector extends CompletionRequestor {
 		return declaringType!= null && TypeFilter.isFiltered(declaringType);
 	}
 
+	@Override
+	public boolean isIgnored(char[] fullTypeName) {
+		return fullTypeName!= null && TypeFilter.isFiltered(fullTypeName);
+	}
+
 	/**
 	 * Returns the type signature of the declaring type of a
 	 * <code>CompletionProposal</code>, or <code>null</code> for proposals
@@ -558,7 +611,9 @@ public class CompletionProposalCollector extends CompletionRequestor {
 	 * <li>POTENTIAL_METHOD_DECLARATION</li>
 	 * <li>ANONYMOUS_CLASS_DECLARATION</li>
 	 * <li>FIELD_REF</li>
-	 * <li>PACKAGE_REF (returns the package, but no type)</li>
+	 * <li>PACKAGE_REF (returns the package name, but no type)</li>
+	 * <li>MODULE_REF (returns the module name, but no type)</li>
+	 * <li>MODULE_DECLARATION (returns the possible name of the module that is being declared, but no type)</li>
 	 * <li>TYPE_REF</li>
 	 * </ul>
 	 *
@@ -582,6 +637,7 @@ public class CompletionProposalCollector extends CompletionRequestor {
 			case CompletionProposal.FIELD_REF_WITH_CASTED_RECEIVER:
 			case CompletionProposal.JAVADOC_FIELD_REF:
 			case CompletionProposal.JAVADOC_VALUE_REF:
+			case CompletionProposal.LAMBDA_EXPRESSION:
 				char[] declaration= proposal.getDeclarationSignature();
 				// special methods may not have a declaring type: methods defined on arrays etc.
 				// Currently known: class literals don't have a declaring type - use Object
@@ -589,6 +645,8 @@ public class CompletionProposalCollector extends CompletionRequestor {
 					return "java.lang.Object".toCharArray(); //$NON-NLS-1$
 				return Signature.toCharArray(declaration);
 			case CompletionProposal.PACKAGE_REF:
+			case CompletionProposal.MODULE_REF:
+			case CompletionProposal.MODULE_DECLARATION:
 				return proposal.getDeclarationSignature();
 			case CompletionProposal.JAVADOC_TYPE_REF:
 			case CompletionProposal.TYPE_REF:
@@ -626,6 +684,7 @@ public class CompletionProposalCollector extends CompletionRequestor {
 				int relevance= computeRelevance(proposal);
 
 				GetterSetterCompletionProposal.evaluateProposals(type, prefix, completionStart, completionEnd - completionStart, relevance + 2, fSuggestedMethodNames, fJavaProposals);
+				RecordAccessorCompletionProposal.evaluateProposals(type, prefix, completionStart, completionEnd - completionStart, relevance + 1, fSuggestedMethodNames, fJavaProposals);
 				MethodDeclarationCompletionProposal.evaluateProposals(type, prefix, completionStart, completionEnd - completionStart, relevance, fSuggestedMethodNames, fJavaProposals);
 			}
 		} catch (CoreException e) {
@@ -701,7 +760,7 @@ public class CompletionProposalCollector extends CompletionRequestor {
 	 */
 	private IJavaCompletionProposal createFieldWithCastedReceiverProposal(CompletionProposal proposal) {
 		String completion= String.valueOf(proposal.getCompletion());
-		completion= CodeFormatterUtil.format(CodeFormatter.K_EXPRESSION, completion, 0, "\n", fJavaProject); //$NON-NLS-1$
+		completion= CodeFormatterUtil.format(CodeFormatter.K_EXPRESSION, completion, 0, "\n", FormatterProfileManager.getProjectSettings(fJavaProject)); //$NON-NLS-1$
 		int start= proposal.getReplaceStart();
 		int length= getLength(proposal);
 		StyledString label= fLabelProvider.createStyledLabel(proposal);
@@ -770,7 +829,7 @@ public class CompletionProposalCollector extends CompletionRequestor {
 		Image image= getImage(fLabelProvider.createLocalImageDescriptor(proposal));
 		StyledString label= fLabelProvider.createSimpleLabelWithType(proposal);
 		int relevance= computeRelevance(proposal);
-		final JavaCompletionProposal javaProposal= new JavaCompletionProposal(completion, start, length, image, label, relevance);
+		final JavaCompletionProposal javaProposal= new JavaCompletionProposal(completion, start, length, image, label, relevance, false, getInvocationContext());
 		javaProposal.setTriggerCharacters(VAR_TRIGGER);
 		return javaProposal;
 	}
@@ -793,7 +852,7 @@ public class CompletionProposalCollector extends CompletionRequestor {
 		javaProposal.setProposalInfo(new MethodProposalInfo(fJavaProject, proposal));
 		javaProposal.setRelevance(computeRelevance(proposal));
 
-		fSuggestedMethodNames.add(new String(name));
+		fSuggestedMethodNames.add(name);
 		return javaProposal;
 	}
 
@@ -807,6 +866,10 @@ public class CompletionProposalCollector extends CompletionRequestor {
 		if (fUserReplacementLength != -1) {
 			proposal.setReplacementLength(getLength(coreProposal));
 		}
+	}
+
+	private IJavaCompletionProposal createModuleProposal(CompletionProposal proposal) {
+		return new LazyModuleCompletionProposal(proposal, getInvocationContext());
 	}
 
 	private IJavaCompletionProposal createPackageProposal(CompletionProposal proposal) {
@@ -824,4 +887,11 @@ public class CompletionProposalCollector extends CompletionRequestor {
 		adaptLength(proposal, typeProposal);
 		return proposal;
 	}
+
+	private IJavaCompletionProposal createLambdaProposal(CompletionProposal orginal) {
+		LazyJavaCompletionProposal proposal= new JavaLambdaCompletionProposal(orginal, getInvocationContext());
+		adaptLength(proposal, orginal);
+		return proposal;
+	}
+
 }

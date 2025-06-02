@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -50,8 +53,9 @@ public class PropertiesFileSpellingEngine extends SpellingEngine {
 		boolean isIgnoringAmpersand= PreferenceConstants.getPreferenceStore().getBoolean(PreferenceConstants.SPELLING_IGNORE_AMPERSAND_IN_PROPERTIES);
 		try {
 			List<ITypedRegion> partitionList= new ArrayList<>();
-			for (int i= 0; i < regions.length; i++)
-				partitionList.addAll(Arrays.asList(TextUtilities.computePartitioning(document, IPropertiesFilePartitions.PROPERTIES_FILE_PARTITIONING, regions[i].getOffset(), regions[i].getLength(), false)));
+			for (IRegion region : regions) {
+				partitionList.addAll(Arrays.asList(TextUtilities.computePartitioning(document, IPropertiesFilePartitions.PROPERTIES_FILE_PARTITIONING, region.getOffset(), region.getLength(), false)));
+			}
 			ITypedRegion[] partitions= partitionList.toArray(new ITypedRegion[partitionList.size()]);
 
 			for (int i= 0; i < partitions.length; i++) {
@@ -75,15 +79,13 @@ public class PropertiesFileSpellingEngine extends SpellingEngine {
 				String partitionType= partition.getType();
 				if (IPropertiesFilePartitions.COMMENT.equals(partitionType) || (!isIgnoringAmpersand && IPropertiesFilePartitions.PROPERTY_VALUE.equals(partitionType))) {
 					Locale locale= checker.getLocale();
-					checker.execute(listener, new SpellCheckIterator(document, partition, locale));
+					checker.execute(listener, new SpellCheckIterator(document, partition, locale, monitor));
 				} else if (isIgnoringAmpersand && IPropertiesFilePartitions.PROPERTY_VALUE.equals(partitionType)) {
 					Locale locale= checker.getLocale();
-					checker.execute(listener, new PropertiesFileSpellCheckIterator(document, partition, locale));
+					checker.execute(listener, new PropertiesFileSpellCheckIterator(document, partition, locale, monitor));
 				}
 			}
-		} catch (BadLocationException x) {
-			// ignore: the document has been changed in another thread and will be checked again
-		} catch (AssertionFailedException x) {
+		} catch (BadLocationException | AssertionFailedException x) {
 			// ignore: the document has been changed in another thread and will be checked again
 		}
 	}

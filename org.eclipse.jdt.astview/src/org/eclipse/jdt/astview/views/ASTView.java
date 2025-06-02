@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2025 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -45,7 +48,6 @@ import org.eclipse.core.filebuffers.ITextFileBuffer;
 
 import org.eclipse.jface.action.Action;
 import org.eclipse.jface.action.IAction;
-import org.eclipse.jface.action.IMenuListener;
 import org.eclipse.jface.action.IMenuManager;
 import org.eclipse.jface.action.IToolBarManager;
 import org.eclipse.jface.action.MenuManager;
@@ -86,18 +88,22 @@ import org.eclipse.ui.IWorkbenchActionConstants;
 import org.eclipse.ui.IWorkbenchCommandConstants;
 import org.eclipse.ui.IWorkbenchPart;
 import org.eclipse.ui.IWorkbenchPartReference;
+import org.eclipse.ui.IWorkbenchWindow;
 import org.eclipse.ui.PartInitException;
+import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.actions.ActionFactory;
+import org.eclipse.ui.actions.ContributionItemFactory;
 import org.eclipse.ui.handlers.IHandlerService;
+import org.eclipse.ui.keys.IBindingService;
 import org.eclipse.ui.part.DrillDownAdapter;
 import org.eclipse.ui.part.IShowInSource;
 import org.eclipse.ui.part.IShowInTarget;
+import org.eclipse.ui.part.IShowInTargetList;
 import org.eclipse.ui.part.ShowInContext;
 import org.eclipse.ui.part.ViewPart;
 
 import org.eclipse.ui.texteditor.ITextEditor;
 
-import org.eclipse.jdt.core.IClassFile;
 import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IJavaProject;
@@ -112,35 +118,21 @@ import org.eclipse.jdt.core.dom.AST;
 import org.eclipse.jdt.core.dom.ASTNode;
 import org.eclipse.jdt.core.dom.ASTParser;
 import org.eclipse.jdt.core.dom.ASTRequestor;
+import org.eclipse.jdt.core.dom.ASTVisitor;
+import org.eclipse.jdt.core.dom.Block;
 import org.eclipse.jdt.core.dom.CompilationUnit;
+import org.eclipse.jdt.core.dom.Expression;
+import org.eclipse.jdt.core.dom.ExpressionStatement;
 import org.eclipse.jdt.core.dom.IBinding;
 import org.eclipse.jdt.core.dom.NodeFinder;
+import org.eclipse.jdt.core.dom.Statement;
+import org.eclipse.jdt.core.dom.SwitchExpression;
+import org.eclipse.jdt.core.dom.YieldStatement;
+import org.eclipse.jdt.core.manipulation.SharedASTProviderCore;
 
 import org.eclipse.jdt.ui.JavaUI;
-import org.eclipse.jdt.ui.SharedASTProvider;
 
-
-public class ASTView extends ViewPart implements IShowInSource {
-	
-	static final int JLS_LATEST= AST.JLS8;
-	
-	private static final int JLS8= AST.JLS8;
-	
-	/**
-	 * @deprecated to get rid of deprecation warnings in code
-	 */
-	@Deprecated
-	private static final int JLS4= AST.JLS4;
-	/**
-	 * @deprecated to get rid of deprecation warnings in code
-	 */
-	@Deprecated
-	private static final int JLS3= AST.JLS3;
-	/**
-	 * @deprecated to get rid of deprecation warnings in code
-	 */
-	@Deprecated
-	private static final int JLS2= AST.JLS2;
+public class ASTView extends ViewPart implements IShowInSource, IShowInTargetList {
 
 	private class ASTViewSelectionProvider implements ISelectionProvider {
 		ListenerList<ISelectionChangedListener> fListeners= new ListenerList<>(ListenerList.IDENTITY);
@@ -152,7 +144,7 @@ public class ASTView extends ViewPart implements IShowInSource {
 
 		@Override
 		public ISelection getSelection() {
-			IStructuredSelection selection= (IStructuredSelection) fViewer.getSelection();
+			IStructuredSelection selection= fViewer.getStructuredSelection();
 			ArrayList<Object> externalSelection= new ArrayList<>();
 			for (Iterator<?> iter= selection.iterator(); iter.hasNext();) {
 				Object unwrapped= ASTView.unwrapAttribute(iter.next());
@@ -183,23 +175,23 @@ public class ASTView extends ViewPart implements IShowInSource {
 				setChecked(true);
 			}
 		}
-	
+
 		public int getLevel() {
 			return fLevel;
 		}
-		
+
 		@Override
 		public void run() {
 			setASTLevel(fLevel, true);
 		}
 	}
-	
+
 	private class ASTInputKindAction extends Action {
 		public static final int USE_PARSER= 1;
 		public static final int USE_RECONCILE= 2;
 		public static final int USE_CACHE= 3;
 		public static final int USE_FOCAL= 4;
-		
+
 		private int fInputKind;
 
 		public ASTInputKindAction(String label, int inputKind) {
@@ -209,27 +201,27 @@ public class ASTView extends ViewPart implements IShowInSource {
 				setChecked(true);
 			}
 		}
-	
+
 		public int getInputKind() {
 			return fInputKind;
 		}
-		
+
 		@Override
 		public void run() {
 			setASTInputType(fInputKind);
 		}
 	}
-	
-	
+
+
 	private static class ListenerMix implements ISelectionListener, IFileBufferListener, IDocumentListener, ISelectionChangedListener, IDoubleClickListener, IPartListener2 {
-		
+
 		private boolean fASTViewVisible= true;
 		private ASTView fView;
-		
+
 		public ListenerMix(ASTView view) {
 			fView= view;
 		}
-		
+
 		public void dispose() {
 			fView= null;
 		}
@@ -312,7 +304,7 @@ public class ASTView extends ViewPart implements IShowInSource {
 		public void doubleClick(DoubleClickEvent event) {
 			fView.handleDoubleClick();
 		}
-		
+
 		@Override
 		public void partHidden(IWorkbenchPartReference partRef) {
 			IWorkbenchPart part= partRef.getPart(false);
@@ -359,7 +351,57 @@ public class ASTView extends ViewPart implements IShowInSource {
 			// not interesting
 		}
 	}
-		
+
+	private static final class StatementChecker extends ASTVisitor {
+
+		@Override
+		public boolean visit(YieldStatement node) {
+			try {
+				if (node != null && node.isImplicit() && isInSwitchExpression(node)) {
+					ASTNode parent= node.getParent();
+					List<Statement> statements= null;
+					if (parent instanceof Block block) {
+						statements= block.statements();
+					} else if (parent instanceof SwitchExpression se) {
+						statements= se.statements();
+					}
+					if (statements == null) {
+						return true;
+					}
+					Expression exp= node.getExpression();
+					if (exp == null) {
+						return true;
+					} else {
+						int index= statements.indexOf(node);
+						statements.remove(node);
+						node.setExpression(null);
+						ExpressionStatement exprStmt= node.getAST().newExpressionStatement(exp);
+						exprStmt.setSourceRange(node.getStartPosition(), node.getLength());
+						statements.add(index, exprStmt);
+						exprStmt.accept(this);
+						return false;
+					}
+				}
+			} catch (UnsupportedOperationException e) {
+				// do nothing
+			}
+			return true;
+		}
+
+		private boolean isInSwitchExpression(YieldStatement node) {
+			boolean result= false;
+			ASTNode parent= node;
+			while (parent != null) {
+				if (parent instanceof SwitchExpression) {
+					result= true;
+					break;
+				}
+				parent= parent.getParent();
+			}
+			return result;
+		}
+	}
+
 	private final static String SETTINGS_LINK_WITH_EDITOR= "link_with_editor"; //$NON-NLS-1$
 	private final static String SETTINGS_INPUT_KIND= "input_kind"; //$NON-NLS-1$
 	private final static String SETTINGS_NO_BINDINGS= "create_bindings"; //$NON-NLS-1$
@@ -373,7 +415,7 @@ public class ASTView extends ViewPart implements IShowInSource {
 	private TreeViewer fViewer;
 	private ASTViewLabelProvider fASTLabelProvider;
 	private TreeViewer fTray;
-	
+
 	private DrillDownAdapter fDrillDownAdapter;
 	private Action fFocusAction;
 	private Action fRefreshAction;
@@ -393,34 +435,33 @@ public class ASTView extends ViewPart implements IShowInSource {
 	private Action fLinkWithEditor;
 	private Action fAddToTrayAction;
 	private Action fDeleteAction;
-	
-	private ASTLevelToggle[] fASTVersionToggleActions;
+
+	private List<ASTLevelToggle> fASTVersionToggleActions = new ArrayList<>();
 	private int fCurrentASTLevel;
-	
+
 	private ASTInputKindAction[] fASTInputKindActions;
 	private int fCurrentInputKind;
-	
+
 	private ITextEditor fEditor;
 	private ITypeRoot fTypeRoot;
 	private CompilationUnit fRoot;
 	private IDocument fCurrentDocument;
 	private ArrayList<Object> fTrayRoots;
-	
+
 	private boolean fDoLinkWithEditor;
 	private boolean fCreateBindings;
 	private NonRelevantFilter fNonRelevantFilter;
 	private boolean fStatementsRecovery;
 	private boolean fBindingsRecovery;
 	private boolean fIgnoreMethodBodies;
-	
+
 	private Object fPreviousDouble;
-	
+
 	private ListenerMix fSuperListener;
 	private ISelectionChangedListener fTrayUpdater;
 
 	private IDialogSettings fDialogSettings;
 
-	
 	public ASTView() {
 		fSuperListener= null;
 		fDialogSettings= ASTViewPlugin.getDefault().getDialogSettings();
@@ -434,15 +475,11 @@ public class ASTView extends ViewPart implements IShowInSource {
 		fStatementsRecovery= !fDialogSettings.getBoolean(SETTINGS_NO_STATEMENTS_RECOVERY); // inverse so that default is use recovery
 		fBindingsRecovery= !fDialogSettings.getBoolean(SETTINGS_NO_BINDINGS_RECOVERY); // inverse so that default is use recovery
 		fIgnoreMethodBodies= fDialogSettings.getBoolean(SETTINGS_IGNORE_METHOD_BODIES);
-		fCurrentASTLevel= JLS_LATEST;
+		fCurrentASTLevel= AST.getJLSLatest();
 		try {
 			int level= fDialogSettings.getInt(SETTINGS_JLS);
-			switch (level) {
-				case JLS2:
-				case JLS3:
-				case JLS4:
-				case JLS8:
-					fCurrentASTLevel= level;
+			if(AST.isSupportedVersion(level)) {
+				fCurrentASTLevel = level;
 			}
 		} catch (NumberFormatException e) {
 			// ignore
@@ -450,7 +487,7 @@ public class ASTView extends ViewPart implements IShowInSource {
 		fNonRelevantFilter= new NonRelevantFilter();
 		fNonRelevantFilter.setShowNonRelevant(fDialogSettings.getBoolean(SETTINGS_SHOW_NON_RELEVANT));
 	}
-	
+
 	final void notifyWorkbenchPartClosed(IWorkbenchPartReference partRef) {
 		if (fEditor != null && fEditor.equals(partRef.getPart(false))) {
 			try {
@@ -466,18 +503,18 @@ public class ASTView extends ViewPart implements IShowInSource {
 		super.setSite(site);
 		if (fSuperListener == null) {
 			fSuperListener= new ListenerMix(this);
-			
+
 			ISelectionService service= site.getWorkbenchWindow().getSelectionService();
 			service.addPostSelectionListener(fSuperListener);
 			site.getPage().addPartListener(fSuperListener);
 			FileBuffers.getTextFileBufferManager().addFileBufferListener(fSuperListener);
 		}
 	}
-	
+
 	public int getCurrentASTLevel() {
 		return fCurrentASTLevel;
 	}
-	
+
 	public int getCurrentInputKind() {
 		return fCurrentInputKind;
 	}
@@ -486,20 +523,19 @@ public class ASTView extends ViewPart implements IShowInSource {
 		if (fEditor != null) {
 			uninstallModificationListener();
 		}
-		
+
 		fEditor= null;
 		fRoot= null;
-		
+
 		if (editor != null) {
 			ITypeRoot typeRoot= EditorUtility.getJavaInput(editor);
 			if (typeRoot == null) {
 				throw new CoreException(getErrorStatus("Editor not showing a CU or class file", null)); //$NON-NLS-1$
 			}
 			fTypeRoot= typeRoot;
-			
+
 			ISelection selection= editor.getSelectionProvider().getSelection();
-			if (selection instanceof ITextSelection) {
-				ITextSelection textSelection= (ITextSelection) selection;
+			if (selection instanceof ITextSelection textSelection) {
 				fRoot= internalSetInput(typeRoot, textSelection.getOffset(), textSelection.getLength());
 				fEditor= editor;
 			}
@@ -507,12 +543,12 @@ public class ASTView extends ViewPart implements IShowInSource {
 		}
 
 	}
-	
+
 	private CompilationUnit internalSetInput(ITypeRoot input, int offset, int length) throws CoreException {
 		if (input.getBuffer() == null) {
 			throw new CoreException(getErrorStatus("Input has no buffer", null)); //$NON-NLS-1$
 		}
-		
+
 		CompilationUnit root;
 		try {
 			root= createAST(input, offset);
@@ -524,7 +560,7 @@ public class ASTView extends ViewPart implements IShowInSource {
 		} catch (RuntimeException e) {
 			throw new CoreException(getErrorStatus("Could not create AST:\n" + e.getMessage(), e)); //$NON-NLS-1$
 		}
-		
+
 		try {
 			ASTNode node= NodeFinder.perform(root, offset, length);
 			if (node != null) {
@@ -539,15 +575,15 @@ public class ASTView extends ViewPart implements IShowInSource {
 		} catch (RuntimeException e) {
 			showAndLogError("Could not select node for editor selection", e); //$NON-NLS-1$
 		}
-		
+
 		return root;
 	}
-	
+
 	private void clearView() {
 		resetView(null);
 		setContentDescription("Open a Java editor and press the 'Show AST of active editor' toolbar button"); //$NON-NLS-1$
 	}
-	
+
 
 	private void resetView(CompilationUnit root) {
 		fViewer.setInput(root);
@@ -561,12 +597,12 @@ public class ASTView extends ViewPart implements IShowInSource {
 		fFindDeclaringNodeAction.setEnabled(root != null);
 		fPreviousDouble= null; // avoid leaking AST
 	}
-	
+
 	private CompilationUnit createAST(ITypeRoot input, int offset) throws JavaModelException, CoreException {
 		long startTime;
 		long endTime;
 		CompilationUnit root;
-		
+
 		if ((getCurrentInputKind() == ASTInputKindAction.USE_RECONCILE)) {
 			final IProblemRequestor problemRequestor= new IProblemRequestor() { //strange: don't get bindings when supplying null as problemRequestor
 				@Override
@@ -601,21 +637,16 @@ public class ASTView extends ViewPart implements IShowInSource {
 			} finally {
 				wc.discardWorkingCopy();
 			}
-			
-		} else if (input instanceof ICompilationUnit && (getCurrentInputKind() == ASTInputKindAction.USE_CACHE)) {
-			ICompilationUnit cu= (ICompilationUnit) input;
+
+		} else if (input instanceof ICompilationUnit cu && (getCurrentInputKind() == ASTInputKindAction.USE_CACHE)) {
 			startTime= System.currentTimeMillis();
-			root= SharedASTProvider.getAST(cu, SharedASTProvider.WAIT_NO, null);
+			root= SharedASTProviderCore.getAST(cu, SharedASTProviderCore.WAIT_NO, null);
 			endTime= System.currentTimeMillis();
-			
+
 		} else {
 			ASTParser parser= ASTParser.newParser(fCurrentASTLevel);
 			parser.setResolveBindings(fCreateBindings);
-			if (input instanceof ICompilationUnit) {
-				parser.setSource((ICompilationUnit) input);
-			} else {
-				parser.setSource((IClassFile) input);
-			}
+			parser.setSource(input);
 			parser.setStatementsRecovery(fStatementsRecovery);
 			parser.setBindingsRecovery(fBindingsRecovery);
 			parser.setIgnoreMethodBodies(fIgnoreMethodBodies);
@@ -627,6 +658,7 @@ public class ASTView extends ViewPart implements IShowInSource {
 			endTime= System.currentTimeMillis();
 		}
 		if (root != null) {
+			root.accept(new StatementChecker());
 			updateContentDescription(input, root, endTime - startTime);
 		}
 		return root;
@@ -646,24 +678,30 @@ public class ASTView extends ViewPart implements IShowInSource {
 		fStatementsRecoveryAction.setEnabled(enabled);
 		fBindingsRecoveryAction.setEnabled(enabled);
 		fIgnoreMethodBodiesAction.setEnabled(enabled);
-		for (int i= 0; i < fASTVersionToggleActions.length; i++) {
-			fASTVersionToggleActions[i].setEnabled(enabled);
+		for (ASTView.ASTLevelToggle action : fASTVersionToggleActions) {
+			action.setEnabled(enabled);
 		}
 	}
 
 	private void updateContentDescription(IJavaElement element, CompilationUnit root, long time) {
-		String version= "AST Level " + root.getAST().apiLevel();
-		if (getCurrentInputKind() == ASTInputKindAction.USE_RECONCILE) {
-			version+= ", from reconciler"; //$NON-NLS-1$
-		} else if (getCurrentInputKind() == ASTInputKindAction.USE_CACHE) {
-			version+= ", from ASTProvider"; //$NON-NLS-1$
-		} else if (getCurrentInputKind() == ASTInputKindAction.USE_FOCAL) {
-			version+= ", using focal position"; //$NON-NLS-1$
+		StringBuilder version= new StringBuilder("AST Level ").append(root.getAST().apiLevel());
+		switch (getCurrentInputKind()) {
+		case ASTInputKindAction.USE_RECONCILE:
+			version.append(", from reconciler"); //$NON-NLS-1$
+			break;
+		case ASTInputKindAction.USE_CACHE:
+			version.append(", from ASTProvider"); //$NON-NLS-1$
+			break;
+		case ASTInputKindAction.USE_FOCAL:
+			version.append(", using focal position"); //$NON-NLS-1$
+			break;
+		default:
+			break;
 		}
 		TreeInfoCollector collector= new TreeInfoCollector(root);
 
 		String msg= "{0} ({1}).  Creation time: {2,number} ms.  Size: {3,number} nodes, {4,number} bytes (AST nodes only)."; //$NON-NLS-1$
-		Object[] args= { element.getElementName(), version, new Long(time),  new Integer(collector.getNumberOfNodes()), new Integer(collector.getSize())};
+		Object[] args= { element.getElementName(), version.toString(), Long.valueOf(time),  Integer.valueOf(collector.getNumberOfNodes()), Integer.valueOf(collector.getSize())};
 		setContentDescription(MessageFormat.format(msg, args));
 
 	}
@@ -688,11 +726,11 @@ public class ASTView extends ViewPart implements IShowInSource {
 		}
 		super.dispose();
 	}
-	
+
 	private IStatus getErrorStatus(String message, Throwable th) {
 		return new Status(IStatus.ERROR, ASTViewPlugin.getPluginId(), IStatus.ERROR, message, th);
 	}
-	
+
 	@Override
 	public void createPartControl(Composite parent) {
 		fSash= new SashForm(parent, SWT.VERTICAL | SWT.SMOOTH);
@@ -712,54 +750,43 @@ public class ASTView extends ViewPart implements IShowInSource {
 			}
 		});
 		fViewer.addFilter(fNonRelevantFilter);
-		
-		
+
+
 		ViewForm trayForm= new ViewForm(fSash, SWT.NONE);
 		Label label= new Label(trayForm, SWT.NONE);
 		label.setText(" Comparison Tray (* = selection in the upper tree):"); //$NON-NLS-1$
 		trayForm.setTopLeft(label);
-		
+
 		fTray= new TreeViewer(trayForm, SWT.MULTI | SWT.H_SCROLL | SWT.V_SCROLL);
 		trayForm.setContent(fTray.getTree());
-		
+
 		fTrayRoots= new ArrayList<>();
 		fTray.setContentProvider(new TrayContentProvider());
 		final TrayLabelProvider trayLabelProvider= new TrayLabelProvider();
 		fTray.setLabelProvider(trayLabelProvider);
 		fTray.setAutoExpandLevel(AbstractTreeViewer.ALL_LEVELS);
-		fTrayUpdater= new ISelectionChangedListener() {
-			@Override
-			public void selectionChanged(SelectionChangedEvent event) {
-				IStructuredSelection viewerSelection= (IStructuredSelection) fViewer.getSelection();
-				if (viewerSelection.size() == 1) {
-					Object first= viewerSelection.getFirstElement();
-					if (unwrapAttribute(first) != null) {
-						trayLabelProvider.setViewerElement(first);
-						return;
-					}
+		fTrayUpdater= event -> {
+			IStructuredSelection viewerSelection= fViewer.getStructuredSelection();
+			if (viewerSelection.size() == 1) {
+				Object first= viewerSelection.getFirstElement();
+				if (unwrapAttribute(first) != null) {
+					trayLabelProvider.setViewerElement(first);
+					return;
 				}
-				trayLabelProvider.setViewerElement(null);
 			}
+			trayLabelProvider.setViewerElement(null);
 		};
 		fTray.addPostSelectionChangedListener(fTrayUpdater);
 		fViewer.addPostSelectionChangedListener(fTrayUpdater);
-		fTray.addDoubleClickListener(new IDoubleClickListener() {
-			@Override
-			public void doubleClick(DoubleClickEvent event) {
-				performTrayDoubleClick();
-			}
-		});
-		fTray.addSelectionChangedListener(new ISelectionChangedListener() {
-			@Override
-			public void selectionChanged(SelectionChangedEvent event) {
-				IStructuredSelection selection= (IStructuredSelection) event.getSelection();
-				fDeleteAction.setEnabled(selection.size() >= 1 && fTray.getTree().isFocusControl());
-			}
+		fTray.addDoubleClickListener(event -> performTrayDoubleClick());
+		fTray.addSelectionChangedListener(event -> {
+			IStructuredSelection selection= event.getStructuredSelection();
+			fDeleteAction.setEnabled(selection.size() >= 1 && fTray.getTree().isFocusControl());
 		});
 		fTray.getTree().addFocusListener(new FocusAdapter() {
 			@Override
 			public void focusGained(FocusEvent e) {
-				IStructuredSelection selection= (IStructuredSelection) fTray.getSelection();
+				IStructuredSelection selection= fTray.getStructuredSelection();
 				fDeleteAction.setEnabled(selection.size() >= 1);
 			}
 			@Override
@@ -767,17 +794,17 @@ public class ASTView extends ViewPart implements IShowInSource {
 				fDeleteAction.setEnabled(false);
 			}
 		});
-		
+
 		makeActions();
 		hookContextMenu();
 		hookTrayContextMenu();
 		contributeToActionBars();
 		getSite().setSelectionProvider(new ASTViewSelectionProvider());
-		
+
 		try {
 			IEditorPart part= EditorUtility.getActiveEditor();
-			if (part instanceof ITextEditor) {
-				setInput((ITextEditor) part);
+			if (part instanceof ITextEditor textEditor) {
+				setInput(textEditor);
 			}
 		} catch (CoreException e) {
 			// ignore
@@ -793,12 +820,7 @@ public class ASTView extends ViewPart implements IShowInSource {
 	private void hookContextMenu() {
 		MenuManager menuMgr = new MenuManager("#PopupMenu"); //$NON-NLS-1$
 		menuMgr.setRemoveAllWhenShown(true);
-		menuMgr.addMenuListener(new IMenuListener() {
-			@Override
-			public void menuAboutToShow(IMenuManager manager) {
-				ASTView.this.fillContextMenu(manager);
-			}
-		});
+		menuMgr.addMenuListener(this::fillContextMenu);
 		Menu menu = menuMgr.createContextMenu(fViewer.getControl());
 		fViewer.getControl().setMenu(menu);
 		getSite().registerContextMenu(menuMgr, fViewer);
@@ -807,20 +829,17 @@ public class ASTView extends ViewPart implements IShowInSource {
 	private void hookTrayContextMenu() {
 		MenuManager menuMgr = new MenuManager("#TrayPopupMenu"); //$NON-NLS-1$
 		menuMgr.setRemoveAllWhenShown(true);
-		menuMgr.addMenuListener(new IMenuListener() {
-			@Override
-			public void menuAboutToShow(IMenuManager manager) {
-				manager.add(fCopyAction);
-				manager.add(fDeleteAction);
-				manager.add(new Separator());
-				manager.add(new Separator(IWorkbenchActionConstants.MB_ADDITIONS));
-			}
+		menuMgr.addMenuListener(manager -> {
+			manager.add(fCopyAction);
+			manager.add(fDeleteAction);
+			manager.add(new Separator());
+			manager.add(new Separator(IWorkbenchActionConstants.MB_ADDITIONS));
 		});
 		Menu menu = menuMgr.createContextMenu(fTray.getControl());
 		fTray.getControl().setMenu(menu);
 		getSite().registerContextMenu("#TrayPopupMenu", menuMgr, fTray); //$NON-NLS-1$
 	}
-	
+
 	private void contributeToActionBars() {
 		IActionBars bars = getViewSite().getActionBars();
 		fillLocalPullDown(bars.getMenuManager());
@@ -828,14 +847,14 @@ public class ASTView extends ViewPart implements IShowInSource {
 		bars.setGlobalActionHandler(ActionFactory.COPY.getId(), fCopyAction);
 		bars.setGlobalActionHandler(ActionFactory.REFRESH.getId(), fFocusAction);
 		bars.setGlobalActionHandler(ActionFactory.DELETE.getId(), fDeleteAction);
-		
+
 		IHandlerService handlerService= getViewSite().getService(IHandlerService.class);
 		handlerService.activateHandler(IWorkbenchCommandConstants.NAVIGATE_TOGGLE_LINK_WITH_EDITOR, new ActionHandler(fLinkWithEditor));
 	}
 
 	private void fillLocalPullDown(IMenuManager manager) {
-		for (int i= 0; i < fASTVersionToggleActions.length; i++) {
-			manager.add(fASTVersionToggleActions[i]);
+		for (ASTView.ASTLevelToggle action : fASTVersionToggleActions) {
+			manager.add(action);
 		}
 		manager.add(new Separator());
 		manager.add(fCreateBindingsAction);
@@ -843,8 +862,8 @@ public class ASTView extends ViewPart implements IShowInSource {
 		manager.add(fBindingsRecoveryAction);
 		manager.add(fIgnoreMethodBodiesAction);
 		manager.add(new Separator());
-		for (int i= 0; i < fASTInputKindActions.length; i++) {
-			manager.add(fASTInputKindActions[i]);
+		for (ASTView.ASTInputKindAction action : fASTInputKindActions) {
+			manager.add(action);
 		}
 		manager.add(new Separator());
 		manager.add(fFindDeclaringNodeAction);
@@ -856,6 +875,14 @@ public class ASTView extends ViewPart implements IShowInSource {
 	}
 
 	protected void fillContextMenu(IMenuManager manager) {
+		ISelection selection= getSite().getSelectionProvider().getSelection();
+		if (!selection.isEmpty() && ((IStructuredSelection) selection).getFirstElement() instanceof IJavaElement) {
+			MenuManager showInSubMenu= new MenuManager(getShowInMenuLabel());
+			IWorkbenchWindow workbenchWindow= getSite().getWorkbenchWindow();
+			showInSubMenu.add(ContributionItemFactory.VIEWS_SHOW_IN.create(workbenchWindow));
+			manager.add(showInSubMenu);
+			manager.add(new Separator());
+		}
 		manager.add(fFocusAction);
 		manager.add(fRefreshAction);
 		manager.add(fClearAction);
@@ -872,6 +899,19 @@ public class ASTView extends ViewPart implements IShowInSource {
 		manager.add(new Separator(IWorkbenchActionConstants.MB_ADDITIONS));
 	}
 
+	private String getShowInMenuLabel() {
+		String keyBinding= null;
+
+		IBindingService bindingService= PlatformUI.getWorkbench().getAdapter(IBindingService.class);
+		if (bindingService != null)
+			keyBinding= bindingService.getBestActiveBindingFormattedFor(IWorkbenchCommandConstants.NAVIGATE_SHOW_IN_QUICK_MENU);
+
+		if (keyBinding == null)
+			keyBinding= ""; //$NON-NLS-1$
+
+		return "Sho&w In" + '\t' + keyBinding;
+	}
+
 	private void fillLocalToolBar(IToolBarManager manager) {
 		manager.add(fFocusAction);
 		manager.add(fRefreshAction);
@@ -883,11 +923,12 @@ public class ASTView extends ViewPart implements IShowInSource {
 		manager.add(fCollapseAction);
 		manager.add(fLinkWithEditor);
 	}
-	
+
 	private void setASTUptoDate(boolean isuptoDate) {
 		fRefreshAction.setEnabled(!isuptoDate && fTypeRoot != null);
 	}
-	
+
+	@SuppressWarnings("boxing")
 	private void makeActions() {
 		fRefreshAction = new Action() {
 			@Override
@@ -910,14 +951,14 @@ public class ASTView extends ViewPart implements IShowInSource {
 		fClearAction.setToolTipText("Clear AST and release memory"); //$NON-NLS-1$
 		fClearAction.setEnabled(false);
 		ASTViewImages.setImageDescriptors(fClearAction, ASTViewImages.CLEAR);
-				
+
 		fASTInputKindActions= new ASTInputKindAction[] {
 				new ASTInputKindAction("Use ASTParser.&createAST", ASTInputKindAction.USE_PARSER), //$NON-NLS-1$
 				new ASTInputKindAction("Use ASTParser with &focal position", ASTInputKindAction.USE_FOCAL), //$NON-NLS-1$
 				new ASTInputKindAction("Use ICompilationUnit.&reconcile", ASTInputKindAction.USE_RECONCILE), //$NON-NLS-1$
 				new ASTInputKindAction("Use SharedASTProvider.&getAST", ASTInputKindAction.USE_CACHE) //$NON-NLS-1$
 		};
-		
+
 		fCreateBindingsAction = new Action("&Create Bindings", IAction.AS_CHECK_BOX) { //$NON-NLS-1$
 			@Override
 			public void run() {
@@ -927,7 +968,7 @@ public class ASTView extends ViewPart implements IShowInSource {
 		fCreateBindingsAction.setChecked(fCreateBindings);
 		fCreateBindingsAction.setToolTipText("Create Bindings"); //$NON-NLS-1$
 		fCreateBindingsAction.setEnabled(true);
-		
+
 		fStatementsRecoveryAction = new Action("&Statements Recovery", IAction.AS_CHECK_BOX) { //$NON-NLS-1$
 			@Override
 			public void run() {
@@ -936,7 +977,7 @@ public class ASTView extends ViewPart implements IShowInSource {
 		};
 		fStatementsRecoveryAction.setChecked(fStatementsRecovery);
 		fStatementsRecoveryAction.setEnabled(true);
-		
+
 		fBindingsRecoveryAction = new Action("&Bindings Recovery", IAction.AS_CHECK_BOX) { //$NON-NLS-1$
 			@Override
 			public void run() {
@@ -945,7 +986,7 @@ public class ASTView extends ViewPart implements IShowInSource {
 		};
 		fBindingsRecoveryAction.setChecked(fBindingsRecovery);
 		fBindingsRecoveryAction.setEnabled(true);
-		
+
 		fIgnoreMethodBodiesAction = new Action("&Ignore Method Bodies", IAction.AS_CHECK_BOX) { //$NON-NLS-1$
 			@Override
 			public void run() {
@@ -954,7 +995,7 @@ public class ASTView extends ViewPart implements IShowInSource {
 		};
 		fIgnoreMethodBodiesAction.setChecked(fIgnoreMethodBodies);
 		fIgnoreMethodBodiesAction.setEnabled(true);
-		
+
 		fFilterNonRelevantAction = new Action("&Hide Non-Relevant Attributes", IAction.AS_CHECK_BOX) { //$NON-NLS-1$
 			@Override
 			public void run() {
@@ -973,7 +1014,7 @@ public class ASTView extends ViewPart implements IShowInSource {
 		};
 		fFindDeclaringNodeAction.setToolTipText("Find Declaring Node..."); //$NON-NLS-1$
 		fFindDeclaringNodeAction.setEnabled(false);
-		
+
 		fParseBindingFromElementAction= new Action("&Parse Binding from &Element Handle...", IAction.AS_PUSH_BUTTON) { //$NON-NLS-1$
 			@Override
 			public void run() {
@@ -982,7 +1023,7 @@ public class ASTView extends ViewPart implements IShowInSource {
 		};
 		fParseBindingFromElementAction.setToolTipText("Parse Binding from Element Handle..."); //$NON-NLS-1$
 		fParseBindingFromElementAction.setEnabled(true);
-		
+
 		fParseBindingFromKeyAction= new Action("Parse Binding from &Key...", IAction.AS_PUSH_BUTTON) { //$NON-NLS-1$
 			@Override
 			public void run() {
@@ -991,7 +1032,7 @@ public class ASTView extends ViewPart implements IShowInSource {
 		};
 		fParseBindingFromKeyAction.setToolTipText("Parse Binding from Key..."); //$NON-NLS-1$
 		fParseBindingFromKeyAction.setEnabled(true);
-		
+
 		fFocusAction = new Action() {
 			@Override
 			public void run() {
@@ -1000,7 +1041,7 @@ public class ASTView extends ViewPart implements IShowInSource {
 		};
 		fFocusAction.setText("&Show AST of active editor"); //$NON-NLS-1$
 		fFocusAction.setToolTipText("Show AST of active editor"); //$NON-NLS-1$
-		fFocusAction.setActionDefinitionId(IWorkbenchCommandConstants.FILE_REFRESH); //$NON-NLS-1$
+		fFocusAction.setActionDefinitionId(IWorkbenchCommandConstants.FILE_REFRESH);
 		ASTViewImages.setImageDescriptors(fFocusAction, ASTViewImages.SETFOCUS);
 
 		fCollapseAction = new Action() {
@@ -1013,7 +1054,7 @@ public class ASTView extends ViewPart implements IShowInSource {
 		fCollapseAction.setToolTipText("Collapse Selected Node"); //$NON-NLS-1$
 		fCollapseAction.setEnabled(false);
 		ASTViewImages.setImageDescriptors(fCollapseAction, ASTViewImages.COLLAPSE);
-		
+
 		fExpandAction = new Action() {
 			@Override
 			public void run() {
@@ -1024,16 +1065,16 @@ public class ASTView extends ViewPart implements IShowInSource {
 		fExpandAction.setToolTipText("Expand Selected Node"); //$NON-NLS-1$
 		fExpandAction.setEnabled(false);
 		ASTViewImages.setImageDescriptors(fExpandAction, ASTViewImages.EXPAND);
-		
+
 		fCopyAction= new TreeCopyAction(new Tree[] {fViewer.getTree(), fTray.getTree()});
-		
+
 		fDoubleClickAction = new Action() {
 			@Override
 			public void run() {
 				performDoubleClick();
 			}
 		};
-		
+
 		fLinkWithEditor = new Action() {
 			@Override
 			public void run() {
@@ -1045,14 +1086,11 @@ public class ASTView extends ViewPart implements IShowInSource {
 		fLinkWithEditor.setToolTipText("Link With Editor"); //$NON-NLS-1$
 		fLinkWithEditor.setActionDefinitionId(IWorkbenchCommandConstants.NAVIGATE_TOGGLE_LINK_WITH_EDITOR);
 		ASTViewImages.setImageDescriptors(fLinkWithEditor, ASTViewImages.LINK_WITH_EDITOR);
-			
-		fASTVersionToggleActions= new ASTLevelToggle[] {
-				new ASTLevelToggle("AST Level &2 (1.2)", JLS2), //$NON-NLS-1$
-				new ASTLevelToggle("AST Level &3 (1.5)", JLS3), //$NON-NLS-1$
-				new ASTLevelToggle("AST Level &4 (1.7)", JLS4), //$NON-NLS-1$
-				new ASTLevelToggle("AST Level &8 (1.8)", JLS8), //$NON-NLS-1$
-		};
-		
+
+		for (Integer version : AST.getAllSupportedVersions()) {
+			fASTVersionToggleActions.add(new ASTLevelToggle("AST Level "+version, version));
+		}
+
 		fAddToTrayAction= new Action() {
 			@Override
 			public void run() {
@@ -1063,7 +1101,7 @@ public class ASTView extends ViewPart implements IShowInSource {
 		fAddToTrayAction.setToolTipText("Add Selected Node to Comparison Tray"); //$NON-NLS-1$
 		fAddToTrayAction.setEnabled(false);
 		ASTViewImages.setImageDescriptors(fAddToTrayAction, ASTViewImages.ADD_TO_TRAY);
-		
+
 		fDeleteAction= new Action() {
 			@Override
 			public void run() {
@@ -1073,13 +1111,13 @@ public class ASTView extends ViewPart implements IShowInSource {
 		fDeleteAction.setText("&Delete"); //$NON-NLS-1$
 		fDeleteAction.setToolTipText("Delete Binding from Tray"); //$NON-NLS-1$
 		fDeleteAction.setEnabled(false);
-		fDeleteAction.setImageDescriptor(ASTViewPlugin.getDefault().getWorkbench().getSharedImages().getImageDescriptor(ISharedImages.IMG_TOOL_DELETE));
+		fDeleteAction.setImageDescriptor(PlatformUI.getWorkbench().getSharedImages().getImageDescriptor(ISharedImages.IMG_TOOL_DELETE));
 		fDeleteAction.setId(ActionFactory.DELETE.getId());
 		fDeleteAction.setActionDefinitionId(IWorkbenchCommandConstants.EDIT_DELETE);
-		
+
 		refreshASTSettingsActions();
 	}
-	
+
 
 	private void refreshAST() throws CoreException {
 		ASTNode node= getASTNodeNearSelection((IStructuredSelection) fViewer.getSelection());
@@ -1092,13 +1130,13 @@ public class ASTView extends ViewPart implements IShowInSource {
 
 		internalSetInput(fTypeRoot, offset, length);
 	}
-		
+
 	protected void setASTLevel(int level, boolean doRefresh) {
 		int oldLevel= fCurrentASTLevel;
 		fCurrentASTLevel= level;
 
 		fDialogSettings.put(SETTINGS_JLS, fCurrentASTLevel);
-		
+
 		if (doRefresh && fTypeRoot != null && oldLevel != fCurrentASTLevel) {
 			try {
 				refreshAST();
@@ -1109,60 +1147,58 @@ public class ASTView extends ViewPart implements IShowInSource {
 			}
 		}
 		// update action state
-		for (int i= 0; i < fASTVersionToggleActions.length; i++) {
-			ASTLevelToggle curr= fASTVersionToggleActions[i];
-			curr.setChecked(curr.getLevel() == fCurrentASTLevel);
+		for (ASTView.ASTLevelToggle action : fASTVersionToggleActions) {
+			action.setChecked(action.getLevel() == fCurrentASTLevel);
 		}
 	}
-	
+
 	protected void setASTInputType(int inputKind) {
 		if (inputKind != fCurrentInputKind) {
 			fCurrentInputKind= inputKind;
 			fDialogSettings.put(SETTINGS_INPUT_KIND, inputKind);
-			for (int i= 0; i < fASTInputKindActions.length; i++) {
-				ASTInputKindAction curr= fASTInputKindActions[i];
-				curr.setChecked(curr.getInputKind() == inputKind);
+			for (ASTView.ASTInputKindAction action : fASTInputKindActions) {
+				action.setChecked(action.getInputKind() == inputKind);
 			}
 			refreshASTSettingsActions();
 			performRefresh();
 		}
 	}
-	
+
 	private ASTNode getASTNodeNearSelection(IStructuredSelection selection) {
 		Object elem= selection.getFirstElement();
-		if (elem instanceof ASTAttribute) {
-			return ((ASTAttribute) elem).getParentASTNode();
-		} else if (elem instanceof ASTNode) {
-			return (ASTNode) elem;
+		if (elem instanceof ASTAttribute attrib) {
+			return attrib.getParentASTNode();
+		} else if (elem instanceof ASTNode node) {
+			return node;
 		}
 		return null;
 	}
-	
+
 	private void installModificationListener() {
 		fCurrentDocument= fEditor.getDocumentProvider().getDocument(fEditor.getEditorInput());
 		fCurrentDocument.addDocumentListener(fSuperListener);
 	}
-	
+
 	private void uninstallModificationListener() {
 		if (fCurrentDocument != null) {
 			fCurrentDocument.removeDocumentListener(fSuperListener);
 			fCurrentDocument= null;
 		}
 	}
-		
+
 	protected void handleDocumentDisposed() {
 		uninstallModificationListener();
 	}
-	
+
 	protected void handleDocumentChanged() {
 		setASTUptoDate(false);
 	}
-	
+
 	protected void handleSelectionChanged(ISelection selection) {
 		fExpandAction.setEnabled(!selection.isEmpty());
 		fCollapseAction.setEnabled(!selection.isEmpty());
 		fCopyAction.setEnabled(!selection.isEmpty());
-		
+
 		boolean addEnabled= false;
 		IStructuredSelection structuredSelection= (IStructuredSelection) selection;
 		if (structuredSelection.size() == 1 && fViewer.getTree().isFocusControl()) {
@@ -1174,10 +1210,9 @@ public class ASTView extends ViewPart implements IShowInSource {
 	}
 
 	protected void handleEditorPostSelectionChanged(IWorkbenchPart part, ISelection selection) {
-		if (!(selection instanceof ITextSelection)) {
+		if (!(selection instanceof ITextSelection textSelection)) {
 			return;
 		}
-		ITextSelection textSelection= (ITextSelection) selection;
 		if (part == fEditor) {
 			fViewer.getTree().setRedraw(false);
 			try {
@@ -1190,24 +1225,24 @@ public class ASTView extends ViewPart implements IShowInSource {
 			return;
 		}
 		if (fRoot == null || part != fEditor) {
-			if (part instanceof ITextEditor && (EditorUtility.getJavaInput((ITextEditor) part) != null)) {
+			if (part instanceof ITextEditor textEditor && (EditorUtility.getJavaInput(textEditor) != null)) {
 				try {
-					setInput((ITextEditor) part);
+					setInput(textEditor);
 				} catch (CoreException e) {
 					setContentDescription(e.getStatus().getMessage());
 				}
 			}
-			
+
 		} else { // fRoot != null && part == fEditor
 			doLinkWithEditor(selection);
 		}
 	}
-	
+
 	private void doLinkWithEditor(ISelection selection) {
 		ITextSelection textSelection= (ITextSelection) selection;
 		int offset= textSelection.getOffset();
 		int length= textSelection.getLength();
-		
+
 		ASTNode covering= NodeFinder.perform(fRoot, offset, length);
 		if (covering != null) {
 			fViewer.reveal(covering);
@@ -1222,7 +1257,7 @@ public class ASTView extends ViewPart implements IShowInSource {
 	protected void performLinkWithEditor() {
 		fDoLinkWithEditor= fLinkWithEditor.isChecked();
 		fDialogSettings.put(SETTINGS_LINK_WITH_EDITOR, fDoLinkWithEditor);
-		
+
 
 		if (fDoLinkWithEditor && fEditor != null) {
 			ISelectionProvider selectionProvider= fEditor.getSelectionProvider();
@@ -1237,10 +1272,9 @@ public class ASTView extends ViewPart implements IShowInSource {
 		if (selection.isEmpty()) {
 			fViewer.collapseAll();
 		} else {
-			Object[] selected= selection.toArray();
 			fViewer.getTree().setRedraw(false);
-			for (int i= 0; i < selected.length; i++) {
-				fViewer.collapseToLevel(selected[i], AbstractTreeViewer.ALL_LEVELS);
+			for (Object s : selection.toArray()) {
+				fViewer.collapseToLevel(s, AbstractTreeViewer.ALL_LEVELS);
 			}
 			fViewer.getTree().setRedraw(true);
 		}
@@ -1251,10 +1285,9 @@ public class ASTView extends ViewPart implements IShowInSource {
 		if (selection.isEmpty()) {
 			fViewer.expandToLevel(3);
 		} else {
-			Object[] selected= selection.toArray();
 			fViewer.getTree().setRedraw(false);
-			for (int i= 0; i < selected.length; i++) {
-				fViewer.expandToLevel(selected[i], 3);
+			for (Object s : selection.toArray()) {
+				fViewer.expandToLevel(s, 3);
 			}
 			fViewer.getTree().setRedraw(true);
 		}
@@ -1262,15 +1295,15 @@ public class ASTView extends ViewPart implements IShowInSource {
 
 	protected void performSetFocus() {
 		IEditorPart part= EditorUtility.getActiveEditor();
-		if (part instanceof ITextEditor) {
+		if (part instanceof ITextEditor editor) {
 			try {
-				setInput((ITextEditor) part);
+				setInput(editor);
 			} catch (CoreException e) {
 				showAndLogError("Could not set AST view input ", e); //$NON-NLS-1$
 			}
 		}
 	}
-	
+
 	protected void performRefresh() {
 		if (fTypeRoot != null) {
 			try {
@@ -1295,44 +1328,44 @@ public class ASTView extends ViewPart implements IShowInSource {
 		ASTViewPlugin.log(message, e);
 		ErrorDialog.openError(getSite().getShell(), "AST View", message, e.getStatus()); //$NON-NLS-1$
 	}
-	
+
 	private void showAndLogError(String message, Throwable e) {
 		IStatus status= new Status(IStatus.ERROR, ASTViewPlugin.getPluginId(), 0, message, e);
 		ASTViewPlugin.log(status);
 		ErrorDialog.openError(getSite().getShell(), "AST View", null, status); //$NON-NLS-1$
 	}
-		
+
 	protected void performCreateBindings() {
 		fCreateBindings= fCreateBindingsAction.isChecked();
 		fDialogSettings.put(SETTINGS_NO_BINDINGS, !fCreateBindings);
 		performRefresh();
 	}
-	
+
 	protected void performStatementsRecovery() {
 		fStatementsRecovery= fStatementsRecoveryAction.isChecked();
 		fDialogSettings.put(SETTINGS_NO_STATEMENTS_RECOVERY, !fStatementsRecovery);
 		performRefresh();
 	}
-	
+
 	protected void performBindingsRecovery() {
 		fBindingsRecovery= fBindingsRecoveryAction.isChecked();
 		fDialogSettings.put(SETTINGS_NO_BINDINGS_RECOVERY, !fBindingsRecovery);
 		performRefresh();
 	}
-	
+
 	protected void performIgnoreMethodBodies() {
 		fIgnoreMethodBodies= fIgnoreMethodBodiesAction.isChecked();
 		fDialogSettings.put(SETTINGS_IGNORE_METHOD_BODIES, fIgnoreMethodBodies);
 		performRefresh();
 	}
-	
+
 	protected void performFilterNonRelevant() {
 		boolean showNonRelevant= !fFilterNonRelevantAction.isChecked();
 		fNonRelevantFilter.setShowNonRelevant(showNonRelevant);
 		fDialogSettings.put(SETTINGS_SHOW_NON_RELEVANT, showNonRelevant);
 		fViewer.refresh();
 	}
-	
+
 	protected void performFindDeclaringNode() {
 		String msg= "Find Declaring Node from Key";
 		String key= askForKey(msg);
@@ -1353,13 +1386,13 @@ public class ASTView extends ViewPart implements IShowInSource {
 		InputDialog dialog= new InputDialog(getSite().getShell(), dialogTitle, "Key: (optionally surrounded by <KEY: \"> and <\">)", "", null);
 		if (dialog.open() != Window.OK)
 			return null;
-		
+
 		String key= dialog.getValue();
 		if (key.startsWith("KEY: \"") && key.endsWith("\""))
 			key= key.substring(6, key.length() - 1);
 		return key;
 	}
-	
+
 	protected void performParseBindingFromKey() {
 		String msg= "Parse Binding from Key";
 		String key= askForKey(msg);
@@ -1394,15 +1427,15 @@ public class ASTView extends ViewPart implements IShowInSource {
 		fViewer.add(viewerInput, item);
 		fViewer.setSelection(new StructuredSelection(item), true);
 	}
-	
+
 	protected void performParseBindingFromElement() {
 		InputDialog dialog= new InputDialog(getSite().getShell(), "Parse Binding from Java Element", "IJavaElement#getHandleIdentifier():", "", null);
 		if (dialog.open() != Window.OK)
 			return;
-		
+
 		String handleIdentifier= dialog.getValue();
 		IJavaElement handle= JavaCore.create(handleIdentifier);
-		
+
 		Object viewerInput= fViewer.getInput();
 		ASTAttribute item;
 		if (handle == null) {
@@ -1422,35 +1455,35 @@ public class ASTView extends ViewPart implements IShowInSource {
 		fViewer.add(viewerInput, item);
 		fViewer.setSelection(new StructuredSelection(item), true);
 	}
-	
+
 	protected void performDoubleClick() {
 		if (fEditor == null) {
 			return;
 		}
-		
+
 		ISelection selection = fViewer.getSelection();
 		Object obj = ((IStructuredSelection) selection).getFirstElement();
 
 		boolean isTripleClick= (obj == fPreviousDouble);
 		fPreviousDouble= isTripleClick ? null : obj;
-		
-		if (obj instanceof ExceptionAttribute) {
-			Throwable exception= ((ExceptionAttribute) obj).getException();
+
+		if (obj instanceof ExceptionAttribute ea) {
+			Throwable exception= ea.getException();
 			if (exception != null) {
-				String label= ((ExceptionAttribute) obj).getLabel();
+				String label= ea.getLabel();
 				showAndLogError("An error occurred while calculating an AST View Label:\n" + label, exception); //$NON-NLS-1$
 				return;
 			}
 		}
-		
+
 		ASTNode node= null, nodeEnd= null;
-		if (obj instanceof ASTNode) {
-			node= (ASTNode) obj;
-			
-		} else if (obj instanceof NodeProperty) {
-			Object val= ((NodeProperty) obj).getNode();
-			if (val instanceof ASTNode) {
-				node= (ASTNode) val;
+		if (obj instanceof ASTNode n) {
+			node= n;
+
+		} else if (obj instanceof NodeProperty np) {
+			Object val= np.getNode();
+			if (val instanceof ASTNode n) {
+				node= n;
 			} else if (val instanceof List) {
 				List<?> list= (List<?>) val;
 				if (list.size() > 0) {
@@ -1460,9 +1493,9 @@ public class ASTView extends ViewPart implements IShowInSource {
 					fViewer.getTree().getDisplay().beep();
 				}
 			}
-			
-		} else if (obj instanceof Binding) {
-			IBinding binding= ((Binding) obj).getBinding();
+
+		} else if (obj instanceof Binding b) {
+			IBinding binding= b.getBinding();
 			ASTNode declaring= fRoot.findDeclaringNode(binding);
 			if (declaring != null) {
 				fViewer.reveal(declaring);
@@ -1471,19 +1504,17 @@ public class ASTView extends ViewPart implements IShowInSource {
 				fViewer.getTree().getDisplay().beep();
 			}
 			return;
-			
-		} else if (obj instanceof ProblemNode) {
-			ProblemNode problemNode= (ProblemNode) obj;
+
+		} else if (obj instanceof ProblemNode problemNode) {
 			EditorUtility.selectInEditor(fEditor, problemNode.getOffset(), problemNode.getLength());
 			return;
-			
-		} else if (obj instanceof JavaElement) {
-			IJavaElement javaElement= ((JavaElement) obj).getJavaElement();
+
+		} else if (obj instanceof JavaElement je) {
+			IJavaElement javaElement= je.getJavaElement();
 			if (javaElement instanceof IPackageFragment) {
 				try {
 					IViewPart packageExplorer= getSite().getPage().showView(JavaUI.ID_PACKAGES);
-					if (packageExplorer instanceof IShowInTarget) {
-						IShowInTarget showInTarget= (IShowInTarget) packageExplorer;
+					if (packageExplorer instanceof IShowInTarget showInTarget) {
 						showInTarget.show(getShowInContext());
 					}
 				} catch (PartInitException e) {
@@ -1494,15 +1525,13 @@ public class ASTView extends ViewPart implements IShowInSource {
 					IEditorPart editorPart= JavaUI.openInEditor(javaElement);
 					if (editorPart != null)
 						JavaUI.revealInEditor(editorPart, javaElement);
-				} catch (PartInitException e) {
-					showAndLogError("Could not open editor.", e); //$NON-NLS-1$
-				} catch (JavaModelException e) {
+				} catch (PartInitException|JavaModelException e) {
 					showAndLogError("Could not open editor.", e); //$NON-NLS-1$
 				}
 			}
 			return;
 		}
-		
+
 		if (node != null) {
 			int offset= isTripleClick ? fRoot.getExtendedStartPosition(node) : node.getStartPosition();
 			int length;
@@ -1518,7 +1547,7 @@ public class ASTView extends ViewPart implements IShowInSource {
 	}
 
 	protected void performAddToTray() {
-		IStructuredSelection selection= (IStructuredSelection) fViewer.getSelection();
+		IStructuredSelection selection= fViewer.getStructuredSelection();
 		Object firstElement= selection.getFirstElement();
 		if (! fTrayRoots.contains(firstElement)) {
 			fTrayRoots.add(firstElement);
@@ -1532,7 +1561,7 @@ public class ASTView extends ViewPart implements IShowInSource {
 		}
 		setTraySelection(selection);
 	}
-	
+
 	private void setTraySelection(IStructuredSelection selection) {
 		fTray.setSelection(selection, true);
 		TreeItem[] itemSelection= fTray.getTree().getSelection();
@@ -1541,40 +1570,39 @@ public class ASTView extends ViewPart implements IShowInSource {
 	}
 
 	protected void performTrayDoubleClick() {
-		IStructuredSelection selection= (IStructuredSelection) fTray.getSelection();
+		IStructuredSelection selection= fTray.getStructuredSelection();
 		if (selection.size() != 1)
 			return;
 		Object obj = selection.getFirstElement();
-		if (obj instanceof ExceptionAttribute) {
-			Throwable exception= ((ExceptionAttribute) obj).getException();
+		if (obj instanceof ExceptionAttribute ea) {
+			Throwable exception= ea.getException();
 			if (exception != null) {
-				String label= ((ExceptionAttribute) obj).getLabel();
+				String label= ea.getLabel();
 				showAndLogError("An error occurred while calculating an AST View Label:\n" + label, exception); //$NON-NLS-1$
 				return;
 			}
 		}
-		if (obj instanceof Binding) {
-			Binding binding= (Binding) obj;
+		if (obj instanceof Binding binding) {
 			fViewer.setSelection(new StructuredSelection(binding), true);
 		}
 	}
-		
+
 	protected void performDelete() {
 		boolean removed= false;
-		IStructuredSelection selection= (IStructuredSelection) fTray.getSelection();
+		IStructuredSelection selection= fTray.getStructuredSelection();
 		for (Iterator<?> iter= selection.iterator(); iter.hasNext();) {
 			Object obj= iter.next();
 			if (obj instanceof DynamicAttributeProperty)
 				obj= ((DynamicAttributeProperty) obj).getParent();
 			if (obj instanceof DynamicBindingProperty)
 				obj= ((DynamicBindingProperty) obj).getParent();
-			
+
 			removed|= fTrayRoots.remove(obj);
 		}
 		if (removed)
 			fTray.setInput(fTrayRoots);
 	}
-	
+
 	@Override
 	public void setFocus() {
 		fViewer.getControl().setFocus();
@@ -1585,15 +1613,20 @@ public class ASTView extends ViewPart implements IShowInSource {
 		return new ShowInContext(null, getSite().getSelectionProvider().getSelection());
 	}
 
+	@Override
+	public String[] getShowInTargetIds() {
+		return new String[] { "org.eclipse.jdt.jeview.views.JavaElementView", JavaUI.ID_PACKAGES };
+	}
+
 	/**
 	 * @param attribute an attribute
 	 * @return the object inside the attribute, or <code>null</code> iff none
 	 */
 	static Object unwrapAttribute(Object attribute) {
-		if (attribute instanceof Binding) {
-			return ((Binding) attribute).getBinding();
-		} else if (attribute instanceof JavaElement) {
-			return ((JavaElement) attribute).getJavaElement();
+		if (attribute instanceof Binding binding) {
+			return binding.getBinding();
+		} else if (attribute instanceof JavaElement javaElement) {
+			return javaElement.getJavaElement();
 		} else if (attribute instanceof ASTNode) {
 			return attribute;
 		} else {

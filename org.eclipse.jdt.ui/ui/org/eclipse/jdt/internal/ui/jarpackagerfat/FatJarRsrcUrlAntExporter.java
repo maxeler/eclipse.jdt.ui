@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2008, 2014 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -28,7 +31,6 @@ import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.transform.OutputKeys;
 import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerException;
-import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
 
@@ -41,11 +43,12 @@ import org.eclipse.core.runtime.IPath;
 import org.eclipse.debug.core.ILaunchConfiguration;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
+import org.eclipse.jdt.internal.ui.util.XmlProcessorFactoryJdtUi;
 
 /**
  * Create an ANT script for a runnable JAR with class loader export. The script is generated based
  * on the classpath of the selected launch-configuration.
- * 
+ *
  * @since 3.5
  */
 public class FatJarRsrcUrlAntExporter extends FatJarAntExporter {
@@ -57,22 +60,23 @@ public class FatJarRsrcUrlAntExporter extends FatJarAntExporter {
 	@Override
 	protected void buildANTScript(IPath antScriptLocation, String projectName, IPath absJarfile, String mainClass, SourceInfo[] sourceInfos) throws FileNotFoundException, IOException {
 		File antScriptFile= antScriptLocation.toFile();
-		buildANTScript(new FileOutputStream(antScriptFile), projectName, absJarfile, mainClass, sourceInfos);
+		try (FileOutputStream outputStream= new FileOutputStream(antScriptFile)) {
+			buildANTScript(outputStream, projectName, absJarfile, mainClass, sourceInfos);
+		}
 		copyJarInJarLoader(new File(antScriptFile.getParentFile(), FatJarRsrcUrlBuilder.JAR_RSRC_LOADER_ZIP));
 	}
 
 	private void copyJarInJarLoader(File targetFile) throws IOException {
-		InputStream is= JavaPlugin.getDefault().getBundle().getEntry(FatJarRsrcUrlBuilder.JAR_RSRC_LOADER_ZIP).openStream();
-		OutputStream os= new FileOutputStream(targetFile);
-		byte[] buf= new byte[1024];
-		while (true) {
-			int cnt= is.read(buf);
-			if (cnt <= 0)
-				break;
-			os.write(buf, 0, cnt);
+		try (InputStream is= JavaPlugin.getDefault().getBundle().getEntry(FatJarRsrcUrlBuilder.JAR_RSRC_LOADER_ZIP).openStream();
+			OutputStream os= new FileOutputStream(targetFile);) {
+			byte[] buf= new byte[1024];
+			while (true) {
+				int cnt= is.read(buf);
+				if (cnt <= 0)
+					break;
+				os.write(buf, 0, cnt);
+			}
 		}
-		os.close();
-		is.close();
 	}
 
 	protected void buildANTScript(OutputStream outputStream, String projectName, IPath absJarfile, String mainClass, SourceInfo[] sourceInfos) throws IOException {
@@ -80,7 +84,7 @@ public class FatJarRsrcUrlAntExporter extends FatJarAntExporter {
 		String absJarname= absJarfile.toString();
 
 		DocumentBuilder docBuilder= null;
-		DocumentBuilderFactory factory= DocumentBuilderFactory.newInstance();
+		DocumentBuilderFactory factory= XmlProcessorFactoryJdtUi.createDocumentBuilderFactoryWithErrorOnDOCTYPE();
 		factory.setValidating(false);
 		try {
 			docBuilder= factory.newDocumentBuilder();
@@ -108,52 +112,50 @@ public class FatJarRsrcUrlAntExporter extends FatJarAntExporter {
 		project.appendChild(target);
 
 		Element jar= document.createElement("jar"); //$NON-NLS-1$
-		jar.setAttribute("destfile", substituteBaseDirs(absJarname)); //$NON-NLS-1$s 
+		jar.setAttribute("destfile", substituteBaseDirs(absJarname)); //$NON-NLS-1$s
 		target.appendChild(jar);
 
 		Element manifest= document.createElement("manifest"); //$NON-NLS-1$
 		jar.appendChild(manifest);
 
 		Element attribute= document.createElement("attribute"); //$NON-NLS-1$
-		attribute.setAttribute("name", "Main-Class"); //$NON-NLS-1$ //$NON-NLS-2$s 
-		attribute.setAttribute("value", JIJConstants.LOADER_MAIN_CLASS); //$NON-NLS-1$ 
+		attribute.setAttribute("name", "Main-Class"); //$NON-NLS-1$ //$NON-NLS-2$s
+		attribute.setAttribute("value", JIJConstants.LOADER_MAIN_CLASS); //$NON-NLS-1$
 		manifest.appendChild(attribute);
 
 		attribute= document.createElement("attribute"); //$NON-NLS-1$
-		attribute.setAttribute("name", JIJConstants.REDIRECTED_MAIN_CLASS_MANIFEST_NAME); //$NON-NLS-1$ 
-		attribute.setAttribute("value", mainClass); //$NON-NLS-1$ 
+		attribute.setAttribute("name", JIJConstants.REDIRECTED_MAIN_CLASS_MANIFEST_NAME); //$NON-NLS-1$
+		attribute.setAttribute("value", mainClass); //$NON-NLS-1$
 		manifest.appendChild(attribute);
 
 		attribute= document.createElement("attribute"); //$NON-NLS-1$
-		attribute.setAttribute("name", "Class-Path"); //$NON-NLS-1$ //$NON-NLS-2$s 
-		attribute.setAttribute("value", "."); //$NON-NLS-1$ //$NON-NLS-2$ 
+		attribute.setAttribute("name", "Class-Path"); //$NON-NLS-1$ //$NON-NLS-2$s
+		attribute.setAttribute("value", "."); //$NON-NLS-1$ //$NON-NLS-2$
 		manifest.appendChild(attribute);
 
 		attribute= document.createElement("attribute"); //$NON-NLS-1$
-		attribute.setAttribute("name", JIJConstants.REDIRECTED_CLASS_PATH_MANIFEST_NAME); //$NON-NLS-1$ 
-		StringBuffer rsrcClassPath= new StringBuffer();
-		rsrcClassPath.append(JIJConstants.CURRENT_DIR); 
-		for (int i= 0; i < sourceInfos.length; i++) {
-			SourceInfo sourceInfo= sourceInfos[i];
+		attribute.setAttribute("name", JIJConstants.REDIRECTED_CLASS_PATH_MANIFEST_NAME); //$NON-NLS-1$
+		StringBuilder rsrcClassPath= new StringBuilder();
+		rsrcClassPath.append(JIJConstants.CURRENT_DIR);
+		for (SourceInfo sourceInfo : sourceInfos) {
 			if (sourceInfo.isJar) {
 				rsrcClassPath.append(" ") //$NON-NLS-1$
-						.append(new File(sourceInfo.absPath).getName());
+					.append(new File(sourceInfo.absPath).getName());
 			}
 		}
-		attribute.setAttribute("value", rsrcClassPath.toString()); //$NON-NLS-1$  
+		attribute.setAttribute("value", rsrcClassPath.toString()); //$NON-NLS-1$
 		manifest.appendChild(attribute);
 
 		Element zipfileset= document.createElement("zipfileset"); //$NON-NLS-1$
-		zipfileset.setAttribute("src", FatJarRsrcUrlBuilder.JAR_RSRC_LOADER_ZIP); //$NON-NLS-1$ 
+		zipfileset.setAttribute("src", FatJarRsrcUrlBuilder.JAR_RSRC_LOADER_ZIP); //$NON-NLS-1$
 		jar.appendChild(zipfileset);
-		
-		for (int i= 0; i < sourceInfos.length; i++) {
-			SourceInfo sourceInfo= sourceInfos[i];
+
+		for (SourceInfo sourceInfo : sourceInfos) {
 			if (sourceInfo.isJar) {
 				File jarFile= new File(sourceInfo.absPath);
 				Element fileset= document.createElement("zipfileset"); //$NON-NLS-1$
 				fileset.setAttribute("dir", substituteBaseDirs(jarFile.getParent())); //$NON-NLS-1$
-				fileset.setAttribute("includes", jarFile.getName()); //$NON-NLS-1$ 
+				fileset.setAttribute("includes", jarFile.getName()); //$NON-NLS-1$
 				jar.appendChild(fileset);
 			} else {
 				Element fileset= document.createElement("fileset"); //$NON-NLS-1$
@@ -164,7 +166,7 @@ public class FatJarRsrcUrlAntExporter extends FatJarAntExporter {
 
 		try {
 			// Write the document to the stream
-			Transformer transformer= TransformerFactory.newInstance().newTransformer();
+			Transformer transformer= XmlProcessorFactoryJdtUi.createTransformerFactoryWithErrorOnDOCTYPE().newTransformer();
 			transformer.setOutputProperty(OutputKeys.METHOD, "xml"); //$NON-NLS-1$
 			transformer.setOutputProperty(OutputKeys.ENCODING, "UTF-8"); //$NON-NLS-1$
 			transformer.setOutputProperty(OutputKeys.INDENT, "yes"); //$NON-NLS-1$

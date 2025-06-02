@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,6 +14,8 @@
  *     Tristan Hume <trishume@gmail.com> -  Javadoc View should show method after code completion - https://bugs.eclipse.org/bugs/show_bug.cgi?id=385642
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.infoviews;
+
+import java.util.Objects;
 
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.graphics.Color;
@@ -21,7 +26,6 @@ import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Menu;
 import org.eclipse.swt.widgets.Shell;
 
-import org.eclipse.core.runtime.Assert;
 import org.eclipse.core.runtime.IAdaptable;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.NullProgressMonitor;
@@ -86,12 +90,12 @@ public abstract class AbstractInfoView extends ViewPart implements ISelectionLis
 
 
 	/** JavaElementLabels flags used for the title */
-	private final long TITLE_FLAGS=  JavaElementLabels.ALL_FULLY_QUALIFIED
+	private static final long TITLE_FLAGS=  JavaElementLabels.ALL_FULLY_QUALIFIED
 		| JavaElementLabels.M_PRE_RETURNTYPE | JavaElementLabels.M_PARAMETER_TYPES | JavaElementLabels.M_PARAMETER_NAMES | JavaElementLabels.M_EXCEPTIONS
 		| JavaElementLabels.F_PRE_TYPE_SIGNATURE | JavaElementLabels.M_PRE_TYPE_PARAMETERS | JavaElementLabels.T_TYPE_PARAMETERS
 		| JavaElementLabels.USE_RESOLVED;
-	private final long LOCAL_VARIABLE_TITLE_FLAGS= TITLE_FLAGS & ~JavaElementLabels.F_FULLY_QUALIFIED | JavaElementLabels.F_POST_QUALIFIED;
-	private final long TYPE_PARAMETER_TITLE_FLAGS= TITLE_FLAGS | JavaElementLabels.TP_POST_QUALIFIED;
+	private static final long LOCAL_VARIABLE_TITLE_FLAGS= TITLE_FLAGS & ~JavaElementLabels.F_FULLY_QUALIFIED | JavaElementLabels.F_POST_QUALIFIED;
+	private static final long TYPE_PARAMETER_TITLE_FLAGS= TITLE_FLAGS | JavaElementLabels.TP_POST_QUALIFIED;
 
 	/** JavaElementLabels flags used for the tool tip text */
 	private static final long TOOLTIP_LABEL_FLAGS= JavaElementLabels.DEFAULT_QUALIFIED | JavaElementLabels.ROOT_POST_QUALIFIED | JavaElementLabels.APPEND_ROOT_PATH |
@@ -122,21 +126,6 @@ public abstract class AbstractInfoView extends ViewPart implements ISelectionLis
 			if (!ref.getId().equals(getSite().getId()))
 				computeAndSetInput(ref.getPart(false));
 		}
-		@Override
-		public void partActivated(IWorkbenchPartReference ref) {
-		}
-		@Override
-		public void partBroughtToTop(IWorkbenchPartReference ref) {
-		}
-		@Override
-		public void partClosed(IWorkbenchPartReference ref) {
-		}
-		@Override
-		public void partDeactivated(IWorkbenchPartReference ref) {
-		}
-		@Override
-		public void partOpened(IWorkbenchPartReference ref) {
-		}
 	};
 
 
@@ -155,12 +144,9 @@ public abstract class AbstractInfoView extends ViewPart implements ISelectionLis
 	 */
 	private IProgressMonitor fComputeProgressMonitor;
 
-	/**
-	 * Background color.
-	 * @since 3.2
-	 */
-	private Color fBackgroundColor;
 	private RGB fBackgroundColorRGB;
+
+	private RGB fForegroundColorRGB;
 
 	/**
 	 * True if linking with selection is enabled, false otherwise.
@@ -170,7 +156,7 @@ public abstract class AbstractInfoView extends ViewPart implements ISelectionLis
 
 	/**
 	 * The last part that from which a selection changed event was received.
-	 * 
+	 *
 	 * @since 3.9
 	 */
 	private IWorkbenchPart fLastSelectionProvider;
@@ -184,7 +170,7 @@ public abstract class AbstractInfoView extends ViewPart implements ISelectionLis
 
 	/**
 	 * Computes the input for this view based on the given element.
-	 * 
+	 *
 	 * @param element the element from which to compute the input, or <code>null</code>
 	 * @return the input or <code>null</code> if the input was not computed successfully
 	 */
@@ -192,7 +178,7 @@ public abstract class AbstractInfoView extends ViewPart implements ISelectionLis
 
 	/**
 	 * Computes the input for this view based on the given elements
-	 * 
+	 *
 	 * @param part the part that triggered the current element update, or <code>null</code>
 	 * @param selection the new selection, or <code>null</code>
 	 * @param element the new java element that will be displayed, or <code>null</code>
@@ -317,7 +303,7 @@ public abstract class AbstractInfoView extends ViewPart implements ISelectionLis
 
 	/**
 	 * Returns the Java element for which info should be shown.
-	 * 
+	 *
 	 * @return input the input object or <code>null</code> if no input is set
 	 */
 	protected IJavaElement getOrignalInput() {
@@ -378,10 +364,18 @@ public abstract class AbstractInfoView extends ViewPart implements ISelectionLis
 		if (display == null || display.isDisposed())
 			return;
 
-		setForeground(display.getSystemColor(SWT.COLOR_INFO_FOREGROUND));
-
 		ColorRegistry registry= JFaceResources.getColorRegistry();
 		registry.addListener(this);
+
+		Color fgColor;
+		fForegroundColorRGB = (getForegroundColorKey() != null) ? registry.getRGB(getForegroundColorKey()) : null;
+		if (fForegroundColorRGB == null) {
+			fgColor = display.getSystemColor(SWT.COLOR_INFO_FOREGROUND);
+			fForegroundColorRGB= fgColor.getRGB();
+		} else {
+			fgColor = new Color(fForegroundColorRGB);
+		}
+		setForeground(fgColor);
 
 		fBackgroundColorRGB= registry.getRGB(getBackgroundColorKey());
 		Color bgColor;
@@ -389,10 +383,8 @@ public abstract class AbstractInfoView extends ViewPart implements ISelectionLis
 			bgColor= display.getSystemColor(SWT.COLOR_INFO_BACKGROUND);
 			fBackgroundColorRGB= bgColor.getRGB();
 		} else {
-			bgColor= new Color(display, fBackgroundColorRGB);
-			fBackgroundColor= bgColor;
+			bgColor= new Color(fBackgroundColorRGB);
 		}
-
 		setBackground(bgColor);
 	}
 
@@ -404,10 +396,23 @@ public abstract class AbstractInfoView extends ViewPart implements ISelectionLis
 	 */
 	abstract protected String getBackgroundColorKey();
 
+  	/**
+	 * The preference key for the foreground color.
+	 *
+	 * @return the foreground color key or <code>null</code> if none
+	 */
+	protected String getForegroundColorKey() {
+		return null;
+	}
+
 	@Override
 	public void propertyChange(PropertyChangeEvent event) {
-		if (getBackgroundColorKey().equals(event.getProperty()))
+		String property= event.getProperty();
+		if (property.equals(getBackgroundColorKey())
+				|| property.equals(getForegroundColorKey())) {
 			inititalizeColors();
+		}
+
 	}
 
 	/**
@@ -453,7 +458,7 @@ public abstract class AbstractInfoView extends ViewPart implements ISelectionLis
 	 */
 	@Override
 	public void selectionChanged(IWorkbenchPart part, ISelection selection) {
-		if (part.equals(this))
+		if (this.equals(part))
 			return;
 
 		fLastSelectionProvider= part;
@@ -511,11 +516,11 @@ public abstract class AbstractInfoView extends ViewPart implements ISelectionLis
 
 		return findJavaElement(element);
 	}
-	
+
 	/**
 	 * Gets the position of the innermost method call from a selection inside the parameters.
 	 * For example, the selection: String.valueOf(4|3543); would return a selection in valueOf.
-	 * 
+	 *
 	 * @param document the document containing the selection
 	 * @param selection the selection to search from
 	 * @return an offset into the given document, or <code>null</code> if the selection is not in a method call.
@@ -592,7 +597,7 @@ public abstract class AbstractInfoView extends ViewPart implements ISelectionLis
 
 		if (je != null && je.exists())
 			return je;
-		
+
 		return null;
 	}
 
@@ -642,10 +647,8 @@ public abstract class AbstractInfoView extends ViewPart implements ISelectionLis
 
 		JFaceResources.getColorRegistry().removeListener(this);
 		fBackgroundColorRGB= null;
-		if (fBackgroundColor != null) {
-			fBackgroundColor.dispose();
-			fBackgroundColor= null;
-		}
+
+		fForegroundColorRGB= null;
 
 		internalDispose();
 
@@ -684,14 +687,13 @@ public abstract class AbstractInfoView extends ViewPart implements ISelectionLis
 	 * @param resetIfInvalid <code>true</code> if the view should be reset if the input is invalid, <code>false</code> otherwise
 	 */
 	private void computeAndDoSetInput(final IWorkbenchPart part, final IJavaElement element, final boolean resetIfInvalid) {
-		Assert.isLegal(part != null || element != null);
-
 		final int currentCount= ++fComputeCount;
 
 		final ISelection selection;
 		if (element != null)
 			selection= null;
 		else {
+			Objects.requireNonNull(part);
 			ISelectionProvider provider= part.getSite().getSelectionProvider();
 			if (provider == null)
 				return;
@@ -748,22 +750,16 @@ public abstract class AbstractInfoView extends ViewPart implements ISelectionLis
 				if (display.isDisposed())
 					return;
 
-				display.asyncExec(new Runnable() {
-					/*
-					 * @see java.lang.Runnable#run()
-					 */
-					@Override
-					public void run() {
+				display.asyncExec(() -> {
 
-						if (fComputeCount != currentCount || getViewSite().getShell().isDisposed())
-							return;
+					if (fComputeCount != currentCount || getViewSite().getShell().isDisposed())
+						return;
 
-						fCurrentViewInput= je;
-						doSetInput(input, description);
-						fToggleLinkAction.updateLinkImage(false);
+					fCurrentViewInput= je;
+					doSetInput(input, description);
+					fToggleLinkAction.updateLinkImage(false);
 
-						fComputeProgressMonitor= null;
-					}
+					fComputeProgressMonitor= null;
 				});
 			}
 
@@ -776,15 +772,7 @@ public abstract class AbstractInfoView extends ViewPart implements ISelectionLis
 				if (display.isDisposed())
 					return;
 
-				display.asyncExec(new Runnable() {
-					/*
-					 * @see java.lang.Runnable#run()
-					 */
-					@Override
-					public void run() {
-						fToggleLinkAction.updateLinkImage(isBroken);
-					}
-				});
+				display.asyncExec(() -> fToggleLinkAction.updateLinkImage(isBroken));
 			}
 		};
 
@@ -830,29 +818,29 @@ public abstract class AbstractInfoView extends ViewPart implements ISelectionLis
 
 	/**
 	 * Action to enable and disable link with selection.
-	 * 
+	 *
 	 * @since 3.4 in JavadocView, moved here in 3.9
 	 */
 	protected LinkAction fToggleLinkAction;
 
 	/**
 	 * Name of the link with selection icon when the view and selection is in sync.
-	 * 
+	 *
 	 * @since 3.9
 	 */
-	private static final String SYNCED_GIF= "synced.png"; //$NON-NLS-1$
+	private static final String SYNCED_GIF= "synced.svg"; //$NON-NLS-1$
 
 	/**
 	 * Name of the link with selection icon when the view and selection is out of sync.
-	 * 
+	 *
 	 * @since 3.9
 	 */
-	private static final String SYNC_BROKEN_GIF= "sync_broken.png"; //$NON-NLS-1$
+	private static final String SYNC_BROKEN_GIF= "sync_broken.svg"; //$NON-NLS-1$
 
 
 	/**
 	 * Action to toggle linking with selection.
-	 * 
+	 *
 	 * @since 3.4 in JavadocView, moved here in 3.9
 	 */
 	private class LinkAction extends Action {

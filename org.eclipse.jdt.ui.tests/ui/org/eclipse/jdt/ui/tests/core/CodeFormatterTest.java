@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2007, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2007, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,10 +15,14 @@
  *******************************************************************************/
 package org.eclipse.jdt.ui.tests.core;
 
+import static org.junit.Assert.assertNotNull;
+
 import java.util.Hashtable;
 
-import junit.framework.Test;
-import junit.framework.TestSuite;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
 
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 import org.eclipse.jdt.testplugin.TestOptions;
@@ -43,33 +50,24 @@ import org.eclipse.jdt.core.ToolFactory;
 import org.eclipse.jdt.core.formatter.CodeFormatter;
 import org.eclipse.jdt.core.formatter.DefaultCodeFormatterConstants;
 
+import org.eclipse.jdt.ui.tests.core.rules.ProjectTestSetup;
+
 import org.eclipse.jdt.internal.ui.javaeditor.EditorUtility;
 import org.eclipse.jdt.internal.ui.javaeditor.JavaEditor;
 
 public class CodeFormatterTest extends CoreTests {
 
-	private static final Class<CodeFormatterTest> THIS= CodeFormatterTest.class;
+	protected IJavaProject fJProject1;
 
-	private IJavaProject fJProject1;
+	protected IPackageFragmentRoot fSourceFolder;
 
-	private IPackageFragmentRoot fSourceFolder;
+	@Rule
+	public ProjectTestSetup pts= new ProjectTestSetup();
 
-	public CodeFormatterTest(String name) {
-		super(name);
-	}
-
-	public static Test suite() {
-		return setUpTest(new TestSuite(THIS));
-	}
-
-	public static Test setUpTest(Test test) {
-		return new ProjectTestSetup(test);
-	}
-
-	@Override
-	protected void setUp() throws Exception {
+	@Before
+	public void setUp() throws Exception {
 		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "bin");
-		JavaProjectHelper.addRequiredProject(fJProject1, ProjectTestSetup.getProject());
+		JavaProjectHelper.addRequiredProject(fJProject1, pts.getProject());
 
 		fSourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
@@ -80,16 +78,16 @@ public class CodeFormatterTest extends CoreTests {
 		JavaCore.setOptions(options);
 	}
 
-	@Override
-	protected void tearDown() throws Exception {
+	@After
+	public void tearDown() throws Exception {
 		JavaProjectHelper.delete(fJProject1);
 	}
 
-	private static String format(ICompilationUnit cu, int offset, int length) throws PartInitException, JavaModelException {
+	protected static String format(ICompilationUnit cu, int offset, int length) throws PartInitException, JavaModelException {
 		return format(cu, offset, length, "Format");
 	}
 
-	private static String formatElement(ICompilationUnit cu, int offset, int length) throws PartInitException, JavaModelException {
+	protected static String formatElement(ICompilationUnit cu, int offset, int length) throws PartInitException, JavaModelException {
 		return format(cu, offset, length, "QuickFormat"); // see JavaEditor for the action ids
 	}
 
@@ -110,59 +108,60 @@ public class CodeFormatterTest extends CoreTests {
 		}
 	}
 
+	@Test
 	public void testFormatSelection() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("/**\n");
-		buf.append("*\n");
-		buf.append(" * HEADER\n");
-		buf.append(" */\n");
-		buf.append("package pack;\n");
-		buf.append("\n");
-		buf.append("public final class C {\n");
-		buf.append("    /** \n");
-		buf.append("* Bla\n");
-		buf.append("     */\n");
-		buf.append("    public C() {\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String original= buf.toString();
+		String original= """
+			/**
+			*
+			 * HEADER
+			 */
+			package pack;
+			
+			public final class C {
+			    /**\s
+			* Bla
+			     */
+			    public C() {
+			    }
+			}
+			""";
 		ICompilationUnit cu= pack1.createCompilationUnit("C.java", original, false, null);
 
-		buf= new StringBuffer();
-		buf.append("    /** \n");
-		buf.append("* Bla\n");
-		buf.append("     */\n");
-		String selection= buf.toString();
+		String selection= """
+			    /**\s
+			* Bla
+			     */
+			""";
 
 		String formatted= format(cu, original.indexOf(selection), selection.length());
 
-		buf= new StringBuffer();
-		buf.append("/**\n");
-		buf.append("*\n");
-		buf.append(" * HEADER\n");
-		buf.append(" */\n");
-		buf.append("package pack;\n");
-		buf.append("\n");
-		buf.append("public final class C {\n");
-		buf.append("    /**\n");
-		buf.append("     * Bla\n");
-		buf.append("     */\n");
-		buf.append("    public C() {\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected= buf.toString();
+		String expected= """
+			/**
+			*
+			 * HEADER
+			 */
+			package pack;
+			
+			public final class C {
+			    /**
+			     * Bla
+			     */
+			    public C() {
+			    }
+			}
+			""";
 		assertEqualString(formatted, expected);
 	}
 
+	@Test
 	public void testFormatFieldDeclWithExtraWhitespace() throws Exception {
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("    class A {\n");
-		buf.append("        int i;\n");
-		buf.append("}\n");
-
-		String contents= buf.toString();
+		String contents= """
+			package test1;
+			    class A {
+			        int i;
+			}
+			""";
 		String formatString1= "    class A {";
 		String formatString2= "        int i;";
 
@@ -177,13 +176,12 @@ public class CodeFormatterTest extends CoreTests {
 		edit.apply(doc);
 		String formatted= doc.get();
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("class A {\n");
-		buf.append("    int i;\n");
-		buf.append("}\n");
-
-		String expected= buf.toString();
+		String expected= """
+			package test1;
+			class A {
+			    int i;
+			}
+			""";
 		assertEqualString(formatted, expected);
 	}
 
@@ -191,23 +189,26 @@ public class CodeFormatterTest extends CoreTests {
 	 * Tests that "Format Element" formats the surrounding Java Element (including comment) when
 	 * invoked in the default (code) partition.
 	 */
+	@Test
 	public void testFormatElement() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("pack", false, null);
 		String original=
-				  "/**\n"
-				+ " *\n"
-				+ " * HEADER\n"
-				+ " */\n"
-				+ "package pack;\n"
-				+ "\n"
-				+ "public final class C {\n"
-				+ "    /** \n"
-				+ "* javadoc\n"
-				+ "     */\n"
-				+ "    public void method() {\n"
-				+ "int local;\n"
-				+ "    }\n"
-				+ "}\n";
+				  """
+			/**
+			 *
+			 * HEADER
+			 */
+			package pack;
+			
+			public final class C {
+			    /**\s
+			* javadoc
+			     */
+			    public void method() {
+			int local;
+			    }
+			}
+			""";
 		ICompilationUnit cu= pack1.createCompilationUnit("C.java", original, false, null);
 		String formatted= formatElement(cu, original.indexOf("method"), 0);
 
@@ -232,23 +233,26 @@ public class CodeFormatterTest extends CoreTests {
 	/*
 	 * Tests that "Format Element" only formats the surrounding javadoc, despite its name.
 	 */
+	@Test
 	public void testFormatElementInJavadoc() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("pack", false, null);
 		String original=
-				  "/**\n"
-				+ " *\n"
-				+ " * HEADER\n"
-				+ " */\n"
-				+ "package pack;\n"
-				+ "\n"
-				+ "public final class C {\n"
-				+ "    /** \n"
-				+ "* javadoc\n"
-				+ "     */\n"
-				+ "    public void method() {\n"
-				+ "int local;\n"
-				+ "    }\n"
-				+ "}\n";
+				  """
+			/**
+			 *
+			 * HEADER
+			 */
+			package pack;
+			
+			public final class C {
+			    /**\s
+			* javadoc
+			     */
+			    public void method() {
+			int local;
+			    }
+			}
+			""";
 		ICompilationUnit cu= pack1.createCompilationUnit("C.java", original, false, null);
 		String formatted= formatElement(cu, original.indexOf("javadoc"), 0);
 
@@ -273,25 +277,28 @@ public class CodeFormatterTest extends CoreTests {
 	/*
 	 * Tests that "Format Element" only formats the surrounding comment, despite its name.
 	 */
+	@Test
 	public void testFormatElementInComment() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("pack", false, null);
 		String original=
-			"/**\n"
-			+ " *\n"
-			+ " * HEADER\n"
-			+ " */\n"
-			+ "package pack;\n"
-			+ "\n"
-			+ "public final class C {\n"
-			+ "    /** \n"
-			+ "* javadoc\n"
-			+ "     */\n"
-			+ "    public void method() {\n"
-			+ "/* a\n"
-			+ "comment */\n"
-			+ "int local;\n"
-			+ "    }\n"
-			+ "}\n";
+			"""
+			/**
+			 *
+			 * HEADER
+			 */
+			package pack;
+			
+			public final class C {
+			    /**\s
+			* javadoc
+			     */
+			    public void method() {
+			/* a
+			comment */
+			int local;
+			    }
+			}
+			""";
 		ICompilationUnit cu= pack1.createCompilationUnit("C.java", original, false, null);
 		String formatted= formatElement(cu, original.indexOf("comment"), 0);
 

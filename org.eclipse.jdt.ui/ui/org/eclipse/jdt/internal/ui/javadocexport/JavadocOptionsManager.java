@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2017 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -16,6 +19,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.StringTokenizer;
 
@@ -56,6 +60,7 @@ import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
 import org.eclipse.jdt.launching.ExecutionArguments;
@@ -69,10 +74,50 @@ import org.eclipse.jdt.ui.PreferenceConstants;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.JavaUIStatus;
 import org.eclipse.jdt.internal.ui.dialogs.StatusInfo;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 
 
 public class JavadocOptionsManager {
+	public static final String PRIVATE= "private"; //$NON-NLS-1$
+	public static final String PROTECTED= "protected"; //$NON-NLS-1$
+	public static final String PACKAGE= "package"; //$NON-NLS-1$
+	public static final String PUBLIC= "public"; //$NON-NLS-1$
+
+	public static final String USE= "use"; //$NON-NLS-1$
+	public static final String NOTREE= "notree"; //$NON-NLS-1$
+	public static final String NOINDEX= "noindex"; //$NON-NLS-1$
+	public static final String NONAVBAR= "nonavbar"; //$NON-NLS-1$
+	public static final String NODEPRECATED= "nodeprecated"; //$NON-NLS-1$
+	public static final String NODEPRECATEDLIST= "nodeprecatedlist"; //$NON-NLS-1$
+	public static final String VERSION= "version"; //$NON-NLS-1$
+	public static final String AUTHOR= "author"; //$NON-NLS-1$
+	public static final String SPLITINDEX= "splitindex"; //$NON-NLS-1$
+	public static final String STYLESHEETFILE= "stylesheetfile"; //$NON-NLS-1$
+	public static final String OVERVIEW= "overview"; //$NON-NLS-1$
+	public static final String DOCLETNAME= "docletname"; //$NON-NLS-1$
+	public static final String DOCLETPATH= "docletpath"; //$NON-NLS-1$
+	public static final String SOURCEPATH= "sourcepath"; //$NON-NLS-1$
+	public static final String CLASSPATH= "classpath"; //$NON-NLS-1$
+	public static final String DESTINATION= "destdir"; //$NON-NLS-1$
+	public static final String OPENINBROWSER= "openinbrowser"; //$NON-NLS-1$
+
+	public static final String VISIBILITY= "access"; //$NON-NLS-1$
+	public static final String PACKAGENAMES= "packagenames"; //$NON-NLS-1$
+	public static final String SOURCEFILES= "sourcefiles"; //$NON-NLS-1$
+	public static final String EXTRAOPTIONS= "additionalparam"; //$NON-NLS-1$
+	public static final String VMOPTIONS= "vmparam"; //$NON-NLS-1$
+	//public final String JAVADOCCOMMAND= "javadoccommand"; //$NON-NLS-1$
+	public static final String TITLE= "doctitle"; //$NON-NLS-1$
+	public static final String HREF= "href"; //$NON-NLS-1$
+
+	public static final String NAME= "name"; //$NON-NLS-1$
+	public static final String PATH= "path"; //$NON-NLS-1$
+	public static final String FROMSTANDARD= "fromStandard"; //$NON-NLS-1$
+	public static final String ANTPATH= "antpath"; //$NON-NLS-1$
+	public static final String SOURCE= "source"; //$NON-NLS-1$
+
+	private static final String SECTION_JAVADOC= "javadoc"; //$NON-NLS-1$
+
+	private static final String JAVADOC_COMMAND_HISTORY= "javadoc_command_history"; //$NON-NLS-1$
 
 	private IFile fXmlfile;
 
@@ -119,48 +164,6 @@ public class JavadocOptionsManager {
 	private String fDestination;
 	private String fAntpath;
 
-	public final String PRIVATE= "private"; //$NON-NLS-1$
-	public final String PROTECTED= "protected"; //$NON-NLS-1$
-	public final String PACKAGE= "package"; //$NON-NLS-1$
-	public final String PUBLIC= "public"; //$NON-NLS-1$
-
-	public final String USE= "use"; //$NON-NLS-1$
-	public final String NOTREE= "notree"; //$NON-NLS-1$
-	public final String NOINDEX= "noindex"; //$NON-NLS-1$
-	public final String NONAVBAR= "nonavbar"; //$NON-NLS-1$
-	public final String NODEPRECATED= "nodeprecated"; //$NON-NLS-1$
-	public final String NODEPRECATEDLIST= "nodeprecatedlist"; //$NON-NLS-1$
-	public final String VERSION= "version"; //$NON-NLS-1$
-	public final String AUTHOR= "author"; //$NON-NLS-1$
-	public final String SPLITINDEX= "splitindex"; //$NON-NLS-1$
-	public final String STYLESHEETFILE= "stylesheetfile"; //$NON-NLS-1$
-	public final String OVERVIEW= "overview"; //$NON-NLS-1$
-	public final String DOCLETNAME= "docletname"; //$NON-NLS-1$
-	public final String DOCLETPATH= "docletpath"; //$NON-NLS-1$
-	public final String SOURCEPATH= "sourcepath"; //$NON-NLS-1$
-	public final String CLASSPATH= "classpath"; //$NON-NLS-1$
-	public final String DESTINATION= "destdir"; //$NON-NLS-1$
-	public final String OPENINBROWSER= "openinbrowser"; //$NON-NLS-1$
-
-	public final String VISIBILITY= "access"; //$NON-NLS-1$
-	public final String PACKAGENAMES= "packagenames"; //$NON-NLS-1$
-	public final String SOURCEFILES= "sourcefiles"; //$NON-NLS-1$
-	public final String EXTRAOPTIONS= "additionalparam"; //$NON-NLS-1$
-	public final String VMOPTIONS= "vmparam"; //$NON-NLS-1$
-	//public final String JAVADOCCOMMAND= "javadoccommand"; //$NON-NLS-1$
-	public final String TITLE= "doctitle"; //$NON-NLS-1$
-	public final String HREF= "href"; //$NON-NLS-1$
-
-	public final String NAME= "name"; //$NON-NLS-1$
-	public final String PATH= "path"; //$NON-NLS-1$
-	public final String FROMSTANDARD= "fromStandard"; //$NON-NLS-1$
-	public final String ANTPATH= "antpath"; //$NON-NLS-1$
-	public final String SOURCE= "source"; //$NON-NLS-1$
-
-	private final String SECTION_JAVADOC= "javadoc"; //$NON-NLS-1$
-
-	private static final String JAVADOC_COMMAND_HISTORY= "javadoc_command_history"; //$NON-NLS-1$
-
 	public JavadocOptionsManager(IFile xmlJavadocFile, IDialogSettings dialogSettings, List<?> currSelection) {
 		fXmlfile= xmlJavadocFile;
 		fWizardStatus= new StatusInfo();
@@ -179,8 +182,7 @@ public class JavadocOptionsManager {
 		fRecentSettings= new RecentSettingsStore(javadocSection);
 
 		if (xmlJavadocFile != null) {
-			try {
-				JavadocReader reader= new JavadocReader(xmlJavadocFile.getContents());
+			try (JavadocReader reader= new JavadocReader(xmlJavadocFile.getContents())) {
 				Element element= reader.readXML();
 				if (element != null) {
 					loadFromXML(element);
@@ -211,15 +213,15 @@ public class JavadocOptionsManager {
 	 */
 	private IJavaProject getSingleProjectFromInitialSelection() {
 		IJavaProject res= null;
-		for (int i= 0; i < fInitialElements.length; i++) {
-			IJavaProject curr= fInitialElements[i].getJavaProject();
+		for (IJavaElement initialElement : fInitialElements) {
+			IJavaProject curr= initialElement.getJavaProject();
 			if (res == null) {
 				res= curr;
 			} else if (!res.equals(curr)) {
 				return null;
 			}
 		}
-		if (res != null && res.isOpen()) {
+		if (res != null && res.getProject().isOpen()) {
 			return res;
 		}
 		return null;
@@ -373,7 +375,7 @@ public class JavadocOptionsManager {
 			NodeList list= element.getChildNodes();
 			for (int i= 0; i < list.getLength(); i++) {
 				Node child= list.item(i);
-				if (child.getNodeName().equals("doclet")) { //$NON-NLS-1$
+				if ("doclet".equals(child.getNodeName())) { //$NON-NLS-1$
 					fDocletpath= ((Element) child).getAttribute(PATH);
 					fDocletname= ((Element) child).getAttribute(NAME);
 					if (fDocletpath.length() != 0 || fDocletname.length() != 0) {
@@ -395,7 +397,7 @@ public class JavadocOptionsManager {
 		fHRefs= new String[children.getLength()];
 		for (int i= 0; i < fHRefs.length; i++) {
 			Node child= children.item(i);
-			if (child.getNodeName().equals("link")) { //$NON-NLS-1$
+			if ("link".equals(child.getNodeName())) { //$NON-NLS-1$
 				fHRefs[i]= ((Element) child).getAttribute(HREF);
 			}
 		}
@@ -411,16 +413,14 @@ public class JavadocOptionsManager {
 		fTitle= element.getAttribute(TITLE);
 
 
-		StringBuffer additionals= new StringBuffer();
-		StringBuffer vmargs= new StringBuffer();
+		StringBuilder additionals= new StringBuilder();
+		StringBuilder vmargs= new StringBuilder();
 		String extraOptions= element.getAttribute(EXTRAOPTIONS);
 		if (extraOptions.length() > 0) {
 			ExecutionArguments tokens= new ExecutionArguments("", extraOptions); //$NON-NLS-1$
-			String[] args= tokens.getProgramArgumentsArray();
 
 			boolean vmarg= false;
-			for (int i= 0; i < args.length; i++) {
-				String curr= args[i];
+			for (String curr : tokens.getProgramArgumentsArray()) {
 				if (curr.length() > 0 && curr.charAt(0) == '-') {
 					// an command
 					vmarg=(curr.length() > 1 && curr.charAt(1) == 'J');
@@ -455,7 +455,6 @@ public class JavadocOptionsManager {
 	 * absolute it returns the path. If it encounters any difficulties in
 	 * creating the absolute path, the method returns null.
 	 *
-	 * @param path
 	 * @return IPath
 	 */
 	private IPath makeAbsolutePathFromRelative(IPath path) {
@@ -483,16 +482,12 @@ public class JavadocOptionsManager {
 
 		ArrayList<IContainer> res= new ArrayList<>();
 
-		String[] strings= sourcePaths.split(File.pathSeparator);
-		for (int i= 0; i < strings.length; i++) {
-			IPath path= makeAbsolutePathFromRelative(new Path(strings[i].trim()));
+		for (String string : sourcePaths.split(File.pathSeparator)) {
+			IPath path= makeAbsolutePathFromRelative(new Path(string.trim()));
 			if (path != null) {
 				IContainer[] containers= root.findContainersForLocationURI(URIUtil.toURI(path.makeAbsolute()));
-				for (int k= 0; k < containers.length; k++) {
-					res.add(containers[k]);
-				}
+				res.addAll(Arrays.asList(containers));
 			}
-
 		}
 		return res.toArray(new IContainer[res.size()]);
 	}
@@ -508,8 +503,7 @@ public class JavadocOptionsManager {
 			StringTokenizer tokenizer= new StringTokenizer(packagenames, ","); //$NON-NLS-1$
 			while (tokenizer.hasMoreTokens()) {
 				IPath relPackagePath= new Path(tokenizer.nextToken().trim().replace('.', '/'));
-				for (int i= 0; i < containers.length; i++) {
-					IContainer curr= containers[i];
+				for (IContainer curr : containers) {
 					IResource resource= curr.findMember(relPackagePath);
 					if (resource != null) {
 						IJavaElement javaElem= JavaCore.create(resource);
@@ -533,9 +527,8 @@ public class JavadocOptionsManager {
 					IPath path= makeAbsolutePathFromRelative(new Path(name));
 					//if unable to create an absolute path to the resource skip it
 					if (path != null) {
-						IFile[] files= root.findFilesForLocationURI(URIUtil.toURI(path.makeAbsolute()));
-						for (int i= 0; i < files.length; i++) {
-							IJavaElement el= JavaCore.createCompilationUnitFrom(files[i]);
+						for (IFile file : root.findFilesForLocationURI(URIUtil.toURI(path.makeAbsolute()))) {
+							IJavaElement el= JavaCore.createCompilationUnitFrom(file);
 							if (el != null) {
 								res.add(el);
 							}
@@ -630,42 +623,36 @@ public class JavadocOptionsManager {
 
 	public boolean getBoolean(String flag) {
 
-		if (flag.equals(AUTHOR))
+		switch (flag) {
+		case AUTHOR:
 			return fAuthor;
-		else if (flag.equals(VERSION))
+		case VERSION:
 			return fVersion;
-		else if (flag.equals(USE))
+		case USE:
 			return fUse;
-		else if (flag.equals(NODEPRECATED))
+		case NODEPRECATED:
 			return fNodeprecated;
-		else if (flag.equals(NODEPRECATEDLIST))
+		case NODEPRECATEDLIST:
 			return fNoDeprecatedlist;
-		else if (flag.equals(NOINDEX))
+		case NOINDEX:
 			return fNoindex;
-		else if (flag.equals(NOTREE))
+		case NOTREE:
 			return fNotree;
-		else if (flag.equals(SPLITINDEX))
+		case SPLITINDEX:
 			return fSplitindex;
-		else if (flag.equals(NONAVBAR))
+		case NONAVBAR:
 			return fNonavbar;
-		else
+		default:
 			return false;
-	}
-
-	private boolean loadBoolean(String value) {
-
-		if (value == null || value.length() == 0)
-			return false;
-		else {
-			if (value.equals("true")) //$NON-NLS-1$
-				return true;
-			else
-				return false;
 		}
 	}
 
+	private boolean loadBoolean(String value) {
+		return Boolean.TRUE.toString().equals(value);
+	}
+
 	private String flatPathList(IPath[] paths) {
-		StringBuffer buf= new StringBuffer();
+		StringBuilder buf= new StringBuilder();
 		for (int i= 0; i < paths.length; i++) {
 			if (i > 0) {
 				buf.append(File.pathSeparatorChar);
@@ -676,14 +663,7 @@ public class JavadocOptionsManager {
 	}
 
 	private String flatStringList(String[] paths) {
-		StringBuffer buf= new StringBuffer();
-		for (int i= 0; i < paths.length; i++) {
-			if (i > 0) {
-				buf.append(File.pathSeparatorChar);
-			}
-			buf.append(paths[i]);
-		}
-		return buf.toString();
+		return String.join(String.valueOf(File.pathSeparatorChar), paths);
 	}
 
 	private String[] arrayFromFlatString(String str) {
@@ -724,7 +704,7 @@ public class JavadocOptionsManager {
 		toolArgs.add("-" + fAccess); //$NON-NLS-1$
 
 		if (fFromStandard) {
-			if (fSource.length() > 0 && !fSource.equals("-")) { //$NON-NLS-1$
+			if (fSource.length() > 0 && !"-".equals(fSource)) { //$NON-NLS-1$
 				toolArgs.add("-source"); //$NON-NLS-1$
 				toolArgs.add(fSource);
 			}
@@ -759,9 +739,9 @@ public class JavadocOptionsManager {
 				toolArgs.add(fStylesheet);
 			}
 
-			for (int i= 0; i < fHRefs.length; i++) {
+			for (String fHRef : fHRefs) {
 				toolArgs.add("-link"); //$NON-NLS-1$
-				toolArgs.add(fHRefs[i]);
+				toolArgs.add(fHRef);
 			}
 
 		} //end standard options
@@ -771,9 +751,7 @@ public class JavadocOptionsManager {
 		if (fAdditionalParams.length() + fVMParams.length() != 0) {
 			ExecutionArguments tokens= new ExecutionArguments(fVMParams, fAdditionalParams);
 			String[] vmArgsArray= tokens.getVMArgumentsArray();
-			for (int i= 0; i < vmArgsArray.length; i++) {
-				vmArgs.add(vmArgsArray[i]);
-			}
+			vmArgs.addAll(Arrays.asList(vmArgsArray));
 			String[] argsArray= tokens.getProgramArgumentsArray();
 			for (int i= 0; i < argsArray.length; i++) {
 				String arg= argsArray[i];
@@ -790,8 +768,7 @@ public class JavadocOptionsManager {
 			toolArgs.add(fOverview);
 		}
 
-		for (int i= 0; i < fSelectedElements.length; i++) {
-			IJavaElement curr= fSelectedElements[i];
+		for (IJavaElement curr : fSelectedElements) {
 			if (curr instanceof IPackageFragment) {
 				toolArgs.add(curr.getElementName());
 			} else if (curr instanceof ICompilationUnit) {
@@ -819,8 +796,7 @@ public class JavadocOptionsManager {
 		// bug 74132
 		String hostPrefix= "-J-Dhttp.proxyHost="; //$NON-NLS-1$
 		String portPrefix= "-J-Dhttp.proxyPort="; //$NON-NLS-1$
-		for (int i= 0; i < vmOptions.size(); i++) {
-			String curr= vmOptions.get(i);
+		for (String curr : vmOptions) {
 			if (curr.startsWith(hostPrefix) || curr.startsWith(portPrefix)) {
 				return;
 			}
@@ -859,35 +835,21 @@ public class JavadocOptionsManager {
 
 
 	public File writeXML(Element javadocElement) throws CoreException {
-		FileOutputStream objectStreamOutput= null;
-		//@change
-		//for now only writing ant files for single project selection
-		try {
-			File file= new File(fAntpath);
+		File file= new File(fAntpath);
 
-			String encoding= "UTF-8"; //$NON-NLS-1$
-			IContentType type= Platform.getContentTypeManager().getContentType("org.eclipse.ant.core.antBuildFile"); //$NON-NLS-1$
-			if (type != null)
-				encoding= type.getDefaultCharset();
+		String encoding= "UTF-8"; //$NON-NLS-1$
+		IContentType type= Platform.getContentTypeManager().getContentType("org.eclipse.ant.core.antBuildFile"); //$NON-NLS-1$
+		if (type != null)
+			encoding= type.getDefaultCharset();
 
-			file.getParentFile().mkdirs();
+		file.getParentFile().mkdirs();
 
-			objectStreamOutput= new FileOutputStream(file);
+		try (FileOutputStream objectStreamOutput= new FileOutputStream(file)) {
 			JavadocWriter.writeDocument(javadocElement, encoding, objectStreamOutput);
 			return file;
-		} catch (IOException e) {
+		} catch (IOException | TransformerException e) {
 			String message= JavadocExportMessages.JavadocOptionsManager_createXM_error;
 			throw new CoreException(JavaUIStatus.createError(IStatus.ERROR, message, e));
-		} catch (TransformerException e) {
-			String message= JavadocExportMessages.JavadocOptionsManager_createXM_error;
-			throw new CoreException(JavaUIStatus.createError(IStatus.ERROR, message, e));
-		} finally {
-			if (objectStreamOutput != null) {
-				try {
-					objectStreamOutput.close();
-				} catch (IOException e) {
-				}
-			}
 		}
 	}
 
@@ -1009,24 +971,37 @@ public class JavadocOptionsManager {
 
 	public void setBoolean(String flag, boolean value) {
 
-		if (flag.equals(AUTHOR))
+		switch (flag) {
+		case AUTHOR:
 			fAuthor= value;
-		else if (flag.equals(USE))
+			break;
+		case USE:
 			fUse= value;
-		else if (flag.equals(VERSION))
+			break;
+		case VERSION:
 			fVersion= value;
-		else if (flag.equals(NODEPRECATED))
+			break;
+		case NODEPRECATED:
 			fNodeprecated= value;
-		else if (flag.equals(NODEPRECATEDLIST))
+			break;
+		case NODEPRECATEDLIST:
 			fNoDeprecatedlist= value;
-		else if (flag.equals(NOINDEX))
+			break;
+		case NOINDEX:
 			fNoindex= value;
-		else if (flag.equals(NOTREE))
+			break;
+		case NOTREE:
 			fNotree= value;
-		else if (flag.equals(SPLITINDEX))
+			break;
+		case SPLITINDEX:
 			fSplitindex= value;
-		else if (flag.equals(NONAVBAR))
+			break;
+		case NONAVBAR:
 			fNonavbar= value;
+			break;
+		default:
+			break;
+		}
 	}
 
 	public void setSource(String source) {
@@ -1039,9 +1014,9 @@ public class JavadocOptionsManager {
 
 	private IJavaElement[] getInitialElementsFromSelection(List<?> candidates) {
 		ArrayList<IJavaElement> res= new ArrayList<>();
-		for (int i= 0; i < candidates.size(); i++) {
+		for (Object candidate : candidates) {
 			try {
-				IJavaElement elem= getSelectableJavaElement(candidates.get(i));
+				IJavaElement elem= getSelectableJavaElement(candidate);
 				if (elem != null) {
 					res.add(elem);
 				}
@@ -1089,7 +1064,7 @@ public class JavadocOptionsManager {
 	}
 
 	private boolean isValidProject(IJavaProject project) {
-		if (project != null && project.exists() && project.isOpen()) {
+		if (project != null && project.exists() && project.getProject().isOpen()) {
 			return true;
 		}
 		return false;
@@ -1100,10 +1075,9 @@ public class JavadocOptionsManager {
 			return false;
 		}
 
-		IJavaElement[] elements= root.getChildren();
-		for (int i= 0; i < elements.length; i++) {
-			if (elements[i] instanceof IPackageFragment) {
-				IPackageFragment fragment= (IPackageFragment) elements[i];
+		for (IJavaElement child : root.getChildren()) {
+			if (child instanceof IPackageFragment) {
+				IPackageFragment fragment= (IPackageFragment) child;
 				if (containsCompilationUnits(fragment)) {
 					return true;
 				}
@@ -1153,12 +1127,9 @@ public class JavadocOptionsManager {
 			}
 		}
 
-		IVMInstallType[] jreTypes= JavaRuntime.getVMInstallTypes();
-		for (int i= 0; i < jreTypes.length; i++) {
-			IVMInstallType jreType= jreTypes[i];
-			IVMInstall[] installs= jreType.getVMInstalls();
-			for (int k= 0; k < installs.length; k++) {
-				File res= getCommand(installs[k]);
+		for (IVMInstallType jreType : JavaRuntime.getVMInstallTypes()) {
+			for (IVMInstall i : jreType.getVMInstalls()) {
+				File res= getCommand(i);
 				if (res != null) {
 					return res;
 				}

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -13,7 +16,6 @@ package org.eclipse.jdt.internal.ui.wizards.buildpaths;
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Iterator;
 import java.util.List;
 
 import org.eclipse.swt.SWT;
@@ -27,7 +29,6 @@ import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IPath;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.OperationCanceledException;
-import org.eclipse.core.runtime.SubProgressMonitor;
 
 import org.eclipse.core.resources.ResourcesPlugin;
 
@@ -56,6 +57,7 @@ import org.eclipse.jdt.core.JavaModelException;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.util.CoreUtility;
 import org.eclipse.jdt.internal.ui.util.ExceptionHandler;
+import org.eclipse.jdt.internal.ui.util.Progress;
 import org.eclipse.jdt.internal.ui.wizards.NewWizardMessages;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.DialogField;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.IDialogFieldListener;
@@ -224,8 +226,7 @@ public class VariableBlock {
 		if (fWarning == null || fWarning.isDisposed())
 			return;
 
-		for (Iterator<CPVariableElement> iter= fSelectedElements.iterator(); iter.hasNext();) {
-			CPVariableElement element= iter.next();
+		for (CPVariableElement element : fSelectedElements) {
 			String deprecationMessage= element.getDeprecationMessage();
 			if (deprecationMessage != null) {
 				fWarning.setText(deprecationMessage);
@@ -250,7 +251,8 @@ public class VariableBlock {
 			entry= newEntry;
 			fHasChanges= true;
 		} else {
-			boolean hasChanges= !(entry.getName().equals(newEntry.getName()) && entry.getPath().equals(newEntry.getPath()));
+			boolean hasChanges= !entry.getName().equals(newEntry.getName())
+					|| !entry.getPath().equals(newEntry.getPath());
 			if (hasChanges) {
 				fHasChanges= true;
 				entry.setName(newEntry.getName());
@@ -324,11 +326,8 @@ public class VariableBlock {
 	private boolean doesChangeRequireFullBuild(List<String> removed, List<String> changed) {
 		try {
 			IJavaModel model= JavaCore.create(ResourcesPlugin.getWorkspace().getRoot());
-			IJavaProject[] projects= model.getJavaProjects();
-			for (int i= 0; i < projects.length; i++) {
-				IClasspathEntry[] entries= projects[i].getRawClasspath();
-				for (int k= 0; k < entries.length; k++) {
-					IClasspathEntry curr= entries[k];
+			for (IJavaProject project : model.getJavaProjects()) {
+				for (IClasspathEntry curr : project.getRawClasspath()) {
 					if (curr.getEntryKind() == IClasspathEntry.CPE_VARIABLE) {
 						String var= curr.getPath().segment(0);
 						if (removed.contains(var) || changed.contains(var)) {
@@ -343,7 +342,7 @@ public class VariableBlock {
 		return false;
 	}
 
-	private class VariableBlockRunnable implements IRunnableWithProgress {
+	private static class VariableBlockRunnable implements IRunnableWithProgress {
 		private final List<String> fToRemove;
 		private final List<CPVariableElement> fToChange;
 
@@ -377,18 +376,17 @@ public class VariableBlock {
 			IPath[] paths= new IPath[nVariables];
 			int k= 0;
 
-			for (int i= 0; i < fToChange.size(); i++) {
-				CPVariableElement curr= fToChange.get(i);
+			for (CPVariableElement curr : fToChange) {
 				names[k]= curr.getName();
 				paths[k]= curr.getPath();
 				k++;
 			}
-			for (int i= 0; i < fToRemove.size(); i++) {
-				names[k]= fToRemove.get(i);
+			for (String element : fToRemove) {
+				names[k]= element;
 				paths[k]= null;
 				k++;
 			}
-			JavaCore.setClasspathVariables(names, paths, new SubProgressMonitor(monitor, 1));
+			JavaCore.setClasspathVariables(names, paths, Progress.subMonitor(monitor, 1));
 		}
 	}
 
@@ -408,8 +406,7 @@ public class VariableBlock {
 
 		String[] entries= JavaCore.getClasspathVariableNames();
 		ArrayList<CPVariableElement> elements= new ArrayList<>(entries.length);
-		for (int i= 0; i < entries.length; i++) {
-			String name= entries[i];
+		for (String name : entries) {
 			CPVariableElement elem;
 			IPath entryPath= JavaCore.getClasspathVariable(name);
 			if (entryPath != null) {

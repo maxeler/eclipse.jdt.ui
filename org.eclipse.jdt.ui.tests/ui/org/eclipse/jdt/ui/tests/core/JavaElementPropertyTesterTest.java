@@ -1,21 +1,28 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.ui.tests.core;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 
 import java.io.File;
 
-import junit.framework.Test;
-import junit.framework.TestCase;
-import junit.framework.TestSuite;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
 
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 import org.eclipse.jdt.testplugin.JavaTestPlugin;
@@ -39,12 +46,14 @@ import org.eclipse.jdt.core.JavaCore;
 
 import org.eclipse.jdt.internal.core.manipulation.JavaElementPropertyTester;
 
-public class JavaElementPropertyTesterTest extends TestCase {
+import org.eclipse.jdt.ui.tests.core.rules.ProjectTestSetup;
 
-	private static final Class<JavaElementPropertyTesterTest> THIS= JavaElementPropertyTesterTest.class;
+public class JavaElementPropertyTesterTest {
+	@Rule
+	public ProjectTestSetup pts= new ProjectTestSetup();
 
 	private IJavaProject fJProject1;
-	private IJavaProject fOtherProject,  fOtherClosedProject;
+	private IJavaProject fOtherProject, fOtherClosedProject;
 
 	private static final IPath LIB= new Path("testresources/mylib.jar");
 
@@ -55,28 +64,15 @@ public class JavaElementPropertyTesterTest extends TestCase {
 	private IPackageFragment fPack;
 	private ICompilationUnit fCU;
 
-	public JavaElementPropertyTesterTest(String name) {
-		super(name);
-	}
-
-	public static Test suite() {
-		return setUpTest(new TestSuite(THIS));
-	}
-
-	public static Test setUpTest(Test test) {
-		return new ProjectTestSetup(test);
-	}
-
-
-	@Override
-	protected void setUp() throws Exception {
+	@Before
+	public void setUp() throws Exception {
 		fOtherProject= JavaCore.create(createSimpleProject("SimpleProject", true));
 		fOtherClosedProject= JavaCore.create(createSimpleProject("SimpleProject", false));
 
 		fJProject1= JavaProjectHelper.createJavaProject("Test", "bin");
 
-		fJDK= JavaProjectHelper.addRTJar(fJProject1);
-		assertTrue("jdk not found", fJDK != null);
+		fJDK= JavaProjectHelper.addRTJar_17(fJProject1, false);
+		assertNotNull("jdk not found", fJDK);
 		assertTrue(fJDK.exists());
 
 		fSourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
@@ -84,7 +80,8 @@ public class JavaElementPropertyTesterTest extends TestCase {
 		fCU= fPack.createCompilationUnit("A.java", "package org.test; class A { }", true, null);
 
 		File file= JavaTestPlugin.getDefault().getFileInPlugin(LIB);
-		assertTrue("lib not found", file != null && file.exists());
+		assertNotNull("lib not found", file);
+		assertTrue("lib not found", file.exists());
 
 		fLocalArchive= JavaProjectHelper.addLibraryWithImport(fJProject1, Path.fromOSString(file.getPath()), null, null);
 
@@ -94,8 +91,8 @@ public class JavaElementPropertyTesterTest extends TestCase {
 		fFolder= fJProject1.getPackageFragmentRoot(folder);
 	}
 
-	@Override
-	protected void tearDown() throws Exception {
+	@After
+	public void tearDown() throws Exception {
 		JavaProjectHelper.delete(fJProject1);
 		fOtherProject.getProject().delete(true, null);
 		fOtherClosedProject.getProject().delete(true, null);
@@ -116,7 +113,8 @@ public class JavaElementPropertyTesterTest extends TestCase {
 	}
 
 
-	public void testJavaElementPropertyTester() {
+	@Test
+	public void javaElementPropertyTester() {
 		JavaElementPropertyTester tester= new JavaElementPropertyTester();
 
 		assertEquals(true, tester.test(fJProject1, JavaElementPropertyTester.NAME, new Object[0], "Test"));
@@ -151,12 +149,12 @@ public class JavaElementPropertyTesterTest extends TestCase {
 			assertEquals(allElements[i].getElementName(), expectedResult4[i], actual);
 		}
 
-		Object[] args= { JavaCore.COMPILER_COMPLIANCE, JavaCore.VERSION_1_5 };
+		Object[] args= { JavaCore.COMPILER_COMPLIANCE, JavaCore.VERSION_17 };
 		assertEquals(true, tester.test(fJProject1, JavaElementPropertyTester.PROJECT_OPTION, args , null));
 		assertEquals(false, tester.test(fOtherProject, JavaElementPropertyTester.PROJECT_OPTION, args , null));
 		assertEquals(false, tester.test(fOtherClosedProject, JavaElementPropertyTester.PROJECT_OPTION, args , null));
 
-		fJProject1.setOption(JavaCore.COMPILER_COMPLIANCE, JavaCore.VERSION_1_6);
+		fJProject1.setOption(JavaCore.COMPILER_COMPLIANCE, JavaCore.VERSION_11);
 
 		assertEquals(false, tester.test(fJProject1, JavaElementPropertyTester.PROJECT_OPTION, args, null));
 
@@ -165,8 +163,5 @@ public class JavaElementPropertyTesterTest extends TestCase {
 		assertEquals(false, tester.test(fOtherClosedProject, JavaElementPropertyTester.HAS_TYPE_ON_CLASSPATH, args, "org.test.A"));
 
 		assertEquals(true, tester.test(fSourceFolder, JavaElementPropertyTester.HAS_TYPE_ON_CLASSPATH, args, "java.util.ArrayList"));
-
 	}
-
-
 }

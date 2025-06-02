@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2008, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,12 +15,11 @@ package org.eclipse.jdt.internal.ui.refactoring;
 
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import com.ibm.icu.text.Collator;
+import java.text.Collator;
 
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.CLabel;
@@ -96,9 +98,7 @@ public class ReferencesInBinaryStatusContextViewer implements IStatusContextView
 		public void add(Object element) {
 			Object parent= getParent(element);
 			while (parent != null) {
-				if (parent instanceof IJavaModel) {
-					fRoots.add(element);
-				} else if (parent instanceof IWorkspaceRoot) {
+				if ((parent instanceof IJavaModel) || (parent instanceof IWorkspaceRoot)) {
 					fRoots.add(element);
 				} else {
 					Object oldChildren= fChildren.get(parent);
@@ -141,8 +141,7 @@ public class ReferencesInBinaryStatusContextViewer implements IStatusContextView
 
 		ReferencesInBinaryContext binariesContext= (ReferencesInBinaryContext) input;
 		List<SearchMatch> matches= binariesContext.getMatches();
-		for (Iterator<SearchMatch> iter= matches.iterator(); iter.hasNext();) {
-			SearchMatch match= iter.next();
+		for (SearchMatch match : matches) {
 			Object element= match.getElement();
 			if (element != null)
 				contentProvider.add(element);
@@ -256,9 +255,9 @@ public class ReferencesInBinaryStatusContextViewer implements IStatusContextView
 			NewSearchResultCollector collector= new NewSearchResultCollector(fResult, false);
 			collector.beginReporting();
 
-			for (Iterator<SearchMatch> iter= matches.iterator(); iter.hasNext();) {
+			for (SearchMatch searchMatch : matches) {
 				try {
-					collector.acceptSearchMatch(iter.next());
+					collector.acceptSearchMatch(searchMatch);
 				} catch (CoreException e) {
 					// ignore
 				}

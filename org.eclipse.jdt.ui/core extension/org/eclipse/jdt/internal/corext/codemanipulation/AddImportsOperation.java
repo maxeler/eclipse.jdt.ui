@@ -1,13 +1,17 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2014 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2018 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *     Nikolay Metchev <nikolaymetchev@gmail.com> - Import static (Ctrl+Shift+M) creates imports for private methods - https://bugs.eclipse.org/409594
+ *     Fabian Pfaff <fabian.pfaff@vogella.com> - Import static doesn't work when static method is referenced from subtype - https://github.com/eclipse-jdt/eclipse.jdt.ui/issues/276
  *******************************************************************************/
 package org.eclipse.jdt.internal.corext.codemanipulation;
 
@@ -18,10 +22,9 @@ import org.eclipse.core.runtime.Assert;
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
-import org.eclipse.core.runtime.NullProgressMonitor;
 import org.eclipse.core.runtime.OperationCanceledException;
 import org.eclipse.core.runtime.Status;
-import org.eclipse.core.runtime.SubProgressMonitor;
+import org.eclipse.core.runtime.SubMonitor;
 import org.eclipse.core.runtime.jobs.ISchedulingRule;
 
 import org.eclipse.core.resources.IWorkspaceRunnable;
@@ -38,6 +41,7 @@ import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.JavaModelException;
 import org.eclipse.jdt.core.Signature;
 import org.eclipse.jdt.core.dom.ASTNode;
+import org.eclipse.jdt.core.dom.ASTVisitor;
 import org.eclipse.jdt.core.dom.AbstractTypeDeclaration;
 import org.eclipse.jdt.core.dom.Annotation;
 import org.eclipse.jdt.core.dom.AnonymousClassDeclaration;
@@ -56,24 +60,25 @@ import org.eclipse.jdt.core.dom.QualifiedName;
 import org.eclipse.jdt.core.dom.SimpleName;
 import org.eclipse.jdt.core.dom.rewrite.ImportRewrite;
 import org.eclipse.jdt.core.dom.rewrite.ImportRewrite.ImportRewriteContext;
+import org.eclipse.jdt.core.manipulation.SharedASTProviderCore;
+import org.eclipse.jdt.core.manipulation.TypeKinds;
+import org.eclipse.jdt.core.manipulation.TypeNameMatchCollector;
 import org.eclipse.jdt.core.search.IJavaSearchConstants;
 import org.eclipse.jdt.core.search.IJavaSearchScope;
 import org.eclipse.jdt.core.search.SearchEngine;
 import org.eclipse.jdt.core.search.SearchPattern;
 import org.eclipse.jdt.core.search.TypeNameMatch;
 
+import org.eclipse.jdt.internal.core.manipulation.StubUtility;
+import org.eclipse.jdt.internal.core.manipulation.dom.ASTResolving;
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.dom.ASTNodes;
+import org.eclipse.jdt.internal.corext.dom.AbortSearchException;
 import org.eclipse.jdt.internal.corext.util.JavaConventionsUtil;
 import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 import org.eclipse.jdt.internal.corext.util.Messages;
-import org.eclipse.jdt.internal.corext.util.TypeNameMatchCollector;
-
-import org.eclipse.jdt.ui.SharedASTProvider;
 
 import org.eclipse.jdt.internal.ui.JavaUIStatus;
-import org.eclipse.jdt.internal.ui.text.correction.ASTResolving;
-import org.eclipse.jdt.internal.ui.text.correction.SimilarElementsRequestor;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 
 
 /**
@@ -84,7 +89,7 @@ import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
  */
 public class AddImportsOperation implements IWorkspaceRunnable {
 
-	public static interface IChooseImportQuery {
+	public interface IChooseImportQuery {
 		/**
 		 * Selects an import from a list of choices.
 		 * @param openChoices Array of found types
@@ -153,44 +158,38 @@ public class AddImportsOperation implements IWorkspaceRunnable {
 
 	/**
 	 * Runs the operation.
-	 * 
+	 *
 	 * @param monitor The progress monitor
 	 * @throws CoreException if accessing the CU or rewritting the imports fails
 	 * @throws OperationCanceledException Runtime error thrown when operation is canceled.
 	 */
 	@Override
 	public void run(IProgressMonitor monitor) throws CoreException, OperationCanceledException {
-		if (monitor == null) {
-			monitor= new NullProgressMonitor();
+		SubMonitor subMonitor= SubMonitor.convert(monitor, CodeGenerationMessages.AddImportsOperation_description, 4);
+
+		CompilationUnit astRoot= SharedASTProviderCore.getAST(fCompilationUnit, SharedASTProviderCore.WAIT_YES, subMonitor.split(1));
+		if (astRoot == null)
+			throw new OperationCanceledException();
+
+		ImportRewrite importRewrite= StubUtility.createImportRewrite(astRoot, true);
+
+		MultiTextEdit res= new MultiTextEdit();
+
+		TextEdit edit= evaluateEdits(astRoot, importRewrite, fSelectionOffset, fSelectionLength, subMonitor.split(1));
+		if (edit == null) {
+			return;
 		}
-		try {
-			monitor.beginTask(CodeGenerationMessages.AddImportsOperation_description, 4);
+		res.addChild(edit);
 
-			CompilationUnit astRoot= SharedASTProvider.getAST(fCompilationUnit, SharedASTProvider.WAIT_YES, new SubProgressMonitor(monitor, 1));
-			if (astRoot == null)
-				throw new OperationCanceledException();
+		TextEdit importsEdit= importRewrite.rewriteImports(subMonitor.split(1));
+		res.addChild(importsEdit);
 
-			ImportRewrite importRewrite= StubUtility.createImportRewrite(astRoot, true);
+		fResultingEdit= res;
 
-			MultiTextEdit res= new MultiTextEdit();
-
-			TextEdit edit= evaluateEdits(astRoot, importRewrite, fSelectionOffset, fSelectionLength, new SubProgressMonitor(monitor, 1));
-			if (edit == null) {
-				return;
-			}
-			res.addChild(edit);
-
-			TextEdit importsEdit= importRewrite.rewriteImports(new SubProgressMonitor(monitor, 1));
-			res.addChild(importsEdit);
-
-			fResultingEdit= res;
-
-			if (fApply) {
-				JavaModelUtil.applyEdit(fCompilationUnit, res, fDoSave, new SubProgressMonitor(monitor, 1));
-			}
-		} finally {
-			monitor.done();
+		if (fApply) {
+			JavaModelUtil.applyEdit(fCompilationUnit, res, fDoSave, subMonitor.split(1));
 		}
+		subMonitor.setWorkRemaining(0);
 	}
 
 	/**
@@ -202,7 +201,31 @@ public class AddImportsOperation implements IWorkspaceRunnable {
 		return fResultingEdit;
 	}
 
+	private class ReferenceVisitor extends ASTVisitor {
+		private final String fName;
+		private final IBuffer fCuBuffer;
+		private final IBinding fBinding;
+		public ReferenceVisitor(String name, ICompilationUnit icu, IBinding binding) throws JavaModelException {
+			this.fName= name;
+			this.fCuBuffer= icu.getBuffer();
+			this.fBinding= binding;
+		}
+
+		@Override
+		public boolean visit(SimpleName node) {
+			if (node.getFullyQualifiedName().equals(fName)) {
+				if (node.getStartPosition() > 1 && fCuBuffer.getChar(node.getStartPosition() - 1) != '.') {
+					IBinding nameBinding= node.resolveBinding();
+					if (nameBinding != null && nameBinding.getKind() == fBinding.getKind() && !nameBinding.isEqualTo(fBinding)) {
+						throw new AbortSearchException();
+					}
+				}
+			}
+			return false;
+		}
+	}
 	private TextEdit evaluateEdits(CompilationUnit root, ImportRewrite importRewrite, int offset, int length, IProgressMonitor monitor) throws JavaModelException {
+		SubMonitor subMonitor= SubMonitor.convert(monitor, 1);
 		SimpleName nameNode= null;
 		if (root != null) { // got an AST
 			ASTNode node= NodeFinder.perform(root, offset, length);
@@ -255,6 +278,18 @@ public class AddImportsOperation implements IWorkspaceRunnable {
 
 			IBinding binding= nameNode.resolveBinding();
 			if (binding != null && !binding.isRecovered()) {
+				CompilationUnit cu= (CompilationUnit) nameNode.getRoot();
+				if (cu.getJavaElement() instanceof ICompilationUnit icu) {
+					ReferenceVisitor visitor= new ReferenceVisitor(simpleName, icu, binding);
+					try {
+						cu.accept(visitor);
+					} catch (AbortSearchException e) {
+						fStatus= JavaUIStatus.createError(IStatus.ERROR,
+								Messages.format(CodeGenerationMessages.AddImportsOperation_error_name_collision, simpleName),
+								null);
+						return null;
+					}
+				}
 				if (binding instanceof ITypeBinding) {
 					ITypeBinding typeBinding= ((ITypeBinding) binding).getTypeDeclaration();
 					String qualifiedBindingName= typeBinding.getQualifiedName();
@@ -273,8 +308,8 @@ public class AddImportsOperation implements IWorkspaceRunnable {
 						// no change necessary
 						return null;
 					}
-					return new ReplaceEdit(qualifierStart, simpleNameStart - qualifierStart, new String());
-				} else if (JavaModelUtil.is50OrHigher(fCompilationUnit.getJavaProject()) && (binding instanceof IVariableBinding || binding instanceof IMethodBinding)) {
+					return new ReplaceEdit(qualifierStart, simpleNameStart - qualifierStart, ""); //$NON-NLS-1$
+				} else if (binding instanceof IVariableBinding || binding instanceof IMethodBinding) {
 					boolean isField= binding instanceof IVariableBinding;
 					ITypeBinding declaringClass= isField ? ((IVariableBinding) binding).getDeclaringClass() : ((IMethodBinding) binding).getDeclaringClass();
 					if (declaringClass == null) {
@@ -282,31 +317,29 @@ public class AddImportsOperation implements IWorkspaceRunnable {
 					}
 					if (Modifier.isStatic(binding.getModifiers())) {
 						if (containerName.length() > 0) {
-							if (containerName.equals(declaringClass.getName()) || containerName.equals(declaringClass.getQualifiedName()) ) {
-								ASTNode node= nameNode.getParent();
-								boolean isDirectlyAccessible= false;
-								while (node != null) {
-									if (isTypeDeclarationSubTypeCompatible(node, declaringClass)) {
-										isDirectlyAccessible= true;
-										break;
-									}
-									node= node.getParent();
+							ASTNode node= nameNode.getParent();
+							boolean isDirectlyAccessible= false;
+							while (node != null) {
+								if (isTypeDeclarationSubTypeCompatible(node, declaringClass)) {
+									isDirectlyAccessible= true;
+									break;
 								}
-								if (!isDirectlyAccessible) {
-									if (Modifier.isPrivate(declaringClass.getModifiers())) {
-										fStatus= JavaUIStatus.createError(IStatus.ERROR,
-												Messages.format(CodeGenerationMessages.AddImportsOperation_error_not_visible_class, BasicElementLabels.getJavaElementName(declaringClass.getName())),
-												null);
-										return null;
-									}
-									String res= importRewrite.addStaticImport(declaringClass.getQualifiedName(), binding.getName(), isField);
-									if (!res.equals(simpleName)) {
-										// adding import failed
-										return null;
-									}
-								}
-								return new ReplaceEdit(qualifierStart, simpleNameStart - qualifierStart, ""); //$NON-NLS-1$
+								node= node.getParent();
 							}
+							if (!isDirectlyAccessible) {
+								if (Modifier.isPrivate(declaringClass.getModifiers())) {
+									fStatus= JavaUIStatus.createError(IStatus.ERROR,
+											Messages.format(CodeGenerationMessages.AddImportsOperation_error_not_visible_class, BasicElementLabels.getJavaElementName(declaringClass.getName())),
+											null);
+									return null;
+								}
+								String res= importRewrite.addStaticImport(declaringClass.getQualifiedName(), binding.getName(), isField);
+								if (!res.equals(simpleName)) {
+									// adding import failed
+									return null;
+								}
+							}
+							return new ReplaceEdit(qualifierStart, simpleNameStart - qualifierStart, ""); //$NON-NLS-1$
 						}
 					}
 					return null; // no static imports for packages
@@ -352,15 +385,12 @@ public class AddImportsOperation implements IWorkspaceRunnable {
 		}
 		IJavaSearchScope searchScope= SearchEngine.createJavaSearchScope(new IJavaElement[] { fCompilationUnit.getJavaProject() });
 
-		TypeNameMatch[] types= findAllTypes(simpleName, searchScope, nameNode, new SubProgressMonitor(monitor, 1));
+		TypeNameMatch[] types= findAllTypes(simpleName, searchScope, nameNode, subMonitor.split(1));
 		if (types.length == 0) {
 			fStatus= JavaUIStatus.createError(IStatus.ERROR, Messages.format(CodeGenerationMessages.AddImportsOperation_error_notresolved_message, BasicElementLabels.getJavaElementName(simpleName)), null);
 			return null;
 		}
 
-		if (monitor.isCanceled()) {
-			throw new OperationCanceledException();
-		}
 		TypeNameMatch chosen;
 		if (types.length > 1 && fQuery != null) {
 			chosen= fQuery.chooseImport(types, containerName);
@@ -433,10 +463,10 @@ public class AddImportsOperation implements IWorkspaceRunnable {
 	}
 
 	private int getSearchForConstant(int typeKinds) {
-		final int CLASSES= SimilarElementsRequestor.CLASSES;
-		final int INTERFACES= SimilarElementsRequestor.INTERFACES;
-		final int ENUMS= SimilarElementsRequestor.ENUMS;
-		final int ANNOTATIONS= SimilarElementsRequestor.ANNOTATIONS;
+		final int CLASSES= TypeKinds.CLASSES;
+		final int INTERFACES= TypeKinds.INTERFACES;
+		final int ENUMS= TypeKinds.ENUMS;
+		final int ANNOTATIONS= TypeKinds.ANNOTATIONS;
 
 		switch (typeKinds & (CLASSES | INTERFACES | ENUMS | ANNOTATIONS)) {
 			case CLASSES: return IJavaSearchConstants.CLASS;
@@ -454,11 +484,9 @@ public class AddImportsOperation implements IWorkspaceRunnable {
 	 * Finds a type by the simple name.
 	 */
 	private TypeNameMatch[] findAllTypes(String simpleTypeName, IJavaSearchScope searchScope, SimpleName nameNode, IProgressMonitor monitor) throws JavaModelException {
-		boolean is50OrHigher= JavaModelUtil.is50OrHigher(fCompilationUnit.getJavaProject());
-
-		int typeKinds= SimilarElementsRequestor.ALL_TYPES;
+		int typeKinds= TypeKinds.ALL_TYPES;
 		if (nameNode != null) {
-			typeKinds= ASTResolving.getPossibleTypeKinds(nameNode, is50OrHigher);
+			typeKinds= ASTResolving.getPossibleTypeKinds(nameNode);
 		}
 
 		ArrayList<TypeNameMatch> typeInfos= new ArrayList<>();
@@ -470,7 +498,7 @@ public class AddImportsOperation implements IWorkspaceRunnable {
 		for (int i= 0, len= typeInfos.size(); i < len; i++) {
 			TypeNameMatch curr= typeInfos.get(i);
 			if (curr.getPackageName().length() > 0) { // do not suggest imports from the default package
-				if (isOfKind(curr, typeKinds, is50OrHigher) && isVisible(curr)) {
+				if (isOfKind(curr, typeKinds) && isVisible(curr)) {
 					typeRefsFound.add(curr);
 				}
 			}
@@ -478,18 +506,18 @@ public class AddImportsOperation implements IWorkspaceRunnable {
 		return typeRefsFound.toArray(new TypeNameMatch[typeRefsFound.size()]);
 	}
 
-	private boolean isOfKind(TypeNameMatch curr, int typeKinds, boolean is50OrHigher) {
+	private boolean isOfKind(TypeNameMatch curr, int typeKinds) {
 		int flags= curr.getModifiers();
 		if (Flags.isAnnotation(flags)) {
-			return is50OrHigher && (typeKinds & SimilarElementsRequestor.ANNOTATIONS) != 0;
+			return (typeKinds & TypeKinds.ANNOTATIONS) != 0;
 		}
 		if (Flags.isEnum(flags)) {
-			return is50OrHigher && (typeKinds & SimilarElementsRequestor.ENUMS) != 0;
+			return (typeKinds & TypeKinds.ENUMS) != 0;
 		}
 		if (Flags.isInterface(flags)) {
-			return (typeKinds & SimilarElementsRequestor.INTERFACES) != 0;
+			return (typeKinds & TypeKinds.INTERFACES) != 0;
 		}
-		return (typeKinds & SimilarElementsRequestor.CLASSES) != 0;
+		return (typeKinds & TypeKinds.CLASSES) != 0;
 	}
 
 

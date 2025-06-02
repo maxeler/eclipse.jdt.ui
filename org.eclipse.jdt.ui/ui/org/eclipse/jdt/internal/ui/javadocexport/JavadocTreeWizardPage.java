@@ -1,14 +1,23 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.javadocexport;
+
+import static org.eclipse.jdt.internal.ui.javadocexport.JavadocTreeWizardPage.JavadocTree.CUSTOMSTATUS;
+import static org.eclipse.jdt.internal.ui.javadocexport.JavadocTreeWizardPage.JavadocTree.JAVADOCSTATUS;
+import static org.eclipse.jdt.internal.ui.javadocexport.JavadocTreeWizardPage.JavadocTree.PREFERENCESTATUS;
+import static org.eclipse.jdt.internal.ui.javadocexport.JavadocTreeWizardPage.JavadocTree.STANDARDSTATUS;
+import static org.eclipse.jdt.internal.ui.javadocexport.JavadocTreeWizardPage.JavadocTree.TREESTATUS;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -19,8 +28,6 @@ import java.util.StringTokenizer;
 
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.CLabel;
-import org.eclipse.swt.events.ModifyEvent;
-import org.eclipse.swt.events.ModifyListener;
 import org.eclipse.swt.events.SelectionAdapter;
 import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.layout.GridData;
@@ -44,8 +51,6 @@ import org.eclipse.core.resources.IWorkspaceRoot;
 import org.eclipse.core.resources.ResourcesPlugin;
 
 import org.eclipse.jface.dialogs.Dialog;
-import org.eclipse.jface.viewers.CheckStateChangedEvent;
-import org.eclipse.jface.viewers.ICheckStateListener;
 import org.eclipse.jface.viewers.ITreeContentProvider;
 import org.eclipse.jface.viewers.StructuredSelection;
 
@@ -74,6 +79,7 @@ import org.eclipse.jdt.internal.ui.util.SWTUtil;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.LayoutUtil;
 
 public class JavadocTreeWizardPage extends JavadocWizardPage {
+	enum JavadocTree {PREFERENCESTATUS,CUSTOMSTATUS,STANDARDSTATUS,TREESTATUS,JAVADOCSTATUS}
 
 	private CheckboxTreeAndListGroup fInputGroup;
 
@@ -104,15 +110,9 @@ public class JavadocTreeWizardPage extends JavadocWizardPage {
 	private StatusInfo fPreferenceStatus;
 	private StatusInfo fWizardStatus;
 
-	private final int PREFERENCESTATUS= 0;
-	private final int CUSTOMSTATUS= 1;
-	private final int STANDARDSTATUS= 2;
-	private final int TREESTATUS= 3;
-	private final int JAVADOCSTATUS= 4;
-
 	/**
 	 * Constructor for JavadocTreeWizardPage.
-	 * 
+	 *
 	 * @param pageName the page name
 	 * @param store the store
 	 */
@@ -167,12 +167,7 @@ public class JavadocTreeWizardPage extends JavadocWizardPage {
 		createLabel(group, SWT.NONE, JavadocExportMessages.JavadocTreeWizardPage_javadoccommand_label, createGridData(GridData.HORIZONTAL_ALIGN_BEGINNING, numColumns, 0));
 		fJavadocCommandText= createCombo(group, SWT.NONE, null, createGridData(GridData.FILL_HORIZONTAL, numColumns - 1, 0));
 
-		fJavadocCommandText.addModifyListener(new ModifyListener() {
-			@Override
-			public void modifyText(ModifyEvent e) {
-				doValidation(JAVADOCSTATUS);
-			}
-		});
+		fJavadocCommandText.addModifyListener(e -> doValidation(JAVADOCSTATUS));
 
 		final Button javadocCommandBrowserButton= createButton(group, SWT.PUSH, JavadocExportMessages.JavadocTreeWizardPage_javadoccommand_button_label, createGridData(GridData.HORIZONTAL_ALIGN_FILL, 1, 0));
 		SWTUtil.setButtonDimensionHint(javadocCommandBrowserButton);
@@ -204,12 +199,7 @@ public class JavadocTreeWizardPage extends JavadocWizardPage {
 		ITreeContentProvider listContentProvider= new JavadocMemberContentProvider();
 		fInputGroup= new CheckboxTreeAndListGroup(c, this, treeContentProvider, new JavaElementLabelProvider(JavaElementLabelProvider.SHOW_DEFAULT), listContentProvider, new JavaElementLabelProvider(JavaElementLabelProvider.SHOW_DEFAULT), SWT.NONE, convertWidthInCharsToPixels(60), convertHeightInCharsToPixels(7));
 
-		fInputGroup.addCheckStateListener(new ICheckStateListener() {
-			@Override
-			public void checkStateChanged(CheckStateChangedEvent e) {
-				doValidation(TREESTATUS);
-			}
-		});
+		fInputGroup.addCheckStateListener(e -> doValidation(TREESTATUS));
 		fInputGroup.setTreeComparator(new JavaElementComparator());
 
 		SWTUtil.setAccessibilityText(fInputGroup.getTree(), JavadocExportMessages.JavadocTreeWizardPage_tree_accessibility_message);
@@ -246,7 +236,7 @@ public class JavadocTreeWizardPage extends JavadocWizardPage {
 			@Override
 			public void widgetSelected(SelectionEvent e) {
 				if (((Button) e.widget).getSelection()) {
-					fVisibilitySelection= fStore.PRIVATE;
+					fVisibilitySelection= JavadocOptionsManager.PRIVATE;
 					fDescriptionLabel.setText(JavadocExportMessages.JavadocTreeWizardPage_privatevisibilitydescription_label);
 				}
 			}
@@ -255,7 +245,7 @@ public class JavadocTreeWizardPage extends JavadocWizardPage {
 			@Override
 			public void widgetSelected(SelectionEvent e) {
 				if (((Button) e.widget).getSelection()) {
-					fVisibilitySelection= fStore.PACKAGE;
+					fVisibilitySelection= JavadocOptionsManager.PACKAGE;
 					fDescriptionLabel.setText(JavadocExportMessages.JavadocTreeWizardPage_packagevisibledescription_label);
 				}
 			}
@@ -264,7 +254,7 @@ public class JavadocTreeWizardPage extends JavadocWizardPage {
 			@Override
 			public void widgetSelected(SelectionEvent e) {
 				if (((Button) e.widget).getSelection()) {
-					fVisibilitySelection= fStore.PROTECTED;
+					fVisibilitySelection= JavadocOptionsManager.PROTECTED;
 					fDescriptionLabel.setText(JavadocExportMessages.JavadocTreeWizardPage_protectedvisibilitydescription_label);
 				}
 			}
@@ -274,7 +264,7 @@ public class JavadocTreeWizardPage extends JavadocWizardPage {
 			@Override
 			public void widgetSelected(SelectionEvent e) {
 				if (((Button) e.widget).getSelection()) {
-					fVisibilitySelection= fStore.PUBLIC;
+					fVisibilitySelection= JavadocOptionsManager.PUBLIC;
 					fDescriptionLabel.setText(JavadocExportMessages.JavadocTreeWizardPage_publicvisibilitydescription_label);
 				}
 			}
@@ -286,19 +276,19 @@ public class JavadocTreeWizardPage extends JavadocWizardPage {
 
 	protected void setVisibilitySettings() {
 		fVisibilitySelection= fStore.getAccess();
-		fPrivateVisibility.setSelection(fVisibilitySelection.equals(fStore.PRIVATE));
+		fPrivateVisibility.setSelection(JavadocOptionsManager.PRIVATE.equals(fVisibilitySelection));
 		if (fPrivateVisibility.getSelection())
 			fDescriptionLabel.setText(JavadocExportMessages.JavadocTreeWizardPage_privatevisibilitydescription_label);
 
-		fProtectedVisibility.setSelection(fVisibilitySelection.equals(fStore.PROTECTED));
+		fProtectedVisibility.setSelection(JavadocOptionsManager.PROTECTED.equals(fVisibilitySelection));
 		if (fProtectedVisibility.getSelection())
 			fDescriptionLabel.setText(JavadocExportMessages.JavadocTreeWizardPage_protectedvisibilitydescription_label);
 
-		fPackageVisibility.setSelection(fVisibilitySelection.equals(fStore.PACKAGE));
+		fPackageVisibility.setSelection(JavadocOptionsManager.PACKAGE.equals(fVisibilitySelection));
 		if (fPackageVisibility.getSelection())
 			fDescriptionLabel.setText(JavadocExportMessages.JavadocTreeWizardPage_packagevisibledescription_label);
 
-		fPublicVisibility.setSelection(fVisibilitySelection.equals(fStore.PUBLIC));
+		fPublicVisibility.setSelection(JavadocOptionsManager.PUBLIC.equals(fVisibilitySelection));
 		if (fPublicVisibility.getSelection())
 			fDescriptionLabel.setText(JavadocExportMessages.JavadocTreeWizardPage_publicvisibilitydescription_label);
 	}
@@ -320,12 +310,7 @@ public class JavadocTreeWizardPage extends JavadocWizardPage {
 				createGridData(GridData.HORIZONTAL_ALIGN_FILL, 1, LayoutUtil.getIndent()));
 		fDestinationText= createText(group, SWT.SINGLE | SWT.BORDER, null, createGridData(GridData.FILL_HORIZONTAL, numColumns - 2, 0));
 		((GridData) fDestinationText.getLayoutData()).widthHint= 0;
-		fDestinationText.addModifyListener(new ModifyListener() {
-			@Override
-			public void modifyText(ModifyEvent e) {
-				doValidation(STANDARDSTATUS);
-			}
-		});
+		fDestinationText.addModifyListener(e -> doValidation(STANDARDSTATUS));
 
 		fDestinationBrowserButton= createButton(group, SWT.PUSH, JavadocExportMessages.JavadocTreeWizardPage_destinationbrowse_label, createGridData(GridData.HORIZONTAL_ALIGN_END, 1, 0));
 		SWTUtil.setButtonDimensionHint(fDestinationBrowserButton);
@@ -340,24 +325,13 @@ public class JavadocTreeWizardPage extends JavadocWizardPage {
 		((GridData) fDocletTypeText.getLayoutData()).widthHint= 0;
 
 
-		fDocletTypeText.addModifyListener(new ModifyListener() {
-			@Override
-			public void modifyText(ModifyEvent e) {
-				doValidation(CUSTOMSTATUS);
-			}
-		});
+		fDocletTypeText.addModifyListener(e -> doValidation(CUSTOMSTATUS));
 
 		fDocletLabel= createLabel(group, SWT.NONE, JavadocExportMessages.JavadocTreeWizardPage_docletpathfield_label, createGridData(GridData.HORIZONTAL_ALIGN_BEGINNING, 1, LayoutUtil.getIndent()));
 		fDocletText= createText(group, SWT.SINGLE | SWT.BORDER, null, createGridData(GridData.HORIZONTAL_ALIGN_FILL, numColumns - 1, 0));
 		((GridData) fDocletText.getLayoutData()).widthHint= 0;
 
-		fDocletText.addModifyListener(new ModifyListener() {
-			@Override
-			public void modifyText(ModifyEvent e) {
-				doValidation(CUSTOMSTATUS);
-			}
-
-		});
+		fDocletText.addModifyListener(e -> doValidation(CUSTOMSTATUS));
 
 		//Add Listeners
 		fCustomButton.addSelectionListener(new EnableSelectionAdapter(new Control[] { fDocletLabel, fDocletText, fDocletTypeLabel, fDocletTypeText }, new Control[] { fDestinationLabel, fDestinationText, fDestinationBrowserButton }));
@@ -420,17 +394,15 @@ public class JavadocTreeWizardPage extends JavadocWizardPage {
 	 * Receives of list of elements selected by the user and passes them to the CheckedTree. List
 	 * can contain multiple projects and elements from different projects. If the list of seletected
 	 * elements is empty a default project is selected.
-	 * 
+	 *
 	 * @param sourceElements an array with the source elements
 	 */
 	private void setTreeChecked(IJavaElement[] sourceElements) {
-		for (int i= 0; i < sourceElements.length; i++) {
-			IJavaElement curr= sourceElements[i];
+		for (IJavaElement curr : sourceElements) {
 			if (curr instanceof ICompilationUnit) {
 				fInputGroup.initialCheckListItem(curr);
-			} else if (curr instanceof IPackageFragment) {
-				fInputGroup.initialCheckTreeItem(curr);
-			} else if (curr instanceof IJavaProject) {
+			} else if (curr instanceof IPackageFragment
+					|| curr instanceof IJavaProject) {
 				fInputGroup.initialCheckTreeItem(curr);
 			} else if (curr instanceof IPackageFragmentRoot) {
 				IPackageFragmentRoot root= (IPackageFragmentRoot) curr;
@@ -443,13 +415,9 @@ public class JavadocTreeWizardPage extends JavadocWizardPage {
 	private IPath[] getSourcePath(IJavaProject[] projects) {
 		HashSet<IPath> res= new HashSet<>();
 		//loops through all projects and gets a list if of their source paths
-		for (int k= 0; k < projects.length; k++) {
-			IJavaProject iJavaProject= projects[k];
-
+		for (IJavaProject javaProject : projects) {
 			try {
-				IPackageFragmentRoot[] roots= iJavaProject.getPackageFragmentRoots();
-				for (int i= 0; i < roots.length; i++) {
-					IPackageFragmentRoot curr= roots[i];
+				for (IPackageFragmentRoot curr : javaProject.getPackageFragmentRoots()) {
 					if (curr.getKind() == IPackageFragmentRoot.K_SOURCE) {
 						IResource resource= curr.getResource();
 						if (resource != null) {
@@ -473,11 +441,9 @@ public class JavadocTreeWizardPage extends JavadocWizardPage {
 		HashSet<IPath> res= new HashSet<>();
 
 		IWorkspaceRoot root= ResourcesPlugin.getWorkspace().getRoot();
-		for (int j= 0; j < javaProjects.length; j++) {
-			IJavaProject curr= javaProjects[j];
+		for (IJavaProject curr : javaProjects) {
 			try {
 				IPath outputLocation= null;
-
 				// Not really clear yet what to do here for EFS. See bug
 				// https://bugs.eclipse.org/bugs/show_bug.cgi?id=113233.
 
@@ -488,10 +454,8 @@ public class JavadocTreeWizardPage extends JavadocWizardPage {
 				IResource outputPathFolder= root.findMember(curr.getOutputLocation());
 				if (outputPathFolder != null)
 					outputLocation= outputPathFolder.getLocation();
-
-				String[] classPath= JavaRuntime.computeDefaultRuntimeClassPath(curr);
-				for (int i= 0; i < classPath.length; i++) {
-					IPath path= Path.fromOSString(classPath[i]);
+				for (String p : JavaRuntime.computeDefaultRuntimeClassPath(curr)) {
+					IPath path= Path.fromOSString(p);
 					if (!path.equals(outputLocation)) {
 						res.add(path);
 					}
@@ -506,7 +470,7 @@ public class JavadocTreeWizardPage extends JavadocWizardPage {
 	/**
 	 * Gets a list of elements to generated javadoc for from each project. Javadoc can be generated
 	 * for either a IPackageFragment or a ICompilationUnit.
-	 * 
+	 *
 	 * @param projects an array with Java projects
 	 * @return an array with the source elements
 	 */
@@ -516,21 +480,15 @@ public class JavadocTreeWizardPage extends JavadocWizardPage {
 			Set<Object> allChecked= fInputGroup.getAllCheckedTreeItems();
 
 			Set<String> incompletePackages= new HashSet<>();
-			for (int h= 0; h < projects.length; h++) {
-				IJavaProject iJavaProject= projects[h];
-
-				IPackageFragmentRoot[] roots= iJavaProject.getPackageFragmentRoots();
-				for (int i= 0; i < roots.length; i++) {
-					IPackageFragmentRoot root= roots[i];
+			for (IJavaProject iJavaProject : projects) {
+				for (IPackageFragmentRoot root : iJavaProject.getPackageFragmentRoots()) {
 					if (root.getKind() == IPackageFragmentRoot.K_SOURCE) {
 						IPath rootLocation= root.getResource().getLocation();
-						IJavaElement[] packs= root.getChildren();
-						for (int k= 0; k < packs.length; k++) {
-							IJavaElement curr= packs[k];
+						for (IJavaElement curr : root.getChildren()) {
 							if (curr.getElementType() == IJavaElement.PACKAGE_FRAGMENT) {
 								// default packages are always incomplete
 								if (curr.getElementName().length() == 0 || !allChecked.contains(curr)
-										|| fInputGroup.isTreeItemGreyChecked(curr) || !isAccessibleLocation(curr.getResource().getLocation(), rootLocation)) {
+									|| fInputGroup.isTreeItemGreyChecked(curr) || !isAccessibleLocation(curr.getResource().getLocation(), rootLocation)) {
 									incompletePackages.add(curr.getElementName());
 								}
 							}
@@ -596,9 +554,7 @@ public class JavadocTreeWizardPage extends JavadocWizardPage {
 
 		ArrayList<String> commands= new ArrayList<>();
 		commands.add(fJavadocCommandText.getText()); // must be first
-		String[] items= fJavadocCommandText.getItems();
-		for (int i= 0; i < items.length; i++) {
-			String curr= items[i];
+		for (String curr : fJavadocCommandText.getItems()) {
 			if (!commands.contains(curr)) {
 				commands.add(curr);
 			}
@@ -608,10 +564,9 @@ public class JavadocTreeWizardPage extends JavadocWizardPage {
 
 	public IJavaProject[] getCheckedProjects() {
 		ArrayList<Object> res= new ArrayList<>();
-		TreeItem[] treeItems= fInputGroup.getTree().getItems();
-		for (int i= 0; i < treeItems.length; i++) {
-			if (treeItems[i].getChecked()) {
-				Object curr= treeItems[i].getData();
+		for (TreeItem treeItem : fInputGroup.getTree().getItems()) {
+			if (treeItem.getChecked()) {
+				Object curr= treeItem.getData();
 				if (curr instanceof IJavaProject) {
 					res.add(curr);
 				}
@@ -620,10 +575,10 @@ public class JavadocTreeWizardPage extends JavadocWizardPage {
 		return res.toArray(new IJavaProject[res.size()]);
 	}
 
-	protected void doValidation(int validate) {
+	protected void doValidation(JavadocTree javadocstatus) {
 
 
-		switch (validate) {
+		switch (javadocstatus) {
 			case PREFERENCESTATUS :
 				fPreferenceStatus= new StatusInfo();
 				fDocletStatus= new StatusInfo();
@@ -639,7 +594,7 @@ public class JavadocTreeWizardPage extends JavadocWizardPage {
 					if (doclet.length() == 0) {
 						fDocletStatus.setError(JavadocExportMessages.JavadocTreeWizardPage_nodocletname_error);
 
-					} else if (JavaConventions.validateJavaTypeName(doclet, JavaCore.VERSION_1_3, JavaCore.VERSION_1_3).matches(IStatus.ERROR)) {
+					} else if (JavaConventions.validateJavaTypeName(doclet, JavaCore.VERSION_1_8, JavaCore.VERSION_1_8, null).matches(IStatus.ERROR)) {
 						fDocletStatus.setError(JavadocExportMessages.JavadocTreeWizardPage_invaliddocletname_error);
 					} else if ((docletPath.length() == 0) || !validDocletPath(docletPath)) {
 						fDocletStatus.setError(JavadocExportMessages.JavadocTreeWizardPage_invaliddocletpath_error);
@@ -695,7 +650,7 @@ public class JavadocTreeWizardPage extends JavadocWizardPage {
 	}
 
 	protected void browseForJavadocCommand() {
-		FileDialog dialog= new FileDialog(getShell());
+		FileDialog dialog= new FileDialog(getShell(), SWT.SHEET);
 		dialog.setText(JavadocExportMessages.JavadocTreeWizardPage_javadoccmd_dialog_title);
 		String dirName= fJavadocCommandText.getText();
 		dialog.setFileName(dirName);

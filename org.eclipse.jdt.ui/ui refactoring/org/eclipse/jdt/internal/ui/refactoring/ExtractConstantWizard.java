@@ -1,14 +1,19 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.refactoring;
+
+import java.util.Objects;
 
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.events.SelectionAdapter;
@@ -167,7 +172,7 @@ public class ExtractConstantWizard extends RefactoringWizard {
 				Button radio= new Button(group, SWT.RADIO);
 				radio.setText(labels[i]);
 				radio.setData(data[i]);
-				if (data[i] == fAccessModifier)
+				if (Objects.equals(data[i], fAccessModifier))
 					radio.setSelection(true);
 				radio.addSelectionListener(new SelectionAdapter() {
 					@Override
@@ -183,15 +188,21 @@ public class ExtractConstantWizard extends RefactoringWizard {
 			if (fContentAssistProcessor == null)
 				return;
 
-			int flags;
-			if (fAccessModifier == JdtFlags.VISIBILITY_STRING_PRIVATE) {
-				flags= Flags.AccPrivate;
-			} else if (fAccessModifier == JdtFlags.VISIBILITY_STRING_PROTECTED) {
-				flags= Flags.AccProtected;
-			} else if (fAccessModifier == JdtFlags.VISIBILITY_STRING_PUBLIC) {
-				flags= Flags.AccPublic;
-			} else {
-				flags= Flags.AccDefault;
+			int flags= Flags.AccDefault;
+			if (fAccessModifier != null) {
+				switch (fAccessModifier) {
+				case JdtFlags.VISIBILITY_STRING_PRIVATE:
+					flags= Flags.AccPrivate;
+					break;
+				case JdtFlags.VISIBILITY_STRING_PROTECTED:
+					flags= Flags.AccProtected;
+					break;
+				case JdtFlags.VISIBILITY_STRING_PUBLIC:
+					flags= Flags.AccPublic;
+					break;
+				default:
+					break;
+				}
 			}
 			ImageDescriptor imageDesc= JavaElementImageProvider.getFieldImageDescriptor(false, flags);
 			imageDesc= new JavaElementImageDescriptor(imageDesc, JavaElementImageDescriptor.STATIC | JavaElementImageDescriptor.FINAL, JavaElementImageProvider.BIG_SIZE);
@@ -305,7 +316,7 @@ public class ExtractConstantWizard extends RefactoringWizard {
 		private boolean getBooleanSetting(String key, boolean defaultValue) {
 			String update= getRefactoringSettings().get(key);
 			if (update != null)
-				return Boolean.valueOf(update).booleanValue();
+				return Boolean.parseBoolean(update);
 			else
 				return defaultValue;
 		}

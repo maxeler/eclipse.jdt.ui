@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -22,7 +25,6 @@ import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.NullProgressMonitor;
 import org.eclipse.core.runtime.OperationCanceledException;
 import org.eclipse.core.runtime.Status;
-import org.eclipse.core.runtime.SubProgressMonitor;
 import org.eclipse.core.runtime.jobs.ISchedulingRule;
 
 import org.eclipse.core.resources.IWorkspaceRunnable;
@@ -50,12 +52,16 @@ import org.eclipse.jdt.core.dom.rewrite.ASTRewrite;
 import org.eclipse.jdt.core.dom.rewrite.ListRewrite;
 import org.eclipse.jdt.core.formatter.CodeFormatter;
 
+import org.eclipse.jdt.internal.core.manipulation.StubUtility;
 import org.eclipse.jdt.internal.corext.dom.ASTNodes;
 import org.eclipse.jdt.internal.corext.dom.ModifierRewrite;
 import org.eclipse.jdt.internal.corext.util.CodeFormatterUtil;
 import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 
 import org.eclipse.jdt.ui.JavaUI;
+
+import org.eclipse.jdt.internal.ui.preferences.formatter.FormatterProfileManager;
+import org.eclipse.jdt.internal.ui.util.Progress;
 
 /**
  * Workspace runnable to add accessor methods to fields.
@@ -151,7 +157,9 @@ public final class AddGetterSetterOperation implements IWorkspaceRunnable {
 	 */
 	private void addNewAccessor(final IType type, final IField field, final String contents, final ListRewrite rewrite, final ASTNode insertion) throws JavaModelException {
 		final String delimiter= StubUtility.getLineDelimiterUsed(type);
-		final MethodDeclaration declaration= (MethodDeclaration) rewrite.getASTRewrite().createStringPlaceholder(CodeFormatterUtil.format(CodeFormatter.K_CLASS_BODY_DECLARATIONS, contents, 0, delimiter, field.getJavaProject()), ASTNode.METHOD_DECLARATION);
+		final MethodDeclaration declaration= (MethodDeclaration) rewrite.getASTRewrite().createStringPlaceholder(
+				CodeFormatterUtil.format(CodeFormatter.K_CLASS_BODY_DECLARATIONS, contents, 0, delimiter, FormatterProfileManager.getProjectSettings(field.getJavaProject())),
+				ASTNode.METHOD_DECLARATION);
 		if (insertion != null)
 			rewrite.insertBefore(declaration, insertion, null);
 		else
@@ -177,14 +185,14 @@ public final class AddGetterSetterOperation implements IWorkspaceRunnable {
 				removeExistingAccessor(existing, rewrite);
 			} else
 				sibling= fInsert;
-			ASTNode insertion= StubUtility2.getNodeToInsertBefore(rewrite, sibling);
+			ASTNode insertion= StubUtility2Core.getNodeToInsertBefore(rewrite, sibling);
 			addNewAccessor(type, field, GetterSetterUtil.getGetterStub(field, name, fSettings.createComments, fVisibility | (field.getFlags() & Flags.AccStatic)), rewrite, insertion);
 		}
 	}
 
 	/**
 	 * Generates a new setter method for the specified field
-	 * 
+	 *
 	 * @param field the field
 	 * @param astRewrite the AST rewrite to use
 	 * @param rewrite the list rewrite to use
@@ -202,10 +210,10 @@ public final class AddGetterSetterOperation implements IWorkspaceRunnable {
 				removeExistingAccessor(existing, rewrite);
 			} else
 				sibling= fInsert;
-			ASTNode insertion= StubUtility2.getNodeToInsertBefore(rewrite, sibling);
+			ASTNode insertion= StubUtility2Core.getNodeToInsertBefore(rewrite, sibling);
 			addNewAccessor(type, field, GetterSetterUtil.getSetterStub(field, name, fSettings.createComments, fVisibility | (field.getFlags() & Flags.AccStatic)), rewrite, insertion);
 			if (Flags.isFinal(field.getFlags())) {
-				ASTNode fieldDecl= ASTNodes.getParent(NodeFinder.perform(fASTRoot, field.getNameRange()), FieldDeclaration.class);
+				FieldDeclaration fieldDecl= ASTNodes.getParent(NodeFinder.perform(fASTRoot, field.getNameRange()), FieldDeclaration.class);
 				if (fieldDecl != null) {
 					ModifierRewrite.create(astRewrite, fieldDecl).setModifiers(0, Modifier.FINAL, null);
 				}
@@ -219,7 +227,7 @@ public final class AddGetterSetterOperation implements IWorkspaceRunnable {
 	 *
 	 * @return the resulting text edit
 	 */
-	public final TextEdit getResultingEdit() {
+	public TextEdit getResultingEdit() {
 		return fEdit;
 	}
 
@@ -228,7 +236,7 @@ public final class AddGetterSetterOperation implements IWorkspaceRunnable {
 	 *
 	 * @return the scheduling rule
 	 */
-	public final ISchedulingRule getSchedulingRule() {
+	public ISchedulingRule getSchedulingRule() {
 		return ResourcesPlugin.getWorkspace().getRoot();
 	}
 
@@ -237,7 +245,7 @@ public final class AddGetterSetterOperation implements IWorkspaceRunnable {
 	 *
 	 * @return the visibility modifier
 	 */
-	public final int getVisibility() {
+	public int getVisibility() {
 		return fVisibility;
 	}
 
@@ -246,7 +254,7 @@ public final class AddGetterSetterOperation implements IWorkspaceRunnable {
 	 *
 	 * @return <code>true</code> if they should be skipped, <code>false</code> otherwise
 	 */
-	public final boolean isSkipAllExisting() {
+	public boolean isSkipAllExisting() {
 		return fSkipAllExisting;
 	}
 
@@ -279,7 +287,7 @@ public final class AddGetterSetterOperation implements IWorkspaceRunnable {
 	 * @throws JavaModelException if an error occurs
 	 */
 	private void removeExistingAccessor(final IMethod accessor, final ListRewrite rewrite) throws JavaModelException {
-		final MethodDeclaration declaration= (MethodDeclaration) ASTNodes.getParent(NodeFinder.perform(rewrite.getParent().getRoot(), accessor.getNameRange()), MethodDeclaration.class);
+		final MethodDeclaration declaration= ASTNodes.getParent(NodeFinder.perform(rewrite.getParent().getRoot(), accessor.getNameRange()), MethodDeclaration.class);
 		if (declaration != null)
 			rewrite.remove(declaration, null);
 	}
@@ -288,7 +296,7 @@ public final class AddGetterSetterOperation implements IWorkspaceRunnable {
 	 * @see org.eclipse.core.resources.IWorkspaceRunnable#run(org.eclipse.core.runtime.IProgressMonitor)
 	 */
 	@Override
-	public final void run(IProgressMonitor monitor) throws CoreException {
+	public void run(IProgressMonitor monitor) throws CoreException {
 		if (monitor == null)
 			monitor= new NullProgressMonitor();
 		try {
@@ -298,14 +306,14 @@ public final class AddGetterSetterOperation implements IWorkspaceRunnable {
 			final ASTRewrite astRewrite= ASTRewrite.create(fASTRoot.getAST());
 			ListRewrite listRewriter= null;
 			if (fType.isAnonymous()) {
-				final ClassInstanceCreation creation= (ClassInstanceCreation) ASTNodes.getParent(NodeFinder.perform(fASTRoot, fType.getNameRange()), ClassInstanceCreation.class);
+				final ClassInstanceCreation creation= ASTNodes.getParent(NodeFinder.perform(fASTRoot, fType.getNameRange()), ClassInstanceCreation.class);
 				if (creation != null) {
 					final AnonymousClassDeclaration declaration= creation.getAnonymousClassDeclaration();
 					if (declaration != null)
 						listRewriter= astRewrite.getListRewrite(declaration, AnonymousClassDeclaration.BODY_DECLARATIONS_PROPERTY);
 				}
 			} else {
-				final AbstractTypeDeclaration declaration= (AbstractTypeDeclaration) ASTNodes.getParent(NodeFinder.perform(fASTRoot, fType.getNameRange()), AbstractTypeDeclaration.class);
+				final AbstractTypeDeclaration declaration= ASTNodes.getParent(NodeFinder.perform(fASTRoot, fType.getNameRange()), AbstractTypeDeclaration.class);
 				if (declaration != null)
 					listRewriter= astRewrite.getListRewrite(declaration, declaration.getBodyDeclarationsProperty());
 			}
@@ -314,16 +322,16 @@ public final class AddGetterSetterOperation implements IWorkspaceRunnable {
 			}
 
 			fSkipAllExisting= (fSkipExistingQuery == null);
-			
+
 			Set<IField> accessors = new HashSet<>(Arrays.asList(fAccessorFields));
 			Set<IField> getters = new HashSet<>(Arrays.asList(fGetterFields));
 			Set<IField> setters= new HashSet<>(Arrays.asList(fSetterFields));
 			IField[] fields= fType.getFields(); // generate methods in order of field declarations
 			if (!fSort) {
-				for (int i= 0; i < fields.length; i++) {
-					if (accessors.contains(fields[i])) {
-						generateGetterMethod(fields[i], listRewriter);
-						generateSetterMethod(fields[i], astRewrite, listRewriter);
+				for (IField field : fields) {
+					if (accessors.contains(field)) {
+						generateGetterMethod(field, listRewriter);
+						generateSetterMethod(field, astRewrite, listRewriter);
 						monitor.worked(1);
 						if (monitor.isCanceled()) {
 							throw new OperationCanceledException();
@@ -331,18 +339,30 @@ public final class AddGetterSetterOperation implements IWorkspaceRunnable {
 					}
 				}
 			}
-			for (int i= 0; i < fields.length; i++) {
-				if (getters.contains(fields[i])) {
-					generateGetterMethod(fields[i], listRewriter);
+			if (fType.isRecord()) {
+				IField[] recComps= fType.getRecordComponents();
+				for (IField field : recComps) {
+					if (getters.contains(field)) {
+						generateGetterMethod(field, listRewriter);
+						monitor.worked(1);
+						if (monitor.isCanceled()) {
+							throw new OperationCanceledException();
+						}
+					}
+				}
+			}
+			for (IField field : fields) {
+				if (getters.contains(field)) {
+					generateGetterMethod(field, listRewriter);
 					monitor.worked(1);
 					if (monitor.isCanceled()) {
 						throw new OperationCanceledException();
 					}
 				}
 			}
-			for (int i= 0; i < fields.length; i++) {
-				if (setters.contains(fields[i])) {
-					generateSetterMethod(fields[i], astRewrite, listRewriter);
+			for (IField field : fields) {
+				if (setters.contains(field)) {
+					generateSetterMethod(field, astRewrite, listRewriter);
 					monitor.worked(1);
 					if (monitor.isCanceled()) {
 						throw new OperationCanceledException();
@@ -351,7 +371,7 @@ public final class AddGetterSetterOperation implements IWorkspaceRunnable {
 			}
 			fEdit= astRewrite.rewriteAST();
 			if (fApply) {
-				JavaModelUtil.applyEdit(unit, fEdit, fSave, new SubProgressMonitor(monitor, 1));
+				JavaModelUtil.applyEdit(unit, fEdit, fSave, Progress.subMonitor(monitor, 1));
 			}
 		} finally {
 			monitor.done();
@@ -363,7 +383,7 @@ public final class AddGetterSetterOperation implements IWorkspaceRunnable {
 	 *
 	 * @param skip <code>true</code> to skip existing members, <code>false</code> otherwise
 	 */
-	public final void setSkipAllExisting(final boolean skip) {
+	public void setSkipAllExisting(final boolean skip) {
 		fSkipAllExisting= skip;
 	}
 
@@ -376,7 +396,7 @@ public final class AddGetterSetterOperation implements IWorkspaceRunnable {
 	 *
 	 * @param visibility the visibility modifier
 	 */
-	public final void setVisibility(final int visibility) {
+	public void setVisibility(final int visibility) {
 		fVisibility= visibility;
 	}
 }

@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -62,6 +65,7 @@ import org.eclipse.jdt.core.dom.rewrite.ASTRewrite;
 import org.eclipse.jdt.core.dom.rewrite.ListRewrite;
 
 import org.eclipse.jdt.internal.corext.dom.ASTNodes;
+import org.eclipse.jdt.internal.corext.dom.BodyDeclarationRewrite;
 import org.eclipse.jdt.internal.corext.util.Resources;
 
 import org.eclipse.jdt.ui.IWorkingCopyManager;
@@ -168,41 +172,36 @@ class JavaAddElementFromHistoryImpl extends JavaHistoryActionImpl {
 			CompilationUnit root= parsePartialCompilationUnit(cu2);
 			ASTRewrite rewriter= ASTRewrite.create(root.getAST());
 
-			ITypedElement[] results= d.getSelection();
-			for (int i= 0; i < results.length; i++) {
-
-			    // create an AST node
-				ASTNode newNode= createASTNode(rewriter, results[i], TextUtilities.getDefaultLineDelimiter(document), cu.getJavaProject());
+			for (ITypedElement result : d.getSelection()) {
+				// create an AST node
+				ASTNode newNode= createASTNode(rewriter, result, TextUtilities.getDefaultLineDelimiter(document), cu.getJavaProject());
 				if (newNode == null) {
 					MessageDialog.openError(shell, errorTitle, errorMessage);
 					return;
 				}
-
 				// now determine where to put the new node
 				if (newNode instanceof PackageDeclaration) {
-				    rewriter.set(root, CompilationUnit.PACKAGE_PROPERTY, newNode, null);
-
+					rewriter.set(root, CompilationUnit.PACKAGE_PROPERTY, newNode, null);
 				} else if (newNode instanceof ImportDeclaration) {
 					ListRewrite lw= rewriter.getListRewrite(root, CompilationUnit.IMPORTS_PROPERTY);
 					lw.insertFirst(newNode, null);
-
 				} else {	// class, interface, enum, annotation, method, field
 
 					if (parent instanceof ICompilationUnit) {	// top level
 						ListRewrite lw= rewriter.getListRewrite(root, CompilationUnit.TYPES_PROPERTY);
-						int index= ASTNodes.getInsertionIndex((BodyDeclaration)newNode, root.types());
+						int index= BodyDeclarationRewrite.getInsertionIndex((BodyDeclaration)newNode, root.types());
 						lw.insertAt(newNode, index, null);
 
 					} else if (parent instanceof IType) {
 						ASTNode declaration= getBodyContainer(root, (IType)parent);
 						if (declaration instanceof TypeDeclaration || declaration instanceof AnnotationTypeDeclaration) {
 							List<BodyDeclaration> container= ASTNodes.getBodyDeclarations(declaration);
-							int index= ASTNodes.getInsertionIndex((BodyDeclaration)newNode, container);
+							int index= BodyDeclarationRewrite.getInsertionIndex((BodyDeclaration)newNode, container);
 							ListRewrite lw= rewriter.getListRewrite(declaration, ASTNodes.getBodyDeclarationsProperty(declaration));
 							lw.insertAt(newNode, index, null);
 						} else if (declaration instanceof EnumDeclaration) {
 							List<EnumConstantDeclaration> container= ((EnumDeclaration)declaration).enumConstants();
-							int index= ASTNodes.getInsertionIndex((FieldDeclaration)newNode, container);
+							int index= BodyDeclarationRewrite.getInsertionIndex((FieldDeclaration)newNode, container);
 							ListRewrite lw= rewriter.getListRewrite(declaration, EnumDeclaration.ENUM_CONSTANTS_PROPERTY);
 							lw.insertAt(newNode, index, null);
 						}
@@ -217,7 +216,7 @@ class JavaAddElementFromHistoryImpl extends JavaHistoryActionImpl {
 			IJavaProject javaProject= cu2.getJavaProject();
 			if (javaProject != null)
 				options= javaProject.getOptions(true);
-			applyChanges(rewriter, document, textFileBuffer, shell, inEditor, options);
+			applyChanges(rewriter, document, textFileBuffer, inEditor, options);
 
 	 	} catch(InvocationTargetException ex) {
 			ExceptionHandler.handle(ex, shell, errorTitle, errorMessage);
@@ -241,12 +240,8 @@ class JavaAddElementFromHistoryImpl extends JavaHistoryActionImpl {
 
 	/**
 	 * Creates a place holder ASTNode for the given element.
-	 * @param rewriter
-	 * @param element
 	 * @param delimiter the line delimiter
-	 * @param project
 	 * @return a ASTNode or null
-	 * @throws CoreException
 	 */
 	private ASTNode createASTNode(ASTRewrite rewriter, ITypedElement element, String delimiter, IJavaProject project) throws CoreException {
 		if (element instanceof IStreamContentAccessor) {

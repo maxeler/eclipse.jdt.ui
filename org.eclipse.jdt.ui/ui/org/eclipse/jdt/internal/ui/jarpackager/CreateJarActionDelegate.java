@@ -1,15 +1,20 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.jarpackager;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,8 +32,7 @@ import org.eclipse.core.resources.IFile;
 import org.eclipse.jface.action.IAction;
 import org.eclipse.jface.dialogs.ErrorDialog;
 
-import org.eclipse.ui.PlatformUI;
-
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
 import org.eclipse.jdt.ui.jarpackager.IJarDescriptionReader;
@@ -37,7 +41,6 @@ import org.eclipse.jdt.ui.jarpackager.JarPackageData;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.util.ExceptionHandler;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 
 public class CreateJarActionDelegate extends JarPackageActionDelegate {
 
@@ -80,8 +83,8 @@ public class CreateJarActionDelegate extends JarPackageActionDelegate {
 
 	private JarPackageData[] readJarPackages(IFile[] descriptions, MultiStatus readStatus) {
 		List<JarPackageData> jarPackagesList= new ArrayList<>(descriptions.length);
-		for (int i= 0; i < descriptions.length; i++) {
-			JarPackageData jarPackage= readJarPackage(descriptions[i], readStatus);
+		for (IFile description : descriptions) {
+			JarPackageData jarPackage= readJarPackage(description, readStatus);
 			if (jarPackage != null)
 				jarPackagesList.add(jarPackage);
 		}
@@ -92,7 +95,7 @@ public class CreateJarActionDelegate extends JarPackageActionDelegate {
 		Shell shell= getShell();
 		IJarExportRunnable op= jarPackages[0].createJarExportRunnable(jarPackages, shell);
 		try {
-			PlatformUI.getWorkbench().getActiveWorkbenchWindow().run(false, true, op);
+			JavaPlugin.getActiveWorkbenchWindow().run(false, true, op);
 			//PlatformUI.getWorkbench().getProgressService().run(false, true, op); // see bug 118152
 		} catch (InvocationTargetException ex) {
 			if (ex.getTargetException() != null) {
@@ -115,15 +118,17 @@ public class CreateJarActionDelegate extends JarPackageActionDelegate {
 	protected JarPackageData readJarPackage(IFile description, MultiStatus readStatus) {
 		Assert.isLegal(description.isAccessible());
 		Assert.isNotNull(description.getFileExtension());
-		Assert.isLegal(description.getFileExtension().equals(JarPackagerUtil.DESCRIPTION_EXTENSION));
+		Assert.isLegal(JarPackagerUtil.DESCRIPTION_EXTENSION.equals(description.getFileExtension()));
 		JarPackageData jarPackage= new JarPackageData();
 		IJarDescriptionReader reader= null;
-		try {
-			reader= jarPackage.createJarDescriptionReader(description.getContents());
+		try (InputStream contents= description.getContents()) {
+			 reader= jarPackage.createJarDescriptionReader(contents);
 			// Do not save - only generate JAR
 			reader.read(jarPackage);
 			jarPackage.setSaveManifest(false);
 			jarPackage.setSaveDescription(false);
+		} catch (IOException close) {
+			throw new RuntimeException(close);
 		} catch (CoreException ex) {
 				String message= Messages.format(JarPackagerMessages.JarFileExportOperation_errorReadingFile, new Object[] {BasicElementLabels.getPathLabel(description.getFullPath(), false), ex.getStatus().getMessage()});
 				addToStatus(readStatus, message, ex);

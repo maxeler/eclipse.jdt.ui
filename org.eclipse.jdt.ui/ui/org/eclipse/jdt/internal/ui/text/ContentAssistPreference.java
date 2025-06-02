@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2018 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -45,6 +48,8 @@ public class ContentAssistPreference {
 	private final static String PARAMETERS_BACKGROUND=  PreferenceConstants.CODEASSIST_PARAMETERS_BACKGROUND;
 	/** Preference key for content assist auto insert */
 	private final static String AUTOINSERT= PreferenceConstants.CODEASSIST_AUTOINSERT;
+	/** Preference key to disable content assist insertion trigger chars */
+	private final static String DISABLE_COMPLETION_PROPOSAL_TRIGGER_CHARS = PreferenceConstants.CODEASSIST_DISABLE_COMPLETION_PROPOSAL_TRIGGER_CHARS;
 
 	/** Preference key for java content assist auto activation triggers */
 	private final static String AUTOACTIVATION_TRIGGERS_JAVA= PreferenceConstants.CODEASSIST_AUTOACTIVATION_TRIGGERS_JAVA;
@@ -155,6 +160,8 @@ public class ContentAssistPreference {
 		enabled= store.getBoolean(USE_COLORED_LABELS);
 		assistant.enableColoredLabels(enabled);
 
+		boolean completionProposaltriggerCharsDisabled = store.getBoolean(DISABLE_COMPLETION_PROPOSAL_TRIGGER_CHARS);
+		assistant.enableCompletionProposalTriggerChars(!completionProposaltriggerCharsDisabled);
 
 		configureJavaProcessor(assistant, store);
 		configureJavaDocProcessor(assistant, store);
@@ -166,16 +173,24 @@ public class ContentAssistPreference {
 		if (jcp == null)
 			return;
 
-		if (AUTOACTIVATION_TRIGGERS_JAVA.equals(key)) {
+		if (null != key) switch (key) {
+		case AUTOACTIVATION_TRIGGERS_JAVA:
 			String triggers= store.getString(AUTOACTIVATION_TRIGGERS_JAVA);
 			if (triggers != null)
 				jcp.setCompletionProposalAutoActivationCharacters(triggers.toCharArray());
-		} else if (SHOW_VISIBLE_PROPOSALS.equals(key)) {
+			break;
+		case SHOW_VISIBLE_PROPOSALS:{
 			boolean enabled= store.getBoolean(SHOW_VISIBLE_PROPOSALS);
 			jcp.restrictProposalsToVisibility(enabled);
-		} else if (CASE_SENSITIVITY.equals(key)) {
+				break;
+			}
+		case CASE_SENSITIVITY:{
 			boolean enabled= store.getBoolean(CASE_SENSITIVITY);
 			jcp.restrictProposalsToMatchingCases(enabled);
+				break;
+			}
+		default:
+			break;
 		}
 	}
 
@@ -206,29 +221,51 @@ public class ContentAssistPreference {
 
 		String p= event.getProperty();
 
-		if (AUTOACTIVATION.equals(p)) {
-			boolean enabled= store.getBoolean(AUTOACTIVATION);
-			assistant.enableAutoActivation(enabled);
-		} else if (AUTOACTIVATION_DELAY.equals(p)) {
-			int delay= store.getInt(AUTOACTIVATION_DELAY);
-			assistant.setAutoActivationDelay(delay);
-		} else if (PARAMETERS_FOREGROUND.equals(p)) {
-			Color c= getColor(store, PARAMETERS_FOREGROUND);
-			assistant.setContextInformationPopupForeground(c);
-			assistant.setContextSelectorForeground(c);
-		} else if (PARAMETERS_BACKGROUND.equals(p)) {
-			Color c= getColor(store, PARAMETERS_BACKGROUND);
-			assistant.setContextInformationPopupBackground(c);
-			assistant.setContextSelectorBackground(c);
-		} else if (AUTOINSERT.equals(p)) {
-			boolean enabled= store.getBoolean(AUTOINSERT);
-			assistant.enableAutoInsert(enabled);
-		} else if (PREFIX_COMPLETION.equals(p)) {
-			boolean enabled= store.getBoolean(PREFIX_COMPLETION);
-			assistant.enablePrefixCompletion(enabled);
-		} else if (USE_COLORED_LABELS.equals(p)) {
-			boolean enabled= store.getBoolean(USE_COLORED_LABELS);
-			assistant.enableColoredLabels(enabled);
+		switch (p) {
+			case AUTOACTIVATION: {
+				boolean enabled= store.getBoolean(AUTOACTIVATION);
+				assistant.enableAutoActivation(enabled);
+				break;
+			}
+			case AUTOACTIVATION_DELAY: {
+				int delay= store.getInt(AUTOACTIVATION_DELAY);
+				assistant.setAutoActivationDelay(delay);
+				break;
+			}
+			case PARAMETERS_FOREGROUND: {
+				Color c= getColor(store, PARAMETERS_FOREGROUND);
+				assistant.setContextInformationPopupForeground(c);
+				assistant.setContextSelectorForeground(c);
+				break;
+			}
+			case PARAMETERS_BACKGROUND: {
+				Color c= getColor(store, PARAMETERS_BACKGROUND);
+				assistant.setContextInformationPopupBackground(c);
+				assistant.setContextSelectorBackground(c);
+				break;
+			}
+			case AUTOINSERT: {
+				boolean enabled= store.getBoolean(AUTOINSERT);
+				assistant.enableAutoInsert(enabled);
+				break;
+			}
+			case PREFIX_COMPLETION: {
+				boolean enabled= store.getBoolean(PREFIX_COMPLETION);
+				assistant.enablePrefixCompletion(enabled);
+				break;
+			}
+			case USE_COLORED_LABELS: {
+				boolean enabled= store.getBoolean(USE_COLORED_LABELS);
+				assistant.enableColoredLabels(enabled);
+				break;
+			}
+			case DISABLE_COMPLETION_PROPOSAL_TRIGGER_CHARS: {
+				boolean disabled = store.getBoolean(DISABLE_COMPLETION_PROPOSAL_TRIGGER_CHARS);
+				assistant.enableCompletionProposalTriggerChars(!disabled);
+				break;
+			}
+			default:
+				break;
 		}
 
 		changeJavaProcessor(assistant, store, p);
@@ -237,6 +274,9 @@ public class ContentAssistPreference {
 
 	public static boolean fillArgumentsOnMethodCompletion(IPreferenceStore store) {
 		return store.getBoolean(FILL_METHOD_ARGUMENTS);
+	}
+
+	private ContentAssistPreference() {
 	}
 }
 

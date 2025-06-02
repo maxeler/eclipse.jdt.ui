@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -14,7 +17,6 @@ import org.eclipse.swt.graphics.Color;
 
 import org.eclipse.jface.resource.JFaceResources;
 import org.eclipse.jface.util.IPropertyChangeListener;
-import org.eclipse.jface.util.PropertyChangeEvent;
 import org.eclipse.jface.viewers.LabelProviderChangedEvent;
 import org.eclipse.jface.viewers.StyledString;
 
@@ -47,12 +49,9 @@ public class MethodsLabelProvider extends AppearanceAwareLabelProvider {
 		fHierarchy= lifeCycle;
 		fShowDefiningType= false;
 		fMethodsViewer= methodsViewer;
-		fColorRegistryListener= new IPropertyChangeListener() {
-			@Override
-			public void propertyChange(PropertyChangeEvent event) {
-				if (event.getProperty().equals(ColoredViewersManager.INHERITED_COLOR_NAME)) {
-					fireLabelProviderChanged(new LabelProviderChangedEvent(MethodsLabelProvider.this, null));
-				}
+		fColorRegistryListener= event -> {
+			if (ColoredViewersManager.INHERITED_COLOR_NAME.equals(event.getProperty())) {
+				fireLabelProviderChanged(new LabelProviderChangedEvent(MethodsLabelProvider.this, null));
 			}
 		};
 		JFaceResources.getColorRegistry().addListener(fColorRegistryListener);

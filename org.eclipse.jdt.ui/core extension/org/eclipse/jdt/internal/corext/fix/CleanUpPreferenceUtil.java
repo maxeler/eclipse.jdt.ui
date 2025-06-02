@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2006, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2006, 2023 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,10 +15,8 @@ package org.eclipse.jdt.internal.corext.fix;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.preferences.DefaultScope;
@@ -40,7 +41,7 @@ import org.eclipse.jdt.internal.ui.preferences.formatter.ProfileStore;
 
 public class CleanUpPreferenceUtil {
 
-	public static final String SAVE_PARTICIPANT_KEY_PREFIX= "sp_"; //$NON-NLS-1$
+	public static final String SAVE_PARTICIPANT_KEY_PREFIX= CleanUpPreferenceUtilCore.SAVE_PARTICIPANT_KEY_PREFIX;
 
 	public static Map<String, String> loadOptions(IScopeContext context) {
     	return loadOptions(context, CleanUpConstants.CLEANUP_PROFILE, CleanUpConstants.DEFAULT_PROFILE);
@@ -64,14 +65,12 @@ public class CleanUpPreferenceUtil {
     		}
     	}
 
-    	List<Profile> builtInProfiles= getBuiltInProfiles();
-    	for (Iterator<Profile> iterator= builtInProfiles.iterator(); iterator.hasNext();) {
-    		Profile profile= iterator.next();
-            if (id.equals(profile.getID()))
-            	return profile.getSettings();
-        }
+    	for (Profile profile : getBuiltInProfiles()) {
+			if (id.equals(profile.getID()))
+				return profile.getSettings();
+		}
 
-    	if (id.equals(CleanUpConstants.SAVE_PARTICIPANT_PROFILE))
+    	if (CleanUpConstants.SAVE_PARTICIPANT_PROFILE.equals(id))
     		return JavaPlugin.getDefault().getCleanUpRegistry().getDefaultOptions(CleanUpConstants.DEFAULT_SAVE_ACTION_OPTIONS).getMap();
 
     	CleanUpProfileVersioner versioner= new CleanUpProfileVersioner();
@@ -86,11 +85,10 @@ public class CleanUpPreferenceUtil {
         if (list == null)
         	return null;
 
-        for (Iterator<Profile> iterator= list.iterator(); iterator.hasNext();) {
-        	Profile profile= iterator.next();
-        	if (id.equals(profile.getID()))
-        		return profile.getSettings();
-        }
+		for (Profile profile : list) {
+			if (id.equals(profile.getID()))
+				return profile.getSettings();
+		}
 
     	return null;
     }
@@ -102,14 +100,11 @@ public class CleanUpPreferenceUtil {
     	CleanUpProfileVersioner versioner= new CleanUpProfileVersioner();
 
     	CleanUpOptions defaultOptions= JavaPlugin.getDefault().getCleanUpRegistry().getDefaultOptions(CleanUpConstants.DEFAULT_CLEAN_UP_OPTIONS);
-    	KeySet[] keySets= CleanUpProfileManager.KEY_SETS;
 
     	boolean hasValues= false;
-		for (int i= 0; i < keySets.length; i++) {
-	        KeySet keySet= keySets[i];
-	        IEclipsePreferences preferences= context.getNode(keySet.getNodeName());
-	        for (final Iterator<String> keyIter = keySet.getKeys().iterator(); keyIter.hasNext(); ) {
-				final String key= keyIter.next();
+		for (KeySet keySet : CleanUpProfileManager.KEY_SETS) {
+			IEclipsePreferences preferences= context.getNode(keySet.getNodeName());
+			for (String key : keySet.getKeys()) {
 				String val= preferences.get(key, null);
 				if (val != null) {
 					hasValues= true;
@@ -118,7 +113,7 @@ public class CleanUpPreferenceUtil {
 				}
 				profileOptions.put(key, val);
 			}
-        }
+		}
 
 		if (!hasValues)
 			return null;
@@ -146,32 +141,28 @@ public class CleanUpPreferenceUtil {
 		}
 
 		Map<String, String> result= new HashMap<>();
-		Set<String> keys= JavaPlugin.getDefault().getCleanUpRegistry().getDefaultOptions(CleanUpConstants.DEFAULT_SAVE_ACTION_OPTIONS).getKeys();
-		for (Iterator<String> iterator= keys.iterator(); iterator.hasNext();) {
-	        String key= iterator.next();
-	        result.put(key, node.get(SAVE_PARTICIPANT_KEY_PREFIX + key, CleanUpOptions.FALSE));
-        }
+		for (String key : JavaPlugin.getDefault().getCleanUpRegistry().getDefaultOptions(CleanUpConstants.DEFAULT_SAVE_ACTION_OPTIONS).getKeys()) {
+			result.put(key, node.get(SAVE_PARTICIPANT_KEY_PREFIX + key, CleanUpOptions.FALSE));
+		}
 
 		return result;
 	}
 
     public static void saveSaveParticipantOptions(IScopeContext context, Map<String, String> settings) {
     	IEclipsePreferences node= context.getNode(JavaUI.ID_PLUGIN);
-    	for (Iterator<String> iterator= settings.keySet().iterator(); iterator.hasNext();) {
-	        String key= iterator.next();
-	        node.put(SAVE_PARTICIPANT_KEY_PREFIX + key, settings.get(key));
-        }
+		for (Map.Entry<String, String> entry : settings.entrySet()) {
+			String key = entry.getKey();
+			node.put(SAVE_PARTICIPANT_KEY_PREFIX + key, entry.getValue());
+		}
     }
 
 	public static boolean hasSettingsInScope(IScopeContext context) {
     	IEclipsePreferences node= context.getNode(JavaUI.ID_PLUGIN);
 
-    	Set<String> keys= JavaPlugin.getDefault().getCleanUpRegistry().getDefaultOptions(CleanUpConstants.DEFAULT_SAVE_ACTION_OPTIONS).getKeys();
-		for (Iterator<String> iterator= keys.iterator(); iterator.hasNext();) {
-			String key= iterator.next();
+    	for (String key : JavaPlugin.getDefault().getCleanUpRegistry().getDefaultOptions(CleanUpConstants.DEFAULT_SAVE_ACTION_OPTIONS).getKeys()) {
 			if (node.get(SAVE_PARTICIPANT_KEY_PREFIX + key, null) != null)
 				return true;
-        }
+		}
 
     	return false;
     }
@@ -217,5 +208,8 @@ public class CleanUpPreferenceUtil {
 
     	return result;
     }
+
+	private CleanUpPreferenceUtil() {
+	}
 
 }

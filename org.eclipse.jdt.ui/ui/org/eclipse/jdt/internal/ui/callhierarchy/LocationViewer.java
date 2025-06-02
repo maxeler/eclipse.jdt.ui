@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *   Jesper Kamstrup Linnet (eclipse@kamstrup-linnet.dk) - initial API and implementation
@@ -37,10 +40,6 @@ import org.eclipse.ui.IViewSite;
 import org.eclipse.ui.IWorkbenchPartSite;
 import org.eclipse.ui.actions.ActionFactory;
 
-import org.eclipse.jdt.internal.corext.callhierarchy.CallLocation;
-
-
-
 class LocationViewer extends TableViewer {
     private final String columnHeaders[] = {
         CallHierarchyMessages.LocationViewer_ColumnIcon_header,
@@ -56,9 +55,9 @@ class LocationViewer extends TableViewer {
     LocationViewer(Composite parent) {
         super(createTable(parent));
 
-        setContentProvider(new ArrayContentProvider());
+        setContentProvider(ArrayContentProvider.getInstance());
         setLabelProvider(new LocationLabelProvider());
-        setInput(new ArrayList<CallLocation>());
+        setInput(new ArrayList<>());
 
         createColumns();
     }
@@ -135,9 +134,6 @@ class LocationViewer extends TableViewer {
         return copyAction;
     }
 
-    /**
-     *
-     */
     void clearViewer() {
         setInput(""); //$NON-NLS-1$
     }

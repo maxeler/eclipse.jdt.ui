@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -216,12 +219,12 @@ public class ImportOrganizeInputDialog extends StatusDialog {
 		if (newText.length() == 0) {
 			status.setError(""); //$NON-NLS-1$
 		} else {
-			if (newText.equals("*")) { //$NON-NLS-1$
+			if ("*".equals(newText)) { //$NON-NLS-1$
 				if (doesExist("", fIsStatic)) { //$NON-NLS-1$
 					status.setError(PreferencesMessages.ImportOrganizeInputDialog_error_entryExists);
 				}
 			} else {
-				IStatus val= JavaConventions.validateJavaTypeName(newText, JavaCore.VERSION_1_3, JavaCore.VERSION_1_3);
+				IStatus val= JavaConventions.validateJavaTypeName(newText, JavaCore.VERSION_1_8, JavaCore.VERSION_1_8, null);
 				if (val.matches(IStatus.ERROR)) {
 					status.setError(PreferencesMessages.ImportOrganizeInputDialog_error_invalidName);
 				} else {
@@ -235,8 +238,7 @@ public class ImportOrganizeInputDialog extends StatusDialog {
 	}
 
 	private boolean doesExist(String name, boolean isStatic) {
-		for (int i= 0; i < fExistingEntries.size(); i++) {
-			ImportOrderEntry entry= fExistingEntries.get(i);
+		for (ImportOrderEntry entry : fExistingEntries) {
 			if (name.equals(entry.name) && isStatic == entry.isStatic) {
 				return true;
 			}

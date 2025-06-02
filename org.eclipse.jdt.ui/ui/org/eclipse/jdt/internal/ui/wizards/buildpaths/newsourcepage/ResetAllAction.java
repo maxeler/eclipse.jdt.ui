@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,12 +14,10 @@
 package org.eclipse.jdt.internal.ui.wizards.buildpaths.newsourcepage;
 
 import java.lang.reflect.InvocationTargetException;
-import java.util.Iterator;
 import java.util.List;
 
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IPath;
-import org.eclipse.core.runtime.IProgressMonitor;
 
 import org.eclipse.core.resources.IResource;
 
@@ -58,7 +59,6 @@ public class ResetAllAction extends BuildpathModifierAction {
 		fContext= context;
 
 		setImageDescriptor(JavaPluginImages.DESC_ELCL_CLEAR);
-		setDisabledImageDescriptor(JavaPluginImages.DESC_DLCL_CLEAR);
 		setText(NewWizardMessages.NewSourceContainerWorkbookPage_ToolBar_ClearAll_label);
 		setToolTipText(NewWizardMessages.NewSourceContainerWorkbookPage_ToolBar_ClearAll_tooltip);
 		setEnabled(false);
@@ -107,43 +107,37 @@ public class ResetAllAction extends BuildpathModifierAction {
 	public void run() {
 
 		try {
-	        final IRunnableWithProgress runnable= new IRunnableWithProgress() {
-	        	@Override
-				public void run(IProgressMonitor monitor) throws InvocationTargetException, InterruptedException {
+	        final IRunnableWithProgress runnable= monitor -> {
 
-        			monitor.beginTask("", 3); //$NON-NLS-1$
-	        		try {
-	        			if (!hasChange(fJavaProject))
-	        				return;
+				monitor.beginTask("", 3); //$NON-NLS-1$
+				try {
+					if (!hasChange(fJavaProject))
+						return;
 
-	        			BuildpathDelta delta= new BuildpathDelta(getToolTipText());
+					BuildpathDelta delta= new BuildpathDelta(getToolTipText());
 
-	        			ClasspathModifier.commitClassPath(fEntries, fJavaProject, monitor);
-        				delta.setNewEntries(fEntries.toArray(new CPListElement[fEntries.size()]));
+					ClasspathModifier.commitClassPath(fEntries, fJavaProject, monitor);
+					delta.setNewEntries(fEntries.toArray(new CPListElement[fEntries.size()]));
 
-	        			fJavaProject.setOutputLocation(fOutputLocation, monitor);
-	        			delta.setDefaultOutputLocation(fOutputLocation);
+					fJavaProject.setOutputLocation(fOutputLocation, monitor);
+					delta.setDefaultOutputLocation(fOutputLocation);
 
-	        			for (Iterator<IResource> iterator= fProvider.getCreatedResources().iterator(); iterator.hasNext();) {
-	                        IResource resource= iterator.next();
-	                        resource.delete(false, null);
-	                        delta.addDeletedResource(resource);
-                        }
+					for (IResource resource : fProvider.getCreatedResources()) {
+						resource.delete(false, null);
+						delta.addDeletedResource(resource);
+					}
 
-	        			fProvider.resetCreatedResources();
+					fProvider.resetCreatedResources();
 
-	                    informListeners(delta);
+			        informListeners(delta);
 
-	            		selectAndReveal(new StructuredSelection(fJavaProject));
-	                } catch (JavaModelException e) {
-	                    showExceptionDialog(e, NewWizardMessages.NewSourceContainerWorkbookPage_ToolBar_ClearAll_tooltip);
-	                } catch (CoreException e) {
-	                    showExceptionDialog(e, NewWizardMessages.NewSourceContainerWorkbookPage_ToolBar_ClearAll_tooltip);
-                    } finally {
-	                	monitor.done();
-	                }
-	        	}
-	        };
+					selectAndReveal(new StructuredSelection(fJavaProject));
+			    } catch (CoreException e) {
+			        showExceptionDialog(e, NewWizardMessages.NewSourceContainerWorkbookPage_ToolBar_ClearAll_tooltip);
+			    } finally {
+			    	monitor.done();
+			    }
+			};
 	        fContext.run(false, false, runnable);
         } catch (InvocationTargetException e) {
 			if (e.getCause() instanceof CoreException) {
@@ -175,12 +169,11 @@ public class ResetAllAction extends BuildpathModifierAction {
             return true;
 
         int i= 0;
-        for (Iterator<CPListElement> iterator= fEntries.iterator(); iterator.hasNext();) {
-	        CPListElement oldEntrie= iterator.next();
-	        if (!oldEntrie.getClasspathEntry().equals(currentEntries[i]))
-	        	return true;
-	        i++;
-        }
+		for (CPListElement oldEntry : fEntries) {
+			if (!oldEntry.getClasspathEntry().equals(currentEntries[i]))
+				return true;
+			i++;
+		}
         return false;
 	}
 }

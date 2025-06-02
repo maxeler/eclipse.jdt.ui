@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2006, 2014 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2006, 2021 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *   David Saff (saff@mit.edu) - initial API and implementation
@@ -35,6 +38,7 @@ public class JUnit4TestReference implements ITestReference {
 		fRoot= root;
 	}
 
+	@Override
 	public int countTestCases() {
 		return countTestCases(fRoot);
 	}
@@ -60,6 +64,7 @@ public class JUnit4TestReference implements ITestReference {
 		return (ref.fRoot.equals(fRoot));
 	}
 
+	@Override
 	public ITestIdentifier getIdentifier() {
 		return new JUnit4Identifier(fRoot);
 	}
@@ -69,10 +74,12 @@ public class JUnit4TestReference implements ITestReference {
 		return fRoot.hashCode();
 	}
 
+	@Override
 	public void run(TestExecution execution) {
 		final RunNotifier notifier= new RunNotifier();
 		notifier.addListener(new JUnit4TestListener(execution.getListener()));
 		execution.addStopListener(new IStopListener() {
+			@Override
 			public void stop() {
 				notifier.pleaseStop();
 			}
@@ -92,15 +99,16 @@ public class JUnit4TestReference implements ITestReference {
 		}
 	}
 
+	@Override
 	public void sendTree(IVisitsTestTrees notified) {
 		sendTree(notified, fRoot);
 	}
 
 	private void sendTree(final IVisitsTestTrees notified, Description description) {
 		if (description.isTest()) {
-			notified.visitTreeEntry(new JUnit4Identifier(description), false, 1);
+			notified.visitTreeEntry(new JUnit4Identifier(description), false, 1, false, "-1"); //$NON-NLS-1$
 		} else {
-			notified.visitTreeEntry(new JUnit4Identifier(description), true, description.getChildren().size());
+			notified.visitTreeEntry(new JUnit4Identifier(description), true, description.getChildren().size(), false, "-1"); //$NON-NLS-1$
 			for (Description child : description.getChildren()) {
 				sendTree(notified, child);
 			}

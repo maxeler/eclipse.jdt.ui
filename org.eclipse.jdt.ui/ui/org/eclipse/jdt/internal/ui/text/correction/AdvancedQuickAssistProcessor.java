@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2025 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *   Konstantin Scheglov (scheglov_ke@nlmk.ru) - initial API and implementation
@@ -20,14 +23,20 @@ import java.util.HashSet;
 import java.util.Hashtable;
 import java.util.Iterator;
 import java.util.List;
+import java.util.ListIterator;
 import java.util.Map;
 
 import org.eclipse.swt.graphics.Image;
 
 import org.eclipse.core.runtime.CoreException;
 
+import org.eclipse.jdt.core.Flags;
 import org.eclipse.jdt.core.ICompilationUnit;
-import org.eclipse.jdt.core.IJavaProject;
+import org.eclipse.jdt.core.IField;
+import org.eclipse.jdt.core.IJavaElement;
+import org.eclipse.jdt.core.IMethod;
+import org.eclipse.jdt.core.IType;
+import org.eclipse.jdt.core.JavaModelException;
 import org.eclipse.jdt.core.NamingConventions;
 import org.eclipse.jdt.core.dom.AST;
 import org.eclipse.jdt.core.dom.ASTMatcher;
@@ -36,12 +45,12 @@ import org.eclipse.jdt.core.dom.ASTVisitor;
 import org.eclipse.jdt.core.dom.AssertStatement;
 import org.eclipse.jdt.core.dom.Assignment;
 import org.eclipse.jdt.core.dom.Block;
+import org.eclipse.jdt.core.dom.BodyDeclaration;
 import org.eclipse.jdt.core.dom.BooleanLiteral;
 import org.eclipse.jdt.core.dom.BreakStatement;
 import org.eclipse.jdt.core.dom.CastExpression;
 import org.eclipse.jdt.core.dom.ChildListPropertyDescriptor;
 import org.eclipse.jdt.core.dom.ClassInstanceCreation;
-import org.eclipse.jdt.core.dom.CompilationUnit;
 import org.eclipse.jdt.core.dom.ConditionalExpression;
 import org.eclipse.jdt.core.dom.ConstructorInvocation;
 import org.eclipse.jdt.core.dom.ContinueStatement;
@@ -62,12 +71,12 @@ import org.eclipse.jdt.core.dom.InstanceofExpression;
 import org.eclipse.jdt.core.dom.LambdaExpression;
 import org.eclipse.jdt.core.dom.MethodDeclaration;
 import org.eclipse.jdt.core.dom.MethodInvocation;
-import org.eclipse.jdt.core.dom.Modifier;
 import org.eclipse.jdt.core.dom.Name;
 import org.eclipse.jdt.core.dom.ParenthesizedExpression;
 import org.eclipse.jdt.core.dom.PrefixExpression;
 import org.eclipse.jdt.core.dom.PrimitiveType;
 import org.eclipse.jdt.core.dom.QualifiedName;
+import org.eclipse.jdt.core.dom.RecordDeclaration;
 import org.eclipse.jdt.core.dom.ReturnStatement;
 import org.eclipse.jdt.core.dom.SimpleName;
 import org.eclipse.jdt.core.dom.SingleVariableDeclaration;
@@ -80,29 +89,31 @@ import org.eclipse.jdt.core.dom.SwitchCase;
 import org.eclipse.jdt.core.dom.SwitchStatement;
 import org.eclipse.jdt.core.dom.ThrowStatement;
 import org.eclipse.jdt.core.dom.Type;
+import org.eclipse.jdt.core.dom.TypeDeclaration;
 import org.eclipse.jdt.core.dom.VariableDeclarationFragment;
 import org.eclipse.jdt.core.dom.VariableDeclarationStatement;
 import org.eclipse.jdt.core.dom.WhileStatement;
 import org.eclipse.jdt.core.dom.rewrite.ASTRewrite;
 import org.eclipse.jdt.core.dom.rewrite.ImportRewrite;
 import org.eclipse.jdt.core.dom.rewrite.ImportRewrite.ImportRewriteContext;
+import org.eclipse.jdt.core.dom.rewrite.ImportRewrite.TypeLocation;
 import org.eclipse.jdt.core.dom.rewrite.ListRewrite;
 
+import org.eclipse.jdt.internal.core.manipulation.StubUtility;
+import org.eclipse.jdt.internal.core.manipulation.dom.ASTResolving;
+import org.eclipse.jdt.internal.core.manipulation.dom.NecessaryParenthesesChecker;
+import org.eclipse.jdt.internal.core.manipulation.dom.OperatorPrecedence;
 import org.eclipse.jdt.internal.corext.codemanipulation.ContextSensitiveImportRewriteContext;
-import org.eclipse.jdt.internal.corext.codemanipulation.StubUtility;
+import org.eclipse.jdt.internal.corext.codemanipulation.GetterSetterUtil;
 import org.eclipse.jdt.internal.corext.dom.ASTNodes;
 import org.eclipse.jdt.internal.corext.dom.GenericVisitor;
 import org.eclipse.jdt.internal.corext.dom.LinkedNodeFinder;
-import org.eclipse.jdt.internal.corext.dom.NecessaryParenthesesChecker;
 import org.eclipse.jdt.internal.corext.dom.StatementRewrite;
 import org.eclipse.jdt.internal.corext.fix.CleanUpConstants;
 import org.eclipse.jdt.internal.corext.fix.ExpressionsFix;
 import org.eclipse.jdt.internal.corext.fix.IProposableFix;
-import org.eclipse.jdt.internal.corext.refactoring.code.Invocations;
-import org.eclipse.jdt.internal.corext.refactoring.code.OperatorPrecedence;
 import org.eclipse.jdt.internal.corext.refactoring.util.NoCommentSourceRangeComputer;
 import org.eclipse.jdt.internal.corext.refactoring.util.TightSourceRangeComputer;
-import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
 import org.eclipse.jdt.ui.cleanup.CleanUpOptions;
@@ -111,15 +122,18 @@ import org.eclipse.jdt.ui.text.java.IJavaCompletionProposal;
 import org.eclipse.jdt.ui.text.java.IProblemLocation;
 import org.eclipse.jdt.ui.text.java.IQuickAssistProcessor;
 import org.eclipse.jdt.ui.text.java.correction.ASTRewriteCorrectionProposal;
+import org.eclipse.jdt.ui.text.java.correction.ChangeCorrectionProposal;
 import org.eclipse.jdt.ui.text.java.correction.ICommandAccess;
 
 import org.eclipse.jdt.internal.ui.JavaPluginImages;
+import org.eclipse.jdt.internal.ui.actions.AddGetterSetterTypeProposal;
+import org.eclipse.jdt.internal.ui.actions.HashCodeEqualsTypeProposal;
+import org.eclipse.jdt.internal.ui.actions.ToStringTypeProposal;
 import org.eclipse.jdt.internal.ui.fix.ExpressionsCleanUp;
 import org.eclipse.jdt.internal.ui.text.correction.proposals.FixCorrectionProposal;
 import org.eclipse.jdt.internal.ui.text.correction.proposals.LinkedCorrectionProposal;
+import org.eclipse.jdt.internal.ui.util.ASTHelper;
 
-/**
- */
 public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 	public AdvancedQuickAssistProcessor() {
 		super();
@@ -157,7 +171,11 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 					|| getJoinIfListInIfElseIfProposals(context, coveringNode, coveredNodes, null)
 					|| getConvertSwitchToIfProposals(context, coveringNode, null)
 					|| getConvertIfElseToSwitchProposals(context, coveringNode, null)
-					|| GetterSetterCorrectionSubProcessor.addGetterSetterProposal(context, coveringNode, null, null);
+					|| GetterSetterCorrectionSubProcessor.addGetterSetterProposal(context, coveringNode, null, null)
+					|| getGettersSettersForTypeProposals(coveringNode, null)
+					|| getHashCodeEqualsForTypeProposals(coveringNode, null)
+					|| getToStringForTypeProposals(coveringNode, null)
+					|| ExternalNullAnnotationQuickAssistProcessor.canAssist(context);
 		}
 		return false;
 	}
@@ -200,6 +218,11 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 				getConvertSwitchToIfProposals(context, coveringNode, resultingCollections);
 				getConvertIfElseToSwitchProposals(context, coveringNode, resultingCollections);
 				GetterSetterCorrectionSubProcessor.addGetterSetterProposal(context, coveringNode, locations, resultingCollections);
+				getGettersSettersForTypeProposals(coveringNode, resultingCollections);
+				getHashCodeEqualsForTypeProposals(coveringNode, resultingCollections);
+				getToStringForTypeProposals(coveringNode, resultingCollections);
+
+				ExternalNullAnnotationQuickAssistProcessor.getAnnotateProposals(context, resultingCollections);
 			}
 
 			return resultingCollections.toArray(new IJavaCompletionProposal[resultingCollections.size()]);
@@ -297,7 +320,7 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 	private static boolean isLastStatementInEnclosingMethodOrLambda(Statement statement) {
 		ASTNode currentStructure= statement;
 		ASTNode currentParent= statement.getParent();
-		while (!(currentParent instanceof MethodDeclaration || currentParent instanceof LambdaExpression)) {
+		while (!(currentParent instanceof MethodDeclaration) && !(currentParent instanceof LambdaExpression)) {
 			// should not be in a loop
 			if (currentParent instanceof ForStatement || currentParent instanceof EnhancedForStatement
 					|| currentParent instanceof WhileStatement || currentParent instanceof DoStatement) {
@@ -436,9 +459,8 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 		}
 		// check that 'if' statement is statement in block that is body of loop
 		Block loopBlock= null;
-		if (ifStatement.getParent() instanceof Block && ifStatement.getParent().getParent() instanceof ForStatement) {
-			loopBlock= (Block) ifStatement.getParent();
-		} else if (ifStatement.getParent() instanceof Block && ifStatement.getParent().getParent() instanceof WhileStatement) {
+		if (ifStatement.getParent() instanceof Block
+				&& (ifStatement.getParent().getParent() instanceof ForStatement || ifStatement.getParent().getParent() instanceof WhileStatement)) {
 			loopBlock= (Block) ifStatement.getParent();
 		} else {
 			return false;
@@ -511,8 +533,7 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 			// if there is no block, create it
 			ifParentBlock= ast.newBlock();
 			ifParentBlock.statements().add(newIf);
-			for (Iterator<Statement> iter= getUnwrappedStatements(ifStatement.getThenStatement()).iterator(); iter.hasNext();) {
-				Statement statement= iter.next();
+			for (Statement statement : getUnwrappedStatements(ifStatement.getThenStatement())) {
 				ifParentBlock.statements().add(rewrite.createMoveTarget(statement));
 			}
 			// replace 'if' statement as body with new block
@@ -526,8 +547,7 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 			ListRewrite listRewriter= rewrite.getListRewrite(ifParentBlock, (ChildListPropertyDescriptor) ifStatement.getLocationInParent());
 			listRewriter.replace(ifStatement, newIf, null);
 			// add statements from 'then' to the end of block
-			for (Iterator<Statement> iter= getUnwrappedStatements(ifStatement.getThenStatement()).iterator(); iter.hasNext();) {
-				Statement statement= iter.next();
+			for (Statement statement : getUnwrappedStatements(ifStatement.getThenStatement())) {
 				listRewriter.insertLast(rewrite.createMoveTarget(statement), null);
 			}
 		}
@@ -561,8 +581,7 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 		final ASTRewrite rewrite= ASTRewrite.create(ast);
 		// check sub-expressions in fully covered nodes
 		boolean hasChanges= false;
-		for (Iterator<ASTNode> iter= coveredNodes.iterator(); iter.hasNext();) {
-			ASTNode covered= iter.next();
+		for (ASTNode covered : coveredNodes) {
 			Expression coveredExpression= getBooleanExpression(covered);
 			if (coveredExpression != null) {
 				Expression inversedExpression= getInversedExpression(rewrite, coveredExpression);
@@ -669,10 +688,7 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 		}
 		if (expression instanceof ParenthesizedExpression) {
 			ParenthesizedExpression parenthesizedExpression= (ParenthesizedExpression) expression;
-			Expression innerExpression= parenthesizedExpression.getExpression();
-			while (innerExpression instanceof ParenthesizedExpression) {
-				innerExpression= ((ParenthesizedExpression) innerExpression).getExpression();
-			}
+			Expression innerExpression= ASTNodes.getUnparenthesedExpression(parenthesizedExpression.getExpression());
 			if (innerExpression instanceof InstanceofExpression) {
 				return getInversedExpression(rewrite, innerExpression, provider);
 			}
@@ -1028,23 +1044,23 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 
 		// replace conditions in outer IfStatement
 		rewrite.set(ifStatement, IfStatement.EXPRESSION_PROPERTY, leftCondition, null);
-		
+
 		// prepare inner IfStatement
 		IfStatement innerIf= ast.newIfStatement();
-		
+
 		innerIf.setExpression(rightCondition);
 		innerIf.setThenStatement((Statement) rewrite.createMoveTarget(ifStatement.getThenStatement()));
 		Block innerBlock= ast.newBlock();
 		innerBlock.statements().add(innerIf);
-		
+
 		Statement elseStatement= ifStatement.getElseStatement();
 		if (elseStatement != null) {
 			innerIf.setElseStatement((Statement) rewrite.createCopyTarget(elseStatement));
 		}
-		
+
 		// replace outer thenStatement
 		rewrite.replace(ifStatement.getThenStatement(), innerBlock, null);
-		
+
 		// add correction proposal
 		String label= CorrectionMessages.AdvancedQuickAssistProcessor_splitAndCondition_description;
 		Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
@@ -1076,9 +1092,9 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 			return ASTNodes.getExclusiveEnd(left);
 		}
 		List<Expression> extended= infixExpression.extendedOperands();
-		for (int i= 0; i < extended.size(); i++) {
+		for (Expression element : extended) {
 			left= right;
-			right= extended.get(i);
+			right= element;
 			if (isSelectingOperator(left, right, offset, length)) {
 				return ASTNodes.getExclusiveEnd(left);
 			}
@@ -1092,8 +1108,7 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 			return false;
 		// check that all covered nodes are IfStatement's with same 'then' statement and without 'else'
 		String commonThenSource= null;
-		for (Iterator<ASTNode> iter= coveredNodes.iterator(); iter.hasNext();) {
-			ASTNode node= iter.next();
+		for (ASTNode node : coveredNodes) {
 			if (!(node instanceof IfStatement))
 				return false;
 			//
@@ -1124,8 +1139,8 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 		InfixExpression condition= null;
 		boolean hasRightOperand= false;
 		Statement thenStatement= null;
-		for (Iterator<ASTNode> iter= coveredNodes.iterator(); iter.hasNext();) {
-			IfStatement ifStatement= (IfStatement) iter.next();
+		for (ASTNode astNode : coveredNodes) {
+			IfStatement ifStatement= (IfStatement) astNode;
 			if (thenStatement == null)
 				thenStatement= (Statement) rewrite.createCopyTarget(ifStatement.getThenStatement());
 			if (condition == null) {
@@ -1149,8 +1164,8 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 		newIf.setThenStatement(thenStatement);
 		//
 		ListRewrite listRewriter= null;
-		for (Iterator<ASTNode> iter= coveredNodes.iterator(); iter.hasNext();) {
-			IfStatement ifStatement= (IfStatement) iter.next();
+		for (ASTNode astNode : coveredNodes) {
+			IfStatement ifStatement= (IfStatement) astNode;
 			if (listRewriter == null) {
 				Block sourceBlock= (Block) ifStatement.getParent();
 				//int insertIndex = sourceBlock.statements().indexOf(ifStatement);
@@ -1451,16 +1466,14 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 		breakInfixOperationAtOperation(rewrite, infixExpression.getRightOperand(), operator, operatorOffset, removeParentheses, res);
 
 		List<Expression> extended= infixExpression.extendedOperands();
-		for (int i= 0; i < extended.size(); i++) {
-			breakInfixOperationAtOperation(rewrite, extended.get(i), operator, operatorOffset, removeParentheses, res);
+		for (Expression element : extended) {
+			breakInfixOperationAtOperation(rewrite, element, operator, operatorOffset, removeParentheses, res);
 		}
 	}
 
 	private static Expression combineOperands(ASTRewrite rewrite, Expression existing, Expression originalNode, boolean removeParentheses, Operator operator) {
 		if (existing == null && removeParentheses) {
-			while (originalNode instanceof ParenthesizedExpression) {
-				originalNode= ((ParenthesizedExpression)originalNode).getExpression();
-			}
+			originalNode= ASTNodes.getUnparenthesedExpression(originalNode);
 		}
 		Expression newRight= (Expression)rewrite.createMoveTarget(originalNode);
 		if (originalNode instanceof InfixExpression) {
@@ -1582,8 +1595,8 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 		// prepare possible variable names
 		List<String> excludedNames= Arrays.asList(ASTResolving.getUsedVariableNames(body));
 		String[] varNames= suggestLocalVariableNames(cu, originalType.resolveBinding(), excludedNames);
-		for (int i= 0; i < varNames.length; i++) {
-			proposal.addLinkedPositionProposal(KEY_NAME, varNames[i], null);
+		for (String varName : varNames) {
+			proposal.addLinkedPositionProposal(KEY_NAME, varName, null);
 		}
 		CastExpression castExpression= ast.newCastExpression();
 		castExpression.setExpression((Expression)rewrite.createCopyTarget(expression.getLeftOperand()));
@@ -1632,7 +1645,7 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 			return false;
 
 		PrefixExpression prefix= (PrefixExpression) parenthesis.getParent();
-		if (!(prefix.getOperator() == PrefixExpression.Operator.NOT))
+		if (prefix.getOperator() != PrefixExpression.Operator.NOT)
 			return false;
 
 		return true;
@@ -1652,31 +1665,31 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 		} else {
 			return false;
 		}
-		
-		
+
+
 		// only + is valid for combining strings
-		if (!(infixExpression.getOperator().equals(InfixExpression.Operator.PLUS))) {
+		if (!infixExpression.getOperator().equals(InfixExpression.Operator.PLUS)) {
 			return false;
 		}
-		
+
 		// all expressions must be strings
 		Expression leftOperand= infixExpression.getLeftOperand();
 		Expression rightOperand= infixExpression.getRightOperand();
-		if (!(leftOperand instanceof StringLiteral && rightOperand instanceof StringLiteral)) {
+		if (!(leftOperand instanceof StringLiteral) || !(rightOperand instanceof StringLiteral)) {
 			return false;
 		}
-		
+
 		StringLiteral leftString= (StringLiteral) leftOperand;
 		StringLiteral rightString= (StringLiteral) rightOperand;
-		
+
 		if (resultingCollections == null) {
 			return true;
 		}
-		
+
 		// begin building combined string
 		StringBuilder stringBuilder= new StringBuilder(leftString.getLiteralValue());
 		stringBuilder.append(rightString.getLiteralValue());
-		
+
 		// append extended string literals
 		for (Object operand : infixExpression.extendedOperands()) {
 			if (!(operand instanceof StringLiteral))
@@ -1684,15 +1697,15 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 			StringLiteral stringLiteral= (StringLiteral) operand;
 			stringBuilder.append(stringLiteral.getLiteralValue());
 		}
-		
+
 		// prepare new string literal
 		AST ast= node.getAST();
 		StringLiteral combinedStringLiteral= ast.newStringLiteral();
 		combinedStringLiteral.setLiteralValue(stringBuilder.toString());
-		
+
 		ASTRewrite rewrite= ASTRewrite.create(ast);
 		rewrite.replace(infixExpression, combinedStringLiteral, null);
-		
+
 		// add correction proposal
 		String label= CorrectionMessages.AdvancedQuickAssistProcessor_combineSelectedStrings;
 		Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
@@ -1700,7 +1713,7 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 		resultingCollections.add(proposal);
 		return true;
 	}
-	
+
 	private static boolean getPickOutStringProposals(IInvocationContext context, ASTNode node, Collection<ICommandAccess> resultingCollections) {
 		// we work with String's
 		if (!(node instanceof StringLiteral)) {
@@ -1797,6 +1810,24 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 		IfStatement ifStatement= (IfStatement) node;
 		Statement thenStatement= getSingleStatement(ifStatement.getThenStatement());
 		Statement elseStatement= getSingleStatement(ifStatement.getElseStatement());
+		ReturnStatement followingReturn= null;
+		if (ifStatement.getElseStatement() == null && thenStatement instanceof ReturnStatement) {
+			ASTNode parent= ifStatement.getParent();
+			if (parent instanceof Block block) {
+				List<Statement> statements= block.statements();
+				int i= 0;
+				for (Statement statement : statements) {
+					if (statement.equals(ifStatement)) {
+						break;
+					}
+					++i;
+				}
+				if (++i < statements.size() && statements.get(i) instanceof ReturnStatement) {
+					followingReturn= (ReturnStatement)statements.get(i);
+					elseStatement= followingReturn;
+				}
+			}
+		}
 		if (thenStatement == null || elseStatement == null) {
 			return false;
 		}
@@ -1804,7 +1835,6 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 		Expression thenExpression= null;
 		Expression elseExpression= null;
 
-		ITypeBinding exprBinding= null;
 		if (thenStatement instanceof ReturnStatement && elseStatement instanceof ReturnStatement) {
 			thenExpression= ((ReturnStatement) thenStatement).getExpression();
 			elseExpression= ((ReturnStatement) elseStatement).getExpression();
@@ -1812,7 +1842,6 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 			if (declaration == null || declaration.isConstructor()) {
 				return false;
 			}
-			exprBinding= declaration.getReturnType2().resolveBinding();
 		} else if (thenStatement instanceof ExpressionStatement && elseStatement instanceof ExpressionStatement) {
 			Expression inner1= ((ExpressionStatement) thenStatement).getExpression();
 			Expression inner2= ((ExpressionStatement) elseStatement).getExpression();
@@ -1826,7 +1855,6 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 					IBinding bind2= ((Name) left2).resolveBinding();
 					if (bind1 == bind2 && bind1 instanceof IVariableBinding) {
 						assigned= left1;
-						exprBinding= ((IVariableBinding) bind1).getType();
 						thenExpression= assign1.getRightHandSide();
 						elseExpression= assign2.getRightHandSide();
 					}
@@ -1848,10 +1876,18 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 		sourceRangeComputer.addTightSourceNode(ifStatement);
 		rewrite.setTargetSourceRangeComputer(sourceRangeComputer);
 
-		String label= CorrectionMessages.AdvancedQuickAssistProcessor_replaceIfWithConditional;
+		String label= ifStatement.getElseStatement() == null ? CorrectionMessages.AdvancedQuickAssistProcessor_replaceIfNoElseWithConditional : CorrectionMessages.AdvancedQuickAssistProcessor_replaceIfWithConditional;
 		Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
 		ASTRewriteCorrectionProposal proposal= new ASTRewriteCorrectionProposal(label, context.getCompilationUnit(), rewrite, IProposalRelevance.REPLACE_IF_ELSE_WITH_CONDITIONAL, image);
 
+		// don't allow different boxed expressions to be merged into one conditional
+		if (thenExpression.resolveBoxing() && elseExpression.resolveBoxing()) {
+			ITypeBinding thenTypeBinding= thenExpression.resolveTypeBinding();
+			ITypeBinding elseTypeBinding= elseExpression.resolveTypeBinding();
+			if (!thenTypeBinding.isEqualTo(elseTypeBinding)) {
+				return false;
+			}
+		}
 
 		// prepare conditional expression
 		ConditionalExpression conditionalExpression= ast.newConditionalExpression();
@@ -1860,23 +1896,8 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 		Expression thenCopy= (Expression) rewrite.createCopyTarget(thenExpression);
 		Expression elseCopy= (Expression) rewrite.createCopyTarget(elseExpression);
 
-
-		IJavaProject project= context.getCompilationUnit().getJavaProject();
-		if (!JavaModelUtil.is50OrHigher(project)) {
-			ITypeBinding thenBinding= thenExpression.resolveTypeBinding();
-			ITypeBinding elseBinding= elseExpression.resolveTypeBinding();
-			if (thenBinding != null && elseBinding != null && exprBinding != null && !elseBinding.isAssignmentCompatible(thenBinding)) {
-				CastExpression castException= ast.newCastExpression();
-				ImportRewrite importRewrite= proposal.createImportRewrite(context.getASTRoot());
-				ImportRewriteContext importRewriteContext= new ContextSensitiveImportRewriteContext(node, importRewrite);
-				castException.setType(importRewrite.addImport(exprBinding, ast, importRewriteContext));
-				castException.setExpression(elseCopy);
-				elseCopy= castException;
-			}
-		} else if (JavaModelUtil.is17OrHigher(project)) {
-			addExplicitTypeArgumentsIfNecessary(rewrite, proposal, thenExpression);
-			addExplicitTypeArgumentsIfNecessary(rewrite, proposal, elseExpression);
-		}
+		addExplicitTypeArgumentsIfNecessary(rewrite, proposal, thenExpression);
+		addExplicitTypeArgumentsIfNecessary(rewrite, proposal, elseExpression);
 		conditionalExpression.setThenExpression(thenCopy);
 		conditionalExpression.setElseExpression(elseCopy);
 
@@ -1895,51 +1916,61 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 			rewrite.replace(ifStatement, expressionStatement, null);
 		}
 
+		// if we have replaced if (a == b) {return x;} return y; with conditional, we need to remove
+		// return y; statement
+		if (followingReturn != null) {
+			rewrite.remove(followingReturn, null);
+		}
+
 		// add correction proposal
 		resultingCollections.add(proposal);
 		return true;
 	}
 
+	@SuppressWarnings("unused")
 	private static void addExplicitTypeArgumentsIfNecessary(ASTRewrite rewrite, ASTRewriteCorrectionProposal proposal, Expression invocation) {
-		if (Invocations.isResolvedTypeInferredFromExpectedType(invocation)) {
-			ITypeBinding[] typeArguments= Invocations.getInferredTypeArguments(invocation);
-			if (typeArguments == null)
-				return;
-			
-			ImportRewrite importRewrite= proposal.getImportRewrite();
-			if (importRewrite == null) {
-				importRewrite= proposal.createImportRewrite((CompilationUnit) invocation.getRoot());
-			}
-			ImportRewriteContext importRewriteContext= new ContextSensitiveImportRewriteContext(invocation, importRewrite);
-			
-			AST ast= invocation.getAST();
-			ListRewrite typeArgsRewrite= Invocations.getInferredTypeArgumentsRewrite(rewrite, invocation);
-			
-			for (int i= 0; i < typeArguments.length; i++) {
-				Type typeArgumentNode= importRewrite.addImport(typeArguments[i], ast, importRewriteContext);
-				typeArgsRewrite.insertLast(typeArgumentNode, null);
-			}
-			
-			if (invocation instanceof MethodInvocation) {
-				MethodInvocation methodInvocation= (MethodInvocation) invocation;
-				Expression expression= methodInvocation.getExpression();
-				if (expression == null) {
-					IMethodBinding methodBinding= methodInvocation.resolveMethodBinding();
-					if (methodBinding != null && Modifier.isStatic(methodBinding.getModifiers())) {
-						expression= ast.newName(importRewrite.addImport(methodBinding.getDeclaringClass().getTypeDeclaration(), importRewriteContext));
-					} else {
-						expression= ast.newThisExpression();
-					}
-					rewrite.set(invocation, MethodInvocation.EXPRESSION_PROPERTY, expression, null);
-				}
-			}
-		}
+// TODO: figure out if cast is needed with more than flag below (e.g. recompiling without and adding back for error lines)
+//		if (Invocations.isResolvedTypeInferredFromExpectedType(invocation)) {
+//			ITypeBinding[] typeArguments= Invocations.getInferredTypeArguments(invocation);
+//			if (typeArguments == null)
+//				return;
+//
+//			ImportRewrite importRewrite= proposal.getImportRewrite();
+//			if (importRewrite == null) {
+//				importRewrite= proposal.createImportRewrite((CompilationUnit) invocation.getRoot());
+//			}
+//			ImportRewriteContext importRewriteContext= new ContextSensitiveImportRewriteContext(invocation, importRewrite);
+//
+//			AST ast= invocation.getAST();
+//			ListRewrite typeArgsRewrite= Invocations.getInferredTypeArgumentsRewrite(rewrite, invocation);
+//
+//			for (ITypeBinding typeArgument : typeArguments) {
+//				Type typeArgumentNode= importRewrite.addImport(typeArgument, ast, importRewriteContext, TypeLocation.TYPE_ARGUMENT);
+//				typeArgsRewrite.insertLast(typeArgumentNode, null);
+//			}
+//
+//			if (invocation instanceof MethodInvocation) {
+//				MethodInvocation methodInvocation= (MethodInvocation) invocation;
+//				Expression expression= methodInvocation.getExpression();
+//				if (expression == null) {
+//					IMethodBinding methodBinding= methodInvocation.resolveMethodBinding();
+//					if (methodBinding != null && Modifier.isStatic(methodBinding.getModifiers())) {
+//						expression= ast.newName(importRewrite.addImport(methodBinding.getDeclaringClass().getTypeDeclaration(), importRewriteContext));
+//					} else {
+//						expression= ast.newThisExpression();
+//					}
+//					rewrite.set(invocation, MethodInvocation.EXPRESSION_PROPERTY, expression, null);
+//				}
+//			}
+//		}
 	}
-	
+
 	private static ReturnStatement createReturnExpression(ASTRewrite rewrite, Expression expression) {
 		AST ast= rewrite.getAST();
 		ReturnStatement thenReturn= ast.newReturnStatement();
-		thenReturn.setExpression((Expression) rewrite.createCopyTarget(expression));
+		Expression cleanExpression= expression;
+		cleanExpression= ASTNodes.getUnparenthesedExpression(cleanExpression);
+		thenReturn.setExpression((Expression) rewrite.createCopyTarget(cleanExpression));
 		return thenReturn;
 	}
 
@@ -1947,8 +1978,10 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 		AST ast= rewrite.getAST();
 		Assignment elseAssignment= ast.newAssignment();
 		elseAssignment.setOperator(assignmentOperator);
-		elseAssignment.setLeftHandSide((Expression) rewrite.createCopyTarget(origAssignee));
-		elseAssignment.setRightHandSide((Expression) rewrite.createCopyTarget(origAssigned));
+		Expression left= ASTNodes.getUnparenthesedExpression(origAssignee);
+		Expression right= ASTNodes.getUnparenthesedExpression(origAssigned);
+		elseAssignment.setLeftHandSide((Expression) rewrite.createCopyTarget(left));
+		elseAssignment.setRightHandSide((Expression) rewrite.createCopyTarget(right));
 		ExpressionStatement statement= ast.newExpressionStatement(elseAssignment);
 		return statement;
 	}
@@ -1981,15 +2014,19 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 		if (!(node instanceof ConditionalExpression)) {
 			return false;
 		}
-		covering= node;
 
-		StructuralPropertyDescriptor locationInParent= covering.getLocationInParent();
+		ASTNode parentNodeNoParenthesis= node;
+		StructuralPropertyDescriptor locationInParent= node.getLocationInParent();
+		while(locationInParent.getNodeClass() == ParenthesizedExpression.class) {
+			parentNodeNoParenthesis= parentNodeNoParenthesis.getParent();
+			locationInParent= parentNodeNoParenthesis.getLocationInParent();
+		}
 		if (locationInParent == Assignment.RIGHT_HAND_SIDE_PROPERTY) {
-			if (covering.getParent().getLocationInParent() != ExpressionStatement.EXPRESSION_PROPERTY) {
+			if (parentNodeNoParenthesis.getParent().getLocationInParent() != ExpressionStatement.EXPRESSION_PROPERTY) {
 				return false;
 			}
 		} else if (locationInParent == VariableDeclarationFragment.INITIALIZER_PROPERTY) {
-			ASTNode statement= covering.getParent().getParent();
+			ASTNode statement= parentNodeNoParenthesis.getParent().getParent();
 			if (!(statement instanceof VariableDeclarationStatement) || statement.getLocationInParent() != Block.STATEMENTS_PROPERTY) {
 				return false;
 			}
@@ -1997,48 +2034,52 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 			return false;
 		}
 
-		ConditionalExpression conditional= (ConditionalExpression) covering;
+		ConditionalExpression conditional= (ConditionalExpression) node;
 		//  we could produce quick assist
 		if (resultingCollections == null) {
 			return true;
 		}
-		//
-		AST ast= covering.getAST();
+
+		AST ast= node.getAST();
 		ASTRewrite rewrite= ASTRewrite.create(ast);
 		// prepare new 'if' statement
-		Expression expression= conditional.getExpression();
-		while (expression instanceof ParenthesizedExpression) {
-			expression= ((ParenthesizedExpression) expression).getExpression();
-		}
+		Expression expression= ASTNodes.getUnparenthesedExpression(conditional.getExpression());
 		IfStatement ifStatement= ast.newIfStatement();
 		ifStatement.setExpression((Expression) rewrite.createCopyTarget(expression));
+
 		if (locationInParent == Assignment.RIGHT_HAND_SIDE_PROPERTY) {
-			Assignment assignment= (Assignment) covering.getParent();
+			ASTNode replaceNode= node;
+			while(!(replaceNode instanceof Assignment)) {
+				replaceNode= replaceNode.getParent();
+			}
+			Assignment assignment= (Assignment) replaceNode;
 			Expression assignee= assignment.getLeftHandSide();
 			Assignment.Operator op= assignment.getOperator();
-
 			ifStatement.setThenStatement(createAssignmentStatement(rewrite, op, assignee, conditional.getThenExpression()));
 			ifStatement.setElseStatement(createAssignmentStatement(rewrite, op, assignee, conditional.getElseExpression()));
-
-			// replace return conditional expression with if/then/else/return
-			rewrite.replace(covering.getParent().getParent(), ifStatement, null);
+			rewrite.replace(replaceNode.getParent(), ifStatement, null);
 
 		} else if (locationInParent == ReturnStatement.EXPRESSION_PROPERTY) {
+			ASTNode replaceNode= node;
+			while(!(replaceNode instanceof ReturnStatement) && replaceNode != null) {
+				replaceNode= replaceNode.getParent();
+			}
 			ifStatement.setThenStatement(createReturnExpression(rewrite, conditional.getThenExpression()));
 			ifStatement.setElseStatement(createReturnExpression(rewrite, conditional.getElseExpression()));
-			//
 			// replace return conditional expression with if/then/else/return
-			rewrite.replace(conditional.getParent(), ifStatement, null);
-		} else if (locationInParent == VariableDeclarationFragment.INITIALIZER_PROPERTY) {
-			VariableDeclarationFragment frag= (VariableDeclarationFragment) covering.getParent();
-			Assignment.Operator op= Assignment.Operator.ASSIGN;
+			rewrite.replace(replaceNode, ifStatement, null);
 
+		} else if (locationInParent == VariableDeclarationFragment.INITIALIZER_PROPERTY) {
+			ASTNode replaceNode= node;
+			while(!(replaceNode instanceof VariableDeclarationFragment)) {
+				replaceNode= replaceNode.getParent();
+			}
+			VariableDeclarationFragment frag= (VariableDeclarationFragment) replaceNode;
+			Assignment.Operator op= Assignment.Operator.ASSIGN;
 			Expression assignee= frag.getName();
 			ifStatement.setThenStatement(createAssignmentStatement(rewrite, op, assignee, conditional.getThenExpression()));
 			ifStatement.setElseStatement(createAssignmentStatement(rewrite, op, assignee, conditional.getElseExpression()));
-
 			rewrite.set(frag, VariableDeclarationFragment.INITIALIZER_PROPERTY, null, null); // clear initializer
-
 			ASTNode statement= frag.getParent();
 			rewrite.getListRewrite(statement.getParent(), Block.STATEMENTS_PROPERTY).insertAfter(ifStatement, statement, null);
 		}
@@ -2079,8 +2120,11 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 			return true;
 		}
 		// find linked nodes
-		final MethodDeclaration method= ASTResolving.findParentMethodDeclaration(covering);
-		SimpleName[] linkedNodes= LinkedNodeFinder.findByBinding(method, variableBinding);
+		final BodyDeclaration bodyDecl= ASTResolving.findParentBodyDeclaration(covering);
+		if (bodyDecl == null) {
+			return false;
+		}
+		SimpleName[] linkedNodes= LinkedNodeFinder.findByBinding(bodyDecl, variableBinding);
 		//
 		final ASTRewrite rewrite= ASTRewrite.create(ast);
 		// create proposal
@@ -2107,8 +2151,7 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 		proposal.addLinkedPositionProposal(KEY_NAME, oldIdentifier, null);
 		// iterate over linked nodes and replace variable references with negated reference
 		final HashSet<SimpleName> renamedNames= new HashSet<>();
-		for (int i= 0; i < linkedNodes.length; i++) {
-			SimpleName name= linkedNodes[i];
+		for (SimpleName name : linkedNodes) {
 			if (renamedNames.contains(name)) {
 				continue;
 			}
@@ -2127,8 +2170,7 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 				int exEnd= exStart + expression.getLength();
 				// collect all names that are used in assignments
 				HashSet<SimpleName> overlapNames= new HashSet<>();
-				for (int j= 0; j < linkedNodes.length; j++) {
-					SimpleName name2= linkedNodes[j];
+				for (SimpleName name2 : linkedNodes) {
 					if (name2 == null) {
 						continue;
 					}
@@ -2138,20 +2180,17 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 					}
 				}
 				// prepare inverted expression
-				SimpleNameRenameProvider provider= new SimpleNameRenameProvider() {
-					@Override
-					public SimpleName getRenamed(SimpleName simpleName) {
-						if (simpleName.resolveBinding() == variableBinding) {
-							renamedNames.add(simpleName);
-							return ast.newSimpleName(newIdentifier);
-						}
-						return null;
+				SimpleNameRenameProvider provider= simpleName -> {
+					if (simpleName.resolveBinding() == variableBinding) {
+						renamedNames.add(simpleName);
+						return ast.newSimpleName(newIdentifier);
 					}
+					return null;
 				};
 				Expression inversedExpression= getInversedExpression(rewrite, expression, provider);
 				// if any name was not renamed during expression inverting, we can not already rename it, so fail to create assist
-				for (Iterator<SimpleName> iter= overlapNames.iterator(); iter.hasNext();) {
-					Object o= iter.next();
+				for (SimpleName simpleName : overlapNames) {
+					Object o= simpleName;
 					if (!renamedNames.contains(o)) {
 						return false;
 					}
@@ -2213,6 +2252,9 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 		if (covering instanceof ParenthesizedExpression && covering.getParent() instanceof PrefixExpression && ((PrefixExpression) covering.getParent()).getOperator() == PrefixExpression.Operator.NOT) {
 			negationExpression= (PrefixExpression) covering.getParent();
 			parenthesizedExpression= (ParenthesizedExpression) covering;
+		}
+		if (parenthesizedExpression==null) {
+			return false;
 		}
 		if (negationExpression == null || (!(parenthesizedExpression.getExpression() instanceof InfixExpression) && !(parenthesizedExpression.getExpression() instanceof ConditionalExpression))) {
 			return false;
@@ -2330,8 +2372,7 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 			return false;
 		}
 		// check that all selected nodes are 'if' statements with only 'then' statement
-		for (Iterator<ASTNode> iter= coveredNodes.iterator(); iter.hasNext();) {
-			ASTNode node= iter.next();
+		for (ASTNode node : coveredNodes) {
 			if (!(node instanceof IfStatement)) {
 				return false;
 			}
@@ -2352,8 +2393,8 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 		IfStatement firstNewIfStatement= null;
 		//
 		IfStatement prevIfStatement= null;
-		for (Iterator<ASTNode> iter= coveredNodes.iterator(); iter.hasNext();) {
-			IfStatement ifStatement= (IfStatement) iter.next();
+		for (ASTNode astNode : coveredNodes) {
+			IfStatement ifStatement= (IfStatement) astNode;
 			// prepare new 'if' statement
 			IfStatement newIfStatement= ast.newIfStatement();
 			newIfStatement.setExpression((Expression) rewrite.createMoveTarget(ifStatement.getExpression()));
@@ -2384,6 +2425,238 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 		ASTRewriteCorrectionProposal proposal= new ASTRewriteCorrectionProposal(label, context.getCompilationUnit(), rewrite, IProposalRelevance.JOIN_IF_SEQUENCE, image);
 		resultingCollections.add(proposal);
 		return true;
+	}
+
+	private boolean getGettersSettersForTypeProposals(ASTNode coveringNode, Collection<ICommandAccess> resultingCollections) {
+		if (!(coveringNode instanceof SimpleName)) {
+			return false;
+		}
+		ASTNode parent= coveringNode.getParent();
+		if (!(parent instanceof TypeDeclaration) && !(parent instanceof RecordDeclaration)) {
+			return false;
+		}
+		if (parent instanceof TypeDeclaration) {
+			TypeDeclaration typeDeclaration= (TypeDeclaration)parent;
+			if (typeDeclaration.isInterface()) {
+				return false;
+			}
+			if (typeDeclaration.getName() != coveringNode) {
+				return false;
+			}
+		} else {
+			RecordDeclaration recordDeclaration= (RecordDeclaration)parent;
+			if (recordDeclaration.getName() != coveringNode) {
+				return false;
+			}
+		}
+		if (resultingCollections == null) {
+			return true;
+		}
+		SimpleName sn= (SimpleName)coveringNode;
+		IBinding binding= sn.resolveBinding();
+		if (!(binding instanceof ITypeBinding)) {
+			return false;
+		}
+		ITypeBinding typeBinding= (ITypeBinding)binding;
+
+		IJavaElement element= typeBinding.getJavaElement();
+		try {
+			if (element instanceof IType) {
+				IType type= (IType) element;
+				if (!hasMissingGettersOrSetters(type)) {
+					return false;
+				}
+				ChangeCorrectionProposal proposal= new AddGetterSetterTypeProposal(IProposalRelevance.GETTER_SETTER_QUICK_ASSIST, type);
+				resultingCollections.add(proposal);
+				return true;
+			}
+		} catch (JavaModelException e) {
+			// fall through
+		}
+		return false;
+	}
+
+	/**
+	 * @param type the type
+	 * @return true if any fields are missing getter or setter based on default getter/setter names
+	 * @throws JavaModelException if the type does not exist or if an exception occurs while
+	 *             accessing its corresponding resource
+	 */
+	private boolean hasMissingGettersOrSetters (IType type) throws JavaModelException {
+		for (IField field : type.getFields()) {
+			int flags= field.getFlags();
+			if (!Flags.isEnum(flags)) {
+				if (GetterSetterUtil.getGetter(field) == null) {
+					return true;
+				}
+
+				if (GetterSetterUtil.getSetter(field) == null) {
+					return true;
+				}
+			}
+		}
+		if (type.isRecord()) {
+			for (IField field : type.getRecordComponents()) {
+				int flags= field.getFlags();
+				if (!Flags.isEnum(flags)) {
+					if (GetterSetterUtil.getGetter(field) == null) {
+						return true;
+					}
+				}
+			}
+		}
+		return false;
+	}
+
+	private boolean getHashCodeEqualsForTypeProposals(ASTNode coveringNode, Collection<ICommandAccess> resultingCollections) {
+		if (!(coveringNode instanceof SimpleName)) {
+			return false;
+		}
+		ASTNode parent= coveringNode.getParent();
+		if (!(parent instanceof TypeDeclaration)) {
+			return false;
+		}
+		TypeDeclaration typeDeclaration= (TypeDeclaration)parent;
+		if (typeDeclaration.isInterface()) {
+			return false;
+		}
+		if (typeDeclaration.getName() != coveringNode) {
+			return false;
+		}
+		if (resultingCollections == null) {
+			return true;
+		}
+		SimpleName sn= (SimpleName)coveringNode;
+		IBinding binding= sn.resolveBinding();
+		if (!(binding instanceof ITypeBinding)) {
+			return false;
+		}
+		ITypeBinding typeBinding= (ITypeBinding)binding;
+
+		IJavaElement element= typeBinding.getJavaElement();
+		try {
+			if (element instanceof IType) {
+				IType type= (IType) element;
+				if (!hasMissingHashCodeOrEquals(type)) {
+					return false;
+				}
+				ChangeCorrectionProposal proposal= new HashCodeEqualsTypeProposal(IProposalRelevance.HASHCODE_EQUALS_QUICK_ASSIST, type);
+				resultingCollections.add(proposal);
+				return true;
+			}
+		} catch (JavaModelException e) {
+			// fall through
+		}
+		return false;
+	}
+
+	/**
+	 * @param type the type
+	 * @return true if type is missing either hashCode() or equals() methods
+	 * @throws JavaModelException if the type does not exist or if an exception occurs while
+	 *             accessing its corresponding resource
+	 */
+	private boolean hasMissingHashCodeOrEquals (IType type) throws JavaModelException {
+		boolean hasHashCode= false;
+		boolean hasEquals= false;
+		boolean hasFields= false;
+		for (IField field : type.getFields()) {
+			int flags= field.getFlags();
+			if (!Flags.isEnum(flags) && !Flags.isStatic(flags)) {
+				hasFields= true;
+				break;
+			}
+		}
+		if (!hasFields) {
+			return false;
+		}
+		for (IMethod method : type.getMethods()) {
+			int flags= method.getFlags();
+			if (!Flags.isStatic(flags)) {
+				if (method.getElementName().equals("hashCode") //$NON-NLS-1$
+						&& method.getSignature().equals("()I")) { //$NON-NLS-1$
+					hasHashCode= true;
+				} else if (method.getElementName().equals("equals") //$NON-NLS-1$
+					&& method.getSignature().equals("(QObject;)Z")) { //$NON-NLS-1$
+					hasEquals= true;
+				}
+			}
+		}
+		return !hasHashCode && !hasEquals;
+	}
+
+	private boolean getToStringForTypeProposals(ASTNode coveringNode, Collection<ICommandAccess> resultingCollections) {
+		if (!(coveringNode instanceof SimpleName)) {
+			return false;
+		}
+		ASTNode parent= coveringNode.getParent();
+		if (!(parent instanceof TypeDeclaration)) {
+			return false;
+		}
+		TypeDeclaration typeDeclaration= (TypeDeclaration)parent;
+		if (typeDeclaration.isInterface()) {
+			return false;
+		}
+		if (typeDeclaration.getName() != coveringNode) {
+			return false;
+		}
+		if (resultingCollections == null) {
+			return true;
+		}
+		SimpleName sn= (SimpleName)coveringNode;
+		IBinding binding= sn.resolveBinding();
+		if (!(binding instanceof ITypeBinding)) {
+			return false;
+		}
+		ITypeBinding typeBinding= (ITypeBinding)binding;
+
+		IJavaElement element= typeBinding.getJavaElement();
+		try {
+			if (element instanceof IType) {
+				IType type= (IType) element;
+				if (!hasMissingToString(type)) {
+					return false;
+				}
+				ChangeCorrectionProposal proposal= new ToStringTypeProposal(IProposalRelevance.TOSTRING_QUICK_ASSIST, type);
+				resultingCollections.add(proposal);
+				return true;
+			}
+		} catch (JavaModelException e) {
+			// fall through
+		}
+		return false;
+	}
+
+	/**
+	 * @param type the type
+	 * @return true if type is missing its own toString() method
+	 * @throws JavaModelException if the type does not exist or if an exception occurs while
+	 *             accessing its corresponding resource
+	 */
+	private boolean hasMissingToString (IType type) throws JavaModelException {
+		boolean hasToString= false;
+		boolean hasFields= false;
+		for (IField field : type.getFields()) {
+			int flags= field.getFlags();
+			if (!Flags.isEnum(flags) && !Flags.isStatic(flags)) {
+				hasFields= true;
+				break;
+			}
+		}
+		if (!hasFields) {
+			return false;
+		}
+		for (IMethod method : type.getMethods()) {
+			int flags= method.getFlags();
+			if (!Flags.isStatic(flags)) {
+				if (method.getElementName().equals("toString") //$NON-NLS-1$
+						&& method.getSignature().equals("()QString;")) { //$NON-NLS-1$
+					hasToString= true;
+					break;
+				}
+			}
+		}
+		return !hasToString;
 	}
 
 	private static boolean getConvertSwitchToIfProposals(IInvocationContext context, ASTNode covering, Collection<ICommandAccess> resultingCollections) {
@@ -2436,7 +2709,7 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 			variableDeclarationFragment.setStructuralProperty(VariableDeclarationFragment.INITIALIZER_PROPERTY, rewrite.createCopyTarget(switchExpression));
 
 			variableDeclarationStatement= ast.newVariableDeclarationStatement(variableDeclarationFragment);
-			Type type= importRewrite.addImport(expressionType, ast, importRewriteContext);
+			Type type= importRewrite.addImport(expressionType, ast, importRewriteContext, TypeLocation.LOCAL_VARIABLE);
 			variableDeclarationStatement.setType(type);
 		}
 
@@ -2444,6 +2717,9 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 			Statement statement= iter.next();
 			if (statement instanceof SwitchCase) {
 				SwitchCase switchCase= (SwitchCase) statement;
+				if (ASTHelper.isSwitchCaseExpressionsSupportedInAST(ast) && switchCase.expressions().size() > 1) {
+					return false;
+				}
 				// special case: pass through
 				if (currentBlock != null) {
 					if (!hasStopAsLastExecutableStatement) {
@@ -2451,7 +2727,7 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 					}
 					currentBlock= null;
 				}
-				
+
 				if (defaultFound) {
 					// This gets too complicated. We only support 'default' as last SwitchCase.
 					return false;
@@ -2477,7 +2753,7 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 				if (currentBlock == null) {
 					if (currentCondition != null) {
 						IfStatement ifStatement;
-						if (firstIfStatement == null) {
+						if (firstIfStatement == null || currentIfStatement == null) {
 							firstIfStatement= ast.newIfStatement();
 							ifStatement= firstIfStatement;
 						} else {
@@ -2511,12 +2787,11 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 			}
 		}
 		// check, may be we have delayed default block
-		if (defaultBlock != null) {
+		if (defaultBlock != null && currentIfStatement != null) {
 			currentIfStatement.setElseStatement(defaultBlock);
 		}
 		// remove unnecessary blocks in blocks
-		for (int i= 0; i < allBlocks.size(); i++) {
-			Block block= allBlocks.get(i);
+		for (Block block : allBlocks) {
 			List<Statement> statements= block.statements();
 			if (statements.size() == 1 && statements.get(0) instanceof Block) {
 				Block innerBlock= (Block) statements.remove(0);
@@ -2542,10 +2817,17 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 
 	private static Expression createSwitchCaseCondition(AST ast, ASTRewrite rewrite, ImportRewrite importRewrite, ImportRewriteContext importRewriteContext, Name switchExpression,
 			SwitchCase switchCase, boolean isStringsInSwitch, boolean preserveNPE) {
-		Expression expression= switchCase.getExpression();
+		Expression expression= null;
+		if (ASTHelper.isSwitchCaseExpressionsSupportedInAST(ast)) {
+			if (switchCase.expressions().size() == 1) {
+				expression= (Expression) switchCase.expressions().get(0);
+			}
+		} else {
+			expression= switchCase.getExpression();
+		}
 		if (expression == null)
 			return null;
-		
+
 		if (isStringsInSwitch) {
 			MethodInvocation methodInvocation= ast.newMethodInvocation();
 			methodInvocation.setName(ast.newSimpleName("equals")); //$NON-NLS-1$
@@ -2616,89 +2898,102 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 			return true;
 		}
 
-		if(!getConvertIfElseToSwitchProposals(context, coveringNode, resultingCollections, true))
+		if(!getConvertIfElseToSwitchProposals(context, (IfStatement) coveringNode, resultingCollections, true))
 			return false;
-		return getConvertIfElseToSwitchProposals(context, coveringNode, resultingCollections, false);
+		return getConvertIfElseToSwitchProposals(context, (IfStatement) coveringNode, resultingCollections, false);
 	}
 
-	private static boolean getConvertIfElseToSwitchProposals(IInvocationContext context, ASTNode coveringNode, ArrayList<ICommandAccess> resultingCollections, boolean handleNullArg) {
+	private static boolean getConvertIfElseToSwitchProposals(final IInvocationContext context, final IfStatement coveringNode, final List<ICommandAccess> resultingCollections, final boolean handleNullArg) {
 		final AST ast= coveringNode.getAST();
 		final ASTRewrite rewrite= ASTRewrite.create(ast);
 		final ImportRewrite importRewrite= StubUtility.createImportRewrite(context.getASTRoot(), true);
 		ImportRewriteContext importRewriteContext= new ContextSensitiveImportRewriteContext(ASTResolving.findParentBodyDeclaration(coveringNode), importRewrite);
-		IfStatement ifStatement= (IfStatement) coveringNode;
-		IfStatement currentIf= ifStatement;
-		Statement currentStatement= ifStatement;
+
+		IfStatement currentIf= coveringNode;
+		Statement currentStatement= coveringNode;
 		Expression currentExpression= currentIf.getExpression();
 		SwitchStatement switchStatement= ast.newSwitchStatement();
 		Expression switchExpression= null;
 		boolean executeDefaultOnNullExpression= false;
-		Statement defaultStatement=null;
+		Statement defaultStatement= null;
 
 		while (currentStatement != null) {
 			Expression expression= null;
 			List<Expression> caseExpressions= new ArrayList<>();
+
 			if (currentIf != null) {
 				while (currentExpression != null) { // loop for fall through cases - multiple expressions with || operator
 					Expression leftOperand;
 					Expression rightOperand;
 					boolean isMethodInvocationCase= false;
+
 					if (currentExpression instanceof MethodInvocation) {
 						isMethodInvocationCase= true;
-						if (!(((MethodInvocation) currentExpression).getName().getIdentifier()).equals("equals")) //$NON-NLS-1$
+
+						if (!"equals".equals((((MethodInvocation) currentExpression).getName().getIdentifier()))) //$NON-NLS-1$
 							return false;
-	
+
 						MethodInvocation invocation= (MethodInvocation) currentExpression;
 						leftOperand= invocation.getExpression();
+
 						if (leftOperand == null)
 							return false;
+
 						ITypeBinding leftBinding= leftOperand.resolveTypeBinding();
+
 						if (leftBinding != null) {
-							if (leftBinding.getQualifiedName().equals("java.lang.String")) { //$NON-NLS-1$
-								if (!JavaModelUtil.is17OrHigher(context.getCompilationUnit().getJavaProject()))
-									return false;
+							if ("java.lang.String".equals(leftBinding.getQualifiedName())) { //$NON-NLS-1$
 							} else if (!leftBinding.isEnum()) {
 								return false;
 							}
 						}
-						
+
 						List<Expression> arguments= invocation.arguments();
-						if (arguments.size() != 1)
+
+						if (arguments.size() != 1) {
 							return false;
+						}
+
 						rightOperand= arguments.get(0);
 						ITypeBinding rightBinding= leftOperand.resolveTypeBinding();
+
 						if (rightBinding != null) {
-							if (rightBinding.getQualifiedName().equals("java.lang.String")) { //$NON-NLS-1$
-								if (!JavaModelUtil.is17OrHigher(context.getCompilationUnit().getJavaProject()))
-									return false;
+							if ("java.lang.String".equals(rightBinding.getQualifiedName())) { //$NON-NLS-1$
 							} else if (!rightBinding.isEnum()) {
 								return false;
 							}
 						}
-	
-	
+
+
 					} else if (currentExpression instanceof InfixExpression) {
 						InfixExpression infixExpression= (InfixExpression) currentExpression;
-						Operator operator= infixExpression.getOperator();
-						if (!(operator.equals(InfixExpression.Operator.CONDITIONAL_OR) || operator.equals(InfixExpression.Operator.EQUALS)))
+						InfixExpression.Operator operator= infixExpression.getOperator();
+
+						if (!InfixExpression.Operator.EQUALS.equals(operator)
+								&& !InfixExpression.Operator.CONDITIONAL_OR.equals(operator)
+								&& !InfixExpression.Operator.OR.equals(operator)
+								&& !InfixExpression.Operator.XOR.equals(operator))
 							return false;
-	
+
 						leftOperand= infixExpression.getLeftOperand();
 						rightOperand= infixExpression.getRightOperand();
-	
-						if (operator.equals(InfixExpression.Operator.EQUALS)) {
+
+						if (InfixExpression.Operator.EQUALS.equals(operator)) {
 							ITypeBinding typeBinding= leftOperand.resolveTypeBinding();
-							if (typeBinding != null && typeBinding.getQualifiedName().equals("java.lang.String")) { //$NON-NLS-1$
-								return false; // don't propose quick assist when == is used to compare strings, since switch will use equals()
+
+							if (typeBinding != null && "java.lang.String".equals(typeBinding.getQualifiedName())) { //$NON-NLS-1$
+								return false; // Don't propose quick assist when == is used to compare strings, since switch will use equals()
 							}
-						} else if (operator.equals(InfixExpression.Operator.CONDITIONAL_OR)) {
+						} else if (InfixExpression.Operator.CONDITIONAL_OR.equals(operator)
+								|| InfixExpression.Operator.OR.equals(operator)
+								|| InfixExpression.Operator.XOR.equals(operator)) {
 							currentExpression= leftOperand;
 							continue;
 						}
 					} else {
 						return false;
 					}
-	
+
 					if (leftOperand.resolveConstantExpressionValue() != null) {
 						caseExpressions.add(leftOperand);
 						expression= rightOperand;
@@ -2709,8 +3004,10 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 					} else if (leftOperand instanceof QualifiedName) {
 						QualifiedName qualifiedName= (QualifiedName) leftOperand;
 						IVariableBinding binding= (IVariableBinding) qualifiedName.resolveBinding();
+
 						if (binding == null || !binding.isEnumConstant())
 							return false;
+
 						importRewrite.addImport(binding.getDeclaringClass(), importRewriteContext);
 						caseExpressions.add(qualifiedName.getName());
 						expression= rightOperand;
@@ -2718,28 +3015,31 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 					} else if (rightOperand instanceof QualifiedName) {
 						QualifiedName qualifiedName= (QualifiedName) rightOperand;
 						IVariableBinding binding= (IVariableBinding) qualifiedName.resolveBinding();
+
 						if (binding == null || !binding.isEnumConstant())
 							return false;
+
 						importRewrite.addImport(binding.getDeclaringClass(), importRewriteContext);
 						caseExpressions.add(qualifiedName.getName());
 						expression= leftOperand;
 					} else {
 						return false;
 					}
+
 					if (expression == null) { // paranoidal check: this condition should never be true
 						return false;
 					}
-					
+
 					if (currentExpression.getParent() instanceof InfixExpression) {
 						currentExpression= getNextSiblingExpression(currentExpression);
 					} else {
 						currentExpression= null;
 					}
-	
+
 					if (switchExpression == null) {
 						switchExpression= expression;
 					}
-	
+
 					if (!switchExpression.subtreeMatch(new ASTMatcher(), expression)) {
 						return false;
 					}
@@ -2753,31 +3053,17 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 			} else {
 				thenStatement= currentIf.getThenStatement();
 			}
-			
-			SwitchCase[] switchCaseStatements= createSwitchCaseStatements(ast, rewrite, caseExpressions);
-			for (int i= 0; i < switchCaseStatements.length; i++) {
-				switchStatement.statements().add(switchCaseStatements[i]);
-			}
-			boolean isBreakRequired= true;
-			if (thenStatement instanceof Block) {
-				Statement statement= null;
-				for (Iterator<Statement> iter= ((Block) thenStatement).statements().iterator(); iter.hasNext();) {
-					statement= iter.next();
-					switchStatement.statements().add(rewrite.createCopyTarget(statement));
-				}
-				if (statement instanceof ReturnStatement || statement instanceof ThrowStatement)
-					isBreakRequired= false;
-			} else {
-				if (thenStatement instanceof ReturnStatement || thenStatement instanceof ThrowStatement)
-					isBreakRequired= false;
-				switchStatement.statements().add(rewrite.createCopyTarget(thenStatement));
-			}
-			if (isBreakRequired)
-				switchStatement.statements().add(ast.newBreakStatement());
 
-			// advance currentStatement to the next "else if" or "else":
+			switchStatement.statements().addAll(Arrays.asList(createSwitchCaseStatements(ast, rewrite, caseExpressions)));
+
+			if (!addStatementsAndBreakIfNeeded(switchStatement, thenStatement, ast, rewrite)) {
+				return false;
+			}
+
+			// Advance currentStatement to the next "else if" or "else":
 			if (currentIf != null && currentIf.getElseStatement() != null) {
 				Statement elseStatement= currentIf.getElseStatement();
+
 				if (elseStatement instanceof IfStatement) {
 					currentIf= (IfStatement) elseStatement;
 					currentStatement= currentIf;
@@ -2792,10 +3078,12 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 			}
 		}
 
-		if (switchExpression == null)
+		if (switchExpression == null) {
 			return false;
+		}
+
 		switchStatement.setExpression((Expression) rewrite.createCopyTarget(switchExpression));
-		
+
 		if (handleNullArg) {
 			if (executeDefaultOnNullExpression) {
 				IfStatement newIfStatement= ast.newIfStatement();
@@ -2810,19 +3098,21 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 					Block block= ast.newBlock();
 					newIfStatement.setThenStatement(block);
 				} else if (defaultStatement instanceof Block) {
+					List<Statement> statements= ASTNodes.createMoveTarget(rewrite, (List<Statement>) ((Block) defaultStatement).statements());
+
 					Block block= ast.newBlock();
-					for (Iterator<Statement> iter= ((Block) defaultStatement).statements().iterator(); iter.hasNext();) {
-						block.statements().add(rewrite.createCopyTarget(iter.next()));
-					}
+					block.statements().addAll(statements);
+
 					newIfStatement.setThenStatement(block);
 				} else {
-					newIfStatement.setThenStatement((Statement) rewrite.createCopyTarget(defaultStatement));
+					newIfStatement.setThenStatement(ASTNodes.createMoveTarget(rewrite, defaultStatement));
 				}
+
 				Block block= ast.newBlock();
 				block.statements().add(switchStatement);
 				newIfStatement.setElseStatement(block);
 
-				rewrite.replace(ifStatement, newIfStatement, null);
+				rewrite.replace(coveringNode, newIfStatement, null);
 
 				String source= ASTNodes.asString(switchExpression).replaceAll("\r\n?|\n", " "); //$NON-NLS-1$ //$NON-NLS-2$
 				String label= Messages.format(CorrectionMessages.AdvancedQuickAssistProcessor_convertIfElseToSwitch_handleNullArg, source);
@@ -2831,26 +3121,76 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 				resultingCollections.add(proposal);
 			}
 		} else {
-			rewrite.replace(ifStatement, switchStatement, null);
+			rewrite.replace(coveringNode, switchStatement, null);
 
 			String label= CorrectionMessages.AdvancedQuickAssistProcessor_convertIfElseToSwitch;
 			ASTRewriteCorrectionProposal proposal= new ASTRewriteCorrectionProposal(label, context.getCompilationUnit(), rewrite, IProposalRelevance.CONVERT_IF_ELSE_TO_SWITCH);
 			proposal.setImportRewrite(importRewrite);
 			resultingCollections.add(proposal);
 		}
+
+		return true;
+	}
+
+	private static boolean addStatementsAndBreakIfNeeded(final SwitchStatement switchStatement, final Statement thenStatement, final AST ast, final ASTRewrite rewrite) {
+		if (thenStatement instanceof Block) {
+			List<Statement> statements= ((Block) thenStatement).statements();
+			Statement lastStatement= null;
+
+			for (Statement statement : statements) {
+				switchStatement.statements().add(rewrite.createCopyTarget(statement));
+				lastStatement= statement;
+			}
+
+			return addBreakIfNeeded(switchStatement, lastStatement, ast);
+		}
+
+		switchStatement.statements().add(rewrite.createCopyTarget(thenStatement));
+		return addBreakIfNeeded(switchStatement, thenStatement, ast);
+	}
+
+	private static boolean addBreakIfNeeded(final SwitchStatement switchStatement, final Statement lastStatementOrNull, final AST ast) {
+		if (lastStatementOrNull instanceof BreakStatement) {
+			if (((BreakStatement) lastStatementOrNull).getLabel() == null) {
+				return false;
+			}
+
+			return true;
+		}
+
+		if (lastStatementOrNull instanceof ReturnStatement
+				|| lastStatementOrNull instanceof ThrowStatement
+				|| lastStatementOrNull instanceof ContinueStatement) {
+			return true;
+		}
+
+		switchStatement.statements().add(ast.newBreakStatement());
 		return true;
 	}
 
 	private static Expression getNextSiblingExpression(Expression expression) {
 		InfixExpression parentInfixExpression= (InfixExpression) expression.getParent();
+		List<Expression> extendedOperands= parentInfixExpression.extendedOperands();
 		Expression sibiling;
 		if (expression.equals(parentInfixExpression.getLeftOperand())) {
 			sibiling= parentInfixExpression.getRightOperand();
 		} else if (expression.equals(parentInfixExpression.getRightOperand())) {
-			if (parentInfixExpression.getParent() instanceof InfixExpression)
+			if (parentInfixExpression.getParent() instanceof InfixExpression) {
 				sibiling= getNextSiblingExpression(parentInfixExpression);
-			else
+			} else if (extendedOperands.size() > 0) {
+				sibiling= extendedOperands.get(0);
+			} else {
 				sibiling= null;
+			}
+		} else if (extendedOperands.contains(expression)) {
+			sibiling= null;
+			ListIterator<Expression> it= extendedOperands.listIterator();
+			while (it.hasNext()) {
+				if (expression.equals(it.next()) && it.hasNext()) {
+					sibiling= it.next();
+					break;
+				}
+			}
 		} else {
 			sibiling= null;
 		}
@@ -2858,16 +3198,23 @@ public class AdvancedQuickAssistProcessor implements IQuickAssistProcessor {
 	}
 
 	private static SwitchCase[] createSwitchCaseStatements(AST ast, ASTRewrite rewrite, List<Expression> caseExpressions) {
-		int len= (caseExpressions.size() == 0) ? 1 : caseExpressions.size();
+		int len= (caseExpressions.isEmpty()) ? 1 : caseExpressions.size();
 		SwitchCase[] switchCaseStatements= new SwitchCase[len];
-		if (caseExpressions.size() == 0) {
+		if (caseExpressions.isEmpty()) {
 			switchCaseStatements[0]= ast.newSwitchCase();
-			switchCaseStatements[0].setExpression(null);
+			if (!ASTHelper.isSwitchCaseExpressionsSupportedInAST(ast)) {
+				switchCaseStatements[0].setExpression(null);
+			}
 		} else {
 			for (int i= 0; i < caseExpressions.size(); i++) {
 				ASTNode astNode= caseExpressions.get(i);
 				switchCaseStatements[i]= ast.newSwitchCase();
-				switchCaseStatements[i].setExpression((Expression) rewrite.createCopyTarget(astNode));
+				Expression copyTarget= (Expression) rewrite.createCopyTarget(astNode);
+				if (ASTHelper.isSwitchCaseExpressionsSupportedInAST(ast)) {
+					switchCaseStatements[i].expressions().add(copyTarget);
+				} else {
+					switchCaseStatements[i].setExpression(copyTarget);
+				}
 			}
 		}
 		return switchCaseStatements;

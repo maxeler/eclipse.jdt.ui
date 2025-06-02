@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2010 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -63,19 +66,27 @@ public final class CallHierarchyMessages extends NLS {
 	public static String ShowExpandWithConstructorsDialogAction_text;
 	public static String ShowFilterDialogAction_text;
 	public static String FiltersDialog_filter;
+
+	public static String FiltersDialog_ShowAllCode;
+	public static String FiltersDialog_HideTestCode;
+	public static String FiltersDialog_TestCodeOnly;
+
 	public static String FiltersDialog_filterOnNames;
 	public static String FiltersDialog_filterOnNamesSubCaption;
 	public static String FiltersDialog_maxCallDepth;
 	public static String FiltersDialog_messageMaxCallDepthInvalid;
+	public static String FiltersDialog_filterTestCode;
 	public static String CallHierarchyContentProvider_searchError_title;
 	public static String CallHierarchyContentProvider_searchError_message;
 	public static String CallHierarchyLabelProvider_constructor_label;
+	public static String CallHierarchyLabelProvider_declaration_label;
 	public static String CallHierarchyLabelProvider_expandWithConstructorsAction_realCallers;
 	public static String CallHierarchyLabelProvider_root;
 	public static String CallHierarchyLabelProvider_searchCanceled;
 	public static String CallHierarchyLabelProvider_noMethodSelected;
 	public static String CallHierarchyLabelProvider_updatePending;
 	public static String CallHierarchyLabelProvider_matches;
+	public static String CallHierarchyLabelProvider_potential;
 	public static String CallHierarchyViewPart_empty;
 	public static String CallHierarchyViewPart_callsToConstructors;
 	public static String CallHierarchyViewPart_callsToField;
@@ -129,6 +140,7 @@ public final class CallHierarchyMessages extends NLS {
 	public static String OpenLocationAction_error_title;
 	public static String CallHierarchyUI_open_in_editor_error_message;
 	public static String CallHierarchyUI_open_in_editor_error_messageArgs;
+	public static String CallHierarchyUI_open_in_editor_notExists;
 	public static String CallHierarchyUI_open_operation_unavialable;
 	public static String CallHierarchyUI_error_open_view;
 	public static String CopyCallHierarchyAction_label;
@@ -148,7 +160,7 @@ public final class CallHierarchyMessages extends NLS {
 	public static String LocationViewer_ColumnLine_header;
 	public static String LocationViewer_ColumnInfo_header;
 	public static String LocationLabelProvider_unknown;
-	
+
 	public static String RemoveFromViewAction_removeFromView_text;
 	public static String RemoveFromViewAction_removeFromView_description;
 	public static String RemoveFromViewAction_removeFromView_tooltip;

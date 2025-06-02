@@ -1,18 +1,17 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.ui.tests.dialogs;
-
-import junit.framework.Test;
-import junit.framework.TestCase;
-import junit.framework.TestSuite;
 
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 import org.eclipse.jdt.testplugin.util.DialogCheck;
@@ -32,6 +31,10 @@ import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.ui.JavaElementComparator;
 import org.eclipse.jdt.ui.JavaElementLabelProvider;
 import org.eclipse.jdt.ui.StandardJavaElementContentProvider;
+
+import junit.framework.Test;
+import junit.framework.TestCase;
+import junit.framework.TestSuite;
 
 public class DialogsTest extends TestCase {
 
@@ -137,7 +140,7 @@ public class DialogsTest extends TestCase {
 	public void testElementListSelectionDialog() throws Exception {
 		IJavaProject jproject= JavaProjectHelper.createJavaProject(PROJECT_NAME, "bin");
 		IPackageFragmentRoot root=  JavaProjectHelper.addRTJar(jproject);
-		assertTrue(root != null);
+		assertNotNull(root);
 		Object[] elements= root.getChildren();
 
 		ElementListSelectionDialog dialog= new ElementListSelectionDialog(getShell(), new JavaElementLabelProvider(JavaElementLabelProvider.SHOW_DEFAULT));
@@ -168,12 +171,12 @@ public class DialogsTest extends TestCase {
 
 	public void testElementListSelectionDialog2() throws Exception {
 		Object[] elements= new Integer[] {
-			new Integer(0),
-			new Integer(1),
-			new Integer(2),
-			new Integer(7),
-			new Integer(12),
-			new Integer(42)
+			0,
+			1,
+			2,
+			7,
+			12,
+			42
 		};
 
 		ElementListSelectionDialog dialog= new ElementListSelectionDialog(getShell(), new TestLabelProvider());
@@ -182,13 +185,13 @@ public class DialogsTest extends TestCase {
 		dialog.setMessage("Message");
 		dialog.setEmptyListMessage("empty messgae");
 		dialog.setElements(elements);
-		dialog.setInitialSelections(new Object[] {new Integer(7)});
+		dialog.setInitialSelections(Integer.valueOf(7));
 
 		DialogCheck.assertDialog(dialog);
 
 		Object[] results= dialog.getResult();
-		assertTrue(results.length == 1);
-		assertEquals(new Integer(7), results[0]);
+		assertEquals(1, results.length);
+		assertEquals(Integer.valueOf(7), results[0]);
 	}
 
 }

@@ -1,20 +1,29 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.ui.tests.browsing;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+
 import java.io.File;
 
-import junit.framework.Test;
-import junit.framework.TestCase;
-import junit.framework.TestSuite;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 import org.eclipse.jdt.testplugin.JavaTestPlugin;
@@ -46,17 +55,7 @@ import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.internal.ui.browsing.LogicalPackage;
 import org.eclipse.jdt.internal.ui.util.CoreUtility;
 
-
-public class PackagesViewDeltaTests extends TestCase {
-
-	public static Test suite() {
-		TestSuite suite= new TestSuite(PackagesViewDeltaTests.class.getName());
-		//$JUnit-BEGIN$
-		suite.addTestSuite(PackagesViewDeltaTests.class);
-		//$JUnit-END$
-		return suite;
-	}
-
+public class PackagesViewDeltaTests {
 	private IJavaProject fJProject;
 
 	private IPackageFragmentRoot fRoot1;
@@ -89,20 +88,16 @@ public class PackagesViewDeltaTests extends TestCase {
 	private IPackageFragment fPack102;
 	private boolean fEnableAutoBuildAfterTesting;
 
-	public PackagesViewDeltaTests(String name) {
-		super(name);
-	}
-
 	//-----------------Remove delta test cases------------------
 
+	@Test
 	public void testRemoveTopLevelFragmentNotLogicalPackage() throws Exception {
-
-		//create a logical package for packages with name "pack3"
+		// Create a logical package for packages with name "pack3"
 		LogicalPackage cp3= new LogicalPackage(fPack31);
 		cp3.add(fPack32);
 		cp3.add(fInternalPack3);
 
-		//initialise Map
+		// Initialize Map
 		fMyPart.fViewer.setInput(fJProject);
 		fProvider.getChildren(cp3);
 
@@ -112,16 +107,16 @@ public class PackagesViewDeltaTests extends TestCase {
 		IJavaElementDelta delta= new TestDelta(IJavaElementDelta.REMOVED, fPack12);
 		listener.elementChanged(new ElementChangedEvent(delta, ElementChangedEvent.POST_CHANGE));
 
-		//force events from display
+		// Force events from display
 		fMyPart.pushDisplay();
 
-		assertTrue("Remove happened", fMyPart.hasRemoveHappened()); //$NON-NLS-1$
-		assertTrue("Correct package removed", fMyPart.getRemovedObject().contains(fPack12)); //$NON-NLS-1$
+		assertTrue(fMyPart.hasRemoveHappened(), "Remove happened"); //$NON-NLS-1$
+		assertTrue(fMyPart.getRemovedObject().contains(fPack12), "Correct package removed"); //$NON-NLS-1$
 	}
 
+	@Test
 	public void testRemoveBottomLevelFragmentNotLogicalPackage() throws Exception {
-
-		//initialise Map
+		// Initialize Map
 		fMyPart.fViewer.setInput(fJProject);
 
 		fMyPart.clear();
@@ -130,154 +125,150 @@ public class PackagesViewDeltaTests extends TestCase {
 		IJavaElementDelta delta= new TestDelta(IJavaElementDelta.REMOVED, fPack42);
 		listener.elementChanged(new ElementChangedEvent(delta, ElementChangedEvent.POST_CHANGE));
 
-		//force events from display
+		// Force events from display
 		fMyPart.pushDisplay();
 
-		assertTrue("No remove happened, in Logical Package", !fMyPart.hasRemoveHappened()); //$NON-NLS-1$
+		assertFalse(fMyPart.hasRemoveHappened(), "No remove happened, in Logical Package"); //$NON-NLS-1$
 	}
 
-	//This is a bogus test because this situation could never occure
+	//This is a bogus test because this situation could never occur
 	//while fPack42 exists you cannot remove fPack32 still it tests
-	//correct delta handeling.
+	//correct delta handling.
+	@Test
 	public void testRemoveFragmentInMultiFragmentLogicalPackage() throws Exception {
-
-		//initialise the map
+		// Initialize the map
 		fMyPart.fViewer.setInput(fJProject);
-		Object[] children= fProvider.getChildren(fJProject);
-		for (int i= 0; i < children.length; i++) {
-			Object object= children[i];
+		for (Object object : fProvider.getChildren(fJProject)) {
 			fProvider.getChildren(object);
 		}
 
-		//create a logical package with name "pack3"
+		// Create a logical package with name "pack3"
 		LogicalPackage expectedParent= new LogicalPackage(fPack31);
 		expectedParent.add(fInternalPack3);
 
-		//create a logical package with name "pack3.pack4"
+		// Create a logical package with name "pack3.pack4"
 		LogicalPackage ChildCp1= new LogicalPackage(fPack41);
 		ChildCp1.add(fPack42);
 		ChildCp1.add(fInternalPack4);
 
 		fMyPart.clear();
 
-		//delete a fragment
+		// Delete a fragment
 		IElementChangedListener listener= (IElementChangedListener) fProvider;
 		IJavaElementDelta delta= new TestDelta(IJavaElementDelta.REMOVED, fPack32);
 		listener.elementChanged(new ElementChangedEvent(delta, ElementChangedEvent.POST_CHANGE));
 
-		//force events from display
+		// Force events from display
 		fMyPart.pushDisplay();
 
-		//assert remove happened
-		assertTrue("Refresh happened", !fMyPart.hasRemoveHappened() && !fMyPart.hasRefreshHappened()); //$NON-NLS-1$
+		// Assert remove happened
+		assertFalse(fMyPart.hasRemoveHappened(), "Remove happened"); //$NON-NLS-1$
+		assertFalse(fMyPart.hasRefreshHappened(), "Refresh happened"); //$NON-NLS-1$
 
-		//test life cycle of Logical Package
+		// Test life cycle of Logical Package
 		Object parent= fProvider.getParent(ChildCp1);
-		if (!(parent instanceof LogicalPackage)) {
-			assertTrue("wrong parent found for logical package after remove", false); //$NON-NLS-1$
-		}
+		assertTrue(parent instanceof LogicalPackage, "wrong parent found for logical package after remove");
 
 		LogicalPackage lp= (LogicalPackage) parent;
-		assertTrue("PackageFragment removed from logical package", lp.equals(expectedParent)); //$NON-NLS-1$
-
+		assertEquals(expectedParent, lp, "PackageFragment removed from logical package"); //$NON-NLS-1$
 	}
 
+	@Test
 	public void testRemoveBottomLevelFragmentInMultiFragmentLogicalPackage() throws Exception {
-
-		//delete a fragment
+		// Delete a fragment
 		fPack62.delete(true, null);
 
-		//create a logical package child of cp with name "pack3.pack5.pack6"
+		// Create a logical package child of cp with name "pack3.pack5.pack6"
 		LogicalPackage expectedChild= new LogicalPackage(fPack61);
 		expectedChild.add(fInternalPack6);
 
-		//create a logical package child of cp with name "pack3.pack5"
+		// Create a logical package child of cp with name "pack3.pack5"
 		LogicalPackage ParentCp5= new LogicalPackage(fPack51);
 		ParentCp5.add(fPack52);
 		ParentCp5.add(fInternalPack5);
 
-		//create a logical package for packages with name "pack3"
+		// Create a logical package for packages with name "pack3"
 		LogicalPackage cp3= new LogicalPackage(fPack31);
 		cp3.add(fPack32);
 		cp3.add(fInternalPack3);
 
-		//initialise map
+		// Initialize map
 		fProvider.getChildren(fJProject);
 		fProvider.getChildren(cp3);
 		fProvider.getChildren(ParentCp5);
 
 		fMyPart.clear();
 
-		//send a delta indicating fragment deleted
+		// Send a delta indicating fragment deleted
 		IElementChangedListener listener= (IElementChangedListener) fProvider;
 		IJavaElementDelta delta= new TestDelta(IJavaElementDelta.REMOVED, fPack62);
 		listener.elementChanged(new ElementChangedEvent(delta, ElementChangedEvent.POST_CHANGE));
 
-		//force events from display
+		// Force events from display
 		fMyPart.pushDisplay();
 
-		//assert delta correct (no remove or refresh, only change to logicalpackage)
-		assertTrue("Refresh happened", !fMyPart.hasRefreshHappened() && !fMyPart.hasRemoveHappened()); //$NON-NLS-1$
+		// Assert delta correct (no remove or refresh, only change to logicalpackage)
+		assertFalse(fMyPart.hasRefreshHappened(), "Refresh happened"); //$NON-NLS-1$
+		assertFalse(fMyPart.hasRemoveHappened(), "Refresh happened"); //$NON-NLS-1$
 
-		//test life cycle of LogicalPackage
+		// Test life cycle of LogicalPackage
 		Object[] child= fProvider.getChildren(ParentCp5);
 
-		if ((child.length != 1) || (!(child[0] instanceof LogicalPackage))) {
-			assertTrue("wrong parent found for logical package after remove", false); //$NON-NLS-1$
-		}
+		assertTrue((child.length == 1) && (child[0] instanceof LogicalPackage), "wrong parent found for logical package after remove"); //$NON-NLS-1$
 
 		LogicalPackage lp= (LogicalPackage) child[0];
-		assertTrue("PackageFragment removed from logical package", lp.equals(expectedChild)); //$NON-NLS-1$
+		assertEquals(expectedChild, lp, "PackageFragment removed from logical package"); //$NON-NLS-1$
 	}
 
+	@Test
 	public void testRemoveFragmentInTwoFragmentLogicalPackage() throws Exception {
-
-		//create a logical package child of cp
+		// Create a logical package child of cp
 		LogicalPackage ParentCp4= new LogicalPackage(fPack41);
 		ParentCp4.add(fPack42);
 		ParentCp4.add(fInternalPack4);
 
-		//create a logical package for packages with name "pack3"
+		// Create a logical package for packages with name "pack3"
 		LogicalPackage cp3= new LogicalPackage(fPack31);
 		cp3.add(fPack32);
 		cp3.add(fInternalPack3);
 
-		//initialise map
+		// Initialize map
 		fProvider.getChildren(fJProject);
 		fProvider.getChildren(cp3);
 		fProvider.getChildren(ParentCp4);
 
-		//create logical package with name "pack3.pack4.pack10"
+		// Create logical package with name "pack3.pack4.pack10"
 		LogicalPackage cp10= new LogicalPackage(fInternalPack10);
 
-		//delete fragment
+		// Delete fragment
 		fPack102.delete(true, null);
 
 		fMyPart.clear();
 
-		//send a delta indicating fragment deleted
+		// Send a delta indicating fragment deleted
 		IElementChangedListener listener= (IElementChangedListener) fProvider;
 		IJavaElementDelta delta= new TestDelta(IJavaElementDelta.REMOVED, fPack102);
 		listener.elementChanged(new ElementChangedEvent(delta, ElementChangedEvent.POST_CHANGE));
 
 		fMyPart.pushDisplay();
 
-		//assert remove happened (delta worked)
-		assertTrue("Refresh happened", fMyPart.hasRemoveHappened() && fMyPart.hasAddHappened()); //$NON-NLS-1$
+		// Assert remove happened (delta worked)
+		assertTrue(fMyPart.hasRemoveHappened(), "Refresh happened"); //$NON-NLS-1$
+		assertTrue(fMyPart.hasAddHappened(), "Refresh happened"); //$NON-NLS-1$
 		Object addedObject= fMyPart.getAddedObject().get(0);
 		Object removedObject= fMyPart.getRemovedObject().get(0);
-		assertTrue("Correct guy removed", cp10.equals(removedObject)); //$NON-NLS-1$
-		assertTrue("Correct guy added", fInternalPack10.equals(addedObject)); //$NON-NLS-1$
+		assertEquals(cp10, removedObject, "Correct guy removed"); //$NON-NLS-1$
+		assertEquals(fInternalPack10, addedObject, "Correct guy added"); //$NON-NLS-1$
 
-		//assert correct children gotten
+		// Assert correct children gotten
 		Object[] children= fProvider.getChildren(ParentCp4);
-		assertTrue("PackageFragment removed from logial package", compareArrays(children, new Object[] { fPack91, fInternalPack10 })); //$NON-NLS-1$
+		assertTrue(compareArrays(children, new Object[] { fPack91, fInternalPack10 }), "PackageFragment removed from logial package"); //$NON-NLS-1$
 	}
 
 	//-----------------------Add delta test cases----------------------------------
+	@Test
 	public void testAddTopLevelFragmentNotLogicalPackage() throws Exception {
-
-		//initialise Map
+		// Initialize Map
 		fMyPart.fViewer.setInput(fJProject);
 
 		fMyPart.clear();
@@ -287,46 +278,46 @@ public class PackagesViewDeltaTests extends TestCase {
 		IJavaElementDelta delta= new TestDelta(IJavaElementDelta.ADDED, test);
 		listener.elementChanged(new ElementChangedEvent(delta, ElementChangedEvent.POST_CHANGE));
 
-		//force events from display
+		// Force events from display
 		fMyPart.pushDisplay();
 
-		assertTrue("Add happened", fMyPart.hasAddHappened()); //$NON-NLS-1$
-		assertTrue("Correct package added", fMyPart.getAddedObject().contains(test)); //$NON-NLS-1$
+		assertTrue(fMyPart.hasAddHappened(), "Add happened"); //$NON-NLS-1$
+		assertTrue(fMyPart.getAddedObject().contains(test), "Correct package added"); //$NON-NLS-1$
 	}
 
+	@Test
 	public void testAddFragmentToLogicalPackage() throws Exception {
-
-		//create a logical package with name "pack3.pack4"
+		// Create a logical package with name "pack3.pack4"
 		LogicalPackage cp4= new LogicalPackage(fPack41);
 		cp4.add(fPack42);
 		cp4.add(fInternalPack4);
 
-		//initialise Map
+		// Initialize Map
 		fProvider.getChildren(cp4);
 
-		//send delta
+		// Send delta
 		IPackageFragment pack101= fRoot1.createPackageFragment("pack3.pack4.pack10", true, null); //$NON-NLS-1$
 		IElementChangedListener listener= (IElementChangedListener) fProvider;
 		IJavaElementDelta delta= new TestDelta(IJavaElementDelta.ADDED, pack101);
 		listener.elementChanged(new ElementChangedEvent(delta, ElementChangedEvent.POST_CHANGE));
 
-		//force events from display
+		// Force events from display
 		fMyPart.pushDisplay();
 
-		//make sure no refresh happened
-		assertTrue("Refresh did not happened", !fMyPart.hasRefreshHappened()); //$NON-NLS-1$
+		// Make sure no refresh happened
+		assertFalse(fMyPart.hasRefreshHappened(), "Refresh did not happened"); //$NON-NLS-1$
 	}
 
+	@Test
 	public void testAddCUFromFragmentNotLogicalPackageVisible() throws Exception {
-
-		//create a logical package for packages with name "pack3"
+		// Create a logical package for packages with name "pack3"
 		LogicalPackage cp3= new LogicalPackage(fPack31);
 		cp3.add(fPack32);
 		cp3.add(fInternalPack3);
 
 		ICompilationUnit cu= fPack81.createCompilationUnit("Object.java", "", true, null); //$NON-NLS-1$//$NON-NLS-2$
 
-		//initialise Map
+		// Initialize Map
 		fMyPart.fViewer.setInput(fJProject);
 		fProvider.getChildren(cp3);
 
@@ -338,24 +329,24 @@ public class PackagesViewDeltaTests extends TestCase {
 		IJavaElementDelta delta= TestDelta.createCUDelta(new ICompilationUnit[] { cu }, fPack81, IJavaElementDelta.ADDED);
 		listener.elementChanged(new ElementChangedEvent(delta, ElementChangedEvent.POST_CHANGE));
 
-		//force events from display
+		// Force events from display
 		fMyPart.pushDisplay();
 
-		assertTrue("Refresh happened", fMyPart.hasRefreshHappened()); //$NON-NLS-1$
-		assertTrue("Correct package refreshed", fMyPart.getRefreshedObject().contains(fPack81)); //$NON-NLS-1$
-		assertEquals("Correct number of refreshes", 1, fMyPart.getRefreshedObject().size());//$NON-NLS-1$
+		assertTrue(fMyPart.hasRefreshHappened(), "Refresh happened"); //$NON-NLS-1$
+		assertTrue(fMyPart.getRefreshedObject().contains(fPack81), "Correct package refreshed"); //$NON-NLS-1$
+		assertEquals(1, fMyPart.getRefreshedObject().size(), "Correct number of refreshes");//$NON-NLS-1$
 	}
 
+	@Test
 	public void testAddCUFromFragmentNotLogicalPackageNotVisible() throws Exception {
-
-		//create a logical package for packages with name "pack3"
+		// Create a logical package for packages with name "pack3"
 		LogicalPackage cp3= new LogicalPackage(fPack31);
 		cp3.add(fPack32);
 		cp3.add(fInternalPack3);
 
 		ICompilationUnit cu= fPack81.createCompilationUnit("Object.java", "", true, null); //$NON-NLS-1$//$NON-NLS-2$
 
-		//initialise Map
+		// Initialize Map
 		fMyPart.fViewer.setInput(fJProject);
 		fProvider.getChildren(cp3);
 
@@ -365,28 +356,28 @@ public class PackagesViewDeltaTests extends TestCase {
 		IJavaElementDelta delta= TestDelta.createCUDelta(new ICompilationUnit[] { cu }, fPack81, IJavaElementDelta.ADDED);
 		listener.elementChanged(new ElementChangedEvent(delta, ElementChangedEvent.POST_CHANGE));
 
-		//force events from display
+		// Force events from display
 		fMyPart.pushDisplay();
 
-		assertTrue("Refresh happened", fMyPart.hasRefreshHappened()); //$NON-NLS-1$
-		assertTrue("Correct package refreshed", fMyPart.getRefreshedObject().contains(cp3)); //$NON-NLS-1$
-		assertEquals("Correct number of refreshes", 1, fMyPart.getRefreshedObject().size()); //$NON-NLS-1$
+		assertTrue(fMyPart.hasRefreshHappened(), "Refresh happened"); //$NON-NLS-1$
+		assertTrue(fMyPart.getRefreshedObject().contains(cp3), "Correct package refreshed"); //$NON-NLS-1$
+		assertEquals(1, fMyPart.getRefreshedObject().size(), "Correct number of refreshes"); //$NON-NLS-1$
 	}
 
+	@Test
 	public void testRemoveCUFromFragmentNotLogicalPackage() throws Exception {
-
-		//create a logical package for packages with name "pack3"
+		// Create a logical package for packages with name "pack3"
 		LogicalPackage cp3= new LogicalPackage(fPack31);
 		cp3.add(fPack32);
 		cp3.add(fInternalPack3);
 
-		//initialise Map
+		// Initialize Map
 		fMyPart.fViewer.setInput(fJProject);
 		fProvider.getChildren(cp3);
 
 		ICompilationUnit cu= fPack81.createCompilationUnit("Object.java", "", true, null); //$NON-NLS-1$//$NON-NLS-2$
 
-		//make sure parent is visible
+		// Make sure parent is visible
 		fMyPart.fViewer.setInput(fJProject);
 		fMyPart.fViewer.reveal(fPack81);
 
@@ -396,22 +387,22 @@ public class PackagesViewDeltaTests extends TestCase {
 		IJavaElementDelta delta= TestDelta.createCUDelta(new ICompilationUnit[] { cu }, fPack81, IJavaElementDelta.REMOVED);
 		listener.elementChanged(new ElementChangedEvent(delta, ElementChangedEvent.POST_CHANGE));
 
-		//force events from display
+		// Force events from display
 		fMyPart.pushDisplay();
 
-		assertTrue("Refresh happened", fMyPart.hasRefreshHappened()); //$NON-NLS-1$
-		assertTrue("Correct package refreshed", fMyPart.getRefreshedObject().contains(fPack81)); //$NON-NLS-1$
-		assertEquals("Correct number of refreshes", 1, fMyPart.getRefreshedObject().size());//$NON-NLS-1$
+		assertTrue(fMyPart.hasRefreshHappened(), "Refresh happened"); //$NON-NLS-1$
+		assertTrue(fMyPart.getRefreshedObject().contains(fPack81), "Correct package refreshed"); //$NON-NLS-1$
+		assertEquals(1, fMyPart.getRefreshedObject().size(), "Correct number of refreshes");//$NON-NLS-1$
 	}
 
+	@Test
 	public void testRemoveCUFromFragmentNotLogicalPackageWithParentNotVisible() throws Exception {
-
-		//create a logical package for packages with name "pack3"
+		// Create a logical package for packages with name "pack3"
 		LogicalPackage cp3= new LogicalPackage(fPack31);
 		cp3.add(fPack32);
 		cp3.add(fInternalPack3);
 
-		//initialise Map
+		// Initialize Map
 		fMyPart.fViewer.setInput(fJProject);
 		fProvider.getChildren(cp3);
 
@@ -423,22 +414,22 @@ public class PackagesViewDeltaTests extends TestCase {
 		IJavaElementDelta delta= TestDelta.createCUDelta(new ICompilationUnit[] { cu }, fPack81, IJavaElementDelta.REMOVED);
 		listener.elementChanged(new ElementChangedEvent(delta, ElementChangedEvent.POST_CHANGE));
 
-		//force events from display
+		// Force events from display
 		fMyPart.pushDisplay();
 
-		assertTrue("Refresh happened", fMyPart.hasRefreshHappened()); //$NON-NLS-1$
-		assertTrue("Correct package refreshed", fMyPart.getRefreshedObject().contains(cp3)); //$NON-NLS-1$
-		assertEquals("Correct number of refreshes", 1, fMyPart.getRefreshedObject().size());//$NON-NLS-1$
+		assertTrue(fMyPart.hasRefreshHappened(), "Refresh happened"); //$NON-NLS-1$
+		assertTrue(fMyPart.getRefreshedObject().contains(cp3), "Correct package refreshed"); //$NON-NLS-1$
+		assertEquals(1, fMyPart.getRefreshedObject().size(), "Correct number of refreshes");//$NON-NLS-1$
 	}
 
+	@Test
 	public void testAddBottomLevelFragmentNotLogicalPackage() throws Exception {
-
-		//create a logical package for packages with name "pack3"
+		// Create a logical package for packages with name "pack3"
 		LogicalPackage cp3= new LogicalPackage(fPack31);
 		cp3.add(fPack32);
 		cp3.add(fInternalPack3);
 
-		//initialise Map
+		// Initialize Map
 		fMyPart.fViewer.setInput(fJProject);
 		fProvider.getChildren(cp3);
 
@@ -449,19 +440,18 @@ public class PackagesViewDeltaTests extends TestCase {
 		IJavaElementDelta delta= new TestDelta(IJavaElementDelta.ADDED, test);
 		listener.elementChanged(new ElementChangedEvent(delta, ElementChangedEvent.POST_CHANGE));
 
-		//force events from display
+		// Force events from display
 		fMyPart.pushDisplay();
 
-		assertTrue("Add happened", fMyPart.hasAddHappened()); //$NON-NLS-1$
-		assertTrue("Corrent package added", fMyPart.getAddedObject().contains(test)); //$NON-NLS-1$
+		assertTrue(fMyPart.hasAddHappened(), "Add happened"); //$NON-NLS-1$
+		assertTrue(fMyPart.getAddedObject().contains(test), "Corrent package added"); //$NON-NLS-1$
 	}
+
 	/*
 	 * @see TestCase#setUp()
 	 */
-	@Override
-	protected void setUp() throws Exception {
-		super.setUp();
-
+	@BeforeEach
+	public void setUp() throws Exception {
 		fWorkspace= ResourcesPlugin.getWorkspace();
 		assertNotNull(fWorkspace);
 
@@ -472,11 +462,12 @@ public class PackagesViewDeltaTests extends TestCase {
 
 		//------------set up project ------------------------------
 		fJProject= JavaProjectHelper.createJavaProject("TestProject2", "bin"); //$NON-NLS-1$//$NON-NLS-2$
-		assertNotNull("project null", fJProject); //$NON-NLS-1$
+		assertNotNull(fJProject, "project null"); //$NON-NLS-1$
 
 		//----------------Set up internal jar----------------------------
 		File myInternalJar= JavaTestPlugin.getDefault().getFileInPlugin(new Path("testresources/compoundtest.jar")); //$NON-NLS-1$
-		assertTrue("lib not found", myInternalJar != null && myInternalJar.exists()); //$NON-NLS-1$
+		assertNotNull(myInternalJar, "lib not found"); //$NON-NLS-1$
+		assertTrue(myInternalJar.exists(), "lib not found"); //$NON-NLS-1$
 		fInternalJarRoot= JavaProjectHelper.addLibraryWithImport(fJProject, Path.fromOSString(myInternalJar.getPath()), null, null);
 		fInternalJarRoot.getPackageFragment(""); //$NON-NLS-1$
 		fInternalPack3= fInternalJarRoot.getPackageFragment("pack3"); //$NON-NLS-1$
@@ -500,12 +491,12 @@ public class PackagesViewDeltaTests extends TestCase {
 
 		fPack12.createCompilationUnit("Object.java", "", true, null); //$NON-NLS-1$//$NON-NLS-2$
 		fPack62.createCompilationUnit("Object.java", "", true, null); //$NON-NLS-1$//$NON-NLS-2$
-		//so that fPack52 won't get deleted when we delete fPack62 in certain tests
+		// So that fPack52 won't get deleted when we delete fPack62 in certain tests
 		fPack52.createCompilationUnit("Object.java", "", true, null); //$NON-NLS-1$//$NON-NLS-2$
-		//so that fPack42 won't get deleted when we delete fPack102 in certain tests
+		// So that fPack42 won't get deleted when we delete fPack102 in certain tests
 		fPack42.createCompilationUnit("Object.java", "", true, null); //$NON-NLS-1$//$NON-NLS-2$
 
-		//set up project #2: file system structure with in a source folder
+		// Set up project #2: file system structure with in a source folder
 
 		//	JavaProjectHelper.addVariableEntry(fJProject2, new Path("JRE_LIB_TEST"), null, null);
 
@@ -524,11 +515,11 @@ public class PackagesViewDeltaTests extends TestCase {
 		fPack21.createCompilationUnit("Object.java", "", true, null); //$NON-NLS-1$//$NON-NLS-2$
 		fPack61.createCompilationUnit("Object.java", "", true, null); //$NON-NLS-1$//$NON-NLS-2$
 
-		//set up the mock view
+		// Set up the mock view
 		setUpMockView();
 	}
-	public void setUpMockView() throws Exception {
 
+	public void setUpMockView() throws Exception {
 		fWorkbench= PlatformUI.getWorkbench();
 		assertNotNull(fWorkbench);
 
@@ -542,7 +533,7 @@ public class PackagesViewDeltaTests extends TestCase {
 			fProvider= (ITreeContentProvider) fMyPart.getTreeViewer().getContentProvider();
 			JavaCore.removeElementChangedListener((IElementChangedListener) fProvider);
 		} else {
-			assertTrue("Unable to get view", false); //$NON-NLS-1$
+			fail("Unable to get view"); //$NON-NLS-1$
 		}
 
 		assertNotNull(fProvider);
@@ -551,22 +542,19 @@ public class PackagesViewDeltaTests extends TestCase {
 	/*
 	 * @see TestCase#tearDown()
 	 */
-	@Override
-	protected void tearDown() throws Exception {
-
+	@AfterEach
+	public void tearDown() throws Exception {
 		JavaProjectHelper.delete(fJProject);
 		fProvider.inputChanged(null, null, null);
 		fPage.hideView(fMyPart);
 
 		if (fEnableAutoBuildAfterTesting)
 			CoreUtility.setAutoBuilding(true);
-
-		super.tearDown();
 	}
 
 	/**
 	 * Method compareArrays. Both arrays must be of IPackageFragments or compare will fail.
-	 * 
+	 *
 	 * @param children the children
 	 * @param expectedChildren the expected children
 	 * @return boolean returns true if the arrays contain the same elements
@@ -574,8 +562,8 @@ public class PackagesViewDeltaTests extends TestCase {
 	private boolean compareArrays(Object[] children, Object[] expectedChildren) {
 		if (children.length != expectedChildren.length)
 			return false;
-		for (int i= 0; i < children.length; i++) {
-			Object child= children[i];
+
+		for (Object child : children) {
 			if (child instanceof IJavaElement) {
 				IJavaElement el= (IJavaElement) child;
 				if (!contains(el, expectedChildren))
@@ -590,42 +578,43 @@ public class PackagesViewDeltaTests extends TestCase {
 					return false;
 			}
 		}
+
 		return true;
 	}
 
 	private boolean contains(IResource res, Object[] expectedChildren) {
-		for (int i= 0; i < expectedChildren.length; i++) {
-			Object object= expectedChildren[i];
+		for (Object object : expectedChildren) {
 			if (object instanceof IResource) {
 				IResource expres= (IResource) object;
 				if (expres.equals(res))
 					return true;
 			}
 		}
+
 		return false;
 	}
 
 	private boolean contains(IJavaElement fragment, Object[] expectedChildren) {
-		for (int i= 0; i < expectedChildren.length; i++) {
-			Object object= expectedChildren[i];
+		for (Object object : expectedChildren) {
 			if (object instanceof IJavaElement) {
 				IJavaElement expfrag= (IJavaElement) object;
 				if (expfrag.equals(fragment))
 					return true;
 			}
 		}
+
 		return false;
 	}
 
 	private boolean contains(LogicalPackage lp, Object[] expectedChildren) {
-		for (int i= 0; i < expectedChildren.length; i++) {
-			Object object= expectedChildren[i];
+		for (Object object : expectedChildren) {
 			if (object instanceof LogicalPackage) {
 				LogicalPackage explp= (LogicalPackage) object;
 				if (explp.equals(lp))
 					return true;
 			}
 		}
+
 		return false;
 	}
 }

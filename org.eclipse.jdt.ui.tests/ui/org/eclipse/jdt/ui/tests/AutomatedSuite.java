@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,71 +14,87 @@
  *******************************************************************************/
 package org.eclipse.jdt.ui.tests;
 
-import junit.framework.Test;
-import junit.framework.TestSuite;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.platform.suite.api.SelectClasses;
+import org.junit.platform.suite.api.Suite;
 
+import org.eclipse.jdt.junit.launcher.JUnitLauncherTests;
 import org.eclipse.jdt.junit.tests.JUnitJUnitTests;
-import org.eclipse.jdt.testplugin.TestOptionsSetup;
+import org.eclipse.jdt.testplugin.TestOptions;
+
+import org.eclipse.jdt.core.JavaCore;
+
+import org.eclipse.jdt.internal.common.VisitorTest;
 
 import org.eclipse.jdt.ui.tests.browsing.PackagesViewContentProviderTests;
 import org.eclipse.jdt.ui.tests.browsing.PackagesViewContentProviderTests2;
 import org.eclipse.jdt.ui.tests.browsing.PackagesViewDeltaTests;
-import org.eclipse.jdt.ui.tests.buildpath.BuildpathModifierActionTest;
+import org.eclipse.jdt.ui.tests.buildpath.BuildpathTestSuite;
 import org.eclipse.jdt.ui.tests.callhierarchy.CallHierarchyContentProviderTest;
+import org.eclipse.jdt.ui.tests.core.CoreTestSuite;
 import org.eclipse.jdt.ui.tests.core.CoreTests;
+import org.eclipse.jdt.ui.tests.hover.JavadocHoverTests;
+import org.eclipse.jdt.ui.tests.hover.MarkdownCommentTests;
+import org.eclipse.jdt.ui.tests.hover.PackageJavadocTests;
 import org.eclipse.jdt.ui.tests.jarexport.JarExportTests;
 import org.eclipse.jdt.ui.tests.model.ContentProviderTests;
-import org.eclipse.jdt.ui.tests.packageHover.PackageJavadocTests;
 import org.eclipse.jdt.ui.tests.packageview.PackageExplorerTests;
-import org.eclipse.jdt.ui.tests.quickfix.QuickFixTest;
+import org.eclipse.jdt.ui.tests.quickfix.QuickFixTestSuite;
+import org.eclipse.jdt.ui.tests.refactoring.RefactoringTests;
 import org.eclipse.jdt.ui.tests.search.SearchTest;
+import org.eclipse.jdt.ui.tests.views.SmokeViewsTest;
 import org.eclipse.jdt.ui.tests.wizardapi.ImporterTest;
 import org.eclipse.jdt.ui.tests.wizardapi.NewJavaProjectWizardTest;
 import org.eclipse.jdt.ui.tests.wizardapi.NewTypeWizardTest;
+import org.eclipse.jdt.ui.tests.wizardapi.NewTypeWizardTest17;
 
+import org.eclipse.jdt.internal.ui.JavaPlugin;
 
 /**
  * Test all areas of JDT UI.
  */
-public class AutomatedSuite extends TestSuite {
+@Suite
+@SelectClasses({
+	VisitorTest.class,
+	CoreTests.class,
+	CoreTestSuite.class,
+	QuickFixTestSuite.class,
 
-	/**
-	 * Returns the suite.  This is required to
-	 * use the JUnit Launcher.
-	 *
-	 * @return the test
-	 */
-	public static Test suite() {
-		return new TestOptionsSetup(new AutomatedSuite());
-	}
+	NewJavaProjectWizardTest.class,
+	NewTypeWizardTest.class,
+	NewTypeWizardTest17.class,
+	ImporterTest.class,
 
-	public AutomatedSuite() {
-		super(AutomatedSuite.class.getName());
-		
-		addTest(CoreTests.suite());
-		addTest(QuickFixTest.suite());
+	PackageExplorerTests.class,
 
-		addTest(NewJavaProjectWizardTest.suite());
-		addTest(NewTypeWizardTest.suite());
-		addTest(ImporterTest.suite());
-		
-		addTest(PackageExplorerTests.suite());
+	PackagesViewContentProviderTests.class,
+	PackagesViewContentProviderTests2.class,
+	PackagesViewDeltaTests.class,
 
-		addTest(PackagesViewContentProviderTests.suite());
-		addTest(PackagesViewContentProviderTests2.suite());
-		addTest(PackagesViewDeltaTests.suite());
+	ContentProviderTests.class,
 
-		addTest(ContentProviderTests.suite());
+	CallHierarchyContentProviderTest.class,
 
-		addTest(CallHierarchyContentProviderTest.suite());
+	RefactoringTests.class,
 
-		addTest(SearchTest.suite());
-		addTest(JUnitJUnitTests.suite());
+	SearchTest.class,
+	JUnitLauncherTests.class,
+	JUnitJUnitTests.class,
 
-		addTest(BuildpathModifierActionTest.suite());
+	BuildpathTestSuite.class,
 
-		addTest(JarExportTests.suite());
-		addTest(PackageJavadocTests.suite());
+	JarExportTests.class,
+	PackageJavadocTests.class,
+	JavadocHoverTests.class,
+	MarkdownCommentTests.class,
+	SmokeViewsTest.class
+})
+public class AutomatedSuite {
+	@BeforeEach
+	protected void setUp() throws Exception {
+		JavaCore.setOptions(TestOptions.getDefaultOptions());
+		TestOptions.initializeCodeGenerationOptions();
+		// Use load since restore doesn't really restore the defaults.
+		JavaPlugin.getDefault().getCodeTemplateStore().load();
 	}
 }
-

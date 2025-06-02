@@ -1,38 +1,34 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2025 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *     Benjamin Muskalla <bmuskalla@innoopract.com> - [quick fix] 'Remove invalid modifiers' does not appear for enums and annotations - https://bugs.eclipse.org/bugs/show_bug.cgi?id=110589
  *     Benjamin Muskalla <b.muskalla@gmx.net> - [quick fix] Quick fix for missing synchronized modifier - https://bugs.eclipse.org/bugs/show_bug.cgi?id=245250
  *     Rabea Gransberger <rgransberger@gmx.de> - [quick fix] Fix several visibility issues - https://bugs.eclipse.org/394692
+ *     Microsoft Corporation - split into ModifierCorrectionSubProcessorCore in core manipulation
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.text.correction;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.eclipse.swt.graphics.Image;
 
 import org.eclipse.core.runtime.Assert;
 import org.eclipse.core.runtime.CoreException;
-import org.eclipse.core.runtime.IStatus;
-import org.eclipse.core.runtime.Status;
-
-import org.eclipse.text.edits.MultiTextEdit;
-import org.eclipse.text.edits.ReplaceEdit;
-import org.eclipse.text.edits.TextEdit;
-
-import org.eclipse.jface.text.BadLocationException;
-import org.eclipse.jface.text.IDocument;
-import org.eclipse.jface.text.link.LinkedModeModel;
-import org.eclipse.jface.text.link.LinkedPosition;
 
 import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.JavaModelException;
@@ -46,7 +42,6 @@ import org.eclipse.jdt.core.dom.CompilationUnit;
 import org.eclipse.jdt.core.dom.Expression;
 import org.eclipse.jdt.core.dom.FieldAccess;
 import org.eclipse.jdt.core.dom.IBinding;
-import org.eclipse.jdt.core.dom.IExtendedModifier;
 import org.eclipse.jdt.core.dom.IMethodBinding;
 import org.eclipse.jdt.core.dom.ITypeBinding;
 import org.eclipse.jdt.core.dom.IVariableBinding;
@@ -54,7 +49,6 @@ import org.eclipse.jdt.core.dom.Javadoc;
 import org.eclipse.jdt.core.dom.MethodDeclaration;
 import org.eclipse.jdt.core.dom.MethodInvocation;
 import org.eclipse.jdt.core.dom.Modifier;
-import org.eclipse.jdt.core.dom.Modifier.ModifierKeyword;
 import org.eclipse.jdt.core.dom.NameQualifiedType;
 import org.eclipse.jdt.core.dom.QualifiedName;
 import org.eclipse.jdt.core.dom.ReturnStatement;
@@ -67,26 +61,23 @@ import org.eclipse.jdt.core.dom.TagElement;
 import org.eclipse.jdt.core.dom.Type;
 import org.eclipse.jdt.core.dom.TypeDeclaration;
 import org.eclipse.jdt.core.dom.rewrite.ASTRewrite;
-import org.eclipse.jdt.core.formatter.IndentManipulation;
 
-import org.eclipse.jdt.internal.corext.codemanipulation.StubUtility2;
+import org.eclipse.jdt.internal.core.manipulation.dom.ASTResolving;
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
+import org.eclipse.jdt.internal.corext.codemanipulation.StubUtility2Core;
 import org.eclipse.jdt.internal.corext.dom.ASTNodeFactory;
 import org.eclipse.jdt.internal.corext.dom.ASTNodes;
 import org.eclipse.jdt.internal.corext.dom.Bindings;
 import org.eclipse.jdt.internal.corext.dom.ModifierRewrite;
 import org.eclipse.jdt.internal.corext.fix.CleanUpConstants;
-import org.eclipse.jdt.internal.corext.fix.CompilationUnitRewriteOperationsFix.CompilationUnitRewriteOperation;
+import org.eclipse.jdt.internal.corext.fix.CompilationUnitRewriteOperationsFixCore;
 import org.eclipse.jdt.internal.corext.fix.IProposableFix;
-import org.eclipse.jdt.internal.corext.fix.Java50Fix;
-import org.eclipse.jdt.internal.corext.fix.LinkedProposalModel;
-import org.eclipse.jdt.internal.corext.fix.LinkedProposalPositionGroup;
-import org.eclipse.jdt.internal.corext.fix.UnimplementedCodeFix;
-import org.eclipse.jdt.internal.corext.fix.UnimplementedCodeFix.MakeTypeAbstractOperation;
-import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
+import org.eclipse.jdt.internal.corext.fix.Java50FixCore;
+import org.eclipse.jdt.internal.corext.fix.UnimplementedCodeFixCore;
+import org.eclipse.jdt.internal.corext.fix.UnimplementedCodeFixCore.MakeTypeAbstractOperation;
 import org.eclipse.jdt.internal.corext.util.JdtFlags;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
-import org.eclipse.jdt.ui.JavaUI;
 import org.eclipse.jdt.ui.cleanup.CleanUpOptions;
 import org.eclipse.jdt.ui.text.java.IInvocationContext;
 import org.eclipse.jdt.ui.text.java.IProblemLocation;
@@ -97,10 +88,7 @@ import org.eclipse.jdt.internal.ui.JavaPluginImages;
 import org.eclipse.jdt.internal.ui.fix.Java50CleanUp;
 import org.eclipse.jdt.internal.ui.text.correction.proposals.FixCorrectionProposal;
 import org.eclipse.jdt.internal.ui.text.correction.proposals.ModifierChangeCorrectionProposal;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 
-/**
-  */
 public class ModifierCorrectionSubProcessor {
 
 
@@ -210,7 +198,7 @@ public class ModifierCorrectionSubProcessor {
 					break;
 				case TO_NON_PRIVATE:
 					int visibility;
-					if (cu.getParent().getElementName().equals(typeBinding.getPackage().getName())) {
+					if (typeBinding != null && cu.getParent().getElementName().equals(typeBinding.getPackage().getName())) {
 						visibility= Modifier.NONE;
 						excludedModifiers= Modifier.PRIVATE;
 					} else {
@@ -229,7 +217,7 @@ public class ModifierCorrectionSubProcessor {
 				default:
 					throw new IllegalArgumentException("not supported"); //$NON-NLS-1$
 			}
-			ICompilationUnit targetCU= isLocalVar ? cu : ASTResolving.findCompilationUnitForBinding(cu, context.getASTRoot(), typeBinding.getTypeDeclaration());
+			ICompilationUnit targetCU= (typeBinding== null || isLocalVar) ? cu : ASTResolving.findCompilationUnitForBinding(cu, context.getASTRoot(), typeBinding.getTypeDeclaration());
 			if (targetCU != null) {
 				Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
 				proposals.add(new ModifierChangeCorrectionProposal(label, targetCU, bindingDecl, selectedNode, includedModifiers, excludedModifiers, relevance, image));
@@ -237,6 +225,13 @@ public class ModifierCorrectionSubProcessor {
 		}
 		if (kind == TO_VISIBLE && bindingDecl.getKind() == IBinding.VARIABLE) {
 			UnresolvedElementsSubProcessor.getVariableProposals(context, problem, (IVariableBinding) bindingDecl, proposals);
+		} else if (kind == TO_STATIC && bindingDecl.getKind() == IBinding.VARIABLE
+				&& problem.getProblemId() == IProblem.InstanceFieldDuringConstructorInvocation) {
+			if (selectedNode.getNodeType() == ASTNode.SIMPLE_NAME) {
+				if (selectedNode.getLocationInParent() == SuperConstructorInvocation.ARGUMENTS_PROPERTY) {
+					UnresolvedElementsSubProcessor.getVariableProposals(context, problem, (IVariableBinding) bindingDecl, proposals);
+				}
+			}
 		}
 	}
 
@@ -269,10 +264,34 @@ public class ModifierCorrectionSubProcessor {
 		}
 
 		IMethodBinding overriddenInClass= null;
+		List<ITypeBinding> motherClasses= new ArrayList<>();
 		while (overriddenInClass == null && curr.getSuperclass() != null) {
 			curr= curr.getSuperclass();
+			motherClasses.add(curr);
 			overriddenInClass= Bindings.findOverriddenMethodInType(curr, method);
 		}
+
+		if (overriddenInClass == null) {
+			motherClasses.add(0, method.getDeclaringClass());
+
+			Set<IMethodBinding> methodBindings= new HashSet<>();
+
+			for (ITypeBinding motherClass : motherClasses) {
+				findOverriddenMethodInType(motherClass, method, methodBindings);
+			}
+
+			if (!methodBindings.isEmpty()) {
+				overriddenInClass= methodBindings.iterator().next();
+
+				for (IMethodBinding methodBinding : methodBindings) {
+					if (!Bindings.equalDeclarations(overriddenInClass, methodBinding)) {
+						overriddenInClass= null;
+						break;
+					}
+				}
+			}
+		}
+
 		if (overriddenInClass != null) {
 			final IMethodBinding overriddenDecl= overriddenInClass.getMethodDeclaration();
 			final ICompilationUnit overriddenMethodCU= ASTResolving.findCompilationUnitForBinding(cu, context.getASTRoot(), overriddenDecl.getDeclaringClass());
@@ -310,13 +329,13 @@ public class ModifierCorrectionSubProcessor {
 						else {
 							excludedModifiers= Modifier.PRIVATE | Modifier.PROTECTED | Modifier.PUBLIC;
 							includedModifiers= JdtFlags.getVisibilityCode(method);
-							
+
 							if (JdtFlags.getVisibilityCode(overriddenDecl) == JdtFlags.getVisibilityCode(method)) {
 								// don't propose the same visibility it already has
 								return;
 							}
 						}
-						
+
 						label= Messages.format(CorrectionMessages.ModifierCorrectionSubProcessor_changeoverriddenvisibility_description, new String[] {  getMethodLabel(targetMethod), getVisibilityString(includedModifiers) });
 						break;
 					case TO_NON_FINAL:
@@ -336,6 +355,21 @@ public class ModifierCorrectionSubProcessor {
 				Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
 				proposals.add(new ModifierChangeCorrectionProposal(label, targetCU, targetMethod, selectedNode, includedModifiers, excludedModifiers, IProposalRelevance.CHANGE_OVERRIDDEN_MODIFIER_2, image));
 			}
+		}
+	}
+
+	private static void findOverriddenMethodInType(ITypeBinding currentType, IMethodBinding method, Set<IMethodBinding> methodBindings) {
+		ITypeBinding[] interfaces= currentType.getInterfaces();
+		IMethodBinding overriddenInInterface;
+
+		for (ITypeBinding interface0 : interfaces) {
+			overriddenInInterface= Bindings.findOverriddenMethodInType(interface0, method);
+
+			if (overriddenInInterface != null) {
+				methodBindings.add(overriddenInInterface);
+			}
+
+			findOverriddenMethodInType(interface0, method, methodBindings);
 		}
 	}
 
@@ -394,9 +428,6 @@ public class ModifierCorrectionSubProcessor {
 					excludedModifiers= Modifier.VOLATILE;
 					label= CorrectionMessages.ModifierCorrectionSubProcessor_removevolatile_description;
 					break;
-				case IProblem.IllegalModifierForInterfaceMethod:
-					excludedModifiers= ~(Modifier.PUBLIC | Modifier.ABSTRACT);
-					break;
 				case IProblem.IllegalModifierForInterfaceMethod18:
 					excludedModifiers= ~(Modifier.PUBLIC | Modifier.ABSTRACT | Modifier.STRICTFP | Modifier.DEFAULT | Modifier.STATIC);
 					if (Modifier.isAbstract(binding.getModifiers())) {
@@ -423,6 +454,7 @@ public class ModifierCorrectionSubProcessor {
 					excludedModifiers= ~(Modifier.ABSTRACT | Modifier.FINAL | Modifier.STRICTFP);
 					break;
 				case IProblem.IllegalModifierForArgument:
+				case IProblem.IllegalModifierForVariable:
 					excludedModifiers= ~Modifier.FINAL;
 					break;
 				case IProblem.IllegalModifierForField:
@@ -433,9 +465,6 @@ public class ModifierCorrectionSubProcessor {
 					break;
 				case IProblem.IllegalModifierForConstructor:
 					excludedModifiers= ~(Modifier.PUBLIC | Modifier.PROTECTED | Modifier.PRIVATE);
-					break;
-				case IProblem.IllegalModifierForVariable:
-					excludedModifiers= ~Modifier.FINAL;
 					break;
 				case IProblem.IllegalModifierForEnum:
 					excludedModifiers= ~(Modifier.PUBLIC | Modifier.STRICTFP);
@@ -467,10 +496,15 @@ public class ModifierCorrectionSubProcessor {
 			if (problemId == IProblem.UnexpectedStaticModifierForField && binding instanceof IVariableBinding) {
 				ITypeBinding declClass= ((IVariableBinding) binding).getDeclaringClass();
 				if (declClass.isMember()) {
-					proposals.add(new ModifierChangeCorrectionProposal(CorrectionMessages.ModifierCorrectionSubProcessor_changemodifiertostaticfinal_description, cu, binding, selectedNode, Modifier.FINAL, Modifier.VOLATILE, relevance + 1, image));
+					int modifiers= binding.getModifiers();
+					if (!Modifier.isStatic(modifiers)) {
+						proposals.add(new ModifierChangeCorrectionProposal(CorrectionMessages.ModifierCorrectionSubProcessor_changemodifiertostaticfinal_description, cu, binding, selectedNode,
+								Modifier.FINAL, Modifier.VOLATILE, relevance + 1, image));
+					}
 					ASTNode parentType= context.getASTRoot().findDeclaringNode(declClass);
 					if (parentType != null) {
-						proposals.add(new ModifierChangeCorrectionProposal(CorrectionMessages.ModifierCorrectionSubProcessor_addstatictoparenttype_description, cu, declClass, parentType, Modifier.STATIC, 0, relevance - 1, image));
+						proposals.add(new ModifierChangeCorrectionProposal(CorrectionMessages.ModifierCorrectionSubProcessor_addstatictoparenttype_description, cu, declClass, parentType,
+								Modifier.STATIC, 0, relevance - 1, image));
 					}
 				}
 			}
@@ -485,7 +519,7 @@ public class ModifierCorrectionSubProcessor {
 			}
 		}
 	}
-	
+
 	private static String getMethodLabel(IMethodBinding targetMethod) {
 		return BasicElementLabels.getJavaElementName(targetMethod.getDeclaringClass().getName() + '.' + targetMethod.getName());
 	}
@@ -601,7 +635,7 @@ public class ModifierCorrectionSubProcessor {
 				proposals.add(proposal);
 			}
 
-			if (JavaModelUtil.is18OrHigher(cu.getJavaProject()) && parentIsInterface) {
+			if (parentIsInterface) {
 				{
 					// insert proposal to add static modifier
 					String label= Messages.format(CorrectionMessages.ModifierCorrectionSubProcessor_changemodifiertostatic_description, decl.getName());
@@ -638,11 +672,12 @@ public class ModifierCorrectionSubProcessor {
 	}
 
 	private static void addMakeTypeAbstractProposal(IInvocationContext context, TypeDeclaration parentTypeDecl, Collection<ICommandAccess> proposals) {
-		MakeTypeAbstractOperation operation= new UnimplementedCodeFix.MakeTypeAbstractOperation(parentTypeDecl);
-	
+		MakeTypeAbstractOperation operation= new UnimplementedCodeFixCore.MakeTypeAbstractOperation(parentTypeDecl);
+
 		String label= Messages.format(CorrectionMessages.ModifierCorrectionSubProcessor_addabstract_description, BasicElementLabels.getJavaElementName(parentTypeDecl.getName().getIdentifier()));
-		UnimplementedCodeFix fix= new UnimplementedCodeFix(label, context.getASTRoot(), new CompilationUnitRewriteOperation[] { operation });
-	
+		IProposableFix fix= new UnimplementedCodeFixCore(label, context.getASTRoot(),
+				new CompilationUnitRewriteOperationsFixCore.CompilationUnitRewriteOperation[] { operation });
+
 		Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
 		FixCorrectionProposal proposal= new FixCorrectionProposal(fix, null, IProposalRelevance.MAKE_TYPE_ABSTRACT_FIX, image, context);
 		proposals.add(proposal);
@@ -655,7 +690,7 @@ public class ModifierCorrectionSubProcessor {
 		if (selectedNode == null) {
 			return;
 		}
-		
+
 		TypeDeclaration parentTypeDecl= null;
 		if (selectedNode instanceof SimpleName) {
 			ASTNode parent= selectedNode.getParent();
@@ -665,11 +700,11 @@ public class ModifierCorrectionSubProcessor {
 		} else if (selectedNode instanceof TypeDeclaration) {
 			parentTypeDecl= (TypeDeclaration) selectedNode;
 		}
-		
+
 		if (parentTypeDecl == null) {
 			return;
 		}
-		
+
 		addMakeTypeAbstractProposal(context, parentTypeDecl, proposals);
 	}
 
@@ -798,7 +833,7 @@ public class ModifierCorrectionSubProcessor {
 	}
 
 	public static void addOverrideAnnotationProposal(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
-		IProposableFix fix= Java50Fix.createAddOverrideAnnotationFix(context.getASTRoot(), problem);
+		IProposableFix fix= Java50FixCore.createAddOverrideAnnotationFix(context.getASTRoot(), problem);
 		if (fix != null) {
 			Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
 			Map<String, String> options= new Hashtable<>();
@@ -811,7 +846,7 @@ public class ModifierCorrectionSubProcessor {
 	}
 
 	public static void addDeprecatedAnnotationProposal(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
-		IProposableFix fix= Java50Fix.createAddDeprectatedAnnotation(context.getASTRoot(), problem);
+		IProposableFix fix= Java50FixCore.createAddDeprectatedAnnotation(context.getASTRoot(), problem);
 		if (fix != null) {
 			Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
 			Map<String, String> options= new Hashtable<>();
@@ -830,21 +865,14 @@ public class ModifierCorrectionSubProcessor {
 		if (!(selectedNode instanceof MethodDeclaration)) {
 			return;
 		}
-		boolean is50OrHigher= JavaModelUtil.is50OrHigher(cu.getJavaProject());
 		MethodDeclaration methodDecl= (MethodDeclaration) selectedNode;
 		AST ast= methodDecl.getAST();
 		ASTRewrite rewrite= ASTRewrite.create(ast);
-		if (is50OrHigher) {
-			Annotation annot= ast.newMarkerAnnotation();
-			annot.setTypeName(ast.newName("Deprecated")); //$NON-NLS-1$
-			rewrite.getListRewrite(methodDecl, methodDecl.getModifiersProperty()).insertFirst(annot, null);
-		}
+		Annotation annot= ast.newMarkerAnnotation();
+		annot.setTypeName(ast.newName("Deprecated")); //$NON-NLS-1$
+		rewrite.getListRewrite(methodDecl, methodDecl.getModifiersProperty()).insertFirst(annot, null);
 		Javadoc javadoc= methodDecl.getJavadoc();
-		if (javadoc != null || !is50OrHigher) {
-			if (!is50OrHigher) {
-				javadoc= ast.newJavadoc();
-				rewrite.set(methodDecl, MethodDeclaration.JAVADOC_PROPERTY, javadoc, null);
-			}
+		if (javadoc != null) {
 			TagElement newTag= ast.newTagElement();
 			newTag.setTagName(TagElement.TAG_DEPRECATED);
 			JavadocTagsSubProcessor.insertTag(rewrite.getListRewrite(javadoc, Javadoc.TAGS_PROPERTY), newTag, null);
@@ -864,7 +892,7 @@ public class ModifierCorrectionSubProcessor {
 			return;
 		}
 		MethodDeclaration methodDecl= (MethodDeclaration) selectedNode;
-		Annotation annot= StubUtility2.findAnnotation("java.lang.Override", methodDecl.modifiers()); //$NON-NLS-1$
+		Annotation annot= StubUtility2Core.findAnnotation("java.lang.Override", methodDecl.modifiers()); //$NON-NLS-1$
 		if (annot != null) {
 			ASTRewrite rewrite= ASTRewrite.create(annot.getAST());
 			rewrite.remove(annot, null);
@@ -873,7 +901,7 @@ public class ModifierCorrectionSubProcessor {
 			ASTRewriteCorrectionProposal proposal= new ASTRewriteCorrectionProposal(label, cu, rewrite, IProposalRelevance.REMOVE_OVERRIDE, image);
 			proposals.add(proposal);
 
-			QuickAssistProcessor.getCreateInSuperClassProposals(context, methodDecl.getName(), proposals);
+			QuickAssistProcessor.getCreateInSuperClassProposals(context, methodDecl.getName(), proposals, false);
 		}
 	}
 
@@ -885,7 +913,7 @@ public class ModifierCorrectionSubProcessor {
 	public static void addStaticMethodProposal(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
 		addAddMethodModifierProposal(context, problem, proposals, Modifier.STATIC, CorrectionMessages.ModifierCorrectionSubProcessor_addstatic_description);
 	}
-	
+
 	private static void addAddMethodModifierProposal(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals, int modifier, String label) {
 		ICompilationUnit cu= context.getCompilationUnit();
 
@@ -894,104 +922,50 @@ public class ModifierCorrectionSubProcessor {
 			return;
 		}
 
-		IBinding binding= ((MethodDeclaration) selectedNode).resolveBinding();
-		if (binding instanceof IMethodBinding) {
-			binding= ((IMethodBinding) binding).getMethodDeclaration();
+		IMethodBinding binding= ((MethodDeclaration) selectedNode).resolveBinding();
+		if (binding != null) {
+			binding= binding.getMethodDeclaration();
 			Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
 			proposals.add(new ModifierChangeCorrectionProposal(label, cu, binding, selectedNode, modifier, 0, IProposalRelevance.ADD_METHOD_MODIFIER, image));
 		}
 	}
 
-	public static final String KEY_MODIFIER= "modifier"; //$NON-NLS-1$
+	public static void addSealedMissingModifierProposal(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
+		if (proposals == null) {
+			return;
+		}
+		ASTNode selectedNode= problem.getCoveringNode(context.getASTRoot());
+		if (!(selectedNode instanceof SimpleName)) {
+			return;
+		}
+		if (!(selectedNode.getParent() instanceof TypeDeclaration)) {
+			return;
+		}
+		TypeDeclaration typeDecl= (TypeDeclaration) selectedNode.getParent();
+		boolean isInterface= typeDecl.isInterface();
 
-	private static class ModifierLinkedModeProposal extends LinkedProposalPositionGroup.Proposal {
+		ICompilationUnit cu= context.getCompilationUnit();
+		ITypeBinding typeDeclBinding= typeDecl.resolveBinding();
+		int relevance= IProposalRelevance.CHANGE_MODIFIER_TO_FINAL;
+		Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
+		String label;
 
-		private final int fModifier;
-
-		public ModifierLinkedModeProposal(int modifier, int relevance) {
-			super(null, null, relevance);
-			fModifier= modifier;
+		if (!isInterface) {
+			// Add final modifier
+			label= Messages.format(CorrectionMessages.ModifierCorrectionSubProcessor_changemodifierto_final_description, typeDecl.getName());
+			proposals.add(new ModifierChangeCorrectionProposal(label, cu, typeDeclBinding, typeDecl, Modifier.FINAL, 0, relevance, image));
 		}
 
-		@Override
-		public String getAdditionalProposalInfo() {
-			return getDisplayString();
-		}
+		// Add sealed modifier
+		label= Messages.format(CorrectionMessages.ModifierCorrectionSubProcessor_changemodifierto_sealed_description, typeDecl.getName());
+		proposals.add(new ModifierChangeCorrectionProposal(label, cu, typeDeclBinding, typeDecl, Modifier.SEALED, 0, relevance, image));
 
-		@Override
-		public String getDisplayString() {
-			if (fModifier == 0) {
-				return CorrectionMessages.ModifierCorrectionSubProcessor_default_visibility_label;
-			} else {
-				return ModifierKeyword.fromFlagValue(fModifier).toString();
-			}
-		}
+		// Add non-sealed modifier
+		label= Messages.format(CorrectionMessages.ModifierCorrectionSubProcessor_changemodifierto_nonsealed_description, typeDecl.getName());
+		proposals.add(new ModifierChangeCorrectionProposal(label, cu, typeDeclBinding, typeDecl, Modifier.NON_SEALED, 0, relevance, image));
 
-		@Override
-		public TextEdit computeEdits(int offset, LinkedPosition currentPosition, char trigger, int stateMask, LinkedModeModel model) throws CoreException {
-			try {
-				IDocument document= currentPosition.getDocument();
-				MultiTextEdit edit= new MultiTextEdit();
-				int documentLen= document.getLength();
-				if (fModifier == 0) {
-					int end= currentPosition.offset + currentPosition.length; // current end position
-					int k= end;
-					while (k < documentLen && IndentManipulation.isIndentChar(document.getChar(k))) {
-						k++;
-					}
-					// first remove space then replace range (remove space can destroy empty position)
-					edit.addChild(new ReplaceEdit(end, k - end, new String())); // remove extra spaces
-					edit.addChild(new ReplaceEdit(currentPosition.offset, currentPosition.length, new String()));
-				} else {
-					// first then replace range the insert space (insert space can destroy empty position)
-					edit.addChild(new ReplaceEdit(currentPosition.offset, currentPosition.length, ModifierKeyword.fromFlagValue(fModifier).toString()));
-					int end= currentPosition.offset + currentPosition.length; // current end position
-					if (end < documentLen && !Character.isWhitespace(document.getChar(end))) {
-						edit.addChild(new ReplaceEdit(end, 0, String.valueOf(' '))); // insert extra space
-					}
-				}
-				return edit;
-			} catch (BadLocationException e) {
-				throw new CoreException(new Status(IStatus.ERROR, JavaUI.ID_PLUGIN, IStatus.ERROR, e.getMessage(), e));
-			}
-		}
 	}
 
-	public static void installLinkedVisibilityProposals(LinkedProposalModel linkedProposalModel, ASTRewrite rewrite, List<IExtendedModifier> modifiers, boolean inInterface, String groupId) {
-		ASTNode modifier= findVisibilityModifier(modifiers);
-		if (modifier != null) {
-			int selected= ((Modifier) modifier).getKeyword().toFlagValue();
-
-			LinkedProposalPositionGroup positionGroup= linkedProposalModel.getPositionGroup(groupId, true);
-			positionGroup.addPosition(rewrite.track(modifier), false);
-			positionGroup.addProposal(new ModifierLinkedModeProposal(selected, 10));
-
-			// add all others
-			int[] flagValues= inInterface ? new int[] { Modifier.PUBLIC, 0 } : new int[] { Modifier.PUBLIC, 0, Modifier.PROTECTED, Modifier.PRIVATE };
-			for (int i= 0; i < flagValues.length; i++) {
-				if (flagValues[i] != selected) {
-					positionGroup.addProposal(new ModifierLinkedModeProposal(flagValues[i], 9 - i));
-				}
-			}
-		}
+	private ModifierCorrectionSubProcessor() {
 	}
-
-	public static void installLinkedVisibilityProposals(LinkedProposalModel linkedProposalModel, ASTRewrite rewrite, List<IExtendedModifier> modifiers, boolean inInterface) {
-		ModifierCorrectionSubProcessor.installLinkedVisibilityProposals(linkedProposalModel, rewrite, modifiers, inInterface, KEY_MODIFIER);
-	}
-
-	private static Modifier findVisibilityModifier(List<IExtendedModifier> modifiers) {
-		for (int i= 0; i < modifiers.size(); i++) {
-			IExtendedModifier curr= modifiers.get(i);
-			if (curr instanceof Modifier) {
-				Modifier modifier= (Modifier) curr;
-				ModifierKeyword keyword= modifier.getKeyword();
-				if (keyword == ModifierKeyword.PUBLIC_KEYWORD || keyword == ModifierKeyword.PROTECTED_KEYWORD || keyword == ModifierKeyword.PRIVATE_KEYWORD) {
-					return modifier;
-				}
-			}
-		}
-		return null;
-	}
-
 }

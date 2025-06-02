@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -30,6 +33,8 @@ import org.eclipse.ui.ISharedImages;
 import org.eclipse.ui.PlatformUI;
 
 import org.eclipse.jdt.core.IJarEntryResource;
+
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 
 /**
  * Standard label provider for IStorage objects.
@@ -82,7 +87,7 @@ public class StorageLabelProvider extends LabelProvider {
 	 */
 	private Image getImageForJarEntry(IStorage element) {
 		if (element instanceof IJarEntryResource && !((IJarEntryResource) element).isFile()) {
-			return PlatformUI.getWorkbench().getSharedImages().getImage(ISharedImages.IMG_OBJ_FOLDER);
+			return ISharedImages.get().getImage(ISharedImages.IMG_OBJ_FOLDER);
 		}
 
 		if (fJarImageMap == null)
@@ -128,7 +133,7 @@ public class StorageLabelProvider extends LabelProvider {
 
 	private Image getDefaultImage() {
 		if (fDefaultImage == null)
-			fDefaultImage= PlatformUI.getWorkbench().getSharedImages().getImage(ISharedImages.IMG_OBJ_FILE);
+			fDefaultImage= ISharedImages.get().getImage(ISharedImages.IMG_OBJ_FILE);
 		return fDefaultImage;
 	}
 }

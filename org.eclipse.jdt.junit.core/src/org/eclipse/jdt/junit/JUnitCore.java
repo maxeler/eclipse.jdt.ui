@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -36,7 +39,8 @@ import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IType;
 
 import org.eclipse.jdt.internal.junit.JUnitCorePlugin;
-import org.eclipse.jdt.internal.junit.launcher.JUnit4TestFinder;
+import org.eclipse.jdt.internal.junit.launcher.ITestFinder;
+import org.eclipse.jdt.internal.junit.launcher.TestKindRegistry;
 import org.eclipse.jdt.internal.junit.model.JUnitModel;
 import org.eclipse.jdt.internal.junit.model.ModelMessages;
 import org.eclipse.jdt.internal.junit.model.TestRunSession;
@@ -58,26 +62,40 @@ public class JUnitCore {
 	/**
 	 * ID of the JUnit {@linkplain IClasspathContainer classpath container}.
 	 * The general format of classpath entries using this container is unspecified.
-	 * 
+	 *
 	 * @see #JUNIT3_CONTAINER_PATH
 	 * @see #JUNIT4_CONTAINER_PATH
+	 * @see #JUNIT5_CONTAINER_PATH
 	 * @since 3.6
 	 */
 	public static final String JUNIT_CONTAINER_ID= "org.eclipse.jdt.junit.JUNIT_CONTAINER"; //$NON-NLS-1$
-	
+
 	/**
 	 * Path of the JUnit 3 {@linkplain IClasspathContainer classpath container}.
-	 * 
+	 *
 	 * @since 3.6
 	 */
 	public final static IPath JUNIT3_CONTAINER_PATH= new Path(JUNIT_CONTAINER_ID).append("3"); //$NON-NLS-1$
-	
+
 	/**
 	 * Path of the JUnit 4 {@linkplain IClasspathContainer classpath container}.
-	 * 
+	 *
 	 * @since 3.6
 	 */
 	public final static IPath JUNIT4_CONTAINER_PATH= new Path(JUNIT_CONTAINER_ID).append("4"); //$NON-NLS-1$
+
+	/**
+	 * Path of the JUnit 5 {@linkplain IClasspathContainer classpath container}.
+	 *
+	 * @since 3.10
+	 */
+	public final static IPath JUNIT5_CONTAINER_PATH= new Path(JUNIT_CONTAINER_ID).append("5"); //$NON-NLS-1$
+
+	/**
+	 * Attribute to control if <a href="https://junit.org/junit5/docs/current/user-guide/#migrating-from-junit4">junit-vintage</a> engine should be used for JUnit 5, defaults to true if not specified.
+	 * @since 3.13
+	 */
+	public static final String VINTAGE_ATTRIBUTE= "vintage"; //$NON-NLS-1$
 
 	/**
 	 * Adds a listener for test runs.
@@ -127,19 +145,20 @@ public class JUnitCore {
 
 	/**
 	 * Finds types that contain JUnit tests in the given container.
-	 * 
+	 *
 	 * @param container the container
 	 * @param monitor the progress monitor used to report progress and request cancelation,
 	 *   or <code>null</code> if none
 	 * @return test types inside the given container
 	 * @throws CoreException when a problem occurs while accessing <code>container</code> or its children
 	 * @throws OperationCanceledException if the operation has been canceled
-	 * 
+	 *
 	 * @since 3.5
 	 */
 	public static IType[] findTestTypes(IJavaElement container, IProgressMonitor monitor) throws CoreException, OperationCanceledException {
 		final Set<IType> result= new HashSet<>();
-		JUnit4TestFinder finder= new JUnit4TestFinder();
+		ITestFinder finder= TestKindRegistry.getContainerTestKind(container).getFinder();
+
 		finder.findTestsInContainer(container, result, monitor);
 
 		return result.toArray(new IType[result.size()]);
@@ -147,11 +166,11 @@ public class JUnitCore {
 
 	/**
 	 * Exports the given test run session into an XML report file.
-	 * 
+	 *
 	 * @param testRunSession the test run session
 	 * @param file the destination
 	 * @throws CoreException if an error occurred
-	 * 
+	 *
 	 * @since 3.7
 	 */
 	public static void exportTestRunSession(ITestRunSession testRunSession, File file) throws CoreException {
@@ -160,17 +179,17 @@ public class JUnitCore {
 
 	/**
 	 * Exports the given test run session to an output stream.
-	 * 
+	 *
 	 * @param testRunSession the test run session
 	 * @param output the output stream
 	 * @throws CoreException if an error occurred
-	 * 
+	 *
 	 * @since 3.7
 	 */
 	public static void exportTestRunSession(ITestRunSession testRunSession, OutputStream output) throws CoreException {
 		try {
 			JUnitModel.exportTestRunSession((TestRunSession)testRunSession, output);
-			
+
 		} catch (TransformerException exception) {
 			String pluginID= JUnitCorePlugin.getPluginId();
 			String message= ModelMessages.JUnitModel_could_not_export;
@@ -180,11 +199,11 @@ public class JUnitCore {
 
 	/**
 	 * Imports a test run session from the given file.
-	 * 
+	 *
 	 * @param file a file containing a test run session transcript
 	 * @return the imported test run session
 	 * @throws CoreException if the import failed
-	 * 
+	 *
 	 * @since 3.7
 	 */
 	public static ITestRunSession importTestRunSession(File file) throws CoreException {
@@ -193,24 +212,24 @@ public class JUnitCore {
 
 	/**
 	 * Imports a test run session from the given URL.
-	 * 
+	 *
 	 * @param url an URL to a test run session transcript
 	 * @param monitor a progress monitor for cancellation
 	 * @return the imported test run session, or <code>null</code> if the import has been cancelled
 	 * @throws CoreException if the import failed
-	 * 
+	 *
 	 * @since 3.7
 	 */
 	public static ITestRunSession importTestRunSession(final String url, IProgressMonitor monitor) throws CoreException {
 		try {
 			return JUnitModel.importTestRunSession(url, monitor);
-			
+
 		} catch (InvocationTargetException exception) {
 			String pluginID= JUnitCorePlugin.getPluginId();
 			String message= ModelMessages.JUnitModel_could_not_import;
 			Throwable throwable= exception.getCause() != null ? exception.getCause() : exception;
 			throw new CoreException(new Status(IStatus.ERROR, pluginID, message, throwable));
-			
+
 		} catch (InterruptedException interrupt) {
 			return null;
 		}

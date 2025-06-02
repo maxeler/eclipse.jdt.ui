@@ -1,16 +1,18 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.wizards;
 
-import java.util.Iterator;
 import java.util.List;
 
 import org.eclipse.swt.widgets.Button;
@@ -36,7 +38,7 @@ import org.eclipse.jdt.core.search.IJavaSearchScope;
 import org.eclipse.jdt.core.search.SearchEngine;
 import org.eclipse.jdt.core.search.TypeNameMatch;
 
-import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
 import org.eclipse.jdt.ui.wizards.NewTypeWizardPage;
@@ -45,7 +47,6 @@ import org.eclipse.jdt.internal.ui.IJavaHelpContextIds;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.dialogs.OpenTypeSelectionDialog;
 import org.eclipse.jdt.internal.ui.dialogs.StatusInfo;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 
 /**
  * A type selection dialog providing means to open interface(s).
@@ -133,15 +134,15 @@ public class SuperInterfaceSelectionDialog extends OpenTypeSelectionDialog {
 		StructuredSelection selection= getSelectedItems();
 		if (selection == null)
 			return;
-		for (Iterator<?> iter= selection.iterator(); iter.hasNext();) {
-			Object obj= iter.next();
+		for (Object obj : selection) {
 			if (obj instanceof TypeNameMatch) {
 				accessedHistoryItem(obj);
 				TypeNameMatch type= (TypeNameMatch) obj;
-				String qualifiedName= getNameWithTypeParameters(type.getType());
+				IType ttype= type.getType();
+				String qualifiedName= getNameWithTypeParameters(ttype);
 				String message;
 
-				if (fTypeWizardPage.addSuperInterface(qualifiedName)) {
+				if (fTypeWizardPage.addSuperInterface(qualifiedName, ttype)) {
 					message= Messages.format(NewWizardMessages.SuperInterfaceSelectionDialog_interfaceadded_info, BasicElementLabels.getJavaElementName(qualifiedName));
 				} else {
 					message= Messages.format(NewWizardMessages.SuperInterfaceSelectionDialog_interfacealreadyadded_info, BasicElementLabels.getJavaElementName(qualifiedName));
@@ -193,13 +194,10 @@ public class SuperInterfaceSelectionDialog extends OpenTypeSelectionDialog {
 
 	public static String getNameWithTypeParameters(IType type) {
 		String superName= type.getFullyQualifiedName('.');
-		if (!JavaModelUtil.is50OrHigher(type.getJavaProject())) {
-			return superName;
-		}
 		try {
 			ITypeParameter[] typeParameters= type.getTypeParameters();
 			if (typeParameters.length > 0) {
-				StringBuffer buf= new StringBuffer(superName);
+				StringBuilder buf= new StringBuilder(superName);
 				buf.append('<');
 				for (int k= 0; k < typeParameters.length; k++) {
 					if (k != 0) {

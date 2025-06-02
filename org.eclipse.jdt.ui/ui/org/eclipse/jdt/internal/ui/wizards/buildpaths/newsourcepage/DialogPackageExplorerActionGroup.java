@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -58,7 +61,6 @@ public class DialogPackageExplorerActionGroup extends CompositeActionGroup {
      *
      * @param provider a information provider to pass necessary information
      * to the operations
-     * @param context
      * @param dialogPackageExplorer the package explorer for which to contribute the actions to
      * @param page the page showing the package explorer
      */
@@ -106,7 +108,7 @@ public class DialogPackageExplorerActionGroup extends CompositeActionGroup {
         };
 		fDialogPackageExplorer.addSelectionChangedListener(fIncludeToBuildpathAction);
 
-			fEditFilterAction= new EditFilterAction(context, fDialogPackageExplorer) {
+			fEditFilterAction= new EditFilterAction(fDialogPackageExplorer) {
 	        	@Override
 				public void run() {
 	        		page.commitDefaultOutputFolder();
@@ -129,7 +131,7 @@ public class DialogPackageExplorerActionGroup extends CompositeActionGroup {
         fDropDownAction.addAction(fEditOutputFolderAction);
 		fDialogPackageExplorer.addPostSelectionChangedListener(fDropDownAction);
 
-        fCreateLinkedSourceFolderAction= new CreateLinkedSourceFolderAction2(provider, context, fDialogPackageExplorer) {
+        fCreateLinkedSourceFolderAction= new CreateLinkedSourceFolderAction2(provider, fDialogPackageExplorer) {
         	@Override
 			public void run() {
         		page.commitDefaultOutputFolder();
@@ -149,7 +151,7 @@ public class DialogPackageExplorerActionGroup extends CompositeActionGroup {
         	}
         };
 
-        fCreateSourceFolderAction= new CreateSourceFolderAction2(provider, context, fDialogPackageExplorer) {
+        fCreateSourceFolderAction= new CreateSourceFolderAction2(provider, fDialogPackageExplorer) {
         	@Override
 			public void run() {
         		page.commitDefaultOutputFolder();

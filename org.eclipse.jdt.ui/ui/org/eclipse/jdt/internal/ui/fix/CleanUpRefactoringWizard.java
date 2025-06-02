@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,13 +15,11 @@ package org.eclipse.jdt.internal.ui.fix;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.io.InputStream;
 import java.io.UnsupportedEncodingException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Hashtable;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
@@ -50,7 +51,6 @@ import org.eclipse.jface.viewers.ColumnWeightData;
 import org.eclipse.jface.viewers.ITableLabelProvider;
 import org.eclipse.jface.viewers.LabelProvider;
 import org.eclipse.jface.viewers.StructuredSelection;
-import org.eclipse.jface.viewers.ViewerComparator;
 import org.eclipse.jface.window.Window;
 import org.eclipse.jface.wizard.IWizardPage;
 
@@ -67,6 +67,7 @@ import org.eclipse.jdt.internal.corext.fix.CleanUpRefactoring;
 import org.eclipse.jdt.internal.corext.fix.CleanUpRegistry.CleanUpTabPageDescriptor;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
+import org.eclipse.jdt.ui.JavaElementComparator;
 import org.eclipse.jdt.ui.JavaUI;
 import org.eclipse.jdt.ui.cleanup.CleanUpOptions;
 import org.eclipse.jdt.ui.cleanup.ICleanUp;
@@ -83,8 +84,6 @@ import org.eclipse.jdt.internal.ui.preferences.formatter.ProfileManager.CustomPr
 import org.eclipse.jdt.internal.ui.preferences.formatter.ProfileManager.Profile;
 import org.eclipse.jdt.internal.ui.preferences.formatter.ProfileStore;
 import org.eclipse.jdt.internal.ui.util.SWTUtil;
-import org.eclipse.jdt.internal.ui.wizards.dialogfields.DialogField;
-import org.eclipse.jdt.internal.ui.wizards.dialogfields.IDialogFieldListener;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.IListAdapter;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.ListDialogField;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.SelectionButtonDialogField;
@@ -127,12 +126,10 @@ public class CleanUpRefactoringWizard extends RefactoringWizard {
 		}
 
 		private Hashtable<String, Profile> loadProfiles() {
-    		List<Profile> list= CleanUpPreferenceUtil.loadProfiles(InstanceScope.INSTANCE);
     		Hashtable<String, Profile> profileIdsTable= new Hashtable<>();
-    		for (Iterator<Profile> iterator= list.iterator(); iterator.hasNext();) {
-	            Profile profile= iterator.next();
-	            profileIdsTable.put(profile.getID(), profile);
-            }
+			for (Profile profile : CleanUpPreferenceUtil.loadProfiles(InstanceScope.INSTANCE)) {
+				profileIdsTable.put(profile.getID(), profile);
+			}
 
     		return profileIdsTable;
         }
@@ -200,7 +197,7 @@ public class CleanUpRefactoringWizard extends RefactoringWizard {
 
 			@Override
 			protected String getSelectionCountMessage(int selectionCount, int size) {
-				return Messages.format(MultiFixMessages.CleanUpRefactoringWizard_XofYCleanUpsSelected_message, new Object[] {new Integer(selectionCount), new Integer(size)});
+				return Messages.format(MultiFixMessages.CleanUpRefactoringWizard_XofYCleanUpsSelected_message, new Object[] {Integer.valueOf(selectionCount), Integer.valueOf(size)});
 			}
 
 			@Override
@@ -263,9 +260,9 @@ public class CleanUpRefactoringWizard extends RefactoringWizard {
 			if (cleanUpTargetsSize == 1) {
 				setMessage(MultiFixMessages.CleanUpRefactoringWizard_CleaningUp11_Title);
 			} else if (projects.length == 1) {
-				setMessage(Messages.format(MultiFixMessages.CleanUpRefactoringWizard_CleaningUpN1_Title, new Integer(cleanUpTargetsSize)));
+				setMessage(Messages.format(MultiFixMessages.CleanUpRefactoringWizard_CleaningUpN1_Title, Integer.valueOf(cleanUpTargetsSize)));
 			} else {
-				setMessage(Messages.format(MultiFixMessages.CleanUpRefactoringWizard_CleaningUpNN_Title, new Object[] {new Integer(cleanUpTargetsSize), new Integer(projects.length)}));
+				setMessage(Messages.format(MultiFixMessages.CleanUpRefactoringWizard_CleaningUpNN_Title, new Object[] {Integer.valueOf(cleanUpTargetsSize), Integer.valueOf(projects.length)}));
 			}
         }
 
@@ -290,7 +287,7 @@ public class CleanUpRefactoringWizard extends RefactoringWizard {
 			String[] buttons= new String[] {
 				MultiFixMessages.CleanUpRefactoringWizard_Configure_Button
 			};
-			final ListDialogField<IJavaProject> settingsField= new ListDialogField<IJavaProject>(listAdapter, buttons, tableLabelProvider) {
+			final ListDialogField<IJavaProject> settingsField= new ListDialogField<>(listAdapter, buttons, tableLabelProvider) {
 				@Override
 				protected int getListStyle() {
 					return super.getListStyle() | SWT.SINGLE;
@@ -306,7 +303,7 @@ public class CleanUpRefactoringWizard extends RefactoringWizard {
 					new ColumnWeightData(1, true)
 			};
 			settingsField.setTableColumns(new ListDialogField.ColumnsDescription(columns , headerNames, true));
-			settingsField.setViewerComparator(new ViewerComparator());
+			settingsField.setViewerComparator(new JavaElementComparator());
 
 			settingsField.doFillIntoGrid(composite, 3);
 
@@ -373,12 +370,7 @@ public class CleanUpRefactoringWizard extends RefactoringWizard {
 
 			updateEnableState(isCustom, settingsField, configure, bulletListBlock);
 
-			fUseCustomField.setDialogFieldListener(new IDialogFieldListener() {
-				@Override
-				public void dialogFieldChanged(DialogField field) {
-					updateEnableState(fUseCustomField.isSelected(), settingsField, configure, bulletListBlock);
-                }
-			});
+			fUseCustomField.setDialogFieldListener(field -> updateEnableState(fUseCustomField.isSelected(), settingsField, configure, bulletListBlock));
 
 			Link preferencePageLink= new Link(composite, SWT.WRAP);
 			preferencePageLink.setText(MultiFixMessages.CleanUpRefactoringWizard_HideWizard_Link);
@@ -412,22 +404,21 @@ public class CleanUpRefactoringWizard extends RefactoringWizard {
 		}
 
         private void showCustomSettings(BulletListBlock bulletListBlock) {
-			StringBuffer buf= new StringBuffer();
+        	StringBuilder buf= new StringBuilder();
 
-			final ICleanUp[] cleanUps= JavaPlugin.getDefault().getCleanUpRegistry().createCleanUps();
 			CleanUpOptions options= new MapCleanUpOptions(fCustomSettings);
-	    	for (int i= 0; i < cleanUps.length; i++) {
-	    		cleanUps[i].setOptions(options);
-		        String[] descriptions= cleanUps[i].getStepDescriptions();
-		        if (descriptions != null) {
-	    	        for (int j= 0; j < descriptions.length; j++) {
-	    	        	if (buf.length() > 0) {
-	    	        		buf.append('\n');
-	    	        	}
-	    	            buf.append(descriptions[j]);
-	                }
-		        }
-	        }
+			for (ICleanUp cleanUp : JavaPlugin.getDefault().getCleanUpRegistry().createCleanUps()) {
+				cleanUp.setOptions(options);
+				String[] descriptions= cleanUp.getStepDescriptions();
+				if (descriptions != null) {
+					for (String description : descriptions) {
+						if (buf.length() > 0) {
+							buf.append('\n');
+						}
+						buf.append(description);
+					}
+				}
+			}
 	    	bulletListBlock.setText(buf.toString());
         }
 
@@ -467,28 +458,25 @@ public class CleanUpRefactoringWizard extends RefactoringWizard {
 
 			refactoring.clearCleanUps();
 			ICleanUp[] cleanups= JavaPlugin.getDefault().getCleanUpRegistry().createCleanUps();
-			for (int i= 0; i < cleanups.length; i++) {
-				if (options != null)
-					cleanups[i].setOptions(options);
-	            refactoring.addCleanUp(cleanups[i]);
-            }
+			for (ICleanUp cleanup : cleanups) {
+				if (options != null) {
+					cleanup.setOptions(options);
+				}
+				refactoring.addCleanUp(cleanup);
+			}
         }
 
 		public String encodeSettings(Map<String, String> settings) throws CoreException {
 			ByteArrayOutputStream stream= new ByteArrayOutputStream(2000);
+			CleanUpProfileVersioner versioner= new CleanUpProfileVersioner();
+			CustomProfile profile= new ProfileManager.CustomProfile("custom", settings, versioner.getCurrentVersion(), versioner.getProfileKind()); //$NON-NLS-1$
+			ArrayList<Profile> profiles= new ArrayList<>();
+			profiles.add(profile);
+			ProfileStore.writeProfilesToStream(profiles, stream, ENCODING, versioner);
 			try {
-				CleanUpProfileVersioner versioner= new CleanUpProfileVersioner();
-				CustomProfile profile= new ProfileManager.CustomProfile("custom", settings, versioner.getCurrentVersion(), versioner.getProfileKind()); //$NON-NLS-1$
-				ArrayList<Profile> profiles= new ArrayList<>();
-				profiles.add(profile);
-				ProfileStore.writeProfilesToStream(profiles, stream, ENCODING, versioner);
-				try {
-					return stream.toString(ENCODING);
-				} catch (UnsupportedEncodingException e) {
-					return stream.toString();
-				}
-			} finally {
-				try { stream.close(); } catch (IOException e) { /* ignore */ }
+				return stream.toString(ENCODING);
+			} catch (UnsupportedEncodingException e) {
+				return stream.toString();
 			}
 		}
 
@@ -500,17 +488,13 @@ public class CleanUpRefactoringWizard extends RefactoringWizard {
 				bytes= settings.getBytes();
 			}
 			InputStream is= new ByteArrayInputStream(bytes);
-			try {
-				List<Profile> res= ProfileStore.readProfilesFromStream(new InputSource(is));
-				if (res == null || res.size() == 0)
-					return JavaPlugin.getDefault().getCleanUpRegistry().getDefaultOptions(CleanUpConstants.DEFAULT_CLEAN_UP_OPTIONS).getMap();
+			List<Profile> res= ProfileStore.readProfilesFromStream(new InputSource(is));
+			if (res == null || res.isEmpty())
+				return JavaPlugin.getDefault().getCleanUpRegistry().getDefaultOptions(CleanUpConstants.DEFAULT_CLEAN_UP_OPTIONS).getMap();
 
-				CustomProfile profile= (CustomProfile)res.get(0);
-				new CleanUpProfileVersioner().update(profile);
-				return profile.getSettings();
-			} finally {
-				try { is.close(); } catch (IOException e) { /* ignore */ }
-			}
+			CustomProfile profile= (CustomProfile)res.get(0);
+			new CleanUpProfileVersioner().update(profile);
+			return profile.getSettings();
 		}
 
         @Override

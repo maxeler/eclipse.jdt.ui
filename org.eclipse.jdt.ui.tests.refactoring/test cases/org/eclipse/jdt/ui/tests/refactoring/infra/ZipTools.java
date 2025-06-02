@@ -1,14 +1,20 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.ui.tests.refactoring.infra;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -17,15 +23,13 @@ import java.util.ArrayList;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
-import org.junit.Assert;
-
 import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.JavaModelException;
 
-import org.eclipse.jdt.ui.tests.refactoring.RefactoringTest;
+import org.eclipse.jdt.ui.tests.refactoring.GenericRefactoringTest;
 
 public class ZipTools {
 
@@ -48,49 +52,41 @@ public class ZipTools {
 	}
 
 	public static void compareWithZipped(IPackageFragmentRoot src, ZipInputStream zipInputStream, String zipFileEncoding) throws IOException, UnsupportedEncodingException, JavaModelException {
-		try {
-			ArrayList<String> zipCus= new ArrayList<>();
-			ZipEntry ze;
-			while ((ze= zipInputStream.getNextEntry()) != null){
-				String fileName = ze.getName();
-				if (fileName.endsWith(".java")){
-					String packageName = getPackageName(fileName);
-					String sourceFileName= getSourceFileName(fileName);
-					zipCus.add(packageName + "/" + sourceFileName);
+		ArrayList<String> zipCus= new ArrayList<>();
+		ZipEntry ze;
+		while ((ze= zipInputStream.getNextEntry()) != null) {
+			String fileName= ze.getName();
+			if (fileName.endsWith(".java")) {
+				String packageName= getPackageName(fileName);
+				String sourceFileName= getSourceFileName(fileName);
+				zipCus.add(packageName + "/" + sourceFileName);
 
-					ByteArrayOutputStream bout = new ByteArrayOutputStream();
-					byte data[] = new byte[10000];
-					int count = -1;
-					while ( (count = zipInputStream.read(data, 0, data.length)) != -1) {
-						bout.write(data, 0, count);
-					}
-			        String zipContents= bout.toString(zipFileEncoding);
-
-					IPackageFragment pack= src.getPackageFragment(packageName);
-					ICompilationUnit cu= pack.getCompilationUnit(sourceFileName);
-					String cuContents= cu.getSource();
-
-					RefactoringTest.assertEqualLines(packageName + "/" + sourceFileName, zipContents, cuContents);
-				} else {
-					//TODO: compare binary files
+				ByteArrayOutputStream bout= new ByteArrayOutputStream();
+				byte data[]= new byte[10000];
+				int count= -1;
+				while ((count= zipInputStream.read(data, 0, data.length)) != -1) {
+					bout.write(data, 0, count);
 				}
-			}
+				String zipContents= bout.toString(zipFileEncoding);
 
-			IJavaElement[] packageFragments= src.getChildren();
-			for (int i= 0; i < packageFragments.length; i++) {
-				IPackageFragment packageFragment= (IPackageFragment) packageFragments[i];
-				ICompilationUnit[] cus= packageFragment.getCompilationUnits();
-				for (int j= 0; j < cus.length; j++) {
-					ICompilationUnit cu= cus[j];
-					String cuDescr= packageFragment.getElementName() + "/" + cu.getElementName();
-					Assert.assertTrue(cuDescr, zipCus.remove(cuDescr));
-				}
-			}
-			Assert.assertEquals(zipCus.toString(), 0, zipCus.size());
+				IPackageFragment pack= src.getPackageFragment(packageName);
+				ICompilationUnit cu= pack.getCompilationUnit(sourceFileName);
+				String cuContents= cu.getSource();
 
-		} finally {
-			zipInputStream.close();
+				GenericRefactoringTest.assertEqualLines(packageName + "/" + sourceFileName, zipContents, cuContents);
+			} else {
+				//TODO: compare binary files
+			}
 		}
+
+		for (IJavaElement javaelement : src.getChildren()) {
+			IPackageFragment packageFragment= (IPackageFragment) javaelement;
+			for (ICompilationUnit cu : packageFragment.getCompilationUnits()) {
+				String cuDescr= packageFragment.getElementName() + "/" + cu.getElementName();
+				assertTrue(cuDescr, zipCus.remove(cuDescr));
+			}
+		}
+		assertEquals(zipCus.toString(), 0, zipCus.size());
 	}
 
 }

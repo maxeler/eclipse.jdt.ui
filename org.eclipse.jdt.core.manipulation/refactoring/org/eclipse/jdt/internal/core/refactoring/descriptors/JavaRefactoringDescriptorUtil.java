@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2007, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -175,17 +178,13 @@ public class JavaRefactoringDescriptorUtil {
 	 * @throws IllegalArgumentException if the value of the attribute is not a {@link String} or allowNull is <code>false</code> and the attribute does not exist
 	 */
 	public static String getString(Map<String, String> map, String attribute, boolean allowNull) throws IllegalArgumentException {
-		Object object= map.get(attribute);
-		if (object == null) {
+		String value= map.get(attribute);
+		if (value == null) {
 			if (allowNull)
 				return null;
 			throw new IllegalArgumentException("The map does not contain the attribute '" + attribute + "'"); //$NON-NLS-1$//$NON-NLS-2$
 		}
-		if (object instanceof String) {
-			String value= (String) object;
-			return value;
-		}
-		throw new IllegalArgumentException("The provided map does not contain a string for attribute '" + attribute + "'"); //$NON-NLS-1$ //$NON-NLS-2$
+		return value;
 	}
 
 	/**
@@ -656,6 +655,9 @@ public class JavaRefactoringDescriptorUtil {
 			IJavaElement element= elements[i];
 			setJavaElement(arguments, getAttributeName(arrayAttributePrefix, offset + i), project, element);
 		}
+	}
+
+	private JavaRefactoringDescriptorUtil() {
 	}
 
 }

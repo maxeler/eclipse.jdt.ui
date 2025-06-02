@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2006, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,7 +15,6 @@ package org.eclipse.jdt.internal.ui.javaeditor.saveparticipant;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.Map;
 
 import org.eclipse.core.runtime.CoreException;
@@ -133,11 +135,10 @@ public final class SaveParticipantRegistry {
 	public synchronized boolean hasSettingsInScope(IScopeContext context) {
 		ensureRegistered();
 
-    	for (Iterator<SaveParticipantDescriptor> iterator= fDescriptors.values().iterator(); iterator.hasNext();) {
-	        SaveParticipantDescriptor descriptor= iterator.next();
-	        if (descriptor.getPreferenceConfiguration().hasSettingsInScope(context))
-	        	return true;
-    	}
+		for (SaveParticipantDescriptor descriptor : fDescriptors.values()) {
+			if (descriptor.getPreferenceConfiguration().hasSettingsInScope(context))
+				return true;
+		}
 
     	return false;
     }
@@ -157,8 +158,7 @@ public final class SaveParticipantRegistry {
 		ensureRegistered();
 
 		ArrayList<IPostSaveListener> result= null;
-		for (Iterator<SaveParticipantDescriptor> iterator= fDescriptors.values().iterator(); iterator.hasNext();) {
-			SaveParticipantDescriptor descriptor= iterator.next();
+		for (SaveParticipantDescriptor descriptor : fDescriptors.values()) {
 			if (descriptor.getPreferenceConfiguration().isEnabled(context)) {
 				if (result == null) {
 					result= new ArrayList<>();
@@ -177,7 +177,7 @@ public final class SaveParticipantRegistry {
 	/**
 	 * Tells whether one of the active post save listeners needs to be informed about the changed
 	 * region in this save cycle.
-	 * 
+	 *
 	 * @param unit the unit which is about to be saved
 	 * @return true if the change regions need do be determined
 	 * @throws CoreException if something went wrong
@@ -190,8 +190,7 @@ public final class SaveParticipantRegistry {
 		IPostSaveListener[] listeners= JavaPlugin.getDefault().getSaveParticipantRegistry().getEnabledPostSaveListeners(unit.getJavaProject().getProject());
 		try {
 			final boolean result[]= new boolean[] {false};
-			for (int i= 0; i < listeners.length; i++) {
-				final IPostSaveListener listener= listeners[i];
+			for (IPostSaveListener listener : listeners) {
 				SafeRunner.run(new ISafeRunnable() {
 
 					@Override

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,9 +14,13 @@
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.jarpackager;
 
+import static java.util.Arrays.sort;
+import static java.util.Comparator.comparing;
+
 import java.lang.reflect.InvocationTargetException;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.Objects;
 import java.util.Set;
 
 import org.eclipse.swt.SWT;
@@ -30,7 +37,6 @@ import org.eclipse.swt.widgets.TreeItem;
 
 import org.eclipse.core.runtime.IAdaptable;
 import org.eclipse.core.runtime.IPath;
-import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 
 import org.eclipse.core.resources.IFile;
@@ -43,8 +49,6 @@ import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.jface.dialogs.Dialog;
 import org.eclipse.jface.dialogs.IDialogSettings;
 import org.eclipse.jface.dialogs.IMessageProvider;
-import org.eclipse.jface.operation.IRunnableWithProgress;
-import org.eclipse.jface.viewers.CheckStateChangedEvent;
 import org.eclipse.jface.viewers.DecoratingLabelProvider;
 import org.eclipse.jface.viewers.ICheckStateListener;
 import org.eclipse.jface.viewers.IStructuredSelection;
@@ -64,11 +68,14 @@ import org.eclipse.jdt.core.IClasspathEntry;
 import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IJavaModel;
+import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
 import org.eclipse.jdt.core.refactoring.descriptors.JavaRefactoringDescriptor;
+
+import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 
 import org.eclipse.jdt.ui.JavaElementComparator;
 import org.eclipse.jdt.ui.JavaElementLabelProvider;
@@ -162,12 +169,7 @@ class JarPackageWizardPage extends AbstractJarDestinationWizardPage {
 		restoreResourceSpecificationWidgetValues(); // superclass API defines this hook
 		restoreWidgetValues();
 		if (fInitialSelection != null)
-			BusyIndicator.showWhile(parent.getDisplay(), new Runnable() {
-				@Override
-				public void run() {
-					setupBasedOnInitialSelections();
-				}
-			});
+			BusyIndicator.showWhile(parent.getDisplay(), this::setupBasedOnInitialSelections);
 
 		setControl(composite);
 		update();
@@ -399,14 +401,9 @@ class JarPackageWizardPage extends AbstractJarDestinationWizardPage {
 		SWTUtil.setAccessibilityText(fInputGroup.getTree(), JarPackagerMessages.JarPackageWizardPage_tree_accessibility_message);
 		SWTUtil.setAccessibilityText(fInputGroup.getTable(), JarPackagerMessages.JarPackageWizardPage_table_accessibility_message);
 
-		ICheckStateListener listener = new ICheckStateListener() {
-            @Override
-			public void checkStateChanged(CheckStateChangedEvent event) {
-                update();
-            }
-        };
+		ICheckStateListener listener = event -> update();
 
-        fInputGroup.addCheckStateListener(listener);
+		fInputGroup.addCheckStateListener(listener);
 	}
 
 	/**
@@ -477,23 +474,16 @@ class JarPackageWizardPage extends AbstractJarDestinationWizardPage {
 		try {
 			service.connect();
 			final Set<IProject> set= new HashSet<>();
-			final Object[] elements= fJarPackage.getElements();
-			for (int index= 0; index < elements.length; index++) {
-				if (elements[index] instanceof IAdaptable) {
-					final IAdaptable adaptable= (IAdaptable) elements[index];
+			for (Object element : fJarPackage.getElements()) {
+				if (element instanceof IAdaptable) {
+					final IAdaptable adaptable= (IAdaptable) element;
 					final IResource resource= adaptable.getAdapter(IResource.class);
 					if (resource != null)
 						set.add(resource.getProject());
 				}
 			}
 			try {
-				getContainer().run(false, true, new IRunnableWithProgress() {
-
-					@Override
-					public void run(final IProgressMonitor monitor) throws InvocationTargetException, InterruptedException {
-						history[0]= service.getRefactoringHistory(set.toArray(new IProject[set.size()]), 0, Long.MAX_VALUE, JavaRefactoringDescriptor.JAR_MIGRATION, monitor);
-					}
-				});
+				getContainer().run(false, true, monitor -> history[0]= service.getRefactoringHistory(set.toArray(new IProject[set.size()]), 0, Long.MAX_VALUE, JavaRefactoringDescriptor.JAR_MIGRATION, monitor));
 			} catch (InvocationTargetException exception) {
 				ExceptionHandler.handle(exception, getShell(), JarPackagerMessages.JarPackageWizardPage_error_caption, JarPackagerMessages.JarPackageWizardPage_error_label);
 				return;
@@ -566,7 +556,7 @@ class JarPackageWizardPage extends AbstractJarDestinationWizardPage {
 	 */
 	@Override
 	protected boolean validateSourceGroup() {
-		if (!(fExportClassFilesCheckbox.getSelection() || fExportOutputFoldersCheckbox.getSelection() || fExportJavaFilesCheckbox.getSelection())) {
+		if (!fExportClassFilesCheckbox.getSelection() && !fExportOutputFoldersCheckbox.getSelection() && !fExportJavaFilesCheckbox.getSelection()) {
 			setErrorMessage(JarPackagerMessages.JarPackageWizardPage_error_noExportTypeChecked);
 			return false;
 		}
@@ -677,7 +667,9 @@ class JarPackageWizardPage extends AbstractJarDestinationWizardPage {
 	Object[] getSelectedElementsWithoutContainedChildren() {
 		Set<Object> closure= removeContainedChildren(fInputGroup.getWhiteCheckedTreeItems());
 		closure.addAll(getExportedNonContainers());
-		return closure.toArray();
+		Object[] sortedElements = closure.toArray();
+		sort(sortedElements, comparing(Objects::toString));
+		return sortedElements;
 	}
 
 	private Set<Object> removeContainedChildren(Set<Object> elements) {
@@ -730,8 +722,17 @@ class JarPackageWizardPage extends AbstractJarDestinationWizardPage {
 				parent= ((IResource)element).getParent();
 			else if (element instanceof IJavaElement)
 				parent= ((IJavaElement)element).getParent();
-			if (!whiteCheckedTreeItems.contains(parent) && !javaElementResources.contains(parent))
-				exportedNonContainers.add(element);
+			if (!whiteCheckedTreeItems.contains(parent) && !javaElementResources.contains(parent)) {
+				boolean addToContainers= true;
+				if (element instanceof IJavaElement) {
+					IJavaProject javaProject= ((IJavaElement) element).getJavaProject();
+					if (JavaModelUtil.is9OrHigher(javaProject) && JavaModelUtil.MODULE_INFO_JAVA.equals(((IJavaElement) element).getElementName())) {
+						addToContainers= false;
+					}
+				}
+				if (addToContainers)
+					exportedNonContainers.add(element);
+			}
 		}
 		return exportedNonContainers;
 	}
@@ -750,7 +751,7 @@ class JarPackageWizardPage extends AbstractJarDestinationWizardPage {
 				int type= je.getElementType();
 				if (type == IJavaElement.JAVA_PROJECT || type == IJavaElement.PACKAGE_FRAGMENT || type == IJavaElement.PACKAGE_FRAGMENT_ROOT) {
 					// exclude default package since it is covered by the root
-					if (!(type == IJavaElement.PACKAGE_FRAGMENT && ((IPackageFragment)element).isDefaultPackage())) {
+					if ((type != IJavaElement.PACKAGE_FRAGMENT) || !((IPackageFragment)element).isDefaultPackage()) {
 						Object resource;
 						try {
 							resource= je.getCorrespondingResource();

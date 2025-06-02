@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2022 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -44,21 +47,22 @@ import org.eclipse.jdt.core.Signature;
 import org.eclipse.jdt.core.dom.ASTNode;
 import org.eclipse.jdt.core.dom.CompilationUnit;
 import org.eclipse.jdt.core.dom.IBinding;
+import org.eclipse.jdt.core.dom.ITypeBinding;
+import org.eclipse.jdt.core.dom.IVariableBinding;
 import org.eclipse.jdt.core.dom.NodeFinder;
 import org.eclipse.jdt.core.dom.QualifiedName;
 import org.eclipse.jdt.core.dom.SimpleName;
 import org.eclipse.jdt.core.dom.StringLiteral;
 import org.eclipse.jdt.core.dom.TypeDeclaration;
+import org.eclipse.jdt.core.manipulation.SharedASTProviderCore;
 
+import org.eclipse.jdt.internal.core.manipulation.dom.ASTResolving;
 import org.eclipse.jdt.internal.corext.refactoring.nls.AccessorClassReference;
 import org.eclipse.jdt.internal.corext.refactoring.nls.NLSHintHelper;
-
-import org.eclipse.jdt.ui.SharedASTProvider;
 
 import org.eclipse.jdt.internal.ui.JavaPluginImages;
 import org.eclipse.jdt.internal.ui.javaeditor.JavaEditor;
 import org.eclipse.jdt.internal.ui.javaeditor.NLSKeyHyperlink;
-import org.eclipse.jdt.internal.ui.text.correction.ASTResolving;
 
 
 /**
@@ -82,7 +86,7 @@ public class NLSStringHover extends AbstractJavaEditorTextHover {
 			return null;
 
 		// Never wait for an AST in UI thread.
-		CompilationUnit ast= SharedASTProvider.getAST(je, SharedASTProvider.WAIT_NO, null);
+		CompilationUnit ast= SharedASTProviderCore.getAST(je, SharedASTProviderCore.WAIT_NO, null);
 		if (ast == null)
 			return null;
 
@@ -118,12 +122,12 @@ public class NLSStringHover extends AbstractJavaEditorTextHover {
 
 	/**
 	 * Returns the hover input.
-	 * 
+	 *
 	 * @param textViewer the viewer on which the hover popup should be shown
 	 * @param hoverRegion the text range in the viewer which is used to determine the hover display
 	 *            information
 	 * @return the hover popup display input, or <code>null</code> if none available
-	 * 
+	 *
 	 * @see #getHoverInfo2(ITextViewer, IRegion)
 	 */
 	private NLSHoverControlInput internalGetHoverInfo(ITextViewer textViewer, IRegion hoverRegion) {
@@ -134,7 +138,7 @@ public class NLSStringHover extends AbstractJavaEditorTextHover {
 		if (je == null)
 			return null;
 
-		CompilationUnit ast= SharedASTProvider.getAST(je, SharedASTProvider.WAIT_ACTIVE_ONLY, null);
+		CompilationUnit ast= SharedASTProviderCore.getAST(je, SharedASTProviderCore.WAIT_ACTIVE_ONLY, null);
 		if (ast == null)
 			return null;
 
@@ -167,7 +171,23 @@ public class NLSStringHover extends AbstractJavaEditorTextHover {
 			identifier= ((StringLiteral)node).getLiteralValue();
 		} else if (!usedFullyQualifiedName && node.getLocationInParent() == QualifiedName.NAME_PROPERTY) {
 			identifier= ((SimpleName)node).getIdentifier();
-		} else {
+			IBinding nodeBinding= ((SimpleName)node).resolveBinding();
+			if (nodeBinding != null) {
+				if (nodeBinding instanceof IVariableBinding && ((IVariableBinding)nodeBinding).isField()) {
+					ITypeBinding nodeDeclaringType= ((IVariableBinding)nodeBinding).getDeclaringClass();
+					if (nodeDeclaringType != null) {
+						ITypeBinding superClass= nodeDeclaringType.getSuperclass();
+						if (superClass != null) {
+							String superClassName= superClass.getQualifiedName();
+							if (!"org.eclipse.osgi.util.NLS".equals(superClassName)) { //$NON-NLS-1$
+								identifier= null;
+							}
+						}
+					}
+				}
+			}
+		}
+		if (identifier == null) {
 			try {
 				if (containingClassBinding == null)
 					return null;
@@ -176,7 +196,7 @@ public class NLSStringHover extends AbstractJavaEditorTextHover {
 					return null;
 				String varName= ((SimpleName)node).getIdentifier();
 				IField field= parentType.getField(varName);
-				if (!Signature.getSignatureSimpleName(field.getTypeSignature()).equals("String")) //$NON-NLS-1$
+				if (!"String".equals(Signature.getSignatureSimpleName(field.getTypeSignature()))) //$NON-NLS-1$
 					return null;
 				Object obj= field.getConstant();
 				identifier= obj instanceof String ? ((String)obj).substring(1, ((String)obj).length() - 1) : null;
@@ -215,7 +235,7 @@ public class NLSStringHover extends AbstractJavaEditorTextHover {
 	}
 
 	private String toHtml(String header, String string, String errorString, boolean addPreFormatted) {
-		StringBuffer buffer= new StringBuffer();
+		StringBuilder buffer= new StringBuilder();
 		HTMLPrinter.addSmallHeader(buffer, header);
 
 		if (string != null) {
@@ -236,10 +256,10 @@ public class NLSStringHover extends AbstractJavaEditorTextHover {
 		HTMLPrinter.addPageEpilog(buffer);
 		return buffer.toString();
 	}
-	
+
 	/**
 	 * The input for NLS hover.
-	 * 
+	 *
 	 * @since 3.5
 	 */
 	private static class NLSHoverControlInput {
@@ -251,7 +271,7 @@ public class NLSStringHover extends AbstractJavaEditorTextHover {
 
 		/**
 		 * Creates the NLS hover input.
-		 * 
+		 *
 		 * @param information the hover info (string with simple HTML)
 		 * @param propertiesFile the properties file, or <code>null</code> if not found
 		 * @param key the NLS key
@@ -267,7 +287,7 @@ public class NLSStringHover extends AbstractJavaEditorTextHover {
 
 	/**
 	 * The NLS hover control.
-	 * 
+	 *
 	 * @since 3.5
 	 */
 	static class NLSHoverControl extends DefaultInformationControl implements IInformationControlExtension2 {
@@ -279,7 +299,7 @@ public class NLSStringHover extends AbstractJavaEditorTextHover {
 
 		/**
 		 * Creates a resizable NLS hover control with the given shell as parent.
-		 * 
+		 *
 		 * @param parent the parent shell
 		 * @param tbm the toolbar manager or <code>null</code> if toolbar is not desired
 		 */
@@ -290,7 +310,7 @@ public class NLSStringHover extends AbstractJavaEditorTextHover {
 
 		/**
 		 * Creates an NLS hover control with the given shell as parent.
-		 * 
+		 *
 		 * @param parent the parent shell
 		 * @param tooltipAffordanceString the text to be used in the status field or
 		 *            <code>null</code> to hide the status field
@@ -305,7 +325,7 @@ public class NLSStringHover extends AbstractJavaEditorTextHover {
 		@Override
 		public void setInput(Object input) {
 			Assert.isLegal(input instanceof NLSHoverControlInput);
-			
+
 			NLSHoverControlInput info= (NLSHoverControlInput)input;
 			setInformation(info.fInformation);
 			fInput= info;
@@ -313,7 +333,7 @@ public class NLSStringHover extends AbstractJavaEditorTextHover {
 
 		/**
 		 * Returns the control input.
-		 * 
+		 *
 		 * @return the control input
 		 */
 		public NLSHoverControlInput getInput() {
@@ -323,7 +343,7 @@ public class NLSStringHover extends AbstractJavaEditorTextHover {
 
 	/**
 	 * Presenter control creator.
-	 * 
+	 *
 	 * @since 3.5
 	 */
 	private static final class PresenterControlCreator extends AbstractReusableInformationControlCreator {
@@ -343,7 +363,7 @@ public class NLSStringHover extends AbstractJavaEditorTextHover {
 
 	/**
 	 * Hover control creator.
-	 * 
+	 *
 	 * @since 3.5
 	 */
 	private static final class HoverControlCreator extends AbstractReusableInformationControlCreator {
@@ -355,7 +375,7 @@ public class NLSStringHover extends AbstractJavaEditorTextHover {
 
 		/**
 		 * Creates the hover control creator.
-		 * 
+		 *
 		 * @param presenterControlCreator the presenter control creator
 		 */
 		public HoverControlCreator(IInformationControlCreator presenterControlCreator) {
@@ -381,14 +401,14 @@ public class NLSStringHover extends AbstractJavaEditorTextHover {
 
 	/**
 	 * The hover control creator.
-	 * 
+	 *
 	 * @since 3.5
 	 */
 	private IInformationControlCreator fHoverControlCreator;
 
 	/**
 	 * The presentation control creator.
-	 * 
+	 *
 	 * @since 3.5
 	 */
 	private IInformationControlCreator fPresenterControlCreator;
@@ -418,11 +438,11 @@ public class NLSStringHover extends AbstractJavaEditorTextHover {
 
 	/**
 	 * Action that opens the current hover NLS string in properties file.
-	 * 
+	 *
 	 * @since 3.5
 	 */
 	private static final class OpenPropertiesFileAction extends Action {
-		
+
 		/**
 		 * The NLS hover control.
 		 */
@@ -430,13 +450,13 @@ public class NLSStringHover extends AbstractJavaEditorTextHover {
 
 		/**
 		 * Creates the action for opening properties file.
-		 * 
+		 *
 		 * @param control the NLS hover control
 		 */
 		public OpenPropertiesFileAction(NLSHoverControl control) {
 			fControl= control;
 			setText(JavaHoverMessages.NLSStringHover_open_in_properties_file);
-			JavaPluginImages.setLocalImageDescriptors(this, "goto_input.png"); //$NON-NLS-1$
+			JavaPluginImages.setLocalImageDescriptors(this, "goto_input.svg"); //$NON-NLS-1$
 		}
 
 		/*

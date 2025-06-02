@@ -1,22 +1,24 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2023 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.refactoring.reorg;
 
+import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
-
-import com.ibm.icu.text.MessageFormat;
 
 import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
@@ -40,6 +42,7 @@ import org.eclipse.ui.actions.DeleteResourceAction;
 import org.eclipse.jdt.internal.corext.refactoring.RefactoringAvailabilityTester;
 import org.eclipse.jdt.internal.corext.refactoring.RefactoringExecutionStarter;
 import org.eclipse.jdt.internal.corext.refactoring.reorg.ReorgUtils;
+import org.eclipse.jdt.internal.corext.refactoring.reorg.ReorgUtilsCore;
 
 import org.eclipse.jdt.ui.actions.SelectionDispatchAction;
 
@@ -57,14 +60,14 @@ public class DeleteAction extends SelectionDispatchAction {
 
 	/**
 	 * 'Hide' button index.
-	 * 
+	 *
 	 * @since 3.5
 	 */
 	private static final int HIDE_BUTTON= 0;
 
 	/**
 	 * 'Remove' button index.
-	 * 
+	 *
 	 * @since 3.5
 	 */
 	private static final int REMOVE_BUTTON= 1;
@@ -74,10 +77,9 @@ public class DeleteAction extends SelectionDispatchAction {
 		super(site);
 		setText(ReorgMessages.DeleteAction_3);
 		setDescription(ReorgMessages.DeleteAction_4);
-		ISharedImages workbenchImages= JavaPlugin.getDefault().getWorkbench().getSharedImages();
+		ISharedImages workbenchImages= ISharedImages.get();
 		setDisabledImageDescriptor(workbenchImages.getImageDescriptor(ISharedImages.IMG_TOOL_DELETE_DISABLED));
 		setImageDescriptor(workbenchImages.getImageDescriptor(ISharedImages.IMG_TOOL_DELETE));
-		setHoverImageDescriptor(workbenchImages.getImageDescriptor(ISharedImages.IMG_TOOL_DELETE));
 
 		PlatformUI.getWorkbench().getHelpSystem().setHelp(this, IJavaHelpContextIds.DELETE_ACTION);
 	}
@@ -87,7 +89,7 @@ public class DeleteAction extends SelectionDispatchAction {
 	 */
 	@Override
 	public void selectionChanged(IStructuredSelection selection) {
-		if (ReorgUtils.containsOnlyProjects(selection.toList())) {
+		if (ReorgUtilsCore.containsOnlyProjects(selection.toList())) {
 			setEnabled(createWorkbenchAction(selection).isEnabled());
 			return;
 		}
@@ -102,7 +104,7 @@ public class DeleteAction extends SelectionDispatchAction {
 
 	/**
 	 * Removes or hides the selected working sets.
-	 * 
+	 *
 	 * @param selection the selected working sets
 	 * @since 3.5
 	 */
@@ -113,10 +115,10 @@ public class DeleteAction extends SelectionDispatchAction {
 			final String workingSetID= workingSet.getId();
 			String dialogMessage;
 			if (isDefaultWorkingSet(workingSetID))
-				dialogMessage= MessageFormat.format(ReorgMessages.DeleteWorkingSet_hideworkingset_single, new Object[] { workingSet.getLabel() });
+				dialogMessage= MessageFormat.format(ReorgMessages.DeleteWorkingSet_hideworkingset_single, workingSet.getLabel());
 			else
-				dialogMessage= MessageFormat.format(ReorgMessages.DeleteWorkingSet_removeorhideworkingset_single, new Object[] { workingSet.getLabel() });
-			
+				dialogMessage= MessageFormat.format(ReorgMessages.DeleteWorkingSet_removeorhideworkingset_single, workingSet.getLabel());
+
 			dialog= new MessageDialog(getShell(), ReorgMessages.DeleteWorkingSet_single, null, dialogMessage, MessageDialog.QUESTION, new String[] { ReorgMessages.DeleteWorkingSet_Hide,
 					ReorgMessages.DeleteWorkingSet_Remove,
 					IDialogConstants.CANCEL_LABEL }, 0) {
@@ -133,8 +135,7 @@ public class DeleteAction extends SelectionDispatchAction {
 				}
 			};
 		} else {
-			dialog= new MessageDialog(getShell(), ReorgMessages.DeleteWorkingSet_multiple, null, MessageFormat.format(ReorgMessages.DeleteWorkingSet_removeorhideworkingset_multiple,
-					new Object[] { new Integer(selection.size()) }),
+			dialog= new MessageDialog(getShell(), ReorgMessages.DeleteWorkingSet_multiple, null, MessageFormat.format(ReorgMessages.DeleteWorkingSet_removeorhideworkingset_multiple, Integer.valueOf(selection.size())),
 					MessageDialog.QUESTION, new String[] { ReorgMessages.DeleteWorkingSet_Hide, ReorgMessages.DeleteWorkingSet_Remove,
 							IDialogConstants.CANCEL_LABEL }, 0);
 		}
@@ -159,8 +160,8 @@ public class DeleteAction extends SelectionDispatchAction {
 
 	/**
 	 * Hides all the working sets in the list from the Package Explorer.
-	 * 
-	 * @param selection the selection of working sets 
+	 *
+	 * @param selection the selection of working sets
 	 * @since 3.8
 	 */
 	private void hideWorkingSets(List<IWorkingSet> selection) {
@@ -179,9 +180,9 @@ public class DeleteAction extends SelectionDispatchAction {
 
 	/**
 	 * Checks if the working set is the default working set.
-	 * 
+	 *
 	 * @param workingSetID the working set id, can be <code>null</code>
-	 * @return <code>true</code> if default working set, <code>false</code> otherwise 
+	 * @return <code>true</code> if default working set, <code>false</code> otherwise
 	 * @since 3.8
 	 */
 	private boolean isDefaultWorkingSet(String workingSetID) {
@@ -190,7 +191,7 @@ public class DeleteAction extends SelectionDispatchAction {
 
 	@Override
 	public void run(IStructuredSelection selection) {
-		if (ReorgUtils.containsOnlyProjects(selection.toList())) {
+		if (ReorgUtilsCore.containsOnlyProjects(selection.toList())) {
 			createWorkbenchAction(selection).run();
 			return;
 		}

@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2010 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2017 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -15,6 +18,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import org.eclipse.jdt.junit.wizards.NewTestCaseWizardPageOne;
+import org.eclipse.jdt.junit.wizards.NewTestCaseWizardPageOne.JUnitVersion;
 import org.eclipse.jdt.junit.wizards.NewTestCaseWizardPageTwo;
 
 import org.eclipse.swt.SWT;
@@ -28,10 +32,8 @@ import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Shell;
 
 import org.eclipse.core.runtime.CoreException;
-import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.NullProgressMonitor;
 import org.eclipse.core.runtime.OperationCanceledException;
-import org.eclipse.core.runtime.SubProgressMonitor;
 
 import org.eclipse.core.resources.IResource;
 
@@ -63,6 +65,8 @@ import org.eclipse.jdt.internal.junit.ui.JUnitPlugin;
 import org.eclipse.jdt.ui.text.java.ClasspathFixProcessor;
 import org.eclipse.jdt.ui.text.java.ClasspathFixProcessor.ClasspathFixProposal;
 
+import org.eclipse.jdt.internal.ui.util.Progress;
+
 /**
  * A wizard for creating test cases.
  */
@@ -79,12 +83,9 @@ public class NewTestCaseCreationWizard extends JUnitWizard {
 
 	@Override
 	protected void initializeDefaultPageImageDescriptor() {
-		setDefaultPageImageDescriptor(JUnitPlugin.getImageDescriptor("wizban/newtest_wiz.png")); //$NON-NLS-1$
+		setDefaultPageImageDescriptor(JUnitPlugin.getImageDescriptor("wizban/newtest_wiz.svg")); //$NON-NLS-1$
 	}
 
-	/*
-	 * @see Wizard#createPages
-	 */
 	@Override
 	public void addPages() {
 		super.addPages();
@@ -95,22 +96,29 @@ public class NewTestCaseCreationWizard extends JUnitWizard {
 		addPage(fPage2);
 	}
 
-	/*
-	 * @see Wizard#performFinish
-	 */
 	@Override
 	public boolean performFinish() {
 		IJavaProject project= fPage1.getJavaProject();
 		IRunnableWithProgress runnable= fPage1.getRunnable();
 		try {
-			if (fPage1.isJUnit4()) {
-				if (project.findType(JUnitCorePlugin.JUNIT4_ANNOTATION_NAME) == null) {
-					runnable= addJUnitToClasspath(project, runnable, true);
-				}
-			} else {
-				if (project.findType(JUnitCorePlugin.TEST_SUPERCLASS_NAME) == null) {
-					runnable= addJUnitToClasspath(project, runnable, false);
-				}
+			JUnitVersion jUnitVersion= fPage1.getJUnitVersion();
+			switch (jUnitVersion) {
+				case VERSION_5:
+					if (project.findType(JUnitCorePlugin.JUNIT5_JUPITER_TEST_ANNOTATION_NAME) == null) {
+						runnable= addJUnitToClasspath(project, runnable, jUnitVersion);
+					}
+					break;
+				case VERSION_4:
+					if (project.findType(JUnitCorePlugin.JUNIT4_ANNOTATION_NAME) == null) {
+						runnable= addJUnitToClasspath(project, runnable, jUnitVersion);
+					}
+					break;
+				case VERSION_3:
+				default:
+					if (project.findType(JUnitCorePlugin.TEST_SUPERCLASS_NAME) == null) {
+						runnable= addJUnitToClasspath(project, runnable, jUnitVersion);
+					}
+					break;
 			}
 		} catch (JavaModelException e) {
 			// ignore
@@ -130,37 +138,45 @@ public class NewTestCaseCreationWizard extends JUnitWizard {
 		return false;
 	}
 
-	private IRunnableWithProgress addJUnitToClasspath(IJavaProject project, final IRunnableWithProgress runnable, boolean isJUnit4) {
-		String typeToLookup= isJUnit4 ? "org.junit.*" : "junit.awtui.*";  //$NON-NLS-1$//$NON-NLS-2$
+	private IRunnableWithProgress addJUnitToClasspath(IJavaProject project, final IRunnableWithProgress runnable, JUnitVersion junitVersion) {
+		String typeToLookup;
+		switch (junitVersion) {
+			case VERSION_5:
+				typeToLookup= "org.junit.jupiter.*"; //$NON-NLS-1$
+				break;
+			case VERSION_4:
+				typeToLookup= "org.junit.*"; //$NON-NLS-1$
+				break;
+			case VERSION_3:
+			default:
+				typeToLookup= "junit.awtui.*"; //$NON-NLS-1$
+				break;
+		}
 		ClasspathFixProposal[] fixProposals= ClasspathFixProcessor.getContributedFixImportProposals(project, typeToLookup, null);
 
-		ClasspathFixSelectionDialog dialog= new ClasspathFixSelectionDialog(getShell(), isJUnit4, project, fixProposals);
+		ClasspathFixSelectionDialog dialog= new ClasspathFixSelectionDialog(getShell(), junitVersion, project, fixProposals);
 		if (dialog.open() != 0) {
 			throw new OperationCanceledException();
 		}
 
 		final ClasspathFixProposal fix= dialog.getSelectedClasspathFix();
 		if (fix != null) {
-			return new IRunnableWithProgress() {
+			return monitor -> {
+				if (monitor == null) {
+					monitor= new NullProgressMonitor();
+				}
+				monitor.beginTask(WizardMessages.NewTestCaseCreationWizard_create_progress, 4);
+				try {
+					Change change= fix.createChange(Progress.subMonitor(monitor, 1));
+					new PerformChangeOperation(change).run(Progress.subMonitor(monitor, 1));
 
-				@Override
-				public void run(IProgressMonitor monitor) throws InvocationTargetException, InterruptedException {
-					if (monitor == null) {
-						monitor= new NullProgressMonitor();
-					}
-					monitor.beginTask(WizardMessages.NewTestCaseCreationWizard_create_progress, 4);
-					try {
-						Change change= fix.createChange(new SubProgressMonitor(monitor, 1));
-						new PerformChangeOperation(change).run(new SubProgressMonitor(monitor, 1));
-
-						runnable.run(new SubProgressMonitor(monitor, 2));
-					} catch (OperationCanceledException e) {
-						throw new InterruptedException();
-					} catch (CoreException e) {
-						throw new InvocationTargetException(e);
-					} finally {
-						monitor.done();
-					}
+					runnable.run(Progress.subMonitor(monitor, 2));
+				} catch (OperationCanceledException e) {
+					throw new InterruptedException();
+				} catch (CoreException e) {
+					throw new InvocationTargetException(e);
+				} finally {
+					monitor.done();
 				}
 			};
 		}
@@ -202,8 +218,8 @@ public class NewTestCaseCreationWizard extends JUnitWizard {
 
 		private ClasspathFixProposal fSelectedFix;
 
-		public ClasspathFixSelectionDialog(Shell parent, boolean isJUnit4, IJavaProject project, ClasspathFixProposal[] fixProposals) {
-			super(parent, WizardMessages.Wizard_title_new_testcase, null, getDialogMessage(isJUnit4), MessageDialog.QUESTION, new String[] { IDialogConstants.OK_LABEL, IDialogConstants.CANCEL_LABEL }, 0);
+		public ClasspathFixSelectionDialog(Shell parent, JUnitVersion junitVersion, IJavaProject project, ClasspathFixProposal[] fixProposals) {
+			super(parent, WizardMessages.Wizard_title_new_testcase, null, getDialogMessage(junitVersion), MessageDialog.QUESTION, new String[] { IDialogConstants.OK_LABEL, IDialogConstants.CANCEL_LABEL }, 0);
 			fProject= project;
 			fFixProposals= fixProposals;
 			fSelectedFix= null;
@@ -214,8 +230,16 @@ public class NewTestCaseCreationWizard extends JUnitWizard {
 			return true;
 		}
 
-		private static String getDialogMessage(boolean isJunit4) {
-			return isJunit4 ? WizardMessages.NewTestCaseCreationWizard_fix_selection_junit4_description : WizardMessages.NewTestCaseCreationWizard_fix_selection_junit3_description;
+		private static String getDialogMessage(JUnitVersion junitVersion) {
+			switch (junitVersion) {
+				case VERSION_5:
+					return WizardMessages.NewTestCaseCreationWizard_fix_selection_junit5_description;
+				case VERSION_4:
+					return WizardMessages.NewTestCaseCreationWizard_fix_selection_junit4_description;
+				case VERSION_3:
+				default:
+					return WizardMessages.NewTestCaseCreationWizard_fix_selection_junit3_description;
+			}
 		}
 
 		@Override
@@ -238,7 +262,7 @@ public class NewTestCaseCreationWizard extends JUnitWizard {
 				fPerformFix.addSelectionListener(this);
 
 				fFixSelectionTable= new TableViewer(composite, SWT.SINGLE | SWT.BORDER);
-				fFixSelectionTable.setContentProvider(new ArrayContentProvider());
+				fFixSelectionTable.setContentProvider(ArrayContentProvider.getInstance());
 				fFixSelectionTable.setLabelProvider(new ClasspathFixLabelProvider());
 				fFixSelectionTable.setComparator(new ViewerComparator());
 				fFixSelectionTable.addDoubleClickListener(this);

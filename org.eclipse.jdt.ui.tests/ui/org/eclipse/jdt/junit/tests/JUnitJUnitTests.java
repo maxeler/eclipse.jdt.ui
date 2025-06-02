@@ -1,57 +1,51 @@
 /*******************************************************************************
- * Copyright (c) 2005, 2010 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2005, 2021 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
+ *     Sandra Lions <sandra.lions-piron@oracle.com> - [JUnit] allow to sort by name and by execution time - https://bugs.eclipse.org/bugs/show_bug.cgi?id=219466
  *******************************************************************************/
 
 package org.eclipse.jdt.junit.tests;
 
-import junit.framework.Test;
-import junit.framework.TestSuite;
+import org.junit.platform.suite.api.SelectClasses;
+import org.junit.platform.suite.api.Suite;
 
+@Suite
+@SelectClasses({
+// TODO disabled unreliable tests driving the event loop:
+//WrappingSystemTest.class,
+//WrappingUnitTest.class,
+
+TestEnableAssertions.class,
+TestPriorization.class,
+TestTestSearchEngine.class,
+
+TestRunListenerTest3.class,
+TestRunListenerTest4.class,
+TestRunListenerTest5.class,
+
+TestRunFilteredStandardRunnerTest4.class,
+TestRunFilteredParameterizedRunnerTest4.class,
+
+TestRunSessionSerializationTests3.class,
+TestRunSessionSerializationTests4.class,
+
+JUnit3TestFinderTest.class,
+JUnitTestFinderTest.class,
+JUnit4TestFinderTest16.class,
+JUnit5TestFinderJupiterTest.class,
+
+TestSorting.class
+//LegacyTestRunListenerTest.class
+})
 public class JUnitJUnitTests {
-
-	public static Test suite() {
-		TestSuite suite= new TestSuite(JUnitJUnitTests.class.getName());
-		//$JUnit-BEGIN$
-
-		// TODO disabled unreliable tests driving the event loop:
-//		suite.addTestSuite(WrappingSystemTest.class);
-//		suite.addTestSuite(WrappingUnitTest.class);
-
-		suite.addTestSuite(TestEnableAssertions.class);
-		suite.addTestSuite(TestPriorization.class);
-		suite.addTestSuite(TestTestSearchEngine.class);
-
-		addDeprecatedTests(suite);
-
-		suite.addTestSuite(TestRunListenerTest3.class);
-		suite.addTestSuite(TestRunListenerTest4.class);
-		
-		suite.addTestSuite(TestRunFilteredStandardRunnerTest4.class);
-		suite.addTestSuite(TestRunFilteredParameterizedRunnerTest4.class);
-
-		suite.addTest(TestRunSessionSerializationTests3.suite());
-		suite.addTest(TestRunSessionSerializationTests4.suite());
-
-		suite.addTestSuite(JUnit3TestFinderTest.class);
-		suite.addTestSuite(JUnit4TestFinderTest.class);
-		//$JUnit-END$
-		return suite;
-	}
-
-	/**
-	 * @param suite the suite
-	 * @deprecated to hide deprecation warning
-	 */
-	@Deprecated
-	private static void addDeprecatedTests(TestSuite suite) {
-		suite.addTestSuite(LegacyTestRunListenerTest.class);
-	}
 
 }

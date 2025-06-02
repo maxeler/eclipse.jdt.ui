@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -18,8 +21,6 @@ import java.util.Iterator;
 import java.util.List;
 
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.events.DisposeEvent;
-import org.eclipse.swt.events.DisposeListener;
 import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
@@ -86,17 +87,14 @@ public final class HintTextGroup implements ISelectionChangedListener {
         fTopComposite.setLayout(gridLayout);
         fTopComposite.setLayoutData(gridData);
         fTopComposite.setData(null);
-        fTopComposite.addDisposeListener(new DisposeListener() {
-            @Override
-			public void widgetDisposed(DisposeEvent e) {
-                Collection<Image> collection= fImageMap.values();
-                Iterator<Image> iterator= collection.iterator();
-                while(iterator.hasNext()) {
-                    Image image= iterator.next();
-                    image.dispose();
-                }
-            }
-        });
+        fTopComposite.addDisposeListener(e -> {
+		    Collection<Image> collection= fImageMap.values();
+		    Iterator<Image> iterator= collection.iterator();
+		    while(iterator.hasNext()) {
+		        Image image= iterator.next();
+		        image.dispose();
+		    }
+		});
         return fTopComposite;
     }
 
@@ -144,7 +142,7 @@ public final class HintTextGroup implements ISelectionChangedListener {
 			}
 			formText.marginHeight= 2;
 			formText.marginWidth= 0;
-			formText.setBackground(null);
+			formText.setBackground(parent.getBackground());
 			formText.setLayoutData(new TableWrapData(TableWrapData.FILL_GRAB));
 			return formText;
 		} finally {
@@ -285,7 +283,7 @@ public final class HintTextGroup implements ISelectionChangedListener {
     }
 
 	private String noAction(List<?> selectedElements) {
-		if (selectedElements.size() == 0)
+		if (selectedElements.isEmpty())
 			return NewWizardMessages.PackageExplorerActionGroup_NoAction_NullSelection;
 
 		if (selectedElements.size() == 1)

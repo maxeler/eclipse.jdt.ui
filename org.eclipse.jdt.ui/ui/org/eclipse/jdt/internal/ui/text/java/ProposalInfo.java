@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2014 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -81,7 +84,7 @@ public class ProposalInfo {
 
 	/**
 	 * Extracts the Javadoc for the given Java element and returns it as HTML.
-	 * 
+	 *
 	 * @param element the Java element to get the documentation for
 	 * @return the Javadoc for Java element or <code>null</code> if the Javadoc is not available
 	 * @throws CoreException if fetching the Javadoc for the given element failed connected

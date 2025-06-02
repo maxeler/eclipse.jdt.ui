@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2005, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -18,7 +21,6 @@ import org.eclipse.team.core.RepositoryProvider;
 
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IPath;
-import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.Status;
 
@@ -54,8 +56,8 @@ public class RefactoringTestRepositoryProvider extends RepositoryProvider {
 
 	private static class RefactoringTestFileModificationValidator extends FileModificationValidator {
 
-		private ArrayList<IPath> fValidatedEditPaths;
-		private ArrayList<IPath> fValidatedSavePaths;
+		private final ArrayList<IPath> fValidatedEditPaths;
+		private final ArrayList<IPath> fValidatedSavePaths;
 
 		public RefactoringTestFileModificationValidator() {
 			fValidatedEditPaths= new ArrayList<>();
@@ -72,8 +74,8 @@ public class RefactoringTestRepositoryProvider extends RepositoryProvider {
 
 		@Override
 		public IStatus validateEdit(IFile[] files, FileModificationValidationContext context) {
-			for (int i= 0; i < files.length; i++) {
-				fValidatedEditPaths.add(files[i].getFullPath());
+			for (IFile file : files) {
+				fValidatedEditPaths.add(file.getFullPath());
 			}
 			return makeWritable(files);
 		}
@@ -87,16 +89,12 @@ public class RefactoringTestRepositoryProvider extends RepositoryProvider {
 		private IStatus makeWritable(final IFile[] resources) {
 			try {
 				ResourcesPlugin.getWorkspace().run(
-					new IWorkspaceRunnable() {
-						@Override
-						public void run(IProgressMonitor monitor) throws CoreException	{
-							for (int i= 0; i < resources.length; i++) {
-								IFile resource= resources[i];
-								ResourceAttributes resourceAttributes = resource.getResourceAttributes();
-								if (resourceAttributes != null) {
-									resourceAttributes.setReadOnly(false);
-									resource.setResourceAttributes(resourceAttributes);
-								}
+					(IWorkspaceRunnable) monitor -> {
+						for (IFile resource : resources) {
+							ResourceAttributes resourceAttributes = resource.getResourceAttributes();
+							if (resourceAttributes != null) {
+								resourceAttributes.setReadOnly(false);
+								resource.setResourceAttributes(resourceAttributes);
 							}
 						}
 					},
@@ -109,7 +107,7 @@ public class RefactoringTestRepositoryProvider extends RepositoryProvider {
 		}
 	}
 
-	private RefactoringTestFileModificationValidator fValidator;
+	private final RefactoringTestFileModificationValidator fValidator;
 
 	public RefactoringTestRepositoryProvider() {
 		fValidator= new RefactoringTestFileModificationValidator();

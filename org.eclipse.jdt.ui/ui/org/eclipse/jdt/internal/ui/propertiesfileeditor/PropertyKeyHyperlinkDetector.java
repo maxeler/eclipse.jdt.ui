@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -48,7 +51,7 @@ import org.eclipse.jdt.core.JavaModelException;
 
 /**
  * Properties key hyperlink detector.
- * 
+ *
  * @since 3.1
  */
 public class PropertyKeyHyperlinkDetector extends AbstractHyperlinkDetector {
@@ -103,11 +106,7 @@ public class PropertyKeyHyperlinkDetector extends AbstractHyperlinkDetector {
 
 			return new PropertyKeyHyperlink[] { new PropertyKeyHyperlink(new Region(partition.getOffset() + delta, realKey.length()), realKey, textEditor) };
 
-		} catch (BadLocationException ex) {
-			return null;
-		} catch (BadPartitioningException ex) {
-			return null;
-		} catch (IOException ex) {
+		} catch (BadLocationException | BadPartitioningException | IOException ex) {
 			return null;
 		} catch (IllegalArgumentException ex) {
 			showErrorInStatusLine(ex.getLocalizedMessage(), textEditor);
@@ -117,14 +116,14 @@ public class PropertyKeyHyperlinkDetector extends AbstractHyperlinkDetector {
 
 	private String getUnicodeString(String key) {
 		StringCharacterIterator iter= new StringCharacterIterator(key);
-		StringBuffer result= new StringBuffer();
+		StringBuilder result= new StringBuilder();
 		while (iter.getIndex() < iter.getEndIndex()) {
 			char c= iter.current();
 			if (c == '\\') {
 				iter.next();
 				c= iter.current();
 				if (c == 'u') {
-					StringBuffer unicode= new StringBuffer();
+					StringBuilder unicode= new StringBuilder();
 					unicode.append(iter.next());
 					unicode.append(iter.next());
 					unicode.append(iter.next());
@@ -173,15 +172,7 @@ public class PropertyKeyHyperlinkDetector extends AbstractHyperlinkDetector {
 		display.beep();
 		final IEditorStatusLine statusLine= textEditor.getAdapter(IEditorStatusLine.class);
 		if (statusLine != null) {
-			display.asyncExec(new Runnable() {
-				/*
-				 * @see java.lang.Runnable#run()
-				 */
-				@Override
-				public void run() {
-					statusLine.setMessage(true, message, null);
-				}
-			});
+			display.asyncExec(() -> statusLine.setMessage(true, message, null));
 		}
 	}
 }

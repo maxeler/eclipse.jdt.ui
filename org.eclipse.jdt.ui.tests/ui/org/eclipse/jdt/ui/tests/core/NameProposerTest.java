@@ -1,18 +1,24 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.ui.tests.core;
 
-import junit.framework.Test;
-import junit.framework.TestCase;
-import junit.framework.TestSuite;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
 
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 
@@ -26,54 +32,42 @@ import org.eclipse.jdt.core.JavaCore;
 
 import org.eclipse.jdt.internal.corext.codemanipulation.GetterSetterUtil;
 
-
-public class NameProposerTest extends TestCase {
-
-	private static final Class<NameProposerTest> THIS= NameProposerTest.class;
-
+public class NameProposerTest {
 	private IJavaProject fJProject1;
 
-	public NameProposerTest(String name) {
-		super(name);
-	}
-
-	public static Test suite() {
-		return new TestSuite(THIS);
-	}
-
-	@Override
-	protected void setUp() throws Exception {
+	@Before
+	public void setUp() throws Exception {
 		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "bin");
-		assertTrue("rt not found", JavaProjectHelper.addRTJar(fJProject1) != null);
+		assertNotNull("rt not found", JavaProjectHelper.addRTJar(fJProject1));
 	}
 
-
-	@Override
-	protected void tearDown() throws Exception {
+	@After
+	public void tearDown() throws Exception {
 		JavaProjectHelper.delete(fJProject1);
 	}
 
-
-	public void testGetterSetterName() throws Exception {
+	@Test
+	public void getterSetterName() throws Exception {
 		IPackageFragmentRoot sourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 
 		IPackageFragment pack1= sourceFolder.createPackageFragment("pack1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package pack1;\n");
-		buf.append("\n");
-		buf.append("public class C {\n");
-		buf.append("  int fCount;\n");
-		buf.append("  static int fgSingleton;\n");
-		buf.append("  int foo;\n");
-		buf.append("\n");
-		buf.append("  boolean fBlue;\n");
-		buf.append("  boolean modified;\n");
-		buf.append("  boolean isTouched;\n");
-		buf.append("\n");
-		buf.append("  static final int K_CONST;\n");
-		buf.append("  static final boolean MY_CONST_ANT;\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("C.java", buf.toString(), false, null);
+		String str= """
+			package pack1;
+			
+			public class C {
+			  int fCount;
+			  static int fgSingleton;
+			  int foo;
+			
+			  boolean fBlue;
+			  boolean modified;
+			  boolean isTouched;
+			
+			  static final int K_CONST;
+			  static final boolean MY_CONST_ANT;
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("C.java", str, false, null);
 		IType type= cu.getType("C");
 
 		fJProject1.setOption(JavaCore.CODEASSIST_FIELD_PREFIXES, "f");
@@ -103,7 +97,7 @@ public class NameProposerTest extends TestCase {
 		assertEqualString("isModified", GetterSetterUtil.getGetterName(f5, excluded));
 		assertEqualString("setTouched", GetterSetterUtil.getSetterName(f6, excluded));
 		assertEqualString("isTouched", GetterSetterUtil.getGetterName(f6, excluded));
-		
+
 		assertEqualString("setConst", GetterSetterUtil.getSetterName(f7, excluded));
 		assertEqualString("getConst", GetterSetterUtil.getGetterName(f7, excluded));
 		assertEqualString("setMyConstAnt", GetterSetterUtil.getSetterName(f8, excluded));

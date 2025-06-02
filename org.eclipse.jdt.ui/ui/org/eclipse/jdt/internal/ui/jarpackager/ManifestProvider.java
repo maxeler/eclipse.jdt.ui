@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -37,7 +40,6 @@ public class ManifestProvider implements IManifestProvider {
 	 *
 	 * @param	jarPackage	the JAR package specification
 	 * @return the manifest
-	 * @throws CoreException
 	 */
 	@Override
 	public Manifest create(JarPackageData jarPackage) throws CoreException {
@@ -92,21 +94,21 @@ public class ManifestProvider implements IManifestProvider {
 			manifest.getMainAttributes().put(Attributes.Name.SEALED, SEALED_VALUE);
 			IPackageFragment[] packages= jarPackage.getPackagesToUnseal();
 			if (packages != null) {
-				for (int i= 0; i < packages.length; i++) {
+				for (IPackageFragment p : packages) {
 					Attributes attributes= new Attributes();
 					attributes.put(Attributes.Name.SEALED, UNSEALED_VALUE);
-					manifest.getEntries().put(getInManifestFormat(packages[i]), attributes);
+					manifest.getEntries().put(getInManifestFormat(p), attributes);
 				}
 			}
 		}
 		else {
 			IPackageFragment[] packages= jarPackage.getPackagesToSeal();
 			if (packages != null)
-				for (int i= 0; i < packages.length; i++) {
+				for (IPackageFragment p : packages) {
 					Attributes attributes= new Attributes();
 					attributes.put(Attributes.Name.SEALED, SEALED_VALUE);
-					manifest.getEntries().put(getInManifestFormat(packages[i]), attributes);
-				}
+					manifest.getEntries().put(getInManifestFormat(p), attributes);
+			}
 		}
 	}
 
@@ -121,15 +123,8 @@ public class ManifestProvider implements IManifestProvider {
 	}
 
 	private Manifest createSuppliedManifest(JarPackageData jarPackage) throws CoreException, IOException {
-		Manifest manifest;
-		// No need to use buffer here because Manifest(...) does
-		InputStream stream= jarPackage.getManifestFile().getContents(false);
-		try {
-			manifest= new Manifest(stream);
-		} finally {
-			if (stream != null)
-				stream.close();
+		try (InputStream stream= jarPackage.getManifestFile().getContents(false);) {
+			return new Manifest(stream);
 		}
-		return manifest;
 	}
 }

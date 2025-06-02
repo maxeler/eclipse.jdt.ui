@@ -1,15 +1,19 @@
 /*******************************************************************************
  * Copyright (c) 2005, 2007 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.jeview.views;
 
+import java.util.Objects;
 
 public class JavaElementProperty extends JEAttribute {
 
@@ -44,7 +48,7 @@ public class JavaElementProperty extends JEAttribute {
 	public Object getWrappedObject() {
 		return fValueObject;
 	}
-	
+
 	@Override
 	public boolean equals(Object obj) {
 		if (this == obj)
@@ -52,36 +56,30 @@ public class JavaElementProperty extends JEAttribute {
 		if (obj == null || !obj.getClass().equals(getClass())) {
 			return false;
 		}
-		
+
 		JavaElementProperty other= (JavaElementProperty) obj;
-		if (fParent == null) {
-			if (other.fParent != null)
-				return false;
-		} else if (! fParent.equals(other.fParent)) {
+		if (!Objects.equals(fParent, other.fParent)) {
 			return false;
 		}
-		
-		if (fName == null) {
-			if (other.fName != null)
-				return false;
-		} else if (! fName.equals(other.fName)) {
+
+		if (!Objects.equals(fName, other.fName)) {
 			return false;
 		}
-		
+
 		return true;
 	}
-	
+
 	@Override
 	public int hashCode() {
 		return (fParent != null ? fParent.hashCode() : 0)
 				+ (fName != null ? fName.hashCode() : 0);
 	}
-	
+
 	@Override
 	public JEAttribute[] getChildren() {
 		if (fValue != null)
 			return EMPTY;
-		
+
 		try {
 			computeValue();
 			return EMPTY;
@@ -100,7 +98,7 @@ public class JavaElementProperty extends JEAttribute {
 				return Error.ERROR;
 			}
 		}
-		
+
 		if (fName == null)
 			return value;
 		else

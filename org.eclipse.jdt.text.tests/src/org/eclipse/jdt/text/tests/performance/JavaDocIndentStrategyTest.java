@@ -1,18 +1,18 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2010 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 
 package org.eclipse.jdt.text.tests.performance;
-
-import junit.framework.Test;
-import junit.framework.TestSuite;
 
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 import org.eclipse.test.performance.Dimension;
@@ -33,6 +33,9 @@ import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.ui.PreferenceConstants;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
+
+import junit.framework.Test;
+import junit.framework.TestSuite;
 
 /**
  * Measurements of the {@link org.eclipse.jdt.internal.ui.text.javadoc.JavaDocAutoIndentStrategy}.
@@ -121,8 +124,8 @@ public class JavaDocIndentStrategyTest extends TextPerformanceTestCase implement
 	/**
 	 * Places the caret behind a Javadoc prefix after which the declaration of a method with many
 	 * arguments and declared exceptions follows and measures the time it takes to auto edit when
-	 * entering a newline. See also <code>testResources/javaDocIndentStrategyTest1/Test.java<code>.
-	 * 
+	 * entering a newline. See also <code>testResources/javaDocIndentStrategyTest1/Test.java</code>.
+	 *
 	 * @throws Exception if something fails while executing this test
 	 */
 	public void testJavaDocIndentStrategy() throws Exception {

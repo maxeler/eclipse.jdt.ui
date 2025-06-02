@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -13,7 +16,7 @@ package org.eclipse.jdt.internal.ui.text;
 
 import java.io.IOException;
 
-import org.eclipse.jface.internal.text.html.SingleCharReader;
+import org.eclipse.text.readers.SingleCharacterReader;
 
 import org.eclipse.jface.text.BadLocationException;
 import org.eclipse.jface.text.IDocument;
@@ -23,7 +26,7 @@ import org.eclipse.jface.text.IDocument;
  * Reads from a document either forwards or backwards. May be configured to
  * skip comments and strings.
  */
-public class JavaCodeReader extends SingleCharReader {
+public class JavaCodeReader extends SingleCharacterReader {
 
 	/** The EOF character */
 	public static final int EOF= -1;
@@ -50,7 +53,7 @@ public class JavaCodeReader extends SingleCharReader {
 		return fForward ? fOffset -1 : fOffset;
 	}
 
-	public void configureForwardReader(IDocument document, int offset, int length, boolean skipComments, boolean skipStrings) throws IOException {
+	public void configureForwardReader(IDocument document, int offset, int length, boolean skipComments, boolean skipStrings) {
 		fDocument= document;
 		fOffset= offset;
 		fSkipComments= skipComments;
@@ -191,7 +194,7 @@ public class JavaCodeReader extends SingleCharReader {
 		while (0 < fOffset) {
 			char current= fDocument.getChar(fOffset);
 			if (current == delimiter) {
-				if ( !(0 <= fOffset && fDocument.getChar(fOffset -1) == '\\'))
+				if ((0 > fOffset) || (fDocument.getChar(fOffset -1) != '\\'))
 					return;
 			}
 			-- fOffset;

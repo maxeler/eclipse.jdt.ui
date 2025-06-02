@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -30,13 +33,13 @@ import org.eclipse.jdt.core.IClasspathEntry;
 import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.JavaModelException;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
 import org.eclipse.jdt.ui.PreferenceConstants;
 import org.eclipse.jdt.ui.wizards.BuildPathDialogAccess;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 import org.eclipse.jdt.internal.ui.wizards.NewWizardMessages;
 import org.eclipse.jdt.internal.ui.wizards.buildpaths.CPListElement;
 import org.eclipse.jdt.internal.ui.wizards.buildpaths.ExclusionInclusionDialog;
@@ -62,11 +65,12 @@ public class ClasspathModifierQueries {
          *
          * @param newElements a list of elements that will be added
          * to the buildpath. The list's items can be of type:
+         * <ul>
          * <li><code>IJavaProject</code></li>
          * <li><code>IPackageFragment</code></li>
          * <li><code>IFolder</code></li>
+         * </ul>
          * @param project the Java project
-         * @throws JavaModelException
          */
         public OutputFolderValidator(List<?> newElements, IJavaProject project) throws JavaModelException {
             fEntries= project.getRawClasspath();
@@ -175,7 +179,7 @@ public class ClasspathModifierQueries {
      * Query to get information about the inclusion and exclusion filters of
      * an element.
      */
-    public static interface IInclusionExclusionQuery {
+    public interface IInclusionExclusionQuery {
         /**
          * Query to get information about the
          * inclusion and exclusion filters of
@@ -191,13 +195,12 @@ public class ClasspathModifierQueries {
          *
          * @param element the element to get the
          * information from
-         * @param focusOnExcluded
          * @return <code>true</code> if changes
          * have been accepted and <code>getInclusionPatter</code>
          * or <code>getExclusionPattern</code> can
          * be called.
          */
-        public boolean doQuery(CPListElement element, boolean focusOnExcluded);
+        boolean doQuery(CPListElement element, boolean focusOnExcluded);
 
         /**
          * Can only be called after <code>
@@ -206,7 +209,7 @@ public class ClasspathModifierQueries {
          *
          * @return the new inclusion filters
          */
-        public IPath[] getInclusionPattern();
+        IPath[] getInclusionPattern();
 
         /**
          * Can only be called after <code>
@@ -215,14 +218,14 @@ public class ClasspathModifierQueries {
          *
          * @return the new exclusion filters
          */
-        public IPath[] getExclusionPattern();
+        IPath[] getExclusionPattern();
     }
 
     /**
      * Query to get information about the output location that should be used for a
      * given element.
      */
-    public static interface IOutputLocationQuery {
+    public interface IOutputLocationQuery {
         /**
          * Query to get information about the output
          * location that should be used for a
@@ -234,7 +237,7 @@ public class ClasspathModifierQueries {
          * location has changed, <code>false</code>
          * otherwise.
          */
-        public boolean doQuery(CPListElement element);
+        boolean doQuery(CPListElement element);
 
         /**
          * Gets the new output location.
@@ -245,7 +248,7 @@ public class ClasspathModifierQueries {
          *
          * @return the new output location, can be <code>null</code>
          */
-        public IPath getOutputLocation();
+        IPath getOutputLocation();
 
         /**
          * Get a query for information about whether the project should be removed as
@@ -254,25 +257,23 @@ public class ClasspathModifierQueries {
          * @param outputLocation desired output location for the
          * project
          * @return query giving information about output and source folders
-         * @throws JavaModelException
-         *
          */
-        public OutputFolderQuery getOutputFolderQuery(IPath outputLocation) throws JavaModelException;
+        OutputFolderQuery getOutputFolderQuery(IPath outputLocation) throws JavaModelException;
     }
 
     /**
 	 * Query to determine whether a linked folder should be removed.
 	 */
-	public static interface IRemoveLinkedFolderQuery {
+	public interface IRemoveLinkedFolderQuery {
 
 		/** Remove status indicating that the removal should be cancelled */
-		public static final int REMOVE_CANCEL= 0;
+		int REMOVE_CANCEL= 0;
 
 		/** Remove status indicating that the folder should be removed from the build path only */
-		public static final int REMOVE_BUILD_PATH= 1;
+		int REMOVE_BUILD_PATH= 1;
 
 		/** Remove status indicating that the folder should be removed from the build path and deleted */
-		public static final int REMOVE_BUILD_PATH_AND_FOLDER= 2;
+		int REMOVE_BUILD_PATH_AND_FOLDER= 2;
 
 		/**
 		 * Query to determined whether the linked folder should be removed as well.
@@ -280,13 +281,13 @@ public class ClasspathModifierQueries {
 		 * @param folder the linked folder to remove
 		 * @return a status code corresponding to one of the IRemoveLinkedFolderQuery#REMOVE_XXX constants
 		 */
-		public int doQuery(IFolder folder);
+		int doQuery(IFolder folder);
 	}
 
     /**
 	 * Query to create a folder.
 	 */
-    public static interface ICreateFolderQuery {
+    public interface ICreateFolderQuery {
         /**
          * Query to create a folder.
          *
@@ -294,7 +295,7 @@ public class ClasspathModifierQueries {
          * was successful (e.g. no cancelled), <code>
          * false</code> otherwise
          */
-        public boolean doQuery();
+        boolean doQuery();
 
         /**
          * Find out whether a source folder is about
@@ -311,7 +312,7 @@ public class ClasspathModifierQueries {
          * folder should be created, <code>false
          * </code> otherwise
          */
-        public boolean isSourceFolder();
+        boolean isSourceFolder();
 
         /**
          * Get the newly created folder.
@@ -321,26 +322,26 @@ public class ClasspathModifierQueries {
          * @return the created folder of type
          * <code>IFolder</code>
          */
-        public IFolder getCreatedFolder();
+        IFolder getCreatedFolder();
     }
 
     /**
      * Query to add archives (.jar or .zip files) to the buildpath.
      */
-    public static interface IAddArchivesQuery {
+    public interface IAddArchivesQuery {
         /**
          * Get the paths to the new archive entries that should be added to the buildpath.
          *
          * @return Returns the new classpath container entry paths or an empty array if the query has
          * been cancelled by the user.
          */
-        public IPath[] doQuery();
+        IPath[] doQuery();
     }
 
     /**
      * Query to add libraries to the buildpath.
      */
-    public static interface IAddLibrariesQuery {
+    public interface IAddLibrariesQuery {
         /**
          * Get the new classpath entries for libraries to be added to the buildpath.
          *
@@ -349,7 +350,7 @@ public class ClasspathModifierQueries {
          * @return Returns the selected classpath container entries or an empty if the query has
          * been cancelled by the user.
          */
-        public IClasspathEntry[] doQuery(final IJavaProject project, final IClasspathEntry[] entries);
+        IClasspathEntry[] doQuery(final IJavaProject project, final IClasspathEntry[] entries);
     }
 
     /**
@@ -373,37 +374,34 @@ public class ClasspathModifierQueries {
                 final boolean[] result= { false };
                 fRemoveProject= false;
                 fOutputLocation= project.getOutputLocation();
-				Display.getDefault().syncExec(new Runnable() {
-					@Override
-					public void run() {
-						Shell sh= shell != null ? shell : JavaPlugin.getActiveWorkbenchShell();
+				Display.getDefault().syncExec(() -> {
+					Shell sh= shell != null ? shell : JavaPlugin.getActiveWorkbenchShell();
 
-						String title= NewWizardMessages.ClasspathModifier_ChangeOutputLocationDialog_title;
+					String title= NewWizardMessages.ClasspathModifier_ChangeOutputLocationDialog_title;
 
-						if (fDesiredOutputLocation.segmentCount() == 1) {
-							String outputFolderName= PreferenceConstants.getPreferenceStore().getString(PreferenceConstants.SRCBIN_BINNAME);
-							IPath newOutputFolder= fDesiredOutputLocation.append(outputFolderName);
-							newOutputFolder= getValidPath(newOutputFolder, validator);
-							String message= Messages.format(NewWizardMessages.ClasspathModifier_ChangeOutputLocationDialog_project_outputLocation, BasicElementLabels.getPathLabel(newOutputFolder, false));
-							fRemoveProject= true;
-							if (MessageDialog.openConfirm(sh, title, message)) {
-								fOutputLocation= newOutputFolder;
-								result[0]= true;
-							}
-						} else {
-							IPath newOutputFolder= fDesiredOutputLocation;
-							newOutputFolder= getValidPath(newOutputFolder, validator);
-							if (editingOutputFolder) {
-								fOutputLocation= newOutputFolder;
-								result[0]= true;
-								return; // show no dialog
-							}
-							String message= NewWizardMessages.ClasspathModifier_ChangeOutputLocationDialog_project_message;
-							fRemoveProject= true;
-							if (MessageDialog.openQuestion(sh, title, message)) {
-								fOutputLocation= newOutputFolder;
-								result[0]= true;
-							}
+					if (fDesiredOutputLocation.segmentCount() == 1) {
+						String outputFolderName= PreferenceConstants.getPreferenceStore().getString(PreferenceConstants.SRCBIN_BINNAME);
+						IPath newOutputFolder1= fDesiredOutputLocation.append(outputFolderName);
+						newOutputFolder1= getValidPath(newOutputFolder1, validator);
+						String message1= Messages.format(NewWizardMessages.ClasspathModifier_ChangeOutputLocationDialog_project_outputLocation, BasicElementLabels.getPathLabel(newOutputFolder1, false));
+						fRemoveProject= true;
+						if (MessageDialog.openConfirm(sh, title, message1)) {
+							fOutputLocation= newOutputFolder1;
+							result[0]= true;
+						}
+					} else {
+						IPath newOutputFolder2= fDesiredOutputLocation;
+						newOutputFolder2= getValidPath(newOutputFolder2, validator);
+						if (editingOutputFolder) {
+							fOutputLocation= newOutputFolder2;
+							result[0]= true;
+							return; // show no dialog
+						}
+						String message2= NewWizardMessages.ClasspathModifier_ChangeOutputLocationDialog_project_message;
+						fRemoveProject= true;
+						if (MessageDialog.openQuestion(sh, title, message2)) {
+							fOutputLocation= newOutputFolder2;
+							result[0]= true;
 						}
 					}
 				});
@@ -451,15 +449,12 @@ public class ClasspathModifierQueries {
 			@Override
 			public boolean doQuery(final CPListElement element, final boolean focusOnExcluded) {
 				final boolean[] result= { false };
-				Display.getDefault().syncExec(new Runnable() {
-					@Override
-					public void run() {
-						Shell sh= shell != null ? shell : JavaPlugin.getActiveWorkbenchShell();
-						ExclusionInclusionDialog dialog= new ExclusionInclusionDialog(sh, element, focusOnExcluded);
-						result[0]= dialog.open() == Window.OK;
-						fInclusionPattern= dialog.getInclusionPattern();
-						fExclusionPattern= dialog.getExclusionPattern();
-					}
+				Display.getDefault().syncExec(() -> {
+					Shell sh= shell != null ? shell : JavaPlugin.getActiveWorkbenchShell();
+					ExclusionInclusionDialog dialog= new ExclusionInclusionDialog(sh, element, focusOnExcluded);
+					result[0]= dialog.open() == Window.OK;
+					fInclusionPattern= dialog.getInclusionPattern();
+					fExclusionPattern= dialog.getExclusionPattern();
 				});
 				return result[0];
 			}
@@ -487,23 +482,16 @@ public class ClasspathModifierQueries {
      * @see IAddArchivesQuery
      */
     public static IAddArchivesQuery getDefaultArchivesQuery(final Shell shell) {
-        return new IAddArchivesQuery() {
-
-            @Override
-			public IPath[] doQuery() {
-                final IPath[][] selected= {null};
-                Display.getDefault().syncExec(new Runnable() {
-                    @Override
-					public void run() {
-                        Shell sh= shell != null ? shell : JavaPlugin.getActiveWorkbenchShell();
-                        selected[0]= BuildPathDialogAccess.chooseExternalJAREntries(sh);
-                    }
-                });
-                if(selected[0] == null)
-                    return new IPath[0];
-                return selected[0];
-            }
-        };
+        return () -> {
+		    final IPath[][] selected= {null};
+		    Display.getDefault().syncExec(() -> {
+			    Shell sh= shell != null ? shell : JavaPlugin.getActiveWorkbenchShell();
+			    selected[0]= BuildPathDialogAccess.chooseExternalJAREntries(sh);
+			});
+		    if(selected[0] == null)
+		        return new IPath[0];
+		    return selected[0];
+		};
     }
 
     /**
@@ -515,25 +503,17 @@ public class ClasspathModifierQueries {
 	 * @see IRemoveLinkedFolderQuery
 	 */
 	public static IRemoveLinkedFolderQuery getDefaultRemoveLinkedFolderQuery(final Shell shell) {
-		return new IRemoveLinkedFolderQuery() {
-
-			@Override
-			public final int doQuery(final IFolder folder) {
-				final int[] result= { IRemoveLinkedFolderQuery.REMOVE_BUILD_PATH};
-				Display.getDefault().syncExec(new Runnable() {
-
-					@Override
-					public final void run() {
-						final RemoveLinkedFolderDialog dialog= new RemoveLinkedFolderDialog((shell != null ? shell : JavaPlugin.getActiveWorkbenchShell()), folder);
-						final int status= dialog.open();
-						if (status == 0)
-							result[0]= dialog.getRemoveStatus();
-						else
-							result[0]= IRemoveLinkedFolderQuery.REMOVE_CANCEL;
-					}
-				});
-				return result[0];
-			}
+		return folder -> {
+			final int[] result= { IRemoveLinkedFolderQuery.REMOVE_BUILD_PATH};
+			Display.getDefault().syncExec(() -> {
+				final RemoveLinkedFolderDialog dialog= new RemoveLinkedFolderDialog((shell != null ? shell : JavaPlugin.getActiveWorkbenchShell()), folder);
+				final int status= dialog.open();
+				if (status == 0)
+					result[0]= dialog.getRemoveStatus();
+				else
+					result[0]= IRemoveLinkedFolderQuery.REMOVE_CANCEL;
+			});
+			return result[0];
 		};
 	}
 
@@ -548,23 +528,16 @@ public class ClasspathModifierQueries {
      * been cancelled by the user.
      */
     public static IAddLibrariesQuery getDefaultLibrariesQuery(final Shell shell) {
-        return new IAddLibrariesQuery() {
-
-            @Override
-			public IClasspathEntry[] doQuery(final IJavaProject project, final IClasspathEntry[] entries) {
-                final IClasspathEntry[][] selected= {null};
-                Display.getDefault().syncExec(new Runnable() {
-                    @Override
-					public void run() {
-                        Shell sh= shell != null ? shell : JavaPlugin.getActiveWorkbenchShell();
-                        selected[0]= BuildPathDialogAccess.chooseContainerEntries(sh, project, entries);
-                    }
-                });
-                if(selected[0] == null)
-                    return new IClasspathEntry[0];
-                return selected[0];
-            }
-        };
+        return (project, entries) -> {
+		    final IClasspathEntry[][] selected= {null};
+		    Display.getDefault().syncExec(() -> {
+			    Shell sh= shell != null ? shell : JavaPlugin.getActiveWorkbenchShell();
+			    selected[0]= BuildPathDialogAccess.chooseContainerEntries(sh, project, entries);
+			});
+		    if(selected[0] == null)
+		        return new IClasspathEntry[0];
+		    return selected[0];
+		};
     }
 
     /**
@@ -582,23 +555,20 @@ public class ClasspathModifierQueries {
 			@Override
 			public boolean doQuery() {
 				final boolean[] isOK= {false};
-                Display.getDefault().syncExec(new Runnable() {
-                    @Override
-					public void run() {
-                        Shell sh= shell != null ? shell : JavaPlugin.getActiveWorkbenchShell();
+                Display.getDefault().syncExec(() -> {
+				    Shell sh= shell != null ? shell : JavaPlugin.getActiveWorkbenchShell();
 
-                        NewFolderDialog dialog= new NewFolderDialog(sh, project.getProject());
-                        isOK[0]= dialog.open() == Window.OK;
-                        if (isOK[0]) {
-                        	IResource sourceContainer= (IResource) dialog.getResult()[0];
-                        	if (sourceContainer instanceof IFolder) {
-                        		fNewFolder= (IFolder)sourceContainer;
-                        	} else {
-                        		fNewFolder= null;
-                        	}
-                        }
-                    }
-                });
+				    NewFolderDialog dialog= new NewFolderDialog(sh, project.getProject());
+				    isOK[0]= dialog.open() == Window.OK;
+				    if (isOK[0]) {
+				    	IResource sourceContainer= (IResource) dialog.getResult()[0];
+				    	if (sourceContainer instanceof IFolder) {
+				    		fNewFolder= (IFolder)sourceContainer;
+				    	} else {
+				    		fNewFolder= null;
+				    	}
+				    }
+				});
                 return isOK[0];
 			}
 
@@ -614,5 +584,8 @@ public class ClasspathModifierQueries {
 			}
 
 		};
+	}
+
+	private ClasspathModifierQueries() {
 	}
 }

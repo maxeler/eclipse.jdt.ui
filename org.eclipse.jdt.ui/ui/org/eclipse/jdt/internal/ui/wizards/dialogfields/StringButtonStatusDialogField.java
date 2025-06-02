@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -24,7 +27,7 @@ import org.eclipse.jface.resource.JFaceResources;
 
 /**
  * Dialog field containing a label, text control, status label and a button control.
- * The status label can be either a image or text label, and can be usd to give
+ * The status label can be either an image or text label, and can be used to give
  * additional information about the current element chosen.
  */
 public class StringButtonStatusDialogField extends StringButtonDialogField {
@@ -100,7 +103,7 @@ public class StringButtonStatusDialogField extends StringButtonDialogField {
 		Text text= getTextControl(parent);
 		text.setLayoutData(gridDataForText(nColumns - 3));
 		Label status= getStatusLabelControl(parent);
-		status.setLayoutData(gridDataForStatusLabel(parent, 1));
+		status.setLayoutData(gridDataForStatusLabel(parent));
 		Button button= getChangeControl(parent);
 		button.setLayoutData(gridDataForButton(button, 1));
 
@@ -115,7 +118,7 @@ public class StringButtonStatusDialogField extends StringButtonDialogField {
 		return 4;
 	}
 
-	protected GridData gridDataForStatusLabel(Control aControl, int span) {
+	private GridData gridDataForStatusLabel(Control aControl) {
 		GridData gd= new GridData();
 		gd.horizontalAlignment= GridData.BEGINNING;
 		gd.grabExcessHorizontalSpace= false;

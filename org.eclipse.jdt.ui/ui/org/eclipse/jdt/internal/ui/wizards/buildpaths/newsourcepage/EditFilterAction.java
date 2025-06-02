@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -21,7 +24,6 @@ import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IResource;
 
 import org.eclipse.jface.layout.PixelConverter;
-import org.eclipse.jface.operation.IRunnableContext;
 import org.eclipse.jface.resource.JFaceResources;
 import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.jface.viewers.StructuredSelection;
@@ -54,21 +56,20 @@ import org.eclipse.jdt.internal.ui.wizards.buildpaths.EditFilterWizard;
 public class EditFilterAction extends BuildpathModifierAction {
 
 	public EditFilterAction(IWorkbenchSite site) {
-		this(site, null, PlatformUI.getWorkbench().getProgressService());
+		this(site, null);
 	}
 
-	public EditFilterAction(IRunnableContext context, ISetSelectionTarget selectionTarget) {
-		this(null, selectionTarget, context);
+	public EditFilterAction(ISetSelectionTarget selectionTarget) {
+		this(null, selectionTarget);
     }
 
-	private EditFilterAction(IWorkbenchSite site, ISetSelectionTarget selectionTarget, IRunnableContext context) {
+	private EditFilterAction(IWorkbenchSite site, ISetSelectionTarget selectionTarget) {
 		super(site, selectionTarget, BuildpathModifierAction.EDIT_FILTERS);
 
 		setText(NewWizardMessages.NewSourceContainerWorkbookPage_ToolBar_Edit_label);
 		setImageDescriptor(JavaPluginImages.DESC_ELCL_CONFIGURE_BUILDPATH_FILTERS);
 		setToolTipText(NewWizardMessages.NewSourceContainerWorkbookPage_ToolBar_Edit_tooltip);
 		setDescription(NewWizardMessages.PackageExplorerActionGroup_FormText_Edit);
-		setDisabledImageDescriptor(JavaPluginImages.DESC_DLCL_CONFIGURE_BUILDPATH_FILTERS);
 	}
 
 	@Override
@@ -142,8 +143,7 @@ public class EditFilterAction extends BuildpathModifierAction {
 
 	private static CPListElement findElement(IJavaElement element, CPListElement[] elements) {
 		IPath path= element.getPath();
-		for (int i= 0; i < elements.length; i++) {
-			CPListElement cur= elements[i];
+		for (CPListElement cur : elements) {
 			if (cur.getEntryKind() == IClasspathEntry.CPE_SOURCE && cur.getPath().equals(path)) {
 				return cur;
 			}

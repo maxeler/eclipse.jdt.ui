@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,8 +15,6 @@
 package org.eclipse.jdt.internal.ui.refactoring;
 
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.events.ModifyEvent;
-import org.eclipse.swt.events.ModifyListener;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Text;
 
@@ -120,10 +121,10 @@ public abstract class TextInputWizardPage extends UserInputWizardPage{
 
 	/**
 	 * Performs input validation. Returns a <code>RefactoringStatus</code> which
-	 * describes the result of input validation. <code>Null<code> is interpreted
+	 * describes the result of input validation. <code>Null</code> is interpreted
 	 * as no error.
 	 */
-	protected RefactoringStatus validateTextField(String text){
+	protected RefactoringStatus validateTextField(@SuppressWarnings("unused") String text){
 		return null;
 	}
 
@@ -133,12 +134,7 @@ public abstract class TextInputWizardPage extends UserInputWizardPage{
 
 	protected Text createTextInputField(Composite parent, int style) {
 		fTextField= new Text(parent, style);
-		fTextField.addModifyListener(new ModifyListener() {
-			@Override
-			public void modifyText(ModifyEvent e) {
-				textModified(getText());
-			}
-		});
+		fTextField.addModifyListener(e -> textModified(getText()));
 		fTextField.setText(fInitialValue);
 		TextFieldNavigationHandler.install(fTextField);
 		return fTextField;

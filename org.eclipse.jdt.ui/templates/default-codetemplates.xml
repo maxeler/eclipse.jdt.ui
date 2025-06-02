@@ -2,11 +2,14 @@
 
 <!--
 /*******************************************************************************
- * Copyright (c) 2000, 2006 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -32,8 +35,6 @@
  */</template>
 
 <template name="typecomment" id="org.eclipse.jdt.ui.text.codetemplates.typecomment" description="%CodeTemplates.typecomment" context="typecomment_context" enabled="true">/**
- * @author ${user}
- *
  * ${tags}
  */</template>
  
@@ -45,9 +46,11 @@
  * ${tags}
  */</template>
 
-<template name="overridecomment" id="org.eclipse.jdt.ui.text.codetemplates.overridecomment" description="%CodeTemplates.overridecomment" context="overridecomment_context" enabled="true">/* %CodeTemplates.overridecomment.nonjd
- * ${see_to_overridden}
+<template name="modulecomment" id="org.eclipse.jdt.ui.text.codetemplates.modulecomment" description="%CodeTemplates.modulecomment" context="modulecomment_context" enabled="true">/**
+ * ${tags}
  */</template>
+
+<template name="overridecomment" id="org.eclipse.jdt.ui.text.codetemplates.overridecomment" description="%CodeTemplates.overridecomment" context="overridecomment_context" enabled="true"></template>
 
 <template name="delegatecomment" id="org.eclipse.jdt.ui.text.codetemplates.delegatecomment" description="%CodeTemplates.delegatecomment" context="delegatecomment_context" enabled="true">/**
  * ${tags}
@@ -67,6 +70,9 @@ ${type_declaration}</template>
 </template>
 
 <template name="enumbody" id="org.eclipse.jdt.ui.text.codetemplates.enumbody" description="%CodeTemplates.enumbody" context="enumbody_context" enabled="true">
+</template>
+
+<template name="recordbody" id="org.eclipse.jdt.ui.text.codetemplates.recordbody" description="%CodeTemplates.recordbody" context="recordbody_context" enabled="true">
 </template>
 
 <template name="annotationbody" id="org.eclipse.jdt.ui.text.codetemplates.annotationbody" description="%CodeTemplates.annotationbody" context="annotationbody_context" enabled="true">

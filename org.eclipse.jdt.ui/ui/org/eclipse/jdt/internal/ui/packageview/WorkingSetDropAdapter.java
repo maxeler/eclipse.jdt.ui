@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2023 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -14,7 +17,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -28,6 +30,7 @@ import org.eclipse.core.runtime.IAdaptable;
 
 import org.eclipse.core.resources.IResource;
 
+import org.eclipse.jface.util.LocalSelectionTransfer;
 import org.eclipse.jface.util.TransferDropTargetListener;
 import org.eclipse.jface.viewers.ISelection;
 import org.eclipse.jface.viewers.IStructuredSelection;
@@ -35,11 +38,10 @@ import org.eclipse.jface.viewers.ITreeSelection;
 import org.eclipse.jface.viewers.TreePath;
 
 import org.eclipse.ui.IWorkingSet;
-import org.eclipse.ui.views.navigator.LocalSelectionTransfer;
 
 import org.eclipse.jdt.core.IJavaElement;
 
-import org.eclipse.jdt.internal.corext.refactoring.reorg.ReorgUtils;
+import org.eclipse.jdt.internal.corext.refactoring.reorg.ReorgUtilsCore;
 
 import org.eclipse.jdt.internal.ui.dnd.JdtViewerDropAdapter;
 import org.eclipse.jdt.internal.ui.workingsets.IWorkingSetIDs;
@@ -71,7 +73,7 @@ public class WorkingSetDropAdapter extends JdtViewerDropAdapter implements Trans
 
 	@Override
 	public Transfer getTransfer() {
-		return LocalSelectionTransfer.getInstance();
+		return LocalSelectionTransfer.getTransfer();
 	}
 
 	@Override
@@ -79,7 +81,7 @@ public class WorkingSetDropAdapter extends JdtViewerDropAdapter implements Trans
 		Object target= event.item != null ? event.item.getData() : null;
 		if (target == null)
 			return false;
-		ISelection selection= LocalSelectionTransfer.getInstance().getSelection();
+		ISelection selection= LocalSelectionTransfer.getTransfer().getSelection();
 		if (!isValidSelection(selection)) {
 			return false;
 		}
@@ -116,7 +118,7 @@ public class WorkingSetDropAdapter extends JdtViewerDropAdapter implements Trans
 		setExpandEnabled(true);
 		if (!isValidTarget(target))
 			return DND.DROP_NONE;
-		ISelection s= LocalSelectionTransfer.getInstance().getSelection();
+		ISelection s= LocalSelectionTransfer.getTransfer().getSelection();
 		if (!isValidSelection(s)) {
 			return DND.DROP_NONE;
 		}
@@ -137,17 +139,15 @@ public class WorkingSetDropAdapter extends JdtViewerDropAdapter implements Trans
 
 			List<IJavaElement> realJavaElements= new ArrayList<>();
 			List<IResource> realResource= new ArrayList<>();
-			ReorgUtils.splitIntoJavaElementsAndResources(fElementsToAdds, realJavaElements, realResource);
+			ReorgUtilsCore.splitIntoJavaElementsAndResources(fElementsToAdds, realJavaElements, realResource);
 			if (fElementsToAdds.length != realJavaElements.size() + realResource.size())
 				return DND.DROP_NONE;
-			for (Iterator<IJavaElement> iter= realJavaElements.iterator(); iter.hasNext();) {
-				IJavaElement element= iter.next();
-				if (ReorgUtils.containsElementOrParent(fCurrentElements, element))
+			for (IJavaElement element : realJavaElements) {
+				if (ReorgUtilsCore.containsElementOrParent(fCurrentElements, element))
 					return DND.DROP_NONE;
 			}
-			for (Iterator<IResource> iter= realResource.iterator(); iter.hasNext();) {
-				IResource element= iter.next();
-				if (ReorgUtils.containsElementOrParent(fCurrentElements, element))
+			for (IResource element : realResource) {
+				if (ReorgUtilsCore.containsElementOrParent(fCurrentElements, element))
 					return DND.DROP_NONE;
 			}
 			if (!(fSelection instanceof ITreeSelection)) {
@@ -155,8 +155,7 @@ public class WorkingSetDropAdapter extends JdtViewerDropAdapter implements Trans
 			}
 			ITreeSelection treeSelection= (ITreeSelection)fSelection;
 			TreePath[] paths= treeSelection.getPaths();
-			for (int i= 0; i < paths.length; i++) {
-				TreePath path= paths[i];
+			for (TreePath path : paths) {
 				if (path.getSegmentCount() != 2)
 					return DND.DROP_COPY;
 				if (!(path.getSegment(0) instanceof IWorkingSet))
@@ -193,9 +192,10 @@ public class WorkingSetDropAdapter extends JdtViewerDropAdapter implements Trans
 	}
 
 	private boolean isWorkingSetSelection() {
-		for (int i= 0; i < fElementsToAdds.length; i++) {
-			if (!(fElementsToAdds[i] instanceof IWorkingSet))
+		for (Object fElementsToAdd : fElementsToAdds) {
+			if (!(fElementsToAdd instanceof IWorkingSet)) {
 				return false;
+			}
 		}
 		return true;
 	}
@@ -246,16 +246,16 @@ public class WorkingSetDropAdapter extends JdtViewerDropAdapter implements Trans
 		// only move if target isn't the other working set. If this is the case
 		// the move will happenn automatically by refreshing the other working set
 		if (!isOthersWorkingSet(fWorkingSet)) {
-			List<Object> elements= new ArrayList<Object>(Arrays.asList(fWorkingSet.getElements()));
+			List<Object> elements= new ArrayList<>(Arrays.asList(fWorkingSet.getElements()));
 			elements.addAll(Arrays.asList(fElementsToAdds));
 			fWorkingSet.setElements(elements.toArray(new IAdaptable[elements.size()]));
 		}
 		if (eventDetail == DND.DROP_MOVE) {
 			ITreeSelection treeSelection= (ITreeSelection)fSelection;
 			Map<IWorkingSet, List<Object>> workingSets= groupByWorkingSets(treeSelection.getPaths());
-			for (Iterator<IWorkingSet> iter= workingSets.keySet().iterator(); iter.hasNext();) {
-				IWorkingSet ws= iter.next();
-				List<Object> toRemove= workingSets.get(ws);
+			for (Map.Entry<IWorkingSet, List<Object>> entry : workingSets.entrySet()) {
+				IWorkingSet ws = entry.getKey();
+				List<Object> toRemove= entry.getValue();
 				List<IAdaptable> currentElements= new ArrayList<>(Arrays.asList(ws.getElements()));
 				currentElements.removeAll(toRemove);
 				ws.setElements(currentElements.toArray(new IAdaptable[currentElements.size()]));
@@ -265,8 +265,7 @@ public class WorkingSetDropAdapter extends JdtViewerDropAdapter implements Trans
 
 	private Map<IWorkingSet, List<Object>> groupByWorkingSets(TreePath[] paths) {
 		Map<IWorkingSet, List<Object>> result= new HashMap<>();
-		for (int i= 0; i < paths.length; i++) {
-			TreePath path= paths[i];
+		for (TreePath path : paths) {
 			IWorkingSet ws= (IWorkingSet)path.getSegment(0);
 			List<Object> l= result.get(ws);
 			if (l == null) {
@@ -284,7 +283,7 @@ public class WorkingSetDropAdapter extends JdtViewerDropAdapter implements Trans
 		return validateTarget(target, operation);
 	}
 
-	public void internalTestDrop(Object target, int eventDetail) {
+	public final void internalTestDrop(int eventDetail) {
 		if (isWorkingSetSelection()) {
 			performWorkingSetReordering();
 		} else {

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -25,7 +28,6 @@ import org.eclipse.jface.preference.IPreferenceStore;
 import org.eclipse.jface.viewers.IDoubleClickListener;
 
 import org.eclipse.jface.text.IDocument;
-import org.eclipse.jface.text.IInformationControlExtension2;
 import org.eclipse.jface.text.Position;
 import org.eclipse.jface.text.source.Annotation;
 import org.eclipse.jface.text.source.CompositeRuler;
@@ -156,14 +158,7 @@ public class JavaExpandHover extends AnnotationExpandHover {
 		input.fRulerInfo= fCompositeRuler;
 		input.fAnnotationListener= fgListener;
 		input.fDoubleClickListener= fDblClickListener;
-		input.redoAction= new AnnotationExpansionControl.ICallback() {
-
-			@Override
-			public void run(IInformationControlExtension2 control) {
-				control.setInput(getHoverInfoForLine(viewer, line));
-			}
-
-		};
+		input.redoAction= control -> control.setInput(getHoverInfoForLine(viewer, line));
 		input.model= model;
 
 		return input;
@@ -204,6 +199,6 @@ public class JavaExpandHover extends AnnotationExpandHover {
 
 	private boolean isBreakpointAnnotation(Annotation a) {
 		// HACK to get breakpoints to show up first
-		return a.getType().equals("org.eclipse.debug.core.breakpoint"); //$NON-NLS-1$
+		return "org.eclipse.debug.core.breakpoint".equals(a.getType()); //$NON-NLS-1$
 	}
 }

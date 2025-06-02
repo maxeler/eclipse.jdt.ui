@@ -11,7 +11,8 @@
             name="%Launch.label"
             delegateDescription="%JUnitLaunchDelegate.description"
             delegateName="%JUnitLaunchDelegate.name"
-            delegate="org.eclipse.jdt.junit.launcher.JUnitLaunchConfigurationDelegate"
+            allowCommandLine="true"
+            delegate="org.eclipse.jdt.junit.launcher.AdvancedJUnitLaunchConfigurationDelegate"
             modes="run, debug"
             id="org.eclipse.jdt.junit.launchconfig"
             sourceLocatorId="org.eclipse.jdt.launching.sourceLocator.JavaSourceLookupDirector"
@@ -93,7 +94,18 @@
          <runtimeClasspathEntry pluginId="org.eclipse.jdt.junit.runtime"/>     	
       </kind>
    </extension>
-   
+      <extension
+         point="org.eclipse.jdt.junit.internal_testKinds">
+      <kind
+            id="org.eclipse.jdt.junit.loader.junit5"
+            displayName="%testKind.junit5"
+            finderClass="org.eclipse.jdt.internal.junit.launcher.JUnit5TestFinder"
+            loaderPluginId="org.eclipse.jdt.junit5.runtime"
+            loaderClass="org.eclipse.jdt.internal.junit5.runner.JUnit5TestLoader">
+         <runtimeClasspathEntry pluginId="org.eclipse.jdt.junit5.runtime" />
+         <runtimeClasspathEntry pluginId="org.eclipse.jdt.junit.runtime" />
+      </kind>
+   </extension>
    <extension
          point="org.eclipse.core.contenttype.contentTypes">
       <content-type

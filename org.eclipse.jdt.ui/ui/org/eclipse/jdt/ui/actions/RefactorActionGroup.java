@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,7 +14,6 @@
 package org.eclipse.jdt.ui.actions;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 
 import org.eclipse.swt.events.MenuAdapter;
@@ -27,7 +29,6 @@ import org.eclipse.core.resources.ResourcesPlugin;
 
 import org.eclipse.jface.action.Action;
 import org.eclipse.jface.action.IAction;
-import org.eclipse.jface.action.IMenuListener;
 import org.eclipse.jface.action.IMenuManager;
 import org.eclipse.jface.action.MenuManager;
 import org.eclipse.jface.action.Separator;
@@ -168,6 +169,7 @@ public class RefactorActionGroup extends ActionGroup {
 	private SelectionDispatchAction fExtractMethodAction;
 	private SelectionDispatchAction fExtractTempAction;
 	private SelectionDispatchAction fExtractConstantAction;
+	private SelectionDispatchAction fMakeStaticAction;
 	private SelectionDispatchAction fExtractClassAction;
 	private SelectionDispatchAction fIntroduceParameterAction;
 	private SelectionDispatchAction fIntroduceParameterObjectAction;
@@ -306,6 +308,10 @@ public class RefactorActionGroup extends ActionGroup {
 			initUpdatingAction(fExtractConstantAction, provider, null, selection, IJavaEditorActionDefinitionIds.EXTRACT_CONSTANT);
 			editor.setAction("ExtractConstant", fExtractConstantAction); //$NON-NLS-1$
 
+			fMakeStaticAction= new MakeStaticAction(editor);
+			initUpdatingAction(fMakeStaticAction, provider, null, selection, IJavaEditorActionDefinitionIds.MAKE_STATIC);
+			editor.setAction("MakeStatic", fMakeStaticAction); //$NON-NLS-1$
+
 			fIntroduceParameterAction= new IntroduceParameterAction(editor);
 			initUpdatingAction(fIntroduceParameterAction, provider, null, selection, IJavaEditorActionDefinitionIds.INTRODUCE_PARAMETER);
 			editor.setAction("IntroduceParameter", fIntroduceParameterAction); //$NON-NLS-1$
@@ -373,6 +379,9 @@ public class RefactorActionGroup extends ActionGroup {
 
 			fModifyParametersAction= new ModifyParametersAction(fSite);
 			initUpdatingAction(fModifyParametersAction, fSelectionProvider, selectionProvider, selection, IJavaEditorActionDefinitionIds.MODIFY_METHOD_PARAMETERS);
+
+			fMakeStaticAction= new MakeStaticAction(fSite);
+			initUpdatingAction(fMakeStaticAction, fSelectionProvider, selectionProvider, selection, IJavaEditorActionDefinitionIds.MAKE_STATIC);
 
 			fPullUpAction= new PullUpAction(fSite);
 			initUpdatingAction(fPullUpAction, fSelectionProvider, selectionProvider, selection, IJavaEditorActionDefinitionIds.PULL_UP);
@@ -447,11 +456,11 @@ public class RefactorActionGroup extends ActionGroup {
 	 * Sets actionDefinitionId, updates enablement, adds to fActions,
 	 * and adds selection changed listener if provider is not <code>null</code>.
 	 *
-	 * @param action the action 
+	 * @param action the action
 	 * @param provider can be <code>null</code>
 	 * @param specialProvider a special selection provider or <code>null</code>
 	 * @param selection the selection
-	 * @param actionDefinitionId the action definition id 
+	 * @param actionDefinitionId the action definition id
 	 */
 	private void initUpdatingAction(SelectionDispatchAction action, ISelectionProvider provider, ISelectionProvider specialProvider, ISelection selection, String actionDefinitionId) {
 		action.setActionDefinitionId(actionDefinitionId);
@@ -475,6 +484,7 @@ public class RefactorActionGroup extends ActionGroup {
 			actionBars.setGlobalActionHandler(JdtActionConstants.PUSH_DOWN, fPushDownAction);
 			actionBars.setGlobalActionHandler(JdtActionConstants.EXTRACT_TEMP, fExtractTempAction);
 			actionBars.setGlobalActionHandler(JdtActionConstants.EXTRACT_CONSTANT, fExtractConstantAction);
+			actionBars.setGlobalActionHandler(JdtActionConstants.MAKE_STATIC, fMakeStaticAction);
 			actionBars.setGlobalActionHandler(JdtActionConstants.INTRODUCE_PARAMETER, fIntroduceParameterAction);
 			actionBars.setGlobalActionHandler(JdtActionConstants.INTRODUCE_FACTORY, fIntroduceFactoryAction);
 			actionBars.setGlobalActionHandler(JdtActionConstants.EXTRACT_METHOD, fExtractMethodAction);
@@ -523,6 +533,7 @@ public class RefactorActionGroup extends ActionGroup {
 			disposeAction(fMoveAction, fSelectionProvider);
 			disposeAction(fRenameAction, fSelectionProvider);
 			disposeAction(fModifyParametersAction, fSelectionProvider);
+			disposeAction(fMakeStaticAction, fSelectionProvider);
 			disposeAction(fPullUpAction, fSelectionProvider);
 			disposeAction(fPushDownAction, fSelectionProvider);
 			disposeAction(fExtractTempAction, fSelectionProvider);
@@ -564,19 +575,14 @@ public class RefactorActionGroup extends ActionGroup {
 		if (fEditor != null) {
 			final ITypeRoot element= getEditorInput();
 			if (element != null && ActionUtil.isOnBuildPath(element)) {
-				refactorSubmenu.addMenuListener(new IMenuListener() {
-					@Override
-					public void menuAboutToShow(IMenuManager manager) {
-						refactorMenuShown(manager);
-					}
-				});
+				refactorSubmenu.addMenuListener(this::refactorMenuShown);
 				refactorSubmenu.add(fNoActionAvailable);
 				menu.appendToGroup(fGroupName, refactorSubmenu);
 			}
 		} else {
 			ISelection selection= fSelectionProvider.getSelection();
-			for (Iterator<SelectionDispatchAction> iter= fActions.iterator(); iter.hasNext(); ) {
-				iter.next().update(selection);
+			for (SelectionDispatchAction selectionDispatchAction : fActions) {
+				selectionDispatchAction.update(selection);
 			}
 			if (fillRefactorMenu(refactorSubmenu) > 0)
 				menu.appendToGroup(fGroupName, refactorSubmenu);
@@ -593,6 +599,7 @@ public class RefactorActionGroup extends ActionGroup {
 		added+= addAction(refactorSubmenu, fExtractMethodAction);
 		added+= addAction(refactorSubmenu, fExtractTempAction);
 		added+= addAction(refactorSubmenu, fExtractConstantAction);
+		added+= addAction(refactorSubmenu, fMakeStaticAction);
 		added+= addAction(refactorSubmenu, fInlineAction);
 		refactorSubmenu.add(new Separator(GROUP_REORG2));
 		added+= addAction(refactorSubmenu, fConvertAnonymousToNestedAction);
@@ -643,8 +650,7 @@ public class RefactorActionGroup extends ActionGroup {
 		ITextSelection textSelection= (ITextSelection)fEditor.getSelectionProvider().getSelection();
 		JavaTextSelection javaSelection= new JavaTextSelection(getEditorInput(), getDocument(), textSelection.getOffset(), textSelection.getLength());
 
-		for (Iterator<SelectionDispatchAction> iter= fActions.iterator(); iter.hasNext(); ) {
-			SelectionDispatchAction action= iter.next();
+		for (SelectionDispatchAction action : fActions) {
 			action.update(javaSelection);
 		}
 		refactorSubmenu.removeAll();
@@ -654,8 +660,7 @@ public class RefactorActionGroup extends ActionGroup {
 
 	private void refactorMenuHidden() {
 		ITextSelection textSelection= (ITextSelection)fEditor.getSelectionProvider().getSelection();
-		for (Iterator<SelectionDispatchAction> iter= fActions.iterator(); iter.hasNext(); ) {
-			SelectionDispatchAction action= iter.next();
+		for (SelectionDispatchAction action : fActions) {
 			action.update(textSelection);
 		}
 	}
@@ -681,18 +686,18 @@ public class RefactorActionGroup extends ActionGroup {
 			ITextSelection textSelection= (ITextSelection)fEditor.getSelectionProvider().getSelection();
 			JavaTextSelection javaSelection= new JavaTextSelection(element, getDocument(), textSelection.getOffset(), textSelection.getLength());
 
-			for (Iterator<SelectionDispatchAction> iter= fActions.iterator(); iter.hasNext(); ) {
-				iter.next().update(javaSelection);
+			for (SelectionDispatchAction selectionDispatchAction : fActions) {
+				selectionDispatchAction.update(javaSelection);
 			}
 			fillRefactorMenu(menu);
-			for (Iterator<SelectionDispatchAction> iter= fActions.iterator(); iter.hasNext(); ) {
-				iter.next().update(textSelection);
+			for (SelectionDispatchAction selectionDispatchAction : fActions) {
+				selectionDispatchAction.update(textSelection);
 			}
 
 		} else {
 			ISelection selection= fSelectionProvider.getSelection();
-			for (Iterator<SelectionDispatchAction> iter= fActions.iterator(); iter.hasNext(); ) {
-				iter.next().update(selection);
+			for (SelectionDispatchAction selectionDispatchAction : fActions) {
+				selectionDispatchAction.update(selection);
 			}
 			fillRefactorMenu(menu);
 		}

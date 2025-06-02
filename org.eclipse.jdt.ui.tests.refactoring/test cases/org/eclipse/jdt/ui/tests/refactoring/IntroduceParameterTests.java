@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,10 +14,12 @@
 
 package org.eclipse.jdt.ui.tests.refactoring;
 
+import static org.junit.Assert.assertEquals;
+
 import java.util.StringTokenizer;
 
-import junit.framework.Test;
-import junit.framework.TestSuite;
+import org.junit.Rule;
+import org.junit.Test;
 
 import org.eclipse.core.runtime.NullProgressMonitor;
 
@@ -26,21 +31,20 @@ import org.eclipse.jdt.core.ISourceRange;
 
 import org.eclipse.jdt.internal.corext.refactoring.code.IntroduceParameterRefactoring;
 
+import org.eclipse.jdt.ui.tests.refactoring.rules.RefactoringTestSetup;
+
 public class IntroduceParameterTests extends LineColumnSelectionTestCase {
-
-	private static final Class<IntroduceParameterTests> clazz= IntroduceParameterTests.class;
-
 	private static final String SLASH_OUT= "/out";
-	public IntroduceParameterTests(String name) {
-		super(name);
+
+	@Rule
+	public RefactoringTestSetup rts;
+
+	public IntroduceParameterTests() {
+		this.rts= new RefactoringTestSetup();
 	}
 
-	public static Test setUpTest(Test test) {
-		return new RefactoringTestSetup(test);
-	}
-
-	public static Test suite() {
-		return setUpTest(new TestSuite(clazz));
+	protected IntroduceParameterTests(RefactoringTestSetup rts) {
+		this.rts= rts;
 	}
 
 	@Override
@@ -51,9 +55,7 @@ public class IntroduceParameterTests extends LineColumnSelectionTestCase {
 	/**
 	 * get names from comment in source "//name: guessedName -> nameToUse"
 	 * <br>relies on tabwidth == 4
-	 * @param cu
 	 * @return {"guessedName", "nameToUse"} or null iff no name comment found
-	 * @throws Exception
 	 */
 	private String[] getNames(ICompilationUnit cu) throws Exception {
 		String source= cu.getSource();
@@ -78,7 +80,7 @@ public class IntroduceParameterTests extends LineColumnSelectionTestCase {
 
 	protected void perform(int expectedActivationStatus, int expectedInputStatus) throws Exception {
 		String packageName= adaptPackage(getName());
-		IPackageFragment packageFragment= RefactoringTestSetup.getDefaultSourceFolder().createPackageFragment(packageName, true , null);
+		IPackageFragment packageFragment= rts.getDefaultSourceFolder().createPackageFragment(packageName, true , null);
 		ICompilationUnit cu= createCU(packageFragment, getName());
 
 		ISourceRange selection= getSelection(cu);
@@ -109,103 +111,133 @@ public class IntroduceParameterTests extends LineColumnSelectionTestCase {
 
 // ---
 
+	@Test
 	public void testInvalid_NotInMethod1() throws Exception {
 		performInvalidSelection();
 	}
+	@Test
 	public void testInvalid_NotInMethod2() throws Exception {
 		performInvalidSelection();
 	}
+	@Test
 	public void testInvalid_NotInMethod3() throws Exception {
 		performInvalidSelection();
 	}
 
+	@Test
 	public void testInvalid_PartName1() throws Exception {
 		performInvalidSelection();
 	}
 
+	@Test
 	public void testInvalid_PartString() throws Exception {
 		performInvalidSelection();
 	}
 
+	@Test
 	public void testInvalid_NoMethodBinding() throws Exception {
 		performInvalidSelection();
 	}
 
+	@Test
 	public void testInvalid_NoExpression1() throws Exception {
 		performInvalidSelection();
 	}
 
 	//	---
 
+	@Test
 	public void testSimple_Capture() throws Exception {
 		performOK();
 	}
 
+	@Test
 	public void testSimple_ConstantExpression1() throws Exception {
 		performOK();
 	}
 
+	@Test
 	public void testSimple_ConstantExpression2() throws Exception {
 		performOK();
 	}
 
+	@Test
 	public void testSimple_Expression1() throws Exception {
 		performOK();
 	}
 
+	@Test
 	public void testSimple_Expression2() throws Exception {
 		performOK();
 	}
 
+	@Test
 	public void testSimple_Expression3() throws Exception {
 		performOK();
 	}
 
+	@Test
 	public void testSimple_Expression4() throws Exception {
 		performOK();
 	}
 
+	@Test
 	public void testSimple_Expression5() throws Exception {
 		performOK();
 	}
 
+	@Test
 	public void testSimple_NewInstance1() throws Exception {
 		performOK();
 	}
 
+	@Test
 	public void testSimple_NewInstanceImport() throws Exception {
 		performOK();
 	}
 
+	@Test
 	public void testSimple_StaticGetter1() throws Exception {
 		performOK();
 	}
 
+	@Test
 	public void testSimple_Formatting1() throws Exception {
 		performOK();
 	}
 
+	@Test
 	public void testSimple_Javadoc1() throws Exception {
 		performOK();
 	}
 
+	@Test
 	public void testSimple_Javadoc2() throws Exception {
 		performOK();
 	}
 
+	@Test
 	public void testSimple_Constructor1() throws Exception {
 		performOK();
 	}
 
+	@Test
 	public void testSimple_Vararg1() throws Exception {
 		performOK();
 	}
 
+	@Test
 	public void testSimple_Wildcard1() throws Exception {
 		performOK();
 	}
 
+	@Test
 	public void testSimple_Wildcard2() throws Exception {
+		performOK();
+	}
+
+	@Test
+	public void testSimple_Enum1() throws Exception {
 		performOK();
 	}
 }

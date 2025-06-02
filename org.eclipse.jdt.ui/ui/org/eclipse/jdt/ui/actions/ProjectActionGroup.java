@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -25,7 +28,6 @@ import org.eclipse.jface.viewers.ISelection;
 import org.eclipse.jface.viewers.ISelectionChangedListener;
 import org.eclipse.jface.viewers.ISelectionProvider;
 import org.eclipse.jface.viewers.IStructuredSelection;
-import org.eclipse.jface.viewers.SelectionChangedEvent;
 import org.eclipse.jface.viewers.StructuredSelection;
 
 import org.eclipse.ui.IActionBars;
@@ -107,13 +109,10 @@ public class ProjectActionGroup extends ActionGroup {
 			fCloseUnrelatedAction.selectionChanged(s);
 		}
 
-		fSelectionChangedListener= new ISelectionChangedListener() {
-			@Override
-			public void selectionChanged(SelectionChangedEvent event) {
-				ISelection s= event.getSelection();
-				if (s instanceof IStructuredSelection) {
-					performSelectionChanged((IStructuredSelection) s);
-				}
+		fSelectionChangedListener= event -> {
+			ISelection s= event.getSelection();
+			if (s instanceof IStructuredSelection) {
+				performSelectionChanged((IStructuredSelection) s);
 			}
 		};
 		selectionProvider.addSelectionChangedListener(fSelectionChangedListener);
@@ -142,8 +141,7 @@ public class ProjectActionGroup extends ActionGroup {
 
 	private int evaluateSelection(Object[] array, List<IProject> allOpenProjects) {
 		int status= 0;
-		for (int i= 0; i < array.length; i++) {
-			Object curr= array[i];
+		for (Object curr : array) {
 			if (curr instanceof IJavaProject) {
 				curr= ((IJavaProject) curr).getProject();
 			}
@@ -167,10 +165,10 @@ public class ProjectActionGroup extends ActionGroup {
 	}
 
 	private boolean hasClosedProjectsInWorkspace() {
-		IProject[] projects= ResourcesPlugin.getWorkspace().getRoot().getProjects();
-		for (int i = 0; i < projects.length; i++) {
-			if (!projects[i].isOpen())
+		for (IProject project : ResourcesPlugin.getWorkspace().getRoot().getProjects()) {
+			if (!project.isOpen()) {
 				return true;
+			}
 		}
 		return false;
 	}

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2008, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -82,8 +85,8 @@ public class FilteredElementTreeSelectionDialog extends ElementTreeSelectionDial
 				if (fMatchers == null || fMatchers.length == 0) {
 					return true;
 				}
-				for (int i= 0; i < fMatchers.length; i++) {
-					if (fMatchers[i].match(text)) {
+				for (StringMatcher matcher : fMatchers) {
+					if (matcher.match(text)) {
 						return true;
 					}
 				}
@@ -103,12 +106,13 @@ public class FilteredElementTreeSelectionDialog extends ElementTreeSelectionDial
 					return false;
 
 				// Also apply deep filtering to the other registered filters
-				ViewerFilter[] filters= ((TreeViewer)viewer).getFilters();
-				for (int i= 0; i < filters.length; i++) {
-					if (filters[i] == this)
+				for (ViewerFilter filter : ((TreeViewer)viewer).getFilters()) {
+					if (filter == this) {
 						continue;
-					if (!filters[i].select(viewer, element, element))
+					}
+					if (!filter.select(viewer, element, element)) {
 						return false;
+					}
 				}
 				return true;
 			}
@@ -121,7 +125,7 @@ public class FilteredElementTreeSelectionDialog extends ElementTreeSelectionDial
 		private String previousFilterText;
 
 		public FilteredTreeWithFilter(Composite parent, int treeStyle, String initialFilter, boolean deepFiltering) {
-			super(parent, treeStyle, new MultiplePatternFilter(deepFiltering), true);
+			super(parent, treeStyle, new MultiplePatternFilter(deepFiltering), true, true);
 			if (initialFilter != null) {
 				setFilterText(initialFilter);
 				textChanged();
@@ -169,9 +173,7 @@ public class FilteredElementTreeSelectionDialog extends ElementTreeSelectionDial
 						redrawFalseControl.setRedraw(false);
 						if (!narrowingDown) {
 							// collapse all
-							TreeItem[] is= treeViewer.getTree().getItems();
-							for (int i= 0; i < is.length; i++) {
-								TreeItem item= is[i];
+							for (TreeItem item : treeViewer.getTree().getItems()) {
 								if (item.getExpanded()) {
 									treeViewer.setExpandedState(item.getData(), false);
 								}

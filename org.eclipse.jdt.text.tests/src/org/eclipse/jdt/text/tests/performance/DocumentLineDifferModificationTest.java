@@ -1,18 +1,18 @@
 /*******************************************************************************
  * Copyright (c) 2005, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.text.tests.performance;
 
-
-import junit.framework.Test;
-import junit.framework.TestSuite;
 
 import org.eclipse.test.performance.Performance;
 
@@ -23,7 +23,8 @@ import org.eclipse.jface.text.Document;
 import org.eclipse.jface.text.FindReplaceDocumentAdapter;
 import org.eclipse.jface.text.IRegion;
 
-import org.eclipse.ui.internal.texteditor.quickdiff.DocumentLineDiffer;
+import junit.framework.Test;
+import junit.framework.TestSuite;
 
 public class DocumentLineDifferModificationTest extends AbstractDocumentLineDifferTest {
 
@@ -81,8 +82,9 @@ public class DocumentLineDifferModificationTest extends AbstractDocumentLineDiff
 			measureReplaceAll(fMeter, originalText, searchExpression, replacementString);
 	}
 
+	@SuppressWarnings("restriction")
 	private void measureReplaceAll(DifferenceMeter meter, String contents, String searchExpression, String replacementString) throws Exception {
-		DocumentLineDiffer differ= null;
+		org.eclipse.ui.internal.texteditor.quickdiff.DocumentLineDiffer differ= null;
 		try {
 			// reference measurement
 			fDocument.set(contents);
@@ -113,8 +115,9 @@ public class DocumentLineDifferModificationTest extends AbstractDocumentLineDiff
 		}
 	}
 
-	private DocumentLineDiffer ensureInitialized(Document document) {
-		final DocumentLineDiffer differ= new DocumentLineDiffer() {
+	@SuppressWarnings("restriction")
+	private org.eclipse.ui.internal.texteditor.quickdiff.DocumentLineDiffer ensureInitialized(Document document) {
+		final org.eclipse.ui.internal.texteditor.quickdiff.DocumentLineDiffer differ= new org.eclipse.ui.internal.texteditor.quickdiff.DocumentLineDiffer() {
 			/*
 			 * @see org.eclipse.ui.internal.texteditor.quickdiff.DocumentLineDiffer#initialize()
 			 */

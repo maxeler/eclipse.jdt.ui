@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -51,8 +54,6 @@ public class ScrollAnnotatedJavaEditorInvocationCountTest extends AbstractScroll
 	/**
 	 * Measure the number of invocations of {@link org.eclipse.jface.text.source.AnnotationPainter#paintControl(PaintEvent)}
 	 * while scrolling page wise with error annotations in the Java editor.
-	 *
-	 * @throws Exception
 	 */
 	public void testPageWise() throws Exception {
 		measure(PAGE_WISE, createInvocationCountPerformanceMeter(), 0, 1);
@@ -61,8 +62,6 @@ public class ScrollAnnotatedJavaEditorInvocationCountTest extends AbstractScroll
 	/**
 	 * Measure the number of invocations of {@link org.eclipse.jface.text.source.AnnotationPainter#paintControl(PaintEvent)}
 	 * while scrolling line wise with error annotations in the Java editor.
-	 *
-	 * @throws Exception
 	 */
 	public void testLineWise() throws Exception {
 		measure(LINE_WISE, createInvocationCountPerformanceMeter(), 0, 1);
@@ -72,8 +71,6 @@ public class ScrollAnnotatedJavaEditorInvocationCountTest extends AbstractScroll
 	 * Measure the number of invocations of {@link org.eclipse.jface.text.source.AnnotationPainter#paintControl(PaintEvent)}
 	 * while scrolling and selecting line wise with error annotations in the
 	 * Java editor.
-	 *
-	 * @throws Exception
 	 */
 	public void testLineWiseSelect() throws Exception {
 		measure(LINE_WISE_SELECT, createInvocationCountPerformanceMeter(), 0, 1);
@@ -83,8 +80,6 @@ public class ScrollAnnotatedJavaEditorInvocationCountTest extends AbstractScroll
 	 * Measure the number of invocations of {@link org.eclipse.jface.text.source.AnnotationPainter#paintControl(PaintEvent)}
 	 * while scrolling line wise without moving the caret with error
 	 * annotations in the Java editor.
-	 *
-	 * @throws Exception
 	 */
 	public void testLineWiseNoCaretMove() throws Exception {
 		measure(LINE_WISE_NO_CARET_MOVE, createInvocationCountPerformanceMeter(), 0, 1);
@@ -92,7 +87,7 @@ public class ScrollAnnotatedJavaEditorInvocationCountTest extends AbstractScroll
 
 	private InvocationCountPerformanceMeter createInvocationCountPerformanceMeter() throws NoSuchMethodException {
 		return createInvocationCountPerformanceMeter(new Method[] {
-			AnnotationPainter.class.getMethod("paintControl", new Class[] { PaintEvent.class }),
+			AnnotationPainter.class.getMethod("paintControl", PaintEvent.class),
 		});
 	}
 }

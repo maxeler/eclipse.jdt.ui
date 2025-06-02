@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -23,17 +26,18 @@ import org.eclipse.jdt.core.compiler.IProblem;
 import org.eclipse.jdt.core.dom.CompilationUnit;
 
 import org.eclipse.jdt.internal.corext.fix.CleanUpConstants;
-import org.eclipse.jdt.internal.corext.fix.Java50Fix;
+import org.eclipse.jdt.internal.corext.fix.Java50FixCore;
 
 import org.eclipse.jdt.ui.cleanup.CleanUpRequirements;
 import org.eclipse.jdt.ui.cleanup.ICleanUpFix;
 import org.eclipse.jdt.ui.text.java.IProblemLocation;
 
+import org.eclipse.jdt.internal.ui.text.correction.ProblemLocation;
+
 
 /**
  * Create fixes which can transform pre Java50 code to Java50 code
- * @see org.eclipse.jdt.internal.corext.fix.Java50Fix
- *
+ * @see org.eclipse.jdt.internal.corext.fix.Java50FixCore
  */
 public class Java50CleanUp extends AbstractMultiFix {
 
@@ -64,11 +68,12 @@ public class Java50CleanUp extends AbstractMultiFix {
 	protected ICleanUpFix createFix(CompilationUnit compilationUnit) throws CoreException {
 		boolean addAnotations= isEnabled(CleanUpConstants.ADD_MISSING_ANNOTATIONS);
 		boolean addOverride= isEnabled(CleanUpConstants.ADD_MISSING_ANNOTATIONS_OVERRIDE);
-		return Java50Fix.createCleanUp(compilationUnit,
+		ICleanUpFix cleanUpFixCore= Java50FixCore.createCleanUp(compilationUnit,
 				addAnotations && addOverride,
 				addAnotations && addOverride && isEnabled(CleanUpConstants.ADD_MISSING_ANNOTATIONS_OVERRIDE_FOR_INTERFACE_METHOD_IMPLEMENTATION),
 				addAnotations && isEnabled(CleanUpConstants.ADD_MISSING_ANNOTATIONS_DEPRECATED),
 				isEnabled(CleanUpConstants.VARIABLE_DECLARATION_USE_TYPE_ARGUMENTS_FOR_RAW_TYPE_REFERENCES));
+		return cleanUpFixCore;
 	}
 
 	@Override
@@ -76,13 +81,20 @@ public class Java50CleanUp extends AbstractMultiFix {
 		if (compilationUnit == null)
 			return null;
 
+		ProblemLocation[] coreProblems= new ProblemLocation[problems.length];
+		for (int i= 0; i < coreProblems.length; i++) {
+			coreProblems[i]= new ProblemLocation(problems[i].getOffset(), problems[i].getLength(), problems[i].getProblemId(), problems[i].getProblemArguments(), problems[i].isError(),
+					problems[i].getMarkerType());
+		}
+
 		boolean addAnnotations= isEnabled(CleanUpConstants.ADD_MISSING_ANNOTATIONS);
 		boolean addOverride= isEnabled(CleanUpConstants.ADD_MISSING_ANNOTATIONS_OVERRIDE);
-		return Java50Fix.createCleanUp(compilationUnit, problems,
+		ICleanUpFix cleanUpFixCore= Java50FixCore.createCleanUp(compilationUnit, coreProblems,
 				addAnnotations && addOverride,
 				addAnnotations && addOverride && isEnabled(CleanUpConstants.ADD_MISSING_ANNOTATIONS_OVERRIDE_FOR_INTERFACE_METHOD_IMPLEMENTATION),
 				addAnnotations && isEnabled(CleanUpConstants.ADD_MISSING_ANNOTATIONS_DEPRECATED),
 				isEnabled(CleanUpConstants.VARIABLE_DECLARATION_USE_TYPE_ARGUMENTS_FOR_RAW_TYPE_REFERENCES));
+		return cleanUpFixCore;
 	}
 
 	private Map<String, String> getRequiredOptions() {
@@ -121,7 +133,7 @@ public class Java50CleanUp extends AbstractMultiFix {
 
 	@Override
 	public String getPreview() {
-		StringBuffer buf= new StringBuffer();
+		StringBuilder buf= new StringBuilder();
 
 		buf.append("class E {\n"); //$NON-NLS-1$
 		buf.append("    /**\n"); //$NON-NLS-1$
@@ -129,9 +141,12 @@ public class Java50CleanUp extends AbstractMultiFix {
 		buf.append("     */\n"); //$NON-NLS-1$
 		if (isEnabled(CleanUpConstants.ADD_MISSING_ANNOTATIONS) && isEnabled(CleanUpConstants.ADD_MISSING_ANNOTATIONS_DEPRECATED)) {
 			buf.append("    @Deprecated\n"); //$NON-NLS-1$
+			buf.append("    public void foo() {}\n"); //$NON-NLS-1$
+			buf.append("}\n"); //$NON-NLS-1$
+		} else {
+			buf.append("    public void foo() {}\n"); //$NON-NLS-1$
+			buf.append("}\n\n"); //$NON-NLS-1$
 		}
-		buf.append("    public void foo() {}\n"); //$NON-NLS-1$
-		buf.append("}\n"); //$NON-NLS-1$
 		buf.append("class ESub extends E implements Runnable {\n"); //$NON-NLS-1$
 		if (isEnabled(CleanUpConstants.ADD_MISSING_ANNOTATIONS) && isEnabled(CleanUpConstants.ADD_MISSING_ANNOTATIONS_OVERRIDE)) {
 			buf.append("    @Override\n"); //$NON-NLS-1$
@@ -141,9 +156,15 @@ public class Java50CleanUp extends AbstractMultiFix {
 				&& isEnabled(CleanUpConstants.ADD_MISSING_ANNOTATIONS_OVERRIDE)
 				&& isEnabled(CleanUpConstants.ADD_MISSING_ANNOTATIONS_OVERRIDE_FOR_INTERFACE_METHOD_IMPLEMENTATION)) {
 			buf.append("    @Override\n"); //$NON-NLS-1$
+			buf.append("    public void run() {}\n"); //$NON-NLS-1$
+			buf.append("}\n"); //$NON-NLS-1$
+		} else {
+			buf.append("    public void run() {}\n"); //$NON-NLS-1$
+			buf.append("}\n\n"); //$NON-NLS-1$
 		}
-		buf.append("    public void run() {}\n"); //$NON-NLS-1$
-		buf.append("}\n"); //$NON-NLS-1$
+		if (!isEnabled(CleanUpConstants.ADD_MISSING_ANNOTATIONS) || !isEnabled(CleanUpConstants.ADD_MISSING_ANNOTATIONS_OVERRIDE)) {
+			buf.append("\n"); //$NON-NLS-1$
+		}
 
 		return buf.toString();
 	}
@@ -151,16 +172,16 @@ public class Java50CleanUp extends AbstractMultiFix {
 	@Override
 	public boolean canFix(ICompilationUnit compilationUnit, IProblemLocation problem) {
 		int id= problem.getProblemId();
-		
-		if (Java50Fix.isMissingOverrideAnnotationProblem(id)) {
+
+		if (Java50FixCore.isMissingOverrideAnnotationProblem(id)) {
 			if (isEnabled(CleanUpConstants.ADD_MISSING_ANNOTATIONS) && isEnabled(CleanUpConstants.ADD_MISSING_ANNOTATIONS_OVERRIDE)) {
-				return ! Java50Fix.isMissingOverrideAnnotationInterfaceProblem(id) || isEnabled(CleanUpConstants.ADD_MISSING_ANNOTATIONS_OVERRIDE_FOR_INTERFACE_METHOD_IMPLEMENTATION);
+				return ! Java50FixCore.isMissingOverrideAnnotationInterfaceProblem(id) || isEnabled(CleanUpConstants.ADD_MISSING_ANNOTATIONS_OVERRIDE_FOR_INTERFACE_METHOD_IMPLEMENTATION);
 			}
-			
-		} else if (Java50Fix.isMissingDeprecationProblem(id)) {
+
+		} else if (Java50FixCore.isMissingDeprecationProblem(id)) {
 			return isEnabled(CleanUpConstants.ADD_MISSING_ANNOTATIONS) && isEnabled(CleanUpConstants.ADD_MISSING_ANNOTATIONS_DEPRECATED);
-			
-		} else if (Java50Fix.isRawTypeReferenceProblem(id)) {
+
+		} else if (Java50FixCore.isRawTypeReferenceProblem(id)) {
 			return isEnabled(CleanUpConstants.VARIABLE_DECLARATION_USE_TYPE_ARGUMENTS_FOR_RAW_TYPE_REFERENCES);
 		}
 
@@ -170,22 +191,21 @@ public class Java50CleanUp extends AbstractMultiFix {
 	@Override
 	public int computeNumberOfFixes(CompilationUnit compilationUnit) {
 		int result= 0;
-		
+
 		boolean addAnnotations= isEnabled(CleanUpConstants.ADD_MISSING_ANNOTATIONS);
 		boolean addMissingOverride= addAnnotations && isEnabled(CleanUpConstants.ADD_MISSING_ANNOTATIONS_OVERRIDE);
 		boolean addMissingOverrideInterfaceMethods= addMissingOverride && isEnabled(CleanUpConstants.ADD_MISSING_ANNOTATIONS_OVERRIDE_FOR_INTERFACE_METHOD_IMPLEMENTATION);
 		boolean addMissingDeprecated= addAnnotations && isEnabled(CleanUpConstants.ADD_MISSING_ANNOTATIONS_DEPRECATED);
 		boolean useTypeArgs= isEnabled(CleanUpConstants.VARIABLE_DECLARATION_USE_TYPE_ARGUMENTS_FOR_RAW_TYPE_REFERENCES);
-		
-		IProblem[] problems= compilationUnit.getProblems();
-		for (int i= 0; i < problems.length; i++) {
-			int id= problems[i].getID();
-			if (addMissingOverride && Java50Fix.isMissingOverrideAnnotationProblem(id))
-				if (! Java50Fix.isMissingOverrideAnnotationInterfaceProblem(id) || addMissingOverrideInterfaceMethods)
+
+		for (IProblem problem : compilationUnit.getProblems()) {
+			int id= problem.getID();
+			if (addMissingOverride && Java50FixCore.isMissingOverrideAnnotationProblem(id))
+				if (! Java50FixCore.isMissingOverrideAnnotationInterfaceProblem(id) || addMissingOverrideInterfaceMethods)
 					result++;
-			if (addMissingDeprecated && Java50Fix.isMissingDeprecationProblem(id))
+			if (addMissingDeprecated && Java50FixCore.isMissingDeprecationProblem(id))
 				result++;
-			if (useTypeArgs && Java50Fix.isRawTypeReferenceProblem(id))
+			if (useTypeArgs && Java50FixCore.isRawTypeReferenceProblem(id))
 				result++;
 		}
 		return result;

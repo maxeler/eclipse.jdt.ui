@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2017 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -16,7 +19,6 @@ import java.util.Hashtable;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Map.Entry;
 
 import org.eclipse.swt.graphics.Image;
 
@@ -25,6 +27,7 @@ import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.NullProgressMonitor;
 
 import org.eclipse.core.resources.IFile;
+import org.eclipse.core.resources.IFolder;
 import org.eclipse.core.resources.IMarker;
 import org.eclipse.core.resources.IResource;
 
@@ -37,6 +40,7 @@ import org.eclipse.ui.IEditorInput;
 import org.eclipse.ui.IEditorPart;
 import org.eclipse.ui.IMarkerResolution;
 import org.eclipse.ui.IMarkerResolutionGenerator2;
+import org.eclipse.ui.IMarkerResolutionRelevance;
 import org.eclipse.ui.views.markers.WorkbenchMarkerResolution;
 
 import org.eclipse.ui.texteditor.ITextEditor;
@@ -46,10 +50,14 @@ import org.eclipse.jdt.core.CorrectionEngine;
 import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IJavaModelMarker;
+import org.eclipse.jdt.core.IJavaProject;
+import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.jdt.core.JavaCore;
+import org.eclipse.jdt.core.JavaModelException;
 import org.eclipse.jdt.core.compiler.IProblem;
 
 import org.eclipse.jdt.internal.corext.fix.CleanUpRefactoring.MultiFixTarget;
+import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 
 import org.eclipse.jdt.ui.JavaUI;
 import org.eclipse.jdt.ui.cleanup.ICleanUp;
@@ -62,12 +70,13 @@ import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.fix.IMultiFix;
 import org.eclipse.jdt.internal.ui.javaeditor.EditorUtility;
 import org.eclipse.jdt.internal.ui.javaeditor.JavaMarkerAnnotation;
+import org.eclipse.jdt.internal.ui.text.correction.proposals.CreatePackageInfoWithDefaultNullnessProposal;
 import org.eclipse.jdt.internal.ui.text.correction.proposals.FixCorrectionProposal;
 
 
 public class CorrectionMarkerResolutionGenerator implements IMarkerResolutionGenerator2 {
 
-	public static class CorrectionMarkerResolution extends WorkbenchMarkerResolution {
+	public static class CorrectionMarkerResolution extends WorkbenchMarkerResolution implements IMarkerResolutionRelevance {
 
 		private static final IMarker[] NO_MARKERS= new IMarker[0];
 
@@ -126,7 +135,7 @@ public class CorrectionMarkerResolutionGenerator implements IMarkerResolutionGen
 				return;
 			}
 
-			if (!(fProposal instanceof FixCorrectionProposal))
+			if (!(fProposal instanceof FixCorrectionProposal) && !(fProposal instanceof CreatePackageInfoWithDefaultNullnessProposal))
 				return;
 
 			if (monitor == null)
@@ -134,6 +143,11 @@ public class CorrectionMarkerResolutionGenerator implements IMarkerResolutionGen
 
 			try {
 				MultiFixTarget[] problems= getCleanUpTargets(markers);
+
+				if (fProposal instanceof CreatePackageInfoWithDefaultNullnessProposal) {
+					((CreatePackageInfoWithDefaultNullnessProposal) fProposal).resolve(problems, monitor);
+					return;
+				}
 
 				((FixCorrectionProposal)fProposal).resolve(problems, monitor);
 
@@ -149,10 +163,9 @@ public class CorrectionMarkerResolutionGenerator implements IMarkerResolutionGen
 			}
 		}
 
-		private MultiFixTarget[] getCleanUpTargets(IMarker[] markers) {
+		public static MultiFixTarget[] getCleanUpTargets(IMarker[] markers) {
 			Hashtable<ICompilationUnit, List<IProblemLocation>> problemLocations= new Hashtable<>();
-			for (int i= 0; i < markers.length; i++) {
-				IMarker marker= markers[i];
+			for (IMarker marker : markers) {
 				ICompilationUnit cu= getCompilationUnit(marker);
 
 				if (cu != null) {
@@ -171,8 +184,7 @@ public class CorrectionMarkerResolutionGenerator implements IMarkerResolutionGen
 
 			MultiFixTarget[] result= new MultiFixTarget[problemLocations.size()];
 			int i= 0;
-			for (Iterator<Map.Entry<ICompilationUnit, List<IProblemLocation>>> iterator= problemLocations.entrySet().iterator(); iterator.hasNext();) {
-				Map.Entry<ICompilationUnit, List<IProblemLocation>> entry= iterator.next();
+			for (Map.Entry<ICompilationUnit, List<IProblemLocation>> entry : problemLocations.entrySet()) {
 				ICompilationUnit cu= entry.getKey();
 				List<IProblemLocation> locations= entry.getValue();
 				result[i]= new MultiFixTarget(cu, locations.toArray(new IProblemLocation[locations.size()]));
@@ -193,7 +205,31 @@ public class CorrectionMarkerResolutionGenerator implements IMarkerResolutionGen
 		}
 
 		@Override
+		public int getRelevanceForResolution() {
+			if (fProposal != null)
+				return fProposal.getRelevance();
+			return 0;
+		}
+
+		@Override
 		public IMarker[] findOtherMarkers(IMarker[] markers) {
+			if (fProposal instanceof CreatePackageInfoWithDefaultNullnessProposal) {
+				CreatePackageInfoWithDefaultNullnessProposal createPackageInfoWithDefaultNullnessProposal= (CreatePackageInfoWithDefaultNullnessProposal) fProposal;
+				final List<IMarker> result= new ArrayList<>();
+				for (IMarker marker : markers) {
+					int id= marker.getAttribute(IJavaModelMarker.ID, -1);
+					if(JavaModelUtil.PACKAGE_INFO_JAVA.equals(marker.getResource().getName())) {
+						// if marker is on package-info.java, no need to create it (another quickfix offers just to add @NonNullByDefault)
+						continue;
+					}
+					if (createPackageInfoWithDefaultNullnessProposal.fProblemId == id)
+						result.add(marker);
+				}
+				if (result.isEmpty())
+					return NO_MARKERS;
+
+				return result.toArray(new IMarker[result.size()]);
+			}
 			if (!(fProposal instanceof FixCorrectionProposal))
 				return NO_MARKERS;
 
@@ -210,8 +246,7 @@ public class CorrectionMarkerResolutionGenerator implements IMarkerResolutionGen
 
 			final List<IMarker> result= new ArrayList<>();
 
-			for (Iterator<Entry<IFile, List<IMarker>>> iterator= fileMarkerTable.entrySet().iterator(); iterator.hasNext();) {
-				Map.Entry<IFile, List<IMarker>> entry= iterator.next();
+			for (Map.Entry<IFile, List<IMarker>> entry : fileMarkerTable.entrySet()) {
 				IFile file= entry.getKey();
 				List<IMarker> fileMarkers= entry.getValue();
 
@@ -229,7 +264,7 @@ public class CorrectionMarkerResolutionGenerator implements IMarkerResolutionGen
 				}
 			}
 
-			if (result.size() == 0)
+			if (result.isEmpty())
 				return NO_MARKERS;
 
 			return result.toArray(new IMarker[result.size()]);
@@ -251,8 +286,7 @@ public class CorrectionMarkerResolutionGenerator implements IMarkerResolutionGen
 				return result;
 			}
 
-			for (int i= 0; i < markers.length; i++) {
-				IMarker marker= markers[i];
+			for (IMarker marker : markers) {
 				if (!marker.equals(fMarker)) {
 					String currMarkerType= null;
 					try {
@@ -317,7 +351,7 @@ public class CorrectionMarkerResolutionGenerator implements IMarkerResolutionGen
 				if (location != null) {
 
 					IInvocationContext context= new AssistContext(cu,  location.getOffset(), location.getLength());
-					if (!hasProblem (context.getASTRoot().getProblems(), location))
+					if (!hasProblem(context.getASTRoot().getProblems(), location) && !(marker.getResource() instanceof IFolder))
 						return NO_RESOLUTIONS;
 
 					ArrayList<IJavaCompletionProposal> proposals= new ArrayList<>();
@@ -337,8 +371,7 @@ public class CorrectionMarkerResolutionGenerator implements IMarkerResolutionGen
 	}
 
 	private static boolean hasProblem(IProblem[] problems, IProblemLocation location) {
-		for (int i= 0; i < problems.length; i++) {
-			IProblem problem= problems[i];
+		for (IProblem problem : problems) {
 			if (problem.getID() == location.getProblemId() && problem.getSourceStart() == location.getOffset())
 				return true;
 		}
@@ -352,10 +385,41 @@ public class CorrectionMarkerResolutionGenerator implements IMarkerResolutionGen
 			if (element instanceof ICompilationUnit)
 				return (ICompilationUnit) element;
 		}
+		if (res instanceof IFolder && res.isAccessible()) {
+			IJavaElement element= JavaCore.create((IFolder) res);
+			if (element instanceof IPackageFragment) {
+				IPackageFragment packageFragment= (IPackageFragment) element;
+				IJavaProject javaProject= packageFragment.getJavaProject();
+				try {
+					IPackageFragment[] packageFragments= javaProject.getPackageFragments();
+					for (IPackageFragment p : packageFragments) {
+						if (p.getElementName().equals(packageFragment.getElementName())) {
+							ICompilationUnit compilationUnit= p.getCompilationUnit(org.eclipse.jdt.internal.corext.util.JavaModelUtil.PACKAGE_INFO_JAVA);
+							if (compilationUnit.exists()) {
+								return compilationUnit;
+							}
+						}
+					}
+					// no existing package-info.java found, return any writeable compilation unit in packageFragment as placeholder
+					// (there must be one, or the error wouldn't exist.)
+					for (ICompilationUnit compilationUnit : packageFragment.getCompilationUnits()) {
+						if (compilationUnit.exists()) {
+							return compilationUnit;
+						}
+					}
+				} catch (JavaModelException e) {
+					JavaPlugin.log(e);
+				}
+			}
+		}
 		return null;
 	}
 
-	private static IProblemLocation findProblemLocation(IEditorInput input, IMarker marker) {
+	public static IProblemLocation findProblemLocation(IEditorInput input, IMarker marker) {
+		if (marker.getResource() instanceof IFolder) {
+			ICompilationUnit cu= getCompilationUnit(marker);
+			return createFromMarker(marker, cu);
+		}
 		IAnnotationModel model= JavaPlugin.getDefault().getCompilationUnitDocumentProvider().getAnnotationModel(input);
 		if (model != null) { // open in editor
 			Iterator<Annotation> iter= model.getAnnotationIterator();

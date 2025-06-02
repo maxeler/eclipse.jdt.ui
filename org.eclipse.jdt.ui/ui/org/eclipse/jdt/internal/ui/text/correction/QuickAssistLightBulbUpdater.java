@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -21,11 +24,9 @@ import org.eclipse.swt.graphics.Rectangle;
 import org.eclipse.swt.widgets.Canvas;
 
 import org.eclipse.jface.util.IPropertyChangeListener;
-import org.eclipse.jface.util.PropertyChangeEvent;
 
 import org.eclipse.jface.text.BadLocationException;
 import org.eclipse.jface.text.IDocument;
-import org.eclipse.jface.text.ITextSelection;
 import org.eclipse.jface.text.ITextViewer;
 import org.eclipse.jface.text.Position;
 import org.eclipse.jface.text.source.Annotation;
@@ -33,8 +34,6 @@ import org.eclipse.jface.text.source.IAnnotationAccessExtension;
 import org.eclipse.jface.text.source.IAnnotationModel;
 import org.eclipse.jface.text.source.IAnnotationPresentation;
 import org.eclipse.jface.text.source.ImageUtilities;
-
-import org.eclipse.ui.IEditorPart;
 
 import org.eclipse.ui.texteditor.AnnotationPreference;
 import org.eclipse.ui.texteditor.ITextEditor;
@@ -44,19 +43,16 @@ import org.eclipse.ui.editors.text.EditorsUI;
 import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.dom.CompilationUnit;
+import org.eclipse.jdt.core.manipulation.SharedASTProviderCore;
 
 import org.eclipse.jdt.ui.JavaUI;
 import org.eclipse.jdt.ui.PreferenceConstants;
-import org.eclipse.jdt.ui.SharedASTProvider;
 import org.eclipse.jdt.ui.text.java.IInvocationContext;
 
 import org.eclipse.jdt.internal.ui.JavaPluginImages;
 import org.eclipse.jdt.internal.ui.viewsupport.ISelectionListenerWithAST;
 import org.eclipse.jdt.internal.ui.viewsupport.SelectionListenerWithASTManager;
 
-/**
- *
- */
 public class QuickAssistLightBulbUpdater {
 
 	public static class AssistAnnotation extends Annotation implements IAnnotationPresentation {
@@ -122,12 +118,7 @@ public class QuickAssistLightBulbUpdater {
 	}
 
 	private void installSelectionListener() {
-		fListener= new ISelectionListenerWithAST() {
-			@Override
-			public void selectionChanged(IEditorPart part, ITextSelection selection, CompilationUnit astRoot) {
-				doSelectionChanged(selection.getOffset(), selection.getLength(), astRoot);
-			}
-		};
+		fListener= (part, selection, astRoot) -> doSelectionChanged(selection.getOffset(), selection.getLength(), astRoot);
 		SelectionListenerWithASTManager.getDefault().addListener(fEditor, fListener);
 	}
 
@@ -147,12 +138,7 @@ public class QuickAssistLightBulbUpdater {
 			installSelectionListener();
 		}
 		if (fPropertyChangeListener == null) {
-			fPropertyChangeListener= new IPropertyChangeListener() {
-				@Override
-				public void propertyChange(PropertyChangeEvent event) {
-					doPropertyChanged(event.getProperty());
-				}
-			};
+			fPropertyChangeListener= event -> doPropertyChanged(event.getProperty());
 			PreferenceConstants.getPreferenceStore().addPropertyChangeListener(fPropertyChangeListener);
 		}
 	}
@@ -166,13 +152,13 @@ public class QuickAssistLightBulbUpdater {
 	}
 
 	protected void doPropertyChanged(String property) {
-		if (property.equals(PreferenceConstants.EDITOR_QUICKASSIST_LIGHTBULB)) {
+		if (PreferenceConstants.EDITOR_QUICKASSIST_LIGHTBULB.equals(property)) {
 			if (isSetInPreferences()) {
 				ICompilationUnit cu= getCompilationUnit();
 				if (cu != null) {
 					installSelectionListener();
 					Point point= fViewer.getSelectedRange();
-					CompilationUnit astRoot= SharedASTProvider.getAST(cu, SharedASTProvider.WAIT_ACTIVE_ONLY, null);
+					CompilationUnit astRoot= SharedASTProviderCore.getAST(cu, SharedASTProviderCore.WAIT_ACTIVE_ONLY, null);
 					if (astRoot != null) {
 						doSelectionChanged(point.x, point.y, astRoot);
 					}
@@ -276,11 +262,7 @@ public class QuickAssistLightBulbUpdater {
 					}
 				}
 			}
-		} catch (BadLocationException e) {
-			// ignore
-		} catch (IndexOutOfBoundsException e) {
-			// concurrent modification - too bad, ignore
-		} catch (ConcurrentModificationException e) {
+		} catch (BadLocationException | IndexOutOfBoundsException | ConcurrentModificationException e) {
 			// concurrent modification - too bad, ignore
 		}
 		return false;

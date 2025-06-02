@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2025 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,8 +15,12 @@
  *     Benjamin Muskalla <b.muskalla@gmx.net> - [preferences] Add preference for new compiler warning: MissingSynchronizedModifierInInheritedMethod - https://bugs.eclipse.org/bugs/show_bug.cgi?id=245240
  *     Guven Demir <guven.internet+eclipse@gmail.com> - [package explorer] Alternative package name shortening: abbreviation - https://bugs.eclipse.org/bugs/show_bug.cgi?id=299514
  *     Thomas Reinhardt <thomas@reinhardt.com> - [build path] user library dialog should allow to select JAR from workspace - http://bugs.eclipse.org/300542
- *     Stephan Herrmann <stephan@cs.tu-berlin.de> - [compiler][null] inheritance of null annotations as an option - https://bugs.eclipse.org/388281
+ *     Stephan Herrmann <stephan@cs.tu-berlin.de> - Contributions for
+ *     				[compiler][null] inheritance of null annotations as an option - https://bugs.eclipse.org/388281
+ *     				Warning option for bug 410218 - https://bugs.eclipse.org/461999
  *     Gábor Kövesdán - Contribution for Bug 350000 - [content assist] Include non-prefix matches in auto-complete suggestions
+ *     Jesper S Møller - Contributions for bug 529432 - Allow JDT UI to target Java 10
+ *     Angelo Zerr <angelo.zerr@gmail.com> - [CodeMining] Provide Java References/Implementation CodeMinings - Bug 529127
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.preferences;
 
@@ -58,6 +65,8 @@ public final class PreferencesMessages extends NLS {
 	public static String CodeAssistAdvancedConfigurationBlock_parameterNameFromAttachedJavadoc_timeout_emptyInput;
 	public static String CodeAssistAdvancedConfigurationBlock_parameterNameFromAttachedJavadoc_timeout_invalidInput;
 	public static String CodeAssistAdvancedConfigurationBlock_parameterNameFromAttachedJavadoc_timeout_invalidRange;
+	public static String CodeAssistAdvancedConfigurationBlock_nonUIThread;
+	public static String CodeAssistAdvancedConfigurationBlock_nonUIThread_computersRequiringUIThread;
 	public static String ImportOrganizePreferencePage_title;
 	public static String ImportOrganizeConfigurationBlock_order_label;
 	public static String ImportOrganizeConfigurationBlock_other_static;
@@ -94,6 +103,8 @@ public final class PreferencesMessages extends NLS {
 	public static String ImportOrganizeInputDialog_error_entryExists;
 	public static String ImportOrganizeInputDialog_name_group_label;
 	public static String ImportOrganizeInputDialog_name_group_static_label;
+	public static String JavaBasePreferencePage_rebuildingIndexJobName;
+	public static String JavaBasePreferencePage_rebuildIndexButtonName;
 	public static String JavaBasePreferencePage_description;
 	public static String JavaBasePreferencePage_doubleclick_action;
 	public static String JavaBasePreferencePage_doubleclick_gointo;
@@ -103,6 +114,7 @@ public final class PreferencesMessages extends NLS {
 	public static String JavaBasePreferencePage_refactoring_auto_save;
 	public static String JavaBasePreferencePage_search;
 	public static String JavaBasePreferencePage_search_small_menu;
+	public static String JavaBasePreferencePage_search_enable_parallel;
 	public static String JavaBuildConfigurationBlock_build_recreate_modified;
 	public static String JavadocConfigurationBlock_error_archive_not_found_in_workspace;
 	public static String JavadocConfigurationBlock_external_radio;
@@ -158,6 +170,7 @@ public final class PreferencesMessages extends NLS {
 	public static String JavaEditorPreferencePage_highlightEnclosingBrackets;
 	public static String JavaEditorPreferencePage_highlightMatchingBracket;
 	public static String JavaEditorPreferencePage_insertSingleProposalsAutomatically;
+	public static String JavaEditorPreferencePage_disableCompletionProposalTriggerChars;
 	public static String JavaEditorPreferencePage_showOnlyProposalsVisibleInTheInvocationContext;
 	public static String JavaEditorPreferencePage_presentProposalsInAlphabeticalOrder;
 	public static String JavaEditorPreferencePage_coloring_element;
@@ -192,6 +205,7 @@ public final class PreferencesMessages extends NLS {
 	public static String JavaEditorPreferencePage_closeJavaDocs;
 	public static String JavaEditorPreferencePage_wrapStrings;
 	public static String JavaEditorPreferencePage_escapeStrings;
+	public static String JavaEditorPreferencePage_escapeStringsNonAscii;
 	public static String JavaEditorPreferencePage_addJavaDocTags;
 	public static String JavaEditorPreferencePage_smartPaste;
 	public static String JavaEditorPreferencePage_link;
@@ -205,6 +219,8 @@ public final class PreferencesMessages extends NLS {
 	public static String JavaEditorPreferencePage_smartAutoIndentAfterNewLine;
 	public static String JavaEditorColoringConfigurationBlock_link;
 	public static String JavaBasePreferencePage_openTypeHierarchy;
+	public static String JavaBasePreferencePage_openCallHierarchy;
+	public static String JavaBasePreferencePage_showCalleeImplementations;
 	public static String JavaBasePreferencePage_inView;
 	public static String JavaBasePreferencePage_inPerspective;
 	public static String JavaEditorPreferencePage_quickassist_lightbulb;
@@ -247,7 +263,8 @@ public final class PreferencesMessages extends NLS {
 	public static String JavadocConfigurationBlock_MalformedURL_error;
 	public static String JavadocConfigurationBlock_validate_button;
 	public static String JavadocConfigurationBlock_InvalidLocation_message;
-	public static String JavadocConfigurationBlock_ValidLocation_message;
+	public static String JavadocConfigurationBlock_ValidPackageListJavadocLocation_message;
+	public static String JavadocConfigurationBlock_ValidElementListJavadocLocation_message;
 	public static String JavadocConfigurationBlock_OK_label;
 	public static String JavadocConfigurationBlock_Open_label;
 	public static String JavadocConfigurationBlock_UnableToValidateLocation_message;
@@ -277,6 +294,9 @@ public final class PreferencesMessages extends NLS {
 	public static String ProblemSeveritiesConfigurationBlock_pb_redundant_type_arguments_label;
 	public static String ProblemSeveritiesConfigurationBlock_pb_resource_leak_label;
 	public static String ProblemSeveritiesConfigurationBlock_pb_resource_not_managed_via_twr_label;
+	public static String ProblemSeveritiesConfigurationBlock_enable_annotation_resource_analysis;
+	public static String ProblemSeveritiesConfigurationBlock_pb_incompatible_owning_contract_label;
+	public static String ProblemSeveritiesConfigurationBlock_pb_recommended_resource_management_label;
 	public static String ProblemSeveritiesConfigurationBlock_include_assert_in_null_analysis;
 	public static String ProblemSeveritiesConfigurationBlock_treat_optional_as_fatal;
 	public static String SourceAttachmentPropertyPage_error_title;
@@ -299,12 +319,14 @@ public final class PreferencesMessages extends NLS {
 	public static String AppearancePreferencePage_pkgNamePatternAbbreviateEnable_label;
 	public static String AppearancePreferencePage_pkgNamePatternAbbreviate_label;
 	public static String AppearancePreferencePage_showMembersInPackagesView;
+	public static String AppearancePreferencePage_decorateTestCodeContainerIcons;
 	public static String AppearancePreferencePage_stackViewsVerticallyInTheJavaBrowsingPerspective;
 	public static String AppearancePreferencePage_note;
 	public static String AppearancePreferencePage_preferenceOnlyEffectiveForNewPerspectives;
 	public static String AppearancePreferencePage_packageNameCompressionPattern_error_isEmpty;
 	public static String AppearancePreferencePage_packageNameAbbreviationPattern_error_isInvalid;
 	public static String AppearancePreferencePage_foldEmptyPackages;
+	public static String AppearancePreferencePage_sortLibraryEntries;
 	public static String CodeFormatterPreferencePage_title;
 	public static String SourceAttachmentPropertyPage_not_supported;
 	public static String SourceAttachmentPropertyPage_read_only;
@@ -364,6 +386,8 @@ public final class PreferencesMessages extends NLS {
 	public static String JavaBuildConfigurationBlock_pb_check_prereq_binary_level_label;
 	public static String JavaBuildConfigurationBlock_pb_output_overlapping_with_source_label;
 	public static String JavaBuildConfigurationBlock_pb_strictly_compatible_jre_not_available_label;
+	public static String JavaBuildConfigurationBlock_pb_compiler_compliance_does_not_match_jre_label;
+	public static String JavaBuildConfigurationBlock_pb_main_only_project_has_test_only_dependency_label;
 	public static String JavaBuildConfigurationBlock_empty_input;
 	public static String JavaBuildConfigurationBlock_invalid_input;
 	public static String JavaBuildConfigurationBlock_filter_invalidsegment_error;
@@ -377,15 +401,17 @@ public final class PreferencesMessages extends NLS {
 	public static String ProblemSeveritiesConfigurationBlock_section_unnecessary_code;
 	public static String ProblemSeveritiesConfigurationBlock_section_code_style;
 	public static String ProblemSeveritiesConfigurationBlock_section_deprecations;
+	public static String ProblemSeveritiesConfigurationBlock_section_module;
 	public static String ProblemSeveritiesConfigurationBlock_section_name_shadowing;
 	public static String ProblemSeveritiesConfigurationBlock_section_null_analysis;
 	public static String ProblemSeveritiesConfigurationBlock_section_annotations;
 	public static String ProblemSeveritiesConfigurationBlock_needsbuild_title;
 	public static String ProblemSeveritiesConfigurationBlock_needsfullbuild_message;
 	public static String ProblemSeveritiesConfigurationBlock_needsprojectbuild_message;
+	public static String ProblemSeveritiesConfigurationBlock_missing_nonnull_by_default_annotation;
+
 	public static String NullAnnotationsConfigurationDialog_nonnull_annotations_label;
 	public static String NullAnnotationsConfigurationDialog_nonnull_annotations_description;
-	public static String ProblemSeveritiesConfigurationBlock_missing_nonnull_by_default_annotation;
 	public static String NullAnnotationsConfigurationDialog_nonnullbydefault_annotation_error;
 	public static String NullAnnotationsConfigurationDialog_nonnullbydefault_annotations_label;
 	public static String NullAnnotationsConfigurationDialog_nonnullbydefault_annotations_description;
@@ -398,12 +424,28 @@ public final class PreferencesMessages extends NLS {
 	public static String NullAnnotationsConfigurationDialog_notFound_info;
 	public static String NullAnnotationsConfigurationDialog_primary_label;
 	public static String NullAnnotationsConfigurationDialog_secondary_label;
+
+	public static String OwningAnnotationsConfigurationDialog_title;
+	public static String OwningAnnotationsConfigurationDialog_owning_annotation_error;
+	public static String OwningAnnotationsConfigurationDialog_notowning_annotation_error;
+
+	public static String OwningAnnotationsConfigurationDialog_owning_annotation_label;
+	public static String OwningAnnotationsConfigurationDialog_owning_annotation_description;
+	public static String OwningAnnotationsConfigurationDialog_owning_annotations_description;
+	public static String OwningAnnotationsConfigurationDialog_notowning_annotation_label;
+	public static String OwningAnnotationsConfigurationDialog_notowning_annotation_description;
+	public static String OwningAnnotationsConfigurationDialog_annotation_label;
+	public static String OwningAnnotationsConfigurationDialog_use_default_annotations_for_owning;
+
 	public static String ProblemSeveritiesConfigurationBlock_common_description;
 	public static String ProblemSeveritiesConfigurationBlock_pb_unavoidable_generic_type_problems;
 	public static String ProblemSeveritiesConfigurationBlock_pb_unsafe_type_op_label;
 	public static String ProblemSeveritiesConfigurationBlock_pb_raw_type_reference;
 	public static String ProblemSeveritiesConfigurationBlock_pb_final_param_bound_label;
 	public static String ProblemSeveritiesConfigurationBlock_pb_inexact_vararg_label;
+	public static String ProblemSeveritiesConfigurationBlock_pb_unlikely_collection_method_argument_type_label;
+	public static String ProblemSeveritiesConfigurationBlock_pb_unlikely_collection_method_argument_type_strict_label;
+	public static String ProblemSeveritiesConfigurationBlock_pb_unlikely_equals_argument_type_label;
 	public static String ProblemSeveritiesConfigurationBlock_pb_accidential_assignement_label;
 	public static String ProblemSeveritiesConfigurationBlock_pb_local_variable_hiding_label;
 	public static String ProblemSeveritiesConfigurationBlock_pb_field_hiding_label;
@@ -427,6 +469,7 @@ public final class PreferencesMessages extends NLS {
 	public static String ProblemSeveritiesConfigurationBlock_pb_static_access_receiver_label;
 	public static String ProblemSeveritiesConfigurationBlock_pb_unused_imports_label;
 	public static String ProblemSeveritiesConfigurationBlock_pb_unused_local_label;
+	public static String ProblemSeveritiesConfigurationBlock_pb_unused_lambda_parameter_label;
 	public static String ProblemSeveritiesConfigurationBlock_pb_unused_parameter_label;
 	public static String ProblemSeveritiesConfigurationBlock_pb_unused_exception_parameter_label;
 	public static String ProblemSeveritiesConfigurationBlock_pb_unused_type_parameter;
@@ -436,8 +479,11 @@ public final class PreferencesMessages extends NLS {
 	public static String ProblemSeveritiesConfigurationBlock_pb_non_externalized_strings_label;
 	public static String ProblemSeveritiesConfigurationBlock_pb_dead_code;
 	public static String ProblemSeveritiesConfigurationBlock_pb_deprecation_label;
+	public static String ProblemSeveritiesConfigurationBlock_pb_terminal_deprecation_label;
 	public static String ProblemSeveritiesConfigurationBlock_pb_deprecation_in_deprecation_label;
 	public static String ProblemSeveritiesConfigurationBlock_pb_deprecation_when_overriding_label;
+	public static String ProblemSeveritiesConfigurationBlock_pb_api_leak_label;
+	public static String ProblemSeveritiesConfigurationBlock_pb_unstable_auto_module_name_label;
 	public static String ProblemSeveritiesConfigurationBlock_pb_empty_statement_label;
 	public static String ProblemSeveritiesConfigurationBlock_pb_unnecessary_type_check_label;
 	public static String ProblemSeveritiesConfigurationBlock_pb_incomplete_enum_switch_label;
@@ -491,11 +537,6 @@ public final class PreferencesMessages extends NLS {
 	public static String ComplianceConfigurationBlock_warning;
 	public static String ComplianceConfigurationBlock_info;
 	public static String ComplianceConfigurationBlock_ignore;
-	public static String ComplianceConfigurationBlock_version11;
-	public static String ComplianceConfigurationBlock_version12;
-	public static String ComplianceConfigurationBlock_version13;
-	public static String ComplianceConfigurationBlock_version14;
-	public static String ComplianceConfigurationBlock_version15;
 	public static String ComplianceConfigurationBlock_needsbuild_title;
 	public static String ComplianceConfigurationBlock_needsfullbuild_message;
 	public static String ComplianceConfigurationBlock_needsprojectbuild_message;
@@ -503,19 +544,20 @@ public final class PreferencesMessages extends NLS {
 	public static String ComplianceConfigurationBlock_line_number_attr_label;
 	public static String ComplianceConfigurationBlock_source_file_attr_label;
 	public static String ComplianceConfigurationBlock_codegen_unused_local_label;
-	public static String ComplianceConfigurationBlock_cldc11_requires_source13_compliance_se14;
-	public static String ComplianceConfigurationBlock_codegen_inline_jsr_bytecode_label;
 	public static String ComplianceConfigurationBlock_codegen_method_parameters_attr;
 	public static String ComplianceConfigurationBlock_compiler_compliance_label;
 	public static String ComplianceConfigurationBlock_default_settings_label;
+	public static String ComplianceConfigurationBlock_enable_preview_label;
+	public static String ComplianceConfigurationBlock_enable_preview_severity_label;
 	public static String ComplianceConfigurationBlock_source_compatibility_label;
 	public static String ComplianceConfigurationBlock_codegen_targetplatform_label;
-	public static String ComplianceConfigurationBlock_pb_assert_as_identifier_label;
-	public static String ComplianceConfigurationBlock_pb_enum_as_identifier_label;
 	public static String ComplianceConfigurationBlock_compliance_follows_EE_label;
 	public static String ComplianceConfigurationBlock_compliance_follows_EE_with_EE_label;
 	public static String ComplianceConfigurationBlock_compliance_group_label;
 	public static String ComplianceConfigurationBlock_classfiles_group_label;
+	public static String ComplianceConfigurationBlock_unsupported_compliance;
+	public static String ComplianceConfigurationBlock_unsupported_source;
+	public static String ComplianceConfigurationBlock_unsupported_target;
 	public static String CodeStylePreferencePage_title;
 	public static String CodeTemplatesPreferencePage_title;
 	public static String NameConventionConfigurationBlock_field_label;
@@ -575,6 +617,7 @@ public final class PreferencesMessages extends NLS {
 	public static String CodeTemplateBlock_classbody_label;
 	public static String CodeTemplateBlock_interfacebody_label;
 	public static String CodeTemplateBlock_enumbody_label;
+	public static String CodeTemplateBlock_recordbody_label;
 	public static String CodeTemplateBlock_annotationbody_label;
 	public static String CodeTemplateBlock_typecomment_label;
 	public static String CodeTemplateBlock_fieldcomment_label;
@@ -587,6 +630,7 @@ public final class PreferencesMessages extends NLS {
 	public static String CodeTemplateBlock_settercomment_label;
 	public static String CodeTemplateBlock_getterstub_label;
 	public static String CodeTemplateBlock_setterstub_label;
+	public static String CodeTemplateBlock_modulecomment_label;
 	public static String CodeTemplateBlock_templates_edit_button;
 	public static String CodeTemplateBlock_templates_import_button;
 	public static String CodeTemplateBlock_templates_export_button;
@@ -661,6 +705,7 @@ public final class PreferencesMessages extends NLS {
 	public static String UserLibraryPreferencePage_libraries_label;
 	public static String UserLibraryPreferencePage_libraries_new_button;
 	public static String UserLibraryPreferencePage_libraries_edit_button;
+	public static String UserLibraryPreferencePage_libraries_toggle_button;
 	public static String UserLibraryPreferencePage_libraries_addjar_button;
 	public static String UserLibraryPreferencePage_libraries_addexternaljar_button;
 	public static String UserLibraryPreferencePage_libraries_remove_button;
@@ -728,6 +773,7 @@ public final class PreferencesMessages extends NLS {
 	public static String FoldingConfigurationBlock_combo_caption;
 	public static String FoldingConfigurationBlock_info_no_preferences;
 	public static String FoldingConfigurationBlock_error_not_exist;
+	public static String FoldingConfigurationBlock_error_project_prefs_not_supported;
 	public static String FoldingConfigurationBlock_warning_providerNotFound_resetToDefault;
 	public static String PropertiesFileEditorPreferencePage_key;
 	public static String PropertiesFileEditorPreferencePage_value;
@@ -773,7 +819,13 @@ public final class PreferencesMessages extends NLS {
 	public static String NameConventionConfigurationBlock_use_override_annotation_label;
 	public static String NullAnnotationsConfigurationDialog_error_message;
 	public static String NullAnnotationsConfigurationDialog_error_title;
+	public static String NullAnnotationsConfigurationDialog_incompatibleAnnotations_dialogMessage;
+	public static String NullAnnotationsConfigurationDialog_incompatibleAnnotations_dialogTitle;
 	public static String NullAnnotationsConfigurationDialog_restore_defaults;
+	public static String NullAnnotationsConfigurationDialog_targetBoth;
+	public static String NullAnnotationsConfigurationDialog_targetDeclarations;
+	public static String NullAnnotationsConfigurationDialog_targetTypeuse;
+	public static String NullAnnotationsConfigurationDialog_targetUnspecified;
 	public static String NullAnnotationsConfigurationDialog_title;
 	public static String NullAnnotationsConfigurationDialog_use_default_annotations_for_null;
 	public static String ProblemSeveritiesConfigurationBlock_pb_unhandled_surpresswarning_tokens;
@@ -787,6 +839,9 @@ public final class PreferencesMessages extends NLS {
 	public static String EditTemplateDialog_autoinsert;
 	public static String ComplianceConfigurationBlock_jrecompliance_info;
 	public static String ComplianceConfigurationBlock_jrecompliance_info_project;
+	public static String ComplianceConfigurationBlock_jrecompliance_backwardcompatibility_info;
+	public static String ComplianceConfigurationBlock_jrecompliance_backwardcompatibility_warning;
+	public static String ComplianceConfigurationBlock_jrecompliance_backwardcompatibility_label;
 	public static String ProblemSeveritiesConfigurationBlock_section_generics;
 	public static String JavaBasePreferencePage_dialogs;
 	public static String JavaBasePreferencePage_do_not_hide_description;
@@ -794,20 +849,19 @@ public final class PreferencesMessages extends NLS {
 	public static String JavaBasePreferencePage_do_not_hide_dialog_title;
 	public static String JavaBasePreferencePage_do_not_hide_dialog_message;
 	public static String CodeAssistConfigurationBlock_matchCamelCase_label;
-	public static String CodeAssistConfigurationBlock_matchSubstring_label;
-	public static String ComplianceConfigurationBlock_version16;
-	public static String ComplianceConfigurationBlock_version17;
-	public static String ComplianceConfigurationBlock_version18;
-	public static String ComplianceConfigurationBlock_versionCLDC11;
+	public static String CodeAssistConfigurationBlock_matchSubword_label;
 	public static String ComplianceConfigurationBlock_src_greater_compliance;
 	public static String ComplianceConfigurationBlock_classfile_greater_compliance;
 	public static String ComplianceConfigurationBlock_classfile_greater_source;
+	public static String ComplianceConfigurationBlock_release_notWith_addExports_error;
 	public static String ProblemSeveritiesConfigurationBlock_enable_syntactic_null_analysis_for_fields;
 	public static String ProblemSeveritiesConfigurationBlock_inherit_null_annotations;
+	public static String ProblemSeveritiesConfigurationBlock_external_annotations_from_all_locations;
 	public static String ProblemSeveritiesConfigurationBlock_pb_parameter_assignment;
 	public static String ProblemSeveritiesConfigurationBlock_pb_null_reference;
 	public static String ProblemSeveritiesConfigurationBlock_pb_null_spec_violation;
 	public static String ProblemSeveritiesConfigurationBlock_pb_null_unchecked_conversion;
+	public static String ProblemSeveritiesConfigurationBlock_pb_null_annotated_type_argument_to_unannotated;
 	public static String ProblemSeveritiesConfigurationBlock_pb_pessimistic_analysis_for_free_type_variables;
 	public static String ProblemSeveritiesConfigurationBlock_pb_nonnull_typevar_maybe_legacy;
 	public static String ProblemSeveritiesConfigurationBlock_pb_potential_null_reference;
@@ -816,6 +870,7 @@ public final class PreferencesMessages extends NLS {
 	public static String ProblemSeveritiesConfigurationBlock_pb_potentially_missing_static_on_method_label;
 	public static String ProblemSeveritiesConfigurationBlock_pb_fall_through_case;
 	public static String ProblemSeveritiesConfigurationBlock_unused_suppresswarnings_token;
+	public static String ProblemSeveritiesConfigurationBlock_suppresswarnings_not_fully_analysed;
 	public static String CodeAssistConfigurationBlock_hideDeprecated_label;
 
 	public static String CodeAssistStaticMembersConfigurationBlock_description;
@@ -847,6 +902,28 @@ public final class PreferencesMessages extends NLS {
 	public static String OptionsConfigurationBlock_TypeFilterText;
 	public static String OptionsConfigurationBlock_IgnoreOptionalProblemsLink;
 
+	public static String FilteredPreferencesTree_collapseAll_tooltip;
+	public static String FilteredPreferencesTree_expandAll_tooltip;
 	public static String FilterTextControl_Clear;
 	public static String FilterTextControl_ClearFilterField;
+
+	public static String JavaEditorCodeMiningConfigurationBlock_common_description;
+	public static String JavaEditorCodeMiningConfigurationBlock_enableCodeMining_label;
+	public static String JavaEditorCodeMiningConfigurationBlock_ignoreInexactMatches_label;
+	public static String JavaEditorCodeMiningConfigurationBlock_showCodeMining_atLeastOne_label;
+	public static String JavaEditorCodeMiningConfigurationBlock_section_general;
+	public static String JavaEditorCodeMiningConfigurationBlock_showReferences_label;
+	public static String JavaEditorCodeMiningConfigurationBlock_showReferences_onTypes_label;
+	public static String JavaEditorCodeMiningConfigurationBlock_showReferences_onFields_label;
+	public static String JavaEditorCodeMiningConfigurationBlock_showReferences_onMethods_label;
+	public static String JavaEditorCodeMiningConfigurationBlock_showImplementations_label;
+	public static String JavaEditorCodeMiningConfigurationBlock_showParameterNames_label;
+	public static String JavaEditorCodeMiningConfigurationBlock_filterImpliedParameterNames_label;
+	public static String JavaEditorCodeMiningConfigurationBlock_defaultFilterForParameterNames_label;
+	public static String JavaEditorCodeMiningShowOneParameter_label;
+
+	public static String JavaLaunchingConfigurationBlock_application_name_fully_qualified_label;
+	public static String JavaLaunchingConfigurationBlock_applet_name_fully_qualified_label;
+	public static String JavaLaunchingConfigurationBlock_junit_name_fully_qualified_label;
+	public static String JavaLaunchingConfigurationBlock_name_description;
 }

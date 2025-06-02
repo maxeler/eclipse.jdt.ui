@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2014 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2017 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -20,10 +23,12 @@ import org.eclipse.core.runtime.Assert;
 public class TestCaseElement extends TestElement implements ITestCaseElement {
 
 	private boolean fIgnored;
+	private boolean fIsDynamicTest;
 
-	public TestCaseElement(TestSuiteElement parent, String id, String testName) {
-		super(parent, id, testName);
+	public TestCaseElement(TestSuiteElement parent, String id, String testName, String displayName, boolean isDynamicTest, String[] parameterTypes, String uniqueId) {
+		super(parent, id, testName, displayName, parameterTypes, uniqueId);
 		Assert.isNotNull(parent);
+		fIsDynamicTest= isDynamicTest;
 	}
 
 	/**
@@ -64,7 +69,7 @@ public class TestCaseElement extends TestElement implements ITestCaseElement {
 		else
 			return super.getTestResult(includeChildren);
 	}
-	
+
 	public void setIgnored(boolean ignored) {
 		fIgnored= ignored;
 	}
@@ -76,5 +81,9 @@ public class TestCaseElement extends TestElement implements ITestCaseElement {
 	@Override
 	public String toString() {
 		return "TestCase: " + getTestClassName() + "." + getTestMethodName() + " : " + super.toString(); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+	}
+
+	public boolean isDynamicTest() {
+		return fIsDynamicTest;
 	}
 }

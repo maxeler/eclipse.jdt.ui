@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -13,7 +16,6 @@ package org.eclipse.jdt.internal.corext.fix;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.Map;
 import java.util.Set;
@@ -38,7 +40,6 @@ import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.NullProgressMonitor;
 import org.eclipse.core.runtime.Status;
-import org.eclipse.core.runtime.SubProgressMonitor;
 import org.eclipse.core.runtime.preferences.DefaultScope;
 import org.eclipse.core.runtime.preferences.IEclipsePreferences;
 import org.eclipse.core.runtime.preferences.InstanceScope;
@@ -70,7 +71,6 @@ import org.eclipse.jface.text.IRegion;
 import org.eclipse.jface.text.Position;
 import org.eclipse.jface.text.Region;
 
-import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.dialogs.PreferencesUtil;
 
 import org.eclipse.ltk.core.refactoring.Change;
@@ -88,13 +88,13 @@ import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.dom.ASTParser;
 import org.eclipse.jdt.core.dom.CompilationUnit;
+import org.eclipse.jdt.core.manipulation.SharedASTProviderCore;
 
 import org.eclipse.jdt.internal.corext.fix.CleanUpRefactoring.CleanUpChange;
 import org.eclipse.jdt.internal.corext.refactoring.util.RefactoringASTParser;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
 import org.eclipse.jdt.ui.JavaUI;
-import org.eclipse.jdt.ui.SharedASTProvider;
 import org.eclipse.jdt.ui.cleanup.CleanUpContext;
 import org.eclipse.jdt.ui.cleanup.CleanUpOptions;
 import org.eclipse.jdt.ui.cleanup.CleanUpRequirements;
@@ -106,8 +106,10 @@ import org.eclipse.jdt.internal.ui.dialogs.OptionalMessageDialog;
 import org.eclipse.jdt.internal.ui.fix.IMultiLineCleanUp.MultiLineCleanUpContext;
 import org.eclipse.jdt.internal.ui.fix.MapCleanUpOptions;
 import org.eclipse.jdt.internal.ui.javaeditor.saveparticipant.IPostSaveListener;
+import org.eclipse.jdt.internal.ui.javaeditor.saveparticipant.SaveParticipantPreferenceConfigurationConstants;
 import org.eclipse.jdt.internal.ui.preferences.BulletListBlock;
 import org.eclipse.jdt.internal.ui.preferences.SaveParticipantPreferencePage;
+import org.eclipse.jdt.internal.ui.util.Progress;
 
 public class CleanUpPostSaveListener implements IPostSaveListener {
 
@@ -145,35 +147,31 @@ public class CleanUpPostSaveListener implements IPostSaveListener {
 			pm.beginTask("", 2); //$NON-NLS-1$
 			ITextFileBuffer buffer= null;
 			try {
-				manager.connect(fFile.getFullPath(), LocationKind.IFILE, new SubProgressMonitor(pm, 1));
+				manager.connect(fFile.getFullPath(), LocationKind.IFILE, Progress.subMonitor(pm, 1));
 				buffer= manager.getTextFileBuffer(fFile.getFullPath(), LocationKind.IFILE);
-				
+
 				final IDocument document= buffer.getDocument();
 				final long oldFileValue= fFile.getModificationStamp();
 				final LinkedList<UndoEdit> undoEditCollector= new LinkedList<>();
 				final long[] oldDocValue= new long[1];
 				final boolean[] setContentStampSuccess= { false };
-				
+
 				if (! buffer.isSynchronizationContextRequested()) {
 					performEdit(document, oldFileValue, undoEditCollector, oldDocValue, setContentStampSuccess);
-					
+
 				} else {
 					ITextFileBufferManager fileBufferManager= FileBuffers.getTextFileBufferManager();
-					
+
 					class UIRunnable implements Runnable {
 						public boolean fDone;
 						public Exception fException;
-						
+
 						@Override
 						public void run() {
 							synchronized (this) {
 								try {
 									performEdit(document, oldFileValue, undoEditCollector, oldDocValue, setContentStampSuccess);
-								} catch (BadLocationException e) {
-									fException= e;
-								} catch (MalformedTreeException e) {
-									fException= e;
-								} catch (CoreException e) {
+								} catch (BadLocationException | MalformedTreeException | CoreException e) {
 									fException= e;
 								} finally {
 									fDone= true;
@@ -183,7 +181,7 @@ public class CleanUpPostSaveListener implements IPostSaveListener {
 						}
 					}
 					UIRunnable runnable= new UIRunnable();
-					
+
 					synchronized (runnable) {
 						fileBufferManager.execute(runnable);
 						while (! runnable.fDone) {
@@ -193,7 +191,7 @@ public class CleanUpPostSaveListener implements IPostSaveListener {
 							}
 						}
 					}
-					
+
 					if (runnable.fException != null) {
 						if (runnable.fException instanceof BadLocationException) {
 							throw (BadLocationException) runnable.fException;
@@ -215,7 +213,7 @@ public class CleanUpPostSaveListener implements IPostSaveListener {
 				throw wrapBadLocationException(e);
 			} finally {
 				if (buffer != null)
-					manager.disconnect(fFile.getFullPath(), LocationKind.IFILE, new SubProgressMonitor(pm, 1));
+					manager.disconnect(fFile.getFullPath(), LocationKind.IFILE, Progress.subMonitor(pm, 1));
 			}
 		}
 
@@ -227,8 +225,7 @@ public class CleanUpPostSaveListener implements IPostSaveListener {
 			}
 
 			// perform the changes
-			for (int index= 0; index < fUndos.length; index++) {
-				UndoEdit edit= fUndos[index];
+			for (UndoEdit edit : fUndos) {
 				UndoEdit redo= edit.apply(document, TextEdit.CREATE_UNDO);
 				editCollector.addFirst(redo);
 			}
@@ -251,7 +248,7 @@ public class CleanUpPostSaveListener implements IPostSaveListener {
 		private final String fCleanUpNames;
 
 		protected SlowCleanUpWarningDialog(Shell parent, String title, String cleanUpNames) {
-			super(ID, parent, title, null, null, MessageDialog.WARNING, new String[] { IDialogConstants.OK_LABEL, IDialogConstants.CANCEL_LABEL }, 0);
+			super(ID, parent, title, null, null, MessageDialog.WARNING, new String[] { IDialogConstants.OK_LABEL}, 0);
 			fCleanUpNames= cleanUpNames;
 		}
 
@@ -304,7 +301,7 @@ public class CleanUpPostSaveListener implements IPostSaveListener {
 		}
 	}
 
-	public static final String POSTSAVELISTENER_ID= "org.eclipse.jdt.ui.postsavelistener.cleanup"; //$NON-NLS-1$
+	public static final String POSTSAVELISTENER_ID= SaveParticipantPreferenceConfigurationConstants.POSTSAVELISTENER_ID;
 	private static final String WARNING_VALUE= "warning"; //$NON-NLS-1$
 	private static final String ERROR_VALUE= "error"; //$NON-NLS-1$
 	private static final String CHANGED_REGION_POSITION_CATEGORY= "changed_region_position_category"; //$NON-NLS-1$
@@ -331,7 +328,7 @@ public class CleanUpPostSaveListener implements IPostSaveListener {
 			ICleanUp[] cleanUps= getCleanUps(unit.getJavaProject().getProject());
 
 			long oldFileValue= unit.getResource().getModificationStamp();
-			long oldDocValue= getDocumentStamp((IFile)unit.getResource(), new SubProgressMonitor(monitor, 2));
+			long oldDocValue= getDocumentStamp((IFile)unit.getResource(), Progress.subMonitor(monitor, 2));
 
 			CompositeChange result= new CompositeChange(FixMessages.CleanUpPostSaveListener_SaveAction_ChangeName);
 			LinkedList<UndoEdit> undoEdits= new LinkedList<>();
@@ -356,24 +353,24 @@ public class CleanUpPostSaveListener implements IPostSaveListener {
 
     			do {
     				RefactoringStatus preCondition= new RefactoringStatus();
-    				for (int i= 0; i < cleanUps.length; i++) {
-    					RefactoringStatus conditions= cleanUps[i].checkPreConditions(unit.getJavaProject(), new ICompilationUnit[] {unit}, new SubProgressMonitor(monitor, 5));
-    					preCondition.merge(conditions);
-    				}
+					for (ICleanUp cleanUp : cleanUps) {
+						RefactoringStatus conditions= cleanUp.checkPreConditions(unit.getJavaProject(), new ICompilationUnit[] {unit}, Progress.subMonitor(monitor, 5));
+						preCondition.merge(conditions);
+					}
     				if (showStatus(preCondition) != Window.OK)
     					return;
 
     				Map<String, String> options= new HashMap<>();
-    				for (int i= 0; i < cleanUps.length; i++) {
-    					Map<String, String> map= cleanUps[i].getRequirements().getCompilerOptions();
-    					if (map != null) {
-    						options.putAll(map);
-    					}
-    				}
+					for (ICleanUp cleanUp : cleanUps) {
+						Map<String, String> map= cleanUp.getRequirements().getCompilerOptions();
+						if (map != null) {
+							options.putAll(map);
+						}
+					}
 
     				CompilationUnit ast= null;
     				if (requiresAST(cleanUps)) {
-    					ast= createAst(unit, options, new SubProgressMonitor(monitor, 10));
+    					ast= createAst(unit, options, Progress.subMonitor(monitor, 10));
     				}
 
     				CleanUpContext context;
@@ -387,10 +384,10 @@ public class CleanUpPostSaveListener implements IPostSaveListener {
 					CleanUpChange change= CleanUpRefactoring.calculateChange(context, cleanUps, undoneCleanUps, slowCleanUps);
 
     				RefactoringStatus postCondition= new RefactoringStatus();
-    				for (int i= 0; i < cleanUps.length; i++) {
-    					RefactoringStatus conditions= cleanUps[i].checkPostConditions(new SubProgressMonitor(monitor, 1));
-    					postCondition.merge(conditions);
-    				}
+					for (ICleanUp cleanUp : cleanUps) {
+						RefactoringStatus conditions= cleanUp.checkPostConditions(Progress.subMonitor(monitor, 1));
+						postCondition.merge(conditions);
+					}
     				if (showStatus(postCondition) != Window.OK)
     					return;
 
@@ -405,9 +402,9 @@ public class CleanUpPostSaveListener implements IPostSaveListener {
     					performChangeOperation.setSchedulingRule(unit.getSchedulingRule());
 
     					if (changedRegions != null && changedRegions.length > 0 && requiresChangedRegions(cleanUps)) {
-							changedRegions= performWithChangedRegionUpdate(performChangeOperation, changedRegions, unit, new SubProgressMonitor(monitor, 5));
+							changedRegions= performWithChangedRegionUpdate(performChangeOperation, changedRegions, unit, Progress.subMonitor(monitor, 5));
 						} else {
-							performChangeOperation.run(new SubProgressMonitor(monitor, 5));
+							performChangeOperation.run(Progress.subMonitor(monitor, 5));
 						}
 
     					performChangeOperation.getUndoChange();
@@ -464,8 +461,8 @@ public class CleanUpPostSaveListener implements IPostSaveListener {
 	private static ICleanUp[] getCleanUps(Map<String, String> settings, Set<String> ids) {
 		ICleanUp[] result= JavaPlugin.getDefault().getCleanUpRegistry().createCleanUps(ids);
 
-		for (int i= 0; i < result.length; i++) {
-			result[i].setOptions(new MapCleanUpOptions(settings));
+		for (ICleanUp cleanUp : result) {
+			cleanUp.setOptions(new MapCleanUpOptions(settings));
 		}
 
 		return result;
@@ -476,7 +473,7 @@ public class CleanUpPostSaveListener implements IPostSaveListener {
 		if (!status.hasError())
 			return Window.OK;
 
-		Shell shell= PlatformUI.getWorkbench().getActiveWorkbenchWindow().getShell();
+		Shell shell= JavaPlugin.getActiveWorkbenchShell();
 
 		Dialog dialog= RefactoringUI.createRefactoringStatusDialog(status, shell, "", false); //$NON-NLS-1$
 		return dialog.open();
@@ -490,7 +487,7 @@ public class CleanUpPostSaveListener implements IPostSaveListener {
 
 	    ITextFileBuffer buffer= null;
 	    try {
-	    	manager.connect(path, LocationKind.IFILE, new SubProgressMonitor(monitor, 1));
+	    	manager.connect(path, LocationKind.IFILE, Progress.subMonitor(monitor, 1));
 		    buffer= manager.getTextFileBuffer(path, LocationKind.IFILE);
     	    IDocument document= buffer.getDocument();
 
@@ -501,7 +498,7 @@ public class CleanUpPostSaveListener implements IPostSaveListener {
     		}
 	    } finally {
 	    	if (buffer != null)
-	    		manager.disconnect(path, LocationKind.IFILE, new SubProgressMonitor(monitor, 1));
+	    		manager.disconnect(path, LocationKind.IFILE, Progress.subMonitor(monitor, 1));
 	    	monitor.done();
 	    }
     }
@@ -514,7 +511,7 @@ public class CleanUpPostSaveListener implements IPostSaveListener {
 
 		ITextFileBuffer buffer= null;
 		try {
-			manager.connect(path, LocationKind.IFILE, new SubProgressMonitor(monitor, 1));
+			manager.connect(path, LocationKind.IFILE, Progress.subMonitor(monitor, 1));
 			buffer= manager.getTextFileBuffer(path, LocationKind.IFILE);
 			IDocument document= buffer.getDocument();
 
@@ -537,11 +534,10 @@ public class CleanUpPostSaveListener implements IPostSaveListener {
 					}
 				}
 
-				performChangeOperation.run(new SubProgressMonitor(monitor, 5));
+				performChangeOperation.run(Progress.subMonitor(monitor, 5));
 
 				ArrayList<Region> result= new ArrayList<>();
-				for (int i= 0; i < positions.length; i++) {
-					Position position= positions[i];
+				for (Position position : positions) {
 					if (!position.isDeleted())
 						result.add(new Region(position.getOffset(), position.getLength()));
 				}
@@ -557,23 +553,24 @@ public class CleanUpPostSaveListener implements IPostSaveListener {
 			}
 		} finally {
 			if (buffer != null)
-				manager.disconnect(path, LocationKind.IFILE, new SubProgressMonitor(monitor, 1));
+				manager.disconnect(path, LocationKind.IFILE, Progress.subMonitor(monitor, 1));
 			monitor.done();
 		}
 	}
 
 	private boolean requiresAST(ICleanUp[] cleanUps) {
-		for (int i= 0; i < cleanUps.length; i++) {
-	        if (cleanUps[i].getRequirements().requiresAST())
-	        	return true;
-        }
+		for (ICleanUp cleanUp : cleanUps) {
+			if (cleanUp.getRequirements().requiresAST()) {
+				return true;
+			}
+		}
 
 	    return false;
     }
 
 	private boolean requiresChangedRegions(ICleanUp[] cleanUps) {
-		for (int i= 0; i < cleanUps.length; i++) {
-			CleanUpRequirements requirements= cleanUps[i].getRequirements();
+		for (ICleanUp cleanUp : cleanUps) {
+			CleanUpRequirements requirements= cleanUp.getRequirements();
 			if (requirements.requiresChangedRegions())
 				return true;
 		}
@@ -584,7 +581,7 @@ public class CleanUpPostSaveListener implements IPostSaveListener {
 	private CompilationUnit createAst(ICompilationUnit unit, Map<String, String> cleanUpOptions, IProgressMonitor monitor) {
 		IJavaProject project= unit.getJavaProject();
 		if (compatibleOptions(project, cleanUpOptions)) {
-			CompilationUnit ast= SharedASTProvider.getAST(unit, SharedASTProvider.WAIT_NO, monitor);
+			CompilationUnit ast= SharedASTProviderCore.getAST(unit, SharedASTProviderCore.WAIT_NO, monitor);
 			if (ast != null)
 				return ast;
 		}
@@ -600,18 +597,18 @@ public class CleanUpPostSaveListener implements IPostSaveListener {
 	}
 
 	private boolean compatibleOptions(IJavaProject project, Map<String, String> cleanUpOptions) {
-		if (cleanUpOptions.size() == 0)
+		if (cleanUpOptions.isEmpty())
 			return true;
 
 		Map<String, String> projectOptions= project.getOptions(true);
 
-		for (Iterator<String> iterator= cleanUpOptions.keySet().iterator(); iterator.hasNext();) {
-	        String key= iterator.next();
-	        String projectOption= projectOptions.get(key);
-			String cleanUpOption= cleanUpOptions.get(key);
+		for (Map.Entry<String, String> entry : cleanUpOptions.entrySet()) {
+			String key = entry.getKey();
+			String projectOption= projectOptions.get(key);
+			String cleanUpOption= entry.getValue();
 			if (!strongerEquals(projectOption, cleanUpOption))
 				return false;
-        }
+		}
 
 	    return true;
     }
@@ -655,16 +652,14 @@ public class CleanUpPostSaveListener implements IPostSaveListener {
 
 	private void showSlowCleanUpsWarning(HashSet<ICleanUp> slowCleanUps) {
 
-		final StringBuffer cleanUpNames= new StringBuffer();
-		for (Iterator<ICleanUp> iterator= slowCleanUps.iterator(); iterator.hasNext();) {
-			ICleanUp cleanUp= iterator.next();
+		final StringBuilder cleanUpNames= new StringBuilder();
+		for (ICleanUp cleanUp : slowCleanUps) {
 			String[] descriptions= cleanUp.getStepDescriptions();
 			if (descriptions != null) {
-				for (int i= 0; i < descriptions.length; i++) {
+				for (String description : descriptions) {
 					if (cleanUpNames.length() > 0)
 						cleanUpNames.append('\n');
-
-					cleanUpNames.append(descriptions[i]);
+					cleanUpNames.append(description);
 				}
 			}
 		}
@@ -672,18 +667,13 @@ public class CleanUpPostSaveListener implements IPostSaveListener {
 		if (Display.getCurrent() != null) {
 			showSlowCleanUpDialog(cleanUpNames);
 		} else {
-			Display.getDefault().asyncExec(new Runnable() {
-				@Override
-				public void run() {
-					showSlowCleanUpDialog(cleanUpNames);
-				}
-			});
+			Display.getDefault().asyncExec(() -> showSlowCleanUpDialog(cleanUpNames));
 		}
 	}
 
-	private void showSlowCleanUpDialog(final StringBuffer cleanUpNames) {
+	private void showSlowCleanUpDialog(final StringBuilder cleanUpNames) {
 		if (OptionalMessageDialog.isDialogEnabled(SlowCleanUpWarningDialog.ID)) {
-			Shell shell= PlatformUI.getWorkbench().getActiveWorkbenchWindow().getShell();
+			Shell shell= JavaPlugin.getActiveWorkbenchShell();
 			new SlowCleanUpWarningDialog(shell, FixMessages.CleanUpPostSaveListener_SlowCleanUpDialog_title, cleanUpNames.toString()).open();
 		}
 	}

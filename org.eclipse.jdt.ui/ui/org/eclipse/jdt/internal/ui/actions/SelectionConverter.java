@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2023 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -30,14 +33,12 @@ import org.eclipse.ui.IWorkbenchPart;
 import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.dialogs.ElementListSelectionDialog;
 
-import org.eclipse.jdt.core.IClassFile;
 import org.eclipse.jdt.core.ICodeAssist;
 import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IJavaElement;
-import org.eclipse.jdt.core.ISourceRange;
-import org.eclipse.jdt.core.ISourceReference;
 import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.core.ITypeRoot;
+import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
 
 import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
@@ -46,6 +47,7 @@ import org.eclipse.jdt.ui.JavaElementLabelProvider;
 
 import org.eclipse.jdt.internal.ui.javaeditor.EditorUtility;
 import org.eclipse.jdt.internal.ui.javaeditor.JavaEditor;
+import org.eclipse.jdt.internal.ui.util.JavaProjectUtilities;
 
 public class SelectionConverter {
 
@@ -65,7 +67,7 @@ public class SelectionConverter {
 	 * structured selection.</li>
 	 * <li><code>default</code>: returns an empty structured selection.</li>
 	 * </ul>
-	 * 
+	 *
 	 * @param part the part
 	 * @return the selection
 	 * @throws JavaModelException thrown when the type root can not be accessed
@@ -127,7 +129,7 @@ public class SelectionConverter {
 
 	/**
 	 * Perform a code resolve at the current selection of an editor
-	 * 
+	 *
 	 * @param editor the editor
 	 * @return the resolved elements (only from primary working copies)
 	 * @throws JavaModelException when the type root can not be accessed
@@ -138,7 +140,7 @@ public class SelectionConverter {
 
 	/**
 	 * Perform a code resolve at the current selection of an editor
-	 * 
+	 *
 	 * @param editor the editor
 	 * @param primaryOnly if <code>true</code> only primary working copies will be returned
 	 * @return the resolved elements
@@ -154,7 +156,7 @@ public class SelectionConverter {
 
 	/**
 	 * Perform a code resolve in a separate thread.
-	 * 
+	 *
 	 * @param editor the editor
 	 * @param primaryOnly if <code>true</code> only primary working copies will be returned
 	 * @return the resolved elements
@@ -173,7 +175,7 @@ public class SelectionConverter {
 
 	/**
 	 * Returns the element surrounding the selection of the given editor.
-	 * 
+	 *
 	 * @param editor the editor
 	 * @return the element surrounding the current selection (only from primary working copies), or <code>null</code> if none
 	 * @throws JavaModelException if the Java type root does not exist or if an exception occurs
@@ -185,7 +187,7 @@ public class SelectionConverter {
 
 	/**
 	 * Returns the element surrounding the selection of the given editor.
-	 * 
+	 *
 	 * @param editor the editor
 	 * @param primaryOnly if <code>true</code> only primary working copies will be returned
 	 * @return the element surrounding the current selection, or <code>null</code> if none
@@ -242,20 +244,13 @@ public class SelectionConverter {
 		return null;
 	}
 
-	public static IClassFile getInputAsClassFile(JavaEditor editor) {
-		Object editorInput= SelectionConverter.getInput(editor);
-		if (editorInput instanceof IClassFile)
-			return (IClassFile)editorInput;
-		return null;
-	}
-
 	private static IJavaElement[] performForkedCodeResolve(final ITypeRoot input, final ITextSelection selection) throws InvocationTargetException, InterruptedException {
 		final class CodeResolveRunnable implements IRunnableWithProgress {
 			IJavaElement[] result;
 			@Override
 			public void run(IProgressMonitor monitor) throws InvocationTargetException {
 				try {
-					result= codeResolve(input, selection);
+					result= JavaCore.callReadOnly(() -> codeResolve(input, selection));
 				} catch (JavaModelException e) {
 					throw new InvocationTargetException(e);
 				}
@@ -283,7 +278,19 @@ public class SelectionConverter {
 		if (input instanceof ICompilationUnit) {
 			JavaModelUtil.reconcile((ICompilationUnit) input);
 		}
-		IJavaElement ref= input.getElementAt(selection.getOffset());
+		int whiteSpaceOffset= 0;
+		String selectedString= selection.getText();
+		if (selectedString != null && !selectedString.isEmpty()) {
+			int i= 0;
+			while (i < selectedString.length() && Character.isWhitespace(selectedString.charAt(i))) {
+				++i;
+		    }
+			whiteSpaceOffset= i;
+		}
+		if (selectedString != null && whiteSpaceOffset == selectedString.length()) {
+			whiteSpaceOffset= 0; // leave offset alone if selection is all white-space
+		}
+		IJavaElement ref= input.getElementAt(selection.getOffset() + whiteSpaceOffset);
 		if (ref == null)
 			return input;
 		return ref;
@@ -297,35 +304,7 @@ public class SelectionConverter {
 	}
 
 	public static IJavaElement resolveEnclosingElement(IJavaElement input, ITextSelection selection) throws JavaModelException {
-		IJavaElement atOffset= null;
-		if (input instanceof ICompilationUnit) {
-			ICompilationUnit cunit= (ICompilationUnit)input;
-			JavaModelUtil.reconcile(cunit);
-			atOffset= cunit.getElementAt(selection.getOffset());
-		} else if (input instanceof IClassFile) {
-			IClassFile cfile= (IClassFile)input;
-			atOffset= cfile.getElementAt(selection.getOffset());
-		} else {
-			return null;
-		}
-		if (atOffset == null) {
-			return input;
-		} else {
-			int selectionEnd= selection.getOffset() + selection.getLength();
-			IJavaElement result= atOffset;
-			if (atOffset instanceof ISourceReference) {
-				ISourceRange range= ((ISourceReference)atOffset).getSourceRange();
-				while (range.getOffset() + range.getLength() < selectionEnd) {
-					result= result.getParent();
-					if (! (result instanceof ISourceReference)) {
-						result= input;
-						break;
-					}
-					range= ((ISourceReference)result).getSourceRange();
-				}
-			}
-			return result;
-		}
+		return JavaProjectUtilities.resolveEnclosingElement(input, selection.getOffset(), selection.getLength());
 	}
 
 	/**

@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2017 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -33,9 +36,9 @@ import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.compiler.IProblem;
+import org.eclipse.jdt.core.manipulation.SharedASTProviderCore;
 
 import org.eclipse.jdt.ui.JavaUI;
-import org.eclipse.jdt.ui.SharedASTProvider;
 import org.eclipse.jdt.ui.text.java.CompletionProposalComparator;
 import org.eclipse.jdt.ui.text.java.IInvocationContext;
 import org.eclipse.jdt.ui.text.java.IJavaCompletionProposal;
@@ -62,9 +65,13 @@ public class ProblemHover extends AbstractAnnotationHover {
 	protected static class ProblemInfo extends AnnotationInfo {
 
 		private static final ICompletionProposal[] NO_PROPOSALS= new ICompletionProposal[0];
+		private ICompletionProposal[] computeCompletionProposals;
 
 		public ProblemInfo(Annotation annotation, Position position, ITextViewer textViewer) {
 			super(annotation, position, textViewer);
+			// precalculate proposal
+			// runs in "Text Viewer Hover Presenter" thread (org.eclipse.jface.text.TextViewerHoverManager.computeInformation())
+			computeCompletionProposals= computeCompletionProposals();
 		}
 
 		/*
@@ -72,6 +79,12 @@ public class ProblemHover extends AbstractAnnotationHover {
 		 */
 		@Override
 		public ICompletionProposal[] getCompletionProposals() {
+			// don't do heavy work here: This is running in
+			// UI thread (org.eclipse.jface.text.TextViewerHoverManager.presentInformation())
+			return computeCompletionProposals;
+		}
+
+		private ICompletionProposal[] computeCompletionProposals() {
 			if (annotation instanceof IJavaAnnotation) {
 				ICompletionProposal[] result= getJavaAnnotationFixes((IJavaAnnotation) annotation);
 				if (result.length > 0)
@@ -94,7 +107,7 @@ public class ProblemHover extends AbstractAnnotationHover {
 			if (viewer instanceof ISourceViewer)
 				sourceViewer= (ISourceViewer) viewer;
 
-			IInvocationContext context= new AssistContext(cu, sourceViewer, location.getOffset(), location.getLength(), SharedASTProvider.WAIT_ACTIVE_ONLY);
+			IInvocationContext context= new AssistContext(cu, sourceViewer, location.getOffset(), location.getLength(), SharedASTProviderCore.WAIT_ACTIVE_ONLY);
 			if (!SpellingAnnotation.TYPE.equals(javaAnnotation.getType()) && !hasProblem(context.getASTRoot().getProblems(), location))
 				return NO_PROPOSALS;
 
@@ -106,8 +119,7 @@ public class ProblemHover extends AbstractAnnotationHover {
 		}
 
 		private static boolean hasProblem(IProblem[] problems, IProblemLocation location) {
-			for (int i= 0; i < problems.length; i++) {
-				IProblem problem= problems[i];
+			for (IProblem problem : problems) {
 				if (problem.getID() == location.getProblemId() && problem.getSourceStart() == location.getOffset())
 					return true;
 			}
@@ -140,6 +152,7 @@ public class ProblemHover extends AbstractAnnotationHover {
 
 			ArrayList<IJavaCompletionProposal> proposals= new ArrayList<>();
 			JavaCorrectionProcessor.collectProposals(context, model, new Annotation[] { markerAnnotation }, true, false, proposals);
+			Collections.sort(proposals, new CompletionProposalComparator());
 
 			return proposals.toArray(new ICompletionProposal[proposals.size()]);
 		}

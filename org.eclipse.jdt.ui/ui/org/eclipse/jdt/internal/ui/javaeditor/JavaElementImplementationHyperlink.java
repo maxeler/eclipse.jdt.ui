@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2009, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2009, 2017 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,6 +15,7 @@ package org.eclipse.jdt.internal.ui.javaeditor;
 
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
+import java.util.Arrays;
 
 import org.eclipse.core.runtime.Assert;
 import org.eclipse.core.runtime.CoreException;
@@ -20,7 +24,6 @@ import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.NullProgressMonitor;
 import org.eclipse.core.runtime.OperationCanceledException;
 import org.eclipse.core.runtime.Status;
-import org.eclipse.core.runtime.SubProgressMonitor;
 
 import org.eclipse.jface.dialogs.ErrorDialog;
 import org.eclipse.jface.operation.IRunnableContext;
@@ -32,8 +35,8 @@ import org.eclipse.jface.text.ITextOperationTarget;
 import org.eclipse.jface.text.hyperlink.IHyperlink;
 
 import org.eclipse.ui.IEditorPart;
-import org.eclipse.ui.PlatformUI;
 
+import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IMember;
 import org.eclipse.jdt.core.IMethod;
 import org.eclipse.jdt.core.IType;
@@ -49,6 +52,7 @@ import org.eclipse.jdt.core.dom.MethodInvocation;
 import org.eclipse.jdt.core.dom.NodeFinder;
 import org.eclipse.jdt.core.dom.SimpleName;
 import org.eclipse.jdt.core.dom.SuperMethodInvocation;
+import org.eclipse.jdt.core.manipulation.SharedASTProviderCore;
 import org.eclipse.jdt.core.search.IJavaSearchConstants;
 import org.eclipse.jdt.core.search.IJavaSearchScope;
 import org.eclipse.jdt.core.search.SearchEngine;
@@ -63,22 +67,22 @@ import org.eclipse.jdt.internal.corext.util.Messages;
 import org.eclipse.jdt.internal.corext.util.MethodOverrideTester;
 
 import org.eclipse.jdt.ui.JavaElementLabels;
-import org.eclipse.jdt.ui.SharedASTProvider;
 import org.eclipse.jdt.ui.actions.SelectionDispatchAction;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
+import org.eclipse.jdt.internal.ui.util.Progress;
 
 
 /**
  * Java element implementation hyperlink.
- * 
+ *
  * @since 3.5
  */
 public class JavaElementImplementationHyperlink implements IHyperlink {
-	
+
 	private final IRegion fRegion;
 	private final SelectionDispatchAction fOpenAction;
-	private final IMethod fMethod;
+	private final IJavaElement fElement;
 	private final boolean fQualify;
 
 	/**
@@ -87,131 +91,123 @@ public class JavaElementImplementationHyperlink implements IHyperlink {
 	private IEditorPart fEditor;
 
 	/**
-	 * Creates a new Java element implementation hyperlink for methods.
-	 * 
+	 * Creates a new Java element implementation hyperlink for types and methods.
+	 *
 	 * @param region the region of the link
 	 * @param openAction the action to use to open the java elements
-	 * @param method the method to open
+	 * @param javaElement the element (type or method) to open
 	 * @param qualify <code>true</code> if the hyperlink text should show a qualified name for
-	 *            element.
+	 *            element
 	 * @param editor the editor
 	 */
-	public JavaElementImplementationHyperlink(IRegion region, SelectionDispatchAction openAction, IMethod method, boolean qualify, IEditorPart editor) {
+	public JavaElementImplementationHyperlink(IRegion region, SelectionDispatchAction openAction, IJavaElement javaElement, boolean qualify, IEditorPart editor) {
 		Assert.isNotNull(openAction);
 		Assert.isNotNull(region);
-		Assert.isNotNull(method);
+		Assert.isNotNull(javaElement);
+		Assert.isTrue(javaElement instanceof IType || javaElement instanceof IMethod);
 
 		fRegion= region;
 		fOpenAction= openAction;
-		fMethod= method;
+		fElement= javaElement;
 		fQualify= qualify;
 		fEditor= editor;
 	}
 
-	/*
-	 * @see org.eclipse.jdt.internal.ui.javaeditor.IHyperlink#getHyperlinkRegion()
-	 */
 	@Override
 	public IRegion getHyperlinkRegion() {
 		return fRegion;
 	}
 
-	/*
-	 * @see org.eclipse.jdt.internal.ui.javaeditor.IHyperlink#getHyperlinkText()
-	 */
 	@Override
 	public String getHyperlinkText() {
 		if (fQualify) {
-			String methodLabel= JavaElementLabels.getElementLabel(fMethod, JavaElementLabels.ALL_FULLY_QUALIFIED);
-			return Messages.format(JavaEditorMessages.JavaElementImplementationHyperlink_hyperlinkText_qualified, new Object[] { methodLabel });
+			String elementLabel= JavaElementLabels.getElementLabel(fElement, JavaElementLabels.ALL_FULLY_QUALIFIED);
+			return Messages.format(JavaEditorMessages.JavaElementImplementationHyperlink_hyperlinkText_qualified, new Object[] { elementLabel });
 		} else {
 			return JavaEditorMessages.JavaElementImplementationHyperlink_hyperlinkText;
 		}
 	}
 
-	/*
-	 * @see org.eclipse.jdt.internal.ui.javaeditor.IHyperlink#getTypeLabel()
-	 */
 	@Override
 	public String getTypeLabel() {
 		return null;
 	}
 
 	/**
-	 * Opens the given implementation hyperlink for methods.
+	 * Opens the given implementation hyperlink for types and methods.
 	 * <p>
-	 * If there's only one implementor that hyperlink is opened in the editor, otherwise the
-	 * Quick Hierarchy is opened.
+	 * If there's only one implementor that hyperlink is opened in the editor, otherwise the Quick
+	 * Hierarchy is opened.
 	 * </p>
 	 */
 	@Override
 	public void open() {
-		openImplementations(fEditor, fRegion, fMethod, fOpenAction);
+		openImplementations(fEditor, fRegion, fElement, fOpenAction);
 	}
 
 	/**
-	 * Finds the implementations for the method.
+	 * Finds the implementations for the method or type.
 	 * <p>
-	 * If there's only one implementor that method is opened in the editor, otherwise the Quick
+	 * If there's only one implementor that element is opened in the editor, otherwise the Quick
 	 * Hierarchy is opened.
 	 * </p>
-	 * 
+	 *
 	 * @param editor the editor
 	 * @param region the region of the selection
-	 * @param method the method
-	 * @param openAction the action to use to open the methods
+	 * @param javaElement the method or type
+	 * @param openAction the action to use to open the elements
 	 * @since 3.6
 	 */
-	public static void openImplementations(IEditorPart editor, IRegion region, final IMethod method, SelectionDispatchAction openAction) {
-		try {
-			if (cannotBeOverriddenMethod(method)) {
-				openAction.run(new StructuredSelection(method));
-				return;
-			}
-		} catch (JavaModelException e) {
-			JavaPlugin.log(e);
-			return;
-		}
-		ITypeRoot editorInput= EditorUtility.getEditorInputJavaElement(editor, false);
-
-		CompilationUnit ast= SharedASTProvider.getAST(editorInput, SharedASTProvider.WAIT_ACTIVE_ONLY, null);
-		if (ast == null) {
-			openQuickHierarchy(editor);
-			return;
-		}
-
-		ASTNode node= NodeFinder.perform(ast, region.getOffset(), region.getLength());
-		ITypeBinding parentTypeBinding= null;
-		if (node instanceof SimpleName) {
-			ASTNode parent= node.getParent();
-			if (parent instanceof MethodInvocation) {
-				Expression expression= ((MethodInvocation)parent).getExpression();
-				if (expression == null) {
-					parentTypeBinding= Bindings.getBindingOfParentType(node);
-				} else {
-					parentTypeBinding= expression.resolveTypeBinding();
-				}
-			} else if (parent instanceof SuperMethodInvocation) {
-				// Directly go to the super method definition
-				openAction.run(new StructuredSelection(method));
-				return;
-			} else if (parent instanceof MethodDeclaration) {
-				parentTypeBinding= Bindings.getBindingOfParentType(node);
-			}
-		}
-		final IType receiverType= parentTypeBinding != null ? (IType)parentTypeBinding.getJavaElement() : null;
-		if (receiverType == null) {
-			openQuickHierarchy(editor);
-			return;
-		}
-
+	public static void openImplementations(IEditorPart editor, IRegion region, final IJavaElement javaElement, SelectionDispatchAction openAction) {
 		final boolean isMethodAbstract[]= new boolean[1];
-		final String dummyString= new String();
-		final ArrayList<IMethod> links= new ArrayList<>();
-		IRunnableWithProgress runnable= new IRunnableWithProgress() {
+		final String dummyString= ""; //$NON-NLS-1$
+		final ArrayList<IJavaElement> links= new ArrayList<>();
+		IRunnableWithProgress runnable;
 
-			@Override
-			public void run(IProgressMonitor monitor) throws InvocationTargetException, InterruptedException {
+		if (javaElement instanceof IMethod) {
+			IMethod method= (IMethod) javaElement;
+			try {
+				if (cannotBeOverriddenMethod(method)) {
+					openAction.run(new StructuredSelection(method));
+					return;
+				}
+			} catch (JavaModelException e) {
+				JavaPlugin.log(e);
+				return;
+			}
+			ITypeRoot editorInput= EditorUtility.getEditorInputJavaElement(editor, false);
+
+			CompilationUnit ast= SharedASTProviderCore.getAST(editorInput, SharedASTProviderCore.WAIT_ACTIVE_ONLY, null);
+			if (ast == null) {
+				openQuickHierarchy(editor);
+				return;
+			}
+
+			ASTNode node= NodeFinder.perform(ast, region.getOffset(), region.getLength());
+			ITypeBinding parentTypeBinding= null;
+			if (node instanceof SimpleName) {
+				ASTNode parent= node.getParent();
+				if (parent instanceof MethodInvocation) {
+					Expression expression= ((MethodInvocation) parent).getExpression();
+					if (expression == null) {
+						parentTypeBinding= Bindings.getBindingOfParentType(node);
+					} else {
+						parentTypeBinding= expression.resolveTypeBinding();
+					}
+				} else if (parent instanceof SuperMethodInvocation) {
+					// Directly go to the super method definition
+					openAction.run(new StructuredSelection(method));
+					return;
+				} else if (parent instanceof MethodDeclaration) {
+					parentTypeBinding= Bindings.getBindingOfParentType(node);
+				}
+			}
+			final IType receiverType= getType(parentTypeBinding);
+			if (receiverType == null) {
+				openQuickHierarchy(editor);
+				return;
+			}
+			runnable= monitor -> {
 				if (monitor == null) {
 					monitor= new NullProgressMonitor();
 				}
@@ -224,7 +220,7 @@ public class JavaElementImplementationHyperlink implements IHyperlink {
 							if (match.getAccuracy() == SearchMatch.A_ACCURATE) {
 								Object element= match.getElement();
 								if (element instanceof IMethod) {
-									IMethod methodFound= (IMethod)element;
+									IMethod methodFound= (IMethod) element;
 									if (!JdtFlags.isAbstract(methodFound)) {
 										links.add(methodFound);
 										if (links.size() > 1) {
@@ -240,7 +236,7 @@ public class JavaElementImplementationHyperlink implements IHyperlink {
 					if (receiverType.isInterface()) {
 						hierarchyScope= SearchEngine.createHierarchyScope(method.getDeclaringType());
 					} else {
-						if (isFullHierarchyNeeded(new SubProgressMonitor(monitor, 3), method, receiverType))
+						if (isFullHierarchyNeeded(Progress.subMonitor(monitor, 3), method, receiverType))
 							hierarchyScope= SearchEngine.createHierarchyScope(receiverType);
 						else {
 							isMethodAbstract[0]= JdtFlags.isAbstract(method);
@@ -253,7 +249,7 @@ public class JavaElementImplementationHyperlink implements IHyperlink {
 					Assert.isNotNull(pattern);
 					SearchParticipant[] participants= new SearchParticipant[] { SearchEngine.getDefaultSearchParticipant() };
 					SearchEngine engine= new SearchEngine();
-					engine.search(pattern, participants, hierarchyScope, requestor, new SubProgressMonitor(monitor, 7));
+					engine.search(pattern, participants, hierarchyScope, requestor, Progress.subMonitor(monitor, 7));
 					if (monitor.isCanceled()) {
 						throw new OperationCanceledException();
 					}
@@ -262,36 +258,73 @@ public class JavaElementImplementationHyperlink implements IHyperlink {
 				} finally {
 					monitor.done();
 				}
-			}
-		};
+			};
+
+		} else if (javaElement instanceof IType) {
+			IType type= (IType) javaElement;
+			runnable= monitor -> {
+				if (monitor == null) {
+					monitor= new NullProgressMonitor();
+				}
+				try {
+					String typeLabel= JavaElementLabels.getElementLabel(type, JavaElementLabels.DEFAULT_QUALIFIED);
+					monitor.setTaskName(Messages.format(JavaEditorMessages.JavaElementImplementationHyperlink_search_method_implementors, typeLabel));
+					links.addAll(Arrays.asList(type.newTypeHierarchy(monitor).getAllSubtypes(type)));
+					if (monitor.isCanceled()) {
+						throw new OperationCanceledException();
+					}
+				} catch (CoreException e) {
+					throw new InvocationTargetException(e);
+				}
+			};
+
+		} else {
+			return;
+		}
 
 		try {
 			IRunnableContext context= editor.getSite().getWorkbenchWindow();
 			context.run(true, true, runnable);
 		} catch (InvocationTargetException e) {
 			IStatus status= new Status(IStatus.ERROR, JavaPlugin.getPluginId(), IStatus.OK,
-					Messages.format(JavaEditorMessages.JavaElementImplementationHyperlink_error_status_message, method.getElementName()), e.getCause());
+					Messages.format(JavaEditorMessages.JavaElementImplementationHyperlink_error_status_message, javaElement.getElementName()), e.getCause());
 			JavaPlugin.log(status);
-			ErrorDialog.openError(PlatformUI.getWorkbench().getActiveWorkbenchWindow().getShell(),
+			ErrorDialog.openError(JavaPlugin.getActiveWorkbenchShell(),
 					JavaEditorMessages.JavaElementImplementationHyperlink_hyperlinkText,
 					JavaEditorMessages.JavaElementImplementationHyperlink_error_no_implementations_found_message, status);
 		} catch (InterruptedException e) {
-			if (e.getMessage() != dummyString) {
+			if (e.getMessage() != null && !e.getMessage().isEmpty()) {
 				return;
 			}
 		}
 
-		if (links.isEmpty() && isMethodAbstract[0])
-			openAction.run(new StructuredSelection(method));
-		else if (links.size() == 1)
+		if (links.isEmpty() && (javaElement instanceof IMethod && isMethodAbstract[0] || javaElement instanceof IType)) {
+			openAction.run(new StructuredSelection(javaElement));
+		} else if (links.size() == 1) {
 			openAction.run(new StructuredSelection(links.get(0)));
-		else
+		} else {
 			openQuickHierarchy(editor);
+		}
+	}
+
+	private static IType getType(ITypeBinding typeBinding) {
+		if (typeBinding == null) {
+			return null;
+		}
+		if (typeBinding.isTypeVariable()) {
+			ITypeBinding[] typeBounds= typeBinding.getTypeBounds();
+			if (typeBounds.length > 0) {
+				typeBinding= typeBounds[0].getTypeDeclaration();
+			} else {
+				return null;
+			}
+		}
+		return (IType) typeBinding.getJavaElement();
 	}
 
 	/**
 	 * Checks whether or not a method can be overridden.
-	 * 
+	 *
 	 * @param method the method
 	 * @return <code>true</code> if the method cannot be overridden, <code>false</code> otherwise
 	 * @throws JavaModelException if this element does not exist or if an exception occurs while
@@ -305,7 +338,7 @@ public class JavaElementImplementationHyperlink implements IHyperlink {
 
 	/**
 	 * Checks whether a full type hierarchy is needed to search for implementors.
-	 * 
+	 *
 	 * @param monitor the progress monitor
 	 * @param method the method
 	 * @param receiverType the receiver type

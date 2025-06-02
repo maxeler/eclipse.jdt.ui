@@ -1,31 +1,29 @@
 /*******************************************************************************
- * Copyright (c) 2006, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2006, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.text.tests.performance;
 
-import junit.framework.Test;
-import junit.framework.TestSuite;
-
+import org.junit.platform.suite.api.SelectClasses;
+import org.junit.platform.suite.api.Suite;
 
 /**
  * @since 3.3
  */
-public class DocumentPerformanceTestSuite extends TestSuite {
-
-	public static Test suite() {
-		return new PerformanceTestSetup(new DocumentPerformanceTestSuite());
-	}
-
-	public DocumentPerformanceTestSuite() {
-		addTest(DocumentPerformanceTest.suite());
-		addTest(GapTextStorePerformanceTest.suite());
-		addTest(LineTrackerPerformanceTest.suite());
-	}
+@Suite
+@SelectClasses({
+	DocumentPerformanceTest.class,
+	GapTextStorePerformanceTest.class,
+	LineTrackerPerformanceTest.class
+})
+public class DocumentPerformanceTestSuite {
 }

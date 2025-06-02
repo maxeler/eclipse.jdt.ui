@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2006, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2006, 2021 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -191,7 +194,7 @@ public final class RenameJavaElementDescriptor extends JavaRefactoringDescriptor
 		super(id, project, description, comment, arguments, flags);
 		Assert.isLegal(checkId(id), "Refactoring id is not a rename refactoring id"); //$NON-NLS-1$
 		fName= JavaRefactoringDescriptorUtil.getString(fArguments, ATTRIBUTE_NAME);
-		if (getID().equals(IJavaRefactorings.RENAME_TYPE_PARAMETER)) {
+		if (IJavaRefactorings.RENAME_TYPE_PARAMETER.equals(getID())) {
 			fJavaElement= JavaRefactoringDescriptorUtil.getJavaElement(fArguments, ATTRIBUTE_INPUT, getProject());
 			String parameterName= JavaRefactoringDescriptorUtil.getString(fArguments, ATTRIBUTE_PARAMETER);
 			if (fJavaElement instanceof IType) {
@@ -262,28 +265,34 @@ public final class RenameJavaElementDescriptor extends JavaRefactoringDescriptor
 	 */
 	private boolean checkId(final String id) {
 		Assert.isNotNull(id);
-		if (id.equals(IJavaRefactorings.RENAME_COMPILATION_UNIT))
+		switch (id) {
+		case IJavaRefactorings.RENAME_COMPILATION_UNIT:
 			return true;
-		else if (id.equals(IJavaRefactorings.RENAME_ENUM_CONSTANT))
+		case IJavaRefactorings.RENAME_ENUM_CONSTANT:
 			return true;
-		else if (id.equals(IJavaRefactorings.RENAME_FIELD))
+		case IJavaRefactorings.RENAME_FIELD:
 			return true;
-		else if (id.equals(IJavaRefactorings.RENAME_JAVA_PROJECT))
+		case IJavaRefactorings.RENAME_JAVA_PROJECT:
 			return true;
-		else if (id.equals(IJavaRefactorings.RENAME_LOCAL_VARIABLE))
+		case IJavaRefactorings.RENAME_LOCAL_VARIABLE:
 			return true;
-		else if (id.equals(IJavaRefactorings.RENAME_METHOD))
+		case IJavaRefactorings.RENAME_METHOD:
 			return true;
-		else if (id.equals(IJavaRefactorings.RENAME_PACKAGE))
+		case IJavaRefactorings.RENAME_PACKAGE:
 			return true;
-		else if (id.equals(RENAME_RESOURCE))
+		case RENAME_RESOURCE:
 			return true;
-		else if (id.equals(IJavaRefactorings.RENAME_SOURCE_FOLDER))
+		case IJavaRefactorings.RENAME_SOURCE_FOLDER:
 			return true;
-		else if (id.equals(IJavaRefactorings.RENAME_TYPE))
+		case IJavaRefactorings.RENAME_TYPE:
 			return true;
-		else if (id.equals(IJavaRefactorings.RENAME_TYPE_PARAMETER))
+		case IJavaRefactorings.RENAME_TYPE_PARAMETER:
 			return true;
+		case IJavaRefactorings.RENAME_MODULE:
+			return true;
+		default:
+			break;
+		}
 		return false;
 	}
 
@@ -291,7 +300,7 @@ public final class RenameJavaElementDescriptor extends JavaRefactoringDescriptor
 	protected void populateArgumentMap() {
 		super.populateArgumentMap();
 		JavaRefactoringDescriptorUtil.setString(fArguments, ATTRIBUTE_NAME, fName);
-		if (getID().equals(IJavaRefactorings.RENAME_TYPE_PARAMETER)) {
+		if (IJavaRefactorings.RENAME_TYPE_PARAMETER.equals(getID())) {
 			final ITypeParameter parameter= (ITypeParameter) fJavaElement;
 			JavaRefactoringDescriptorUtil.setJavaElement(fArguments, ATTRIBUTE_INPUT, getProject(), parameter.getDeclaringMember());
 			JavaRefactoringDescriptorUtil.setString(fArguments, ATTRIBUTE_PARAMETER, parameter.getElementName());

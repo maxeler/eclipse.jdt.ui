@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -42,7 +45,7 @@ public class ToggleMarkOccurrencesAction extends TextEditorAction implements IPr
 	 */
 	public ToggleMarkOccurrencesAction() {
 		super(JavaEditorMessages.getBundleForConstructedKeys(), "ToggleMarkOccurrencesAction.", null, IAction.AS_CHECK_BOX); //$NON-NLS-1$
-		JavaPluginImages.setToolImageDescriptors(this, "mark_occurrences.png"); //$NON-NLS-1$
+		JavaPluginImages.setToolImageDescriptors(this, "mark_occurrences.svg"); //$NON-NLS-1$
 		PlatformUI.getWorkbench().getHelpSystem().setHelp(this, IJavaHelpContextIds.TOGGLE_MARK_OCCURRENCES_ACTION);
 		update();
 	}
@@ -98,7 +101,7 @@ public class ToggleMarkOccurrencesAction extends TextEditorAction implements IPr
 	 */
 	@Override
 	public void propertyChange(PropertyChangeEvent event) {
-		if (event.getProperty().equals(PreferenceConstants.EDITOR_MARK_OCCURRENCES))
-			setChecked(Boolean.valueOf(event.getNewValue().toString()).booleanValue());
+		if (PreferenceConstants.EDITOR_MARK_OCCURRENCES.equals(event.getProperty()))
+			setChecked(Boolean.parseBoolean(event.getNewValue().toString()));
 	}
 }

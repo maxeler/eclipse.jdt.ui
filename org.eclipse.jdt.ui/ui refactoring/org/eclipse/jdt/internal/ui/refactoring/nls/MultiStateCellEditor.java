@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -68,7 +71,7 @@ public class MultiStateCellEditor extends CellEditor {
 	 */
 	@Override
 	protected Object doGetValue() {
-		return new Integer(fValue);
+		return Integer.valueOf(fValue);
 	}
 
 	/*
@@ -87,7 +90,7 @@ public class MultiStateCellEditor extends CellEditor {
 	@Override
 	protected void doSetValue(Object value) {
 		Assert.isTrue(value instanceof Integer, "value must be Integer"); //$NON-NLS-1$
-		fValue = ((Integer) value).intValue();
+		fValue = ((Integer) value);
 		Assert.isTrue(fValue >= 0 && fValue < fStateCount, "invalid value"); //$NON-NLS-1$
 	}
 }

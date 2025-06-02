@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,7 +14,6 @@
 package org.eclipse.jdt.internal.ui.preferences;
 
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.events.DisposeListener;
 import org.eclipse.swt.events.SelectionAdapter;
 import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.graphics.Point;
@@ -33,6 +35,7 @@ import org.eclipse.jface.util.PropertyChangeEvent;
 
 import org.eclipse.ui.dialogs.PreferencesUtil;
 
+import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.formatter.DefaultCodeFormatterConstants;
 
@@ -69,6 +72,7 @@ class SmartTypingConfigurationBlock extends AbstractConfigurationBlock {
 				new OverlayPreferenceStore.OverlayKey(OverlayPreferenceStore.BOOLEAN, PreferenceConstants.EDITOR_CLOSE_JAVADOCS),
 				new OverlayPreferenceStore.OverlayKey(OverlayPreferenceStore.BOOLEAN, PreferenceConstants.EDITOR_WRAP_STRINGS),
 				new OverlayPreferenceStore.OverlayKey(OverlayPreferenceStore.BOOLEAN, PreferenceConstants.EDITOR_ESCAPE_STRINGS),
+				new OverlayPreferenceStore.OverlayKey(OverlayPreferenceStore.BOOLEAN, PreferenceConstants.EDITOR_ESCAPE_STRINGS_NON_ASCII),
 				new OverlayPreferenceStore.OverlayKey(OverlayPreferenceStore.BOOLEAN, PreferenceConstants.EDITOR_ADD_JAVADOC_TAGS),
 
 				new OverlayPreferenceStore.OverlayKey(OverlayPreferenceStore.BOOLEAN, PreferenceConstants.EDITOR_SMART_SEMICOLON),
@@ -123,7 +127,7 @@ class SmartTypingConfigurationBlock extends AbstractConfigurationBlock {
 
 	/**
 	 * Adds the Smart Insert Mode note to the preference page.
-	 * 
+	 *
 	 * @param parent the parent composite
 	 * @since 3.7
 	 */
@@ -148,7 +152,10 @@ class SmartTypingConfigurationBlock extends AbstractConfigurationBlock {
 		addCheckBox(composite, label, PreferenceConstants.EDITOR_WRAP_STRINGS, 0);
 
 		label= PreferencesMessages.JavaEditorPreferencePage_escapeStrings;
-		addCheckBox(composite, label, PreferenceConstants.EDITOR_ESCAPE_STRINGS, 0);
+		Button master= addCheckBox(composite, label, PreferenceConstants.EDITOR_ESCAPE_STRINGS, 0);
+		label= PreferencesMessages.JavaEditorPreferencePage_escapeStringsNonAscii;
+		Button slave= addCheckBox(composite, label, PreferenceConstants.EDITOR_ESCAPE_STRINGS_NON_ASCII, 0);
+		createDependency(master, slave);
 	}
 
 	private void addPasteSection(Composite composite) {
@@ -165,7 +172,7 @@ class SmartTypingConfigurationBlock extends AbstractConfigurationBlock {
 
 	/**
 	 * Adds Indentation section to the preference page.
-	 * 
+	 *
 	 * @param parent the parent composite
 	 * @since 3.7
 	 */
@@ -265,36 +272,35 @@ class SmartTypingConfigurationBlock extends AbstractConfigurationBlock {
 			}
 		};
 		combinedStore.addPropertyChangeListener(propertyChangeListener);
-		link.addDisposeListener(new DisposeListener() {
-				@Override
-				public void widgetDisposed(org.eclipse.swt.events.DisposeEvent e) {
-					combinedStore.removePropertyChangeListener(propertyChangeListener);
-				}
-		});
+		link.addDisposeListener(e -> combinedStore.removePropertyChangeListener(propertyChangeListener));
 	}
 
 	private String getIndentMode() {
 		String indentMode= JavaPlugin.getDefault().getCombinedPreferenceStore().getString(DefaultCodeFormatterConstants.FORMATTER_TAB_CHAR);
 
-		if (JavaCore.SPACE.equals(indentMode))
-			return PreferencesMessages.SmartTypingConfigurationBlock_tabs_message_spaces;
-
-		if (JavaCore.TAB.equals(indentMode))
-			return PreferencesMessages.SmartTypingConfigurationBlock_tabs_message_tabs;
-
-		if (DefaultCodeFormatterConstants.MIXED.equals(indentMode))
-			return PreferencesMessages.SmartTypingConfigurationBlock_tabs_message_tabsAndSpaces;
+		if (indentMode != null) {
+			switch (indentMode) {
+				case JavaCore.SPACE:
+					return PreferencesMessages.SmartTypingConfigurationBlock_tabs_message_spaces;
+				case JavaCore.TAB:
+					return PreferencesMessages.SmartTypingConfigurationBlock_tabs_message_tabs;
+				case DefaultCodeFormatterConstants.MIXED:
+					return PreferencesMessages.SmartTypingConfigurationBlock_tabs_message_tabsAndSpaces;
+				default:
+					break;
+			}
+		}
 
 		Assert.isTrue(false, "Illegal indent mode - must not happen"); //$NON-NLS-1$
 		return null;
 	}
 
 	private int getIndentSize() {
-		return CodeFormatterUtil.getIndentWidth(null);
+		return CodeFormatterUtil.getIndentWidth((IJavaProject)null);
 	}
 
 	private int getTabDisplaySize() {
-		return CodeFormatterUtil.getTabWidth(null);
+		return CodeFormatterUtil.getTabWidth((IJavaProject)null);
 	}
 
 }

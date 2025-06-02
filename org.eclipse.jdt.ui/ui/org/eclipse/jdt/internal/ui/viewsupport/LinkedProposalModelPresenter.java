@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2008, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -43,7 +46,12 @@ import org.eclipse.ui.IEditorPart;
 import org.eclipse.ui.texteditor.link.EditorLinkedModeUI;
 
 import org.eclipse.jdt.internal.corext.fix.LinkedProposalModel;
+import org.eclipse.jdt.internal.corext.fix.LinkedProposalModelCore;
 import org.eclipse.jdt.internal.corext.fix.LinkedProposalPositionGroup;
+import org.eclipse.jdt.internal.corext.fix.LinkedProposalPositionGroup.Proposal;
+import org.eclipse.jdt.internal.corext.fix.LinkedProposalPositionGroupCore;
+import org.eclipse.jdt.internal.corext.fix.LinkedProposalPositionGroupCore.PositionInformation;
+import org.eclipse.jdt.internal.corext.fix.LinkedProposalPositionGroupCore.ProposalCore;
 
 import org.eclipse.jdt.ui.JavaUI;
 import org.eclipse.jdt.ui.text.java.IJavaCompletionProposal;
@@ -60,24 +68,23 @@ public class LinkedProposalModelPresenter {
 	public LinkedProposalModelPresenter() {
 	}
 
-	public void enterLinkedMode(ITextViewer viewer, IEditorPart editor, boolean switchedEditor, LinkedProposalModel linkedProposalModel) throws BadLocationException {
+	public void enterLinkedMode(ITextViewer viewer, IEditorPart editor, boolean switchedEditor, LinkedProposalModelCore linkedProposalModel) throws BadLocationException {
 		IDocument document= viewer.getDocument();
 
 		LinkedModeModel model= new LinkedModeModel();
 		boolean added= false;
 
-		Iterator<LinkedProposalPositionGroup> iterator= linkedProposalModel.getPositionGroupIterator();
+		Iterator<LinkedProposalPositionGroupCore> iterator= linkedProposalModel.getPositionGroupCoreIterator();
 		while (iterator.hasNext()) {
-			LinkedProposalPositionGroup curr= iterator.next();
+			LinkedProposalPositionGroupCore curr= iterator.next();
 
 			LinkedPositionGroup group= new LinkedPositionGroup();
 
 			LinkedProposalPositionGroup.PositionInformation[] positions= curr.getPositions();
 			if (positions.length > 0) {
-				LinkedProposalPositionGroup.Proposal[] linkedModeProposals= curr.getProposals();
+				ProposalCore[] linkedModeProposals= curr.getProposals();
 				if (linkedModeProposals.length <= 1) {
-					for (int i= 0; i < positions.length; i++) {
-						LinkedProposalPositionGroup.PositionInformation pos= positions[i];
+					for (PositionInformation pos : positions) {
 						if (pos.getOffset() != -1) {
 							group.addPosition(new LinkedPosition(document, pos.getOffset(), pos.getLength(), pos.getSequenceRank()));
 						}
@@ -88,8 +95,7 @@ public class LinkedProposalModelPresenter {
 						proposalImpls[i]= new LinkedPositionProposalImpl(linkedModeProposals[i], model);
 					}
 
-					for (int i= 0; i < positions.length; i++) {
-						LinkedProposalPositionGroup.PositionInformation pos= positions[i];
+					for (PositionInformation pos : positions) {
 						if (pos.getOffset() != -1) {
 							group.addPosition(new ProposalPosition(document, pos.getOffset(), pos.getLength(), pos.getSequenceRank(), proposalImpls));
 						}
@@ -128,11 +134,11 @@ public class LinkedProposalModelPresenter {
 
 	private static class LinkedPositionProposalImpl implements ICompletionProposalExtension2, IJavaCompletionProposal {
 
-		private final LinkedProposalPositionGroup.Proposal fProposal;
+		private final ProposalCore fProposal;
 		private final LinkedModeModel fLinkedPositionModel;
 
 
-		public LinkedPositionProposalImpl(LinkedProposalPositionGroup.Proposal proposal, LinkedModeModel model) {
+		public LinkedPositionProposalImpl(ProposalCore proposal, LinkedModeModel model) {
 			fProposal= proposal;
 			fLinkedPositionModel= model;
 		}
@@ -148,9 +154,7 @@ public class LinkedProposalModelPresenter {
 						if (edit != null) {
 							edit.apply(position.getDocument(), 0);
 						}
-					} catch (MalformedTreeException e) {
-						throw new CoreException(new Status(IStatus.ERROR, JavaUI.ID_PLUGIN, IStatus.ERROR, "Unexpected exception applying edit", e)); //$NON-NLS-1$
-					} catch (BadLocationException e) {
+					} catch (MalformedTreeException | BadLocationException e) {
 						throw new CoreException(new Status(IStatus.ERROR, JavaUI.ID_PLUGIN, IStatus.ERROR, "Unexpected exception applying edit", e)); //$NON-NLS-1$
 					}
 				} catch (CoreException e) {
@@ -166,7 +170,7 @@ public class LinkedProposalModelPresenter {
 
 		@Override
 		public Image getImage() {
-			return fProposal.getImage();
+			return fProposal instanceof Proposal ? ((Proposal)fProposal).getImage() : null;
 		}
 
 		@Override

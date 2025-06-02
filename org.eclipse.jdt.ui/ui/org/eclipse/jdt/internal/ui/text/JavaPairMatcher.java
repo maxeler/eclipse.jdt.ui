@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -17,21 +20,12 @@ import org.eclipse.jface.text.IRegion;
 import org.eclipse.jface.text.TextUtilities;
 import org.eclipse.jface.text.source.DefaultCharacterPairMatcher;
 
-import org.eclipse.jdt.core.JavaCore;
-
 import org.eclipse.jdt.ui.text.IJavaPartitions;
 
 /**
  * Helper class for match pairs of characters.
  */
-public final class JavaPairMatcher extends DefaultCharacterPairMatcher implements ISourceVersionDependent {
-
-	/**
-	 * Stores the source version state.
-	 * @since 3.1
-	 */
-	private boolean fHighlightAngularBrackets= false;
-
+public final class JavaPairMatcher extends DefaultCharacterPairMatcher {
 
 	public JavaPairMatcher(char[] pairs) {
 		super(pairs, IJavaPartitions.JAVA_PARTITIONING, true);
@@ -65,8 +59,6 @@ public final class JavaPairMatcher extends DefaultCharacterPairMatcher implement
 			currChar= document.getChar(offset);
 		}
 
-		if ((prevChar == '<' || currChar == '>') && !fHighlightAngularBrackets)
-			return null;
 		if (prevChar == '<' && isLessThanOperator(document, offset - 1))
 			return null;
 		final IRegion region= super.match(document, offset);
@@ -81,7 +73,7 @@ public final class JavaPairMatcher extends DefaultCharacterPairMatcher implement
 	/**
 	 * Returns <code>true</code> if the character at the specified offset is a less-than sign, rather than
 	 * the opening angle bracket of a type parameter list.
-	 * 
+	 *
 	 * @param document a document
 	 * @param offset an offset within the document
 	 * @return <code>true</code> if the character at the specified offset is a less-than sign
@@ -99,7 +91,7 @@ public final class JavaPairMatcher extends DefaultCharacterPairMatcher implement
 
 	/**
 	 * Checks if the angular bracket at <code>offset</code> is a type parameter opening bracket.
-	 * 
+	 *
 	 * @param offset the offset of the opening bracket
 	 * @param document the document
 	 * @param scanner a java heuristic scanner on <code>document</code>
@@ -139,7 +131,7 @@ public final class JavaPairMatcher extends DefaultCharacterPairMatcher implement
 	/**
 	 * Returns true if the character at the specified offset is a greater-than sign, rather than an
 	 * type parameter list close angle bracket.
-	 * 
+	 *
 	 * @param document a document
 	 * @param offset an offset within the document
 	 * @return true if the character at the specified offset is a greater-than sign
@@ -158,7 +150,7 @@ public final class JavaPairMatcher extends DefaultCharacterPairMatcher implement
 
 	/**
 	 * Checks if the angular bracket at <code>offset</code> is a type parameter closing bracket.
-	 * 
+	 *
 	 * @param offset the offset of the closing bracket
 	 * @param document the document
 	 * @param scanner a java heuristic scanner on <code>document</code>
@@ -179,7 +171,7 @@ public final class JavaPairMatcher extends DefaultCharacterPairMatcher implement
 			int prevTokenOffset= scanner.getPosition() + 1;
 			String previous= prevToken == Symbols.TokenEOF ? null : document.get(prevTokenOffset, offset - prevTokenOffset).trim();
 
-			if ((prevToken == Symbols.TokenIDENT && (previous.length() > 0 && Character.isUpperCase(previous.charAt(0))))
+			if ((prevToken == Symbols.TokenIDENT && (previous != null && previous.length() > 0 && Character.isUpperCase(previous.charAt(0))))
 					|| prevToken == Symbols.TokenEOF
 					|| prevToken == Symbols.TokenGREATERTHAN
 					|| prevToken == Symbols.TokenQUESTIONMARK)
@@ -209,20 +201,8 @@ public final class JavaPairMatcher extends DefaultCharacterPairMatcher implement
 				&& (Character.isUpperCase(identifier.charAt(0))
 						|| identifier.startsWith("final") //$NON-NLS-1$
 						|| identifier.startsWith("public") //$NON-NLS-1$
-						|| identifier.startsWith("public") //$NON-NLS-1$
 						|| identifier.startsWith("protected") //$NON-NLS-1$
 						|| identifier.startsWith("private")); //$NON-NLS-1$
-	}
-
-	/*
-	 * @see org.eclipse.jdt.internal.ui.text.ISourceVersionDependent#setSourceVersion(java.lang.String)
-	 */
-	@Override
-	public void setSourceVersion(String version) {
-		if (JavaCore.VERSION_1_5.compareTo(version) <= 0)
-			fHighlightAngularBrackets= true;
-		else
-			fHighlightAngularBrackets= false;
 	}
 
 	/*

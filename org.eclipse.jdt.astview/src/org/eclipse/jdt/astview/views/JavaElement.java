@@ -1,10 +1,13 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2005 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials 
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
- * 
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
@@ -12,6 +15,8 @@
 package org.eclipse.jdt.astview.views;
 
 import org.eclipse.jdt.core.IJavaElement;
+
+import java.util.Objects;
 
 import org.eclipse.swt.graphics.Image;
 
@@ -22,10 +27,10 @@ import org.eclipse.jdt.ui.JavaElementLabels;
 public class JavaElement extends ASTAttribute {
 
 	private static final long LABEL_OPTIONS=
-		JavaElementLabels.F_APP_TYPE_SIGNATURE | JavaElementLabels.M_PARAMETER_TYPES | 
+		JavaElementLabels.F_APP_TYPE_SIGNATURE | JavaElementLabels.M_PARAMETER_TYPES |
 		JavaElementLabels.M_APP_RETURNTYPE | JavaElementLabels.ALL_FULLY_QUALIFIED |
 		JavaElementLabels.T_TYPE_PARAMETERS |JavaElementLabels.USE_RESOLVED;
-	
+
 	private final IJavaElement fJavaElement;
 	private final Object fParent;
 
@@ -33,11 +38,11 @@ public class JavaElement extends ASTAttribute {
 		fParent= parent;
 		fJavaElement= javaElement;
 	}
-	
+
 	public IJavaElement getJavaElement() {
 		return fJavaElement;
 	}
-	
+
 	@Override
 	public Object getParent() {
 		return fParent;
@@ -59,7 +64,7 @@ public class JavaElement extends ASTAttribute {
 					+ (fJavaElement.exists() ? "" : " (does not exist)");  //$NON-NLS-1$//$NON-NLS-2$
 		}
 	}
-	
+
 	@Override
 	public Image getImage() {
 		return null;
@@ -77,25 +82,19 @@ public class JavaElement extends ASTAttribute {
 		if (obj == null || !obj.getClass().equals(getClass())) {
 			return false;
 		}
-		
+
 		JavaElement other= (JavaElement) obj;
-		if (fParent == null) {
-			if (other.fParent != null)
-				return false;
-		} else if (! fParent.equals(other.fParent)) {
+		if (!Objects.equals(fParent, other.fParent)) {
 			return false;
 		}
-		
-		if (fJavaElement == null) {
-			if (other.fJavaElement != null)
-				return false;
-		} else if (! fJavaElement.equals(other.fJavaElement)) {
+
+		if (!Objects.equals(fJavaElement, other.fJavaElement)) {
 			return false;
 		}
-		
+
 		return true;
 	}
-	
+
 	/*
 	 * @see java.lang.Object#hashCode()
 	 */

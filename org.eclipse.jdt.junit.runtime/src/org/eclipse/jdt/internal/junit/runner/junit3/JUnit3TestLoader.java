@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2006, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2006, 2021 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -18,10 +21,6 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 
-import junit.framework.Test;
-import junit.framework.TestCase;
-import junit.framework.TestSuite;
-
 import org.eclipse.jdt.internal.junit.runner.FailuresFirstPrioritizer;
 import org.eclipse.jdt.internal.junit.runner.ITestLoader;
 import org.eclipse.jdt.internal.junit.runner.ITestPrioritizer;
@@ -30,13 +29,18 @@ import org.eclipse.jdt.internal.junit.runner.JUnitMessages;
 import org.eclipse.jdt.internal.junit.runner.NullPrioritizer;
 import org.eclipse.jdt.internal.junit.runner.RemoteTestRunner;
 
+import junit.framework.Test;
+import junit.framework.TestCase;
+import junit.framework.TestSuite;
+
 public class JUnit3TestLoader implements ITestLoader {
 	private static final String SUITE_METHODNAME= "suite"; //$NON-NLS-1$
 	public static final String SET_UP_TEST_METHOD_NAME = "setUpTest"; //$NON-NLS-1$
 
 	// WANT: give test loaders a schema
 
-	public ITestReference[] loadTests(Class[] testClasses, String testName, String[] failureNames, RemoteTestRunner listener) {
+	@Override
+	public ITestReference[] loadTests(Class<?>[] testClasses, String testName, String[] failureNames, String[] packages, String[][] includeExcludeTags, String uniqueId, RemoteTestRunner listener) {
 		// instantiate all tests
 		ITestReference[] suites= new ITestReference[testClasses.length];
 		ITestPrioritizer prioritizer;
@@ -47,7 +51,7 @@ public class JUnit3TestLoader implements ITestLoader {
 			prioritizer= new NullPrioritizer();
 
 		for (int i= 0; i < suites.length; i++) {
-			Class testClassName= testClasses[i];
+			Class<?> testClassName= testClasses[i];
 			Test test= getTest(testClassName, testName, listener);
 			prioritizer.prioritize(test);
 			suites[i]= new JUnit3TestReference(test);
@@ -56,14 +60,14 @@ public class JUnit3TestLoader implements ITestLoader {
 		return suites;
 	}
 
-	private Test createTest(String testName, Class testClass) {
-		Class[] classArgs= { String.class };
+	private Test createTest(String testName, Class<?> testClass) {
+		Class<?>[] classArgs= { String.class };
 		Test test;
-		Constructor constructor= null;
+		Constructor<?> constructor= null;
 		try {
 			try {
 				constructor= testClass.getConstructor(classArgs);
-				test= (Test) constructor.newInstance(new Object[] { testName });
+				test= (Test) constructor.newInstance(testName);
 			} catch (NoSuchMethodException e) {
 				// try the no arg constructor supported in 3.8.1
 				constructor= testClass.getConstructor(new Class[0]);
@@ -74,15 +78,20 @@ public class JUnit3TestLoader implements ITestLoader {
 			if (test != null)
 				return test;
 		} catch (InstantiationException e) {
+			// do nothing
 		} catch (IllegalAccessException e) {
+			// do nothing
 		} catch (InvocationTargetException e) {
+			// do nothing
 		} catch (NoSuchMethodException e) {
+			// do nothing
 		} catch (ClassCastException e) {
+			// do nothing
 		}
 		return error(testName, "Could not create test \'" + testName + "\' "); //$NON-NLS-1$ //$NON-NLS-2$
 	}
 
-	public Test getTest(Class testClass, String testName, RemoteTestRunner failureListener) {
+	public Test getTest(Class<?> testClass, String testName, RemoteTestRunner failureListener) {
 		if (testName != null) {
 			return setupTest(testClass, createTest(testName, testClass), testName);
 		}
@@ -97,7 +106,7 @@ public class JUnit3TestLoader implements ITestLoader {
 			return error(JUnitMessages.getString("RemoteTestRunner.error"), JUnitMessages.getString("RemoteTestRunner.error.suite.notstatic"));//$NON-NLS-1$ //$NON-NLS-2$
 		}
 		try {
-			Test test= (Test) suiteMethod.invoke(null, new Class[0]); // static
+			Test test= (Test) suiteMethod.invoke(null, new Object[0]); // static
 			if (test != null) {
 				return test;
 			}
@@ -126,13 +135,13 @@ public class JUnit3TestLoader implements ITestLoader {
 	 * @param testName test name
 	 * @return the reloaded test, or the test wrapped with setUpTest(..) if available
 	 */
-	private Test setupTest(Class reloadedTestClass, Test reloadedTest, String testName) {
+	private Test setupTest(Class<?> reloadedTestClass, Test reloadedTest, String testName) {
 		if (reloadedTestClass == null)
 			return reloadedTest;
 
 		Method setup= null;
 		try {
-			setup= reloadedTestClass.getMethod(SET_UP_TEST_METHOD_NAME, new Class[] { Test.class });
+			setup= reloadedTestClass.getMethod(SET_UP_TEST_METHOD_NAME, Test.class);
 		} catch (SecurityException e1) {
 			return reloadedTest;
 		} catch (NoSuchMethodException e) {
@@ -145,7 +154,7 @@ public class JUnit3TestLoader implements ITestLoader {
 		if (!Modifier.isStatic(setup.getModifiers()))
 			return error(testName, JUnitMessages.getString("RemoteTestRunner.error.shouldbestatic")); //$NON-NLS-1$
 		try {
-			Test test= (Test) setup.invoke(null, new Object[] { reloadedTest });
+			Test test= (Test) setup.invoke(null, reloadedTest);
 			if (test == null)
 				return error(testName, JUnitMessages.getString("RemoteTestRunner.error.nullreturn")); //$NON-NLS-1$
 			return test;
@@ -165,6 +174,7 @@ public class JUnit3TestLoader implements ITestLoader {
 	 */
 	private Test error(String testName, final String message) {
 		return new TestCase(testName) {
+			@Override
 			protected void runTest() {
 				fail(message);
 			}

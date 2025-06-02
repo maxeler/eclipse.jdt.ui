@@ -1,14 +1,18 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2021 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *     Mateusz Wenus <mateusz.wenus@gmail.com> - [override method] generate in declaration order [code generation] - https://bugs.eclipse.org/bugs/show_bug.cgi?id=140971
  *     Stephan Herrmann - Contribution for Bug 463360 - [override method][null] generating method override should not create redundant null annotations
+ *     Microsoft Corporation - read preferences from the compilation unit
  *******************************************************************************/
 package org.eclipse.jdt.internal.corext.codemanipulation;
 
@@ -19,7 +23,6 @@ import java.util.List;
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.NullProgressMonitor;
-import org.eclipse.core.runtime.SubProgressMonitor;
 import org.eclipse.core.runtime.jobs.ISchedulingRule;
 
 import org.eclipse.core.resources.IWorkspaceRunnable;
@@ -43,10 +46,12 @@ import org.eclipse.jdt.core.dom.rewrite.ImportRewrite;
 import org.eclipse.jdt.core.dom.rewrite.ImportRewrite.ImportRewriteContext;
 import org.eclipse.jdt.core.dom.rewrite.ListRewrite;
 
+import org.eclipse.jdt.internal.core.manipulation.StubUtility;
 import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 import org.eclipse.jdt.internal.corext.util.MethodsSourcePositionComparator;
 
 import org.eclipse.jdt.internal.ui.preferences.JavaPreferencesSettings;
+import org.eclipse.jdt.internal.ui.util.Progress;
 
 /**
  * Workspace runnable to add unimplemented methods.
@@ -104,7 +109,8 @@ public final class AddUnimplementedMethodsOperation implements IWorkspaceRunnabl
 			throw new IllegalArgumentException("The type must not be null"); //$NON-NLS-1$
 		}
 		ASTNode node= astRoot.findDeclaringNode(type);
-		if (!(node instanceof AnonymousClassDeclaration || node instanceof AbstractTypeDeclaration)) {
+		if (!(node instanceof AnonymousClassDeclaration)
+				&& !(node instanceof AbstractTypeDeclaration)) {
 			throw new IllegalArgumentException("type has to map to a type declaration in the AST"); //$NON-NLS-1$
 		}
 
@@ -129,7 +135,7 @@ public final class AddUnimplementedMethodsOperation implements IWorkspaceRunnabl
 	 *
 	 * @return the generated imports
 	 */
-	public final String[] getCreatedImports() {
+	public String[] getCreatedImports() {
 		if (fCreatedImports != null) {
 			return fCreatedImports;
 		}
@@ -141,7 +147,7 @@ public final class AddUnimplementedMethodsOperation implements IWorkspaceRunnabl
 	 *
 	 * @return the method binding keys
 	 */
-	public final String[] getCreatedMethods() {
+	public String[] getCreatedMethods() {
 		final String[] keys= new String[fCreatedMethods.size()];
 		fCreatedMethods.toArray(keys);
 		return keys;
@@ -152,7 +158,7 @@ public final class AddUnimplementedMethodsOperation implements IWorkspaceRunnabl
 	 *
 	 * @return the scheduling rule
 	 */
-	public final ISchedulingRule getSchedulingRule() {
+	public ISchedulingRule getSchedulingRule() {
 		return ResourcesPlugin.getWorkspace().getRoot();
 	}
 
@@ -160,7 +166,7 @@ public final class AddUnimplementedMethodsOperation implements IWorkspaceRunnabl
 	 * @see org.eclipse.core.resources.IWorkspaceRunnable#run(org.eclipse.core.runtime.IProgressMonitor)
 	 */
 	@Override
-	public final void run(IProgressMonitor monitor) throws CoreException {
+	public void run(IProgressMonitor monitor) throws CoreException {
 		if (monitor == null)
 			monitor= new NullProgressMonitor();
 		try {
@@ -188,14 +194,14 @@ public final class AddUnimplementedMethodsOperation implements IWorkspaceRunnabl
 				// not possible, we checked this in the constructor
 			}
 
-			final CodeGenerationSettings settings= JavaPreferencesSettings.getCodeGenerationSettings(cu.getJavaProject());
+			final CodeGenerationSettings settings= JavaPreferencesSettings.getCodeGenerationSettings(cu);
 			settings.createComments= fDoCreateComments;
 
 			ASTNode insertion= getNodeToInsertBefore(memberRewriter);
 
 			IMethodBinding[] methodsToImplement= fMethodsToImplement;
 			if (methodsToImplement == null) {
-				methodsToImplement= StubUtility2.getUnimplementedMethods(currTypeBinding);
+				methodsToImplement= StubUtility2Core.getUnimplementedMethods(currTypeBinding, StubUtility2Core.IMPLEMENT_RECORD_SYNTHETICS);
 			}
 
 			Arrays.sort(methodsToImplement, new MethodsSourcePositionComparator(fType));
@@ -210,9 +216,8 @@ public final class AddUnimplementedMethodsOperation implements IWorkspaceRunnabl
 				}
 			}
 
-			for (int i= 0; i < methodsToImplement.length; i++) {
-				IMethodBinding curr= methodsToImplement[i];
-				MethodDeclaration stub= StubUtility2.createImplementationStub(cu, astRewrite, importRewrite, context, curr, currTypeBinding, settings, currTypeBinding.isInterface(), currTypeBinding);
+			for (IMethodBinding curr : methodsToImplement) {
+				MethodDeclaration stub= StubUtility2Core.createImplementationStub(cu, astRewrite, importRewrite, context, curr, currTypeBinding, settings, currTypeBinding.isInterface(), insertion);
 				if (stub != null) {
 					fCreatedMethods.add(curr.getKey());
 					if (insertion != null)
@@ -223,7 +228,7 @@ public final class AddUnimplementedMethodsOperation implements IWorkspaceRunnabl
 			}
 			MultiTextEdit edit= new MultiTextEdit();
 
-			TextEdit importEdits= importRewrite.rewriteImports(new SubProgressMonitor(monitor, 1));
+			TextEdit importEdits= importRewrite.rewriteImports(Progress.subMonitor(monitor, 1));
 			fCreatedImports= importRewrite.getCreatedImports();
 			if (fImports) {
 				edit.addChild(importEdits);
@@ -231,7 +236,7 @@ public final class AddUnimplementedMethodsOperation implements IWorkspaceRunnabl
 			edit.addChild(astRewrite.rewriteAST());
 
 			if (fApply) {
-				JavaModelUtil.applyEdit(cu, edit, fSave, new SubProgressMonitor(monitor, 1));
+				JavaModelUtil.applyEdit(cu, edit, fSave, Progress.subMonitor(monitor, 1));
 			}
 		} finally {
 			monitor.done();
@@ -241,8 +246,8 @@ public final class AddUnimplementedMethodsOperation implements IWorkspaceRunnabl
 	private ASTNode getNodeToInsertBefore(ListRewrite rewriter) {
 		if (fInsertPos != -1) {
 			List<?> members= rewriter.getOriginalList();
-			for (int i= 0; i < members.size(); i++) {
-				ASTNode curr= (ASTNode) members.get(i);
+			for (Object member : members) {
+				ASTNode curr= (ASTNode) member;
 				if (curr.getStartPosition() >= fInsertPos) {
 					return curr;
 				}

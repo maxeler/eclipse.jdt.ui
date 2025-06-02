@@ -1,12 +1,16 @@
 /*******************************************************************************
- * Copyright (c) 2005, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2005, 2025 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
+ *     Pierre-Yves B. <pyvesdev@gmail.com> - Generation of equals and hashcode with java 7 Objects.equals and Objects.hashcode - https://bugs.eclipse.org/424214
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.dialogs;
 
@@ -19,7 +23,9 @@ import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Shell;
 
 import org.eclipse.core.runtime.IStatus;
+import org.eclipse.core.runtime.Status;
 
+import org.eclipse.jface.dialogs.IDialogConstants;
 import org.eclipse.jface.viewers.ITreeContentProvider;
 import org.eclipse.jface.viewers.Viewer;
 
@@ -48,7 +54,6 @@ public class GenerateHashCodeEqualsDialog extends SourceActionDialog {
 	 * Content provider for the generate hashCode() and equals() tree viewer.
 	 *
 	 * @since 3.2
-	 *
 	 */
 	private static class GenerateHashCodeEqualsContentProvider implements ITreeContentProvider {
 
@@ -92,7 +97,6 @@ public class GenerateHashCodeEqualsDialog extends SourceActionDialog {
 	 * Validator for the input of the generate hashCode() and equals() dialog.
 	 *
 	 * @since 3.2
-	 *
 	 */
 	private static class GenerateHashCodeEqualsValidator implements ISelectionStatusValidator {
 
@@ -105,9 +109,10 @@ public class GenerateHashCodeEqualsDialog extends SourceActionDialog {
 		@Override
 		public IStatus validate(Object[] selection) {
 			int count= 0;
-			for (int index= 0; index < selection.length; index++) {
-				if (selection[index] instanceof IVariableBinding)
+			for (Object s : selection) {
+				if (s instanceof IVariableBinding) {
 					count++;
+				}
 			}
 			if (count == 0)
 				return new StatusInfo(IStatus.ERROR, JavaUIMessages.GenerateHashCodeEqualsDialog_select_at_least_one_field);
@@ -118,30 +123,38 @@ public class GenerateHashCodeEqualsDialog extends SourceActionDialog {
 
 	private static final String SETTINGS_INSTANCEOF= "InstanceOf"; //$NON-NLS-1$
 	private static final String SETTINGS_BLOCKS= "Blocks"; //$NON-NLS-1$
+	private static final String SETTINGS_J7_HASH_EQUALS= "Objects.equals & Objects.hash"; //$NON-NLS-1$
 
 	private boolean fUseInstanceOf;
 	private boolean fUseBlocks;
+	private boolean fUseJ7HashEquals;
+
+	private boolean fNoFields;
 
 	public GenerateHashCodeEqualsDialog(Shell shell, CompilationUnitEditor editor, IType type, IVariableBinding[] allFields, IVariableBinding[] selectedFields) throws JavaModelException {
 		super(shell, new BindingLabelProvider(), new GenerateHashCodeEqualsContentProvider(allFields), editor, type, false);
 		setEmptyListMessage(JavaUIMessages.GenerateHashCodeEqualsDialog_no_entries);
 
-		setInitialSelections(selectedFields);
+		setInitialSelections((Object[]) selectedFields);
 
 		setTitle(JavaUIMessages.GenerateHashCodeEqualsDialog_dialog_title);
 		setMessage(JavaUIMessages.GenerateHashCodeEqualsDialog_select_fields_to_include);
+		fNoFields= allFields.length == 0;
 		setValidator(new GenerateHashCodeEqualsValidator(allFields.length));
 		setSize(60, 18);
 		setInput(new Object());
 
 		fUseInstanceOf= asBoolean(getDialogSettings().get(SETTINGS_INSTANCEOF), false);
 		fUseBlocks= asBoolean(getDialogSettings().get(SETTINGS_BLOCKS), false);
+		fUseJ7HashEquals= asBoolean(getDialogSettings().get(SETTINGS_J7_HASH_EQUALS), true);
+
 	}
 
 	@Override
 	public boolean close() {
 		getDialogSettings().put(SETTINGS_INSTANCEOF, fUseInstanceOf);
 		getDialogSettings().put(SETTINGS_BLOCKS, fUseBlocks);
+		getDialogSettings().put(SETTINGS_J7_HASH_EQUALS, fUseJ7HashEquals);
 		return super.close();
 	}
 
@@ -172,19 +185,30 @@ public class GenerateHashCodeEqualsDialog extends SourceActionDialog {
 
 		button= new Button(composite, SWT.CHECK);
 		button.setText(JavaUIMessages.GenerateHashCodeEqualsDialog_blocks_button);
-		
+
 		button.addSelectionListener(new SelectionAdapter() {
-			
+
 			@Override
 			public void widgetSelected(SelectionEvent event) {
 				setUseBlocks((((Button) event.widget).getSelection()));
 			}
 		});
 		button.setSelection(isUseBlocks());
+
+		button= new Button(composite, SWT.CHECK);
+		button.setText(JavaUIMessages.GenerateHashCodeEqualsDialog_j7hashequals_button);
+		button.addSelectionListener(new SelectionAdapter() {
+
+			@Override
+			public void widgetSelected(SelectionEvent event) {
+				setUseJ7HashEquals((((Button) event.widget).getSelection()));
+			}
+		});
+		button.setSelection(isUseJ7HashEquals());
 		data= new GridData(GridData.HORIZONTAL_ALIGN_FILL);
 		data.horizontalSpan= 2;
 		button.setLayoutData(data);
-		
+
 		return composite;
 	}
 
@@ -202,5 +226,30 @@ public class GenerateHashCodeEqualsDialog extends SourceActionDialog {
 
 	public void setUseBlocks(boolean useBlocks) {
 		fUseBlocks= useBlocks;
+	}
+
+	public boolean isUseJ7HashEquals() {
+		return fUseJ7HashEquals;
+	}
+
+	public void setUseJ7HashEquals(boolean useJ7HashEquals) {
+		fUseJ7HashEquals= useJ7HashEquals;
+	}
+
+	@Override
+	protected void createButtonsForButtonBar(Composite parent) {
+		createButton(parent, IDialogConstants.OK_ID, JavaUIMessages.GenerateHashCodeEqualsDialog_generate, true);
+		createButton(parent, IDialogConstants.CANCEL_ID, IDialogConstants.CANCEL_LABEL, false);
+	}
+
+	@Override
+	protected void updateOKStatus() {
+		if(fNoFields) {
+			updateStatus(new Status(IStatus.OK, PlatformUI.PLUGIN_ID,
+					IStatus.OK, "", //$NON-NLS-1$
+					null));
+			return;
+		}
+		super.updateOKStatus();
 	}
 }

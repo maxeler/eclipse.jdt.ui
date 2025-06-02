@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2008, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2008, 2017 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,6 +14,7 @@
 package org.eclipse.jdt.internal.ui.javaeditor;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import org.eclipse.swt.SWT;
@@ -28,11 +32,9 @@ import org.eclipse.core.resources.IResource;
 import org.eclipse.jface.viewers.IBaseLabelProvider;
 import org.eclipse.jface.viewers.ILabelProvider;
 import org.eclipse.jface.viewers.ISelection;
-import org.eclipse.jface.viewers.ISelectionChangedListener;
 import org.eclipse.jface.viewers.ISelectionProvider;
 import org.eclipse.jface.viewers.ITreeContentProvider;
 import org.eclipse.jface.viewers.LabelProviderChangedEvent;
-import org.eclipse.jface.viewers.SelectionChangedEvent;
 import org.eclipse.jface.viewers.StyledString;
 import org.eclipse.jface.viewers.TreeViewer;
 import org.eclipse.jface.viewers.Viewer;
@@ -45,9 +47,10 @@ import org.eclipse.ui.IEditorSite;
 import org.eclipse.ui.PartInitException;
 import org.eclipse.ui.actions.ActionContext;
 import org.eclipse.ui.actions.ActionGroup;
+import org.eclipse.ui.contexts.IContextService;
+import org.eclipse.ui.views.WorkbenchViewerSetup;
 
 import org.eclipse.jdt.core.ElementChangedEvent;
-import org.eclipse.jdt.core.IClassFile;
 import org.eclipse.jdt.core.IClasspathEntry;
 import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IElementChangedListener;
@@ -59,6 +62,9 @@ import org.eclipse.jdt.core.IJavaElementDelta;
 import org.eclipse.jdt.core.IJavaModel;
 import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.IMember;
+import org.eclipse.jdt.core.IModularClassFile;
+import org.eclipse.jdt.core.IModuleDescription;
+import org.eclipse.jdt.core.IOrdinaryClassFile;
 import org.eclipse.jdt.core.IPackageDeclaration;
 import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.jdt.core.IPackageFragmentRoot;
@@ -166,8 +172,7 @@ public class JavaEditorBreadcrumb extends EditorBreadcrumb {
 			Object[] changed= event.getElements();
 			if (changed != null && !fResourceToItemsMapper.isEmpty()) {
 				ArrayList<Object> others= new ArrayList<>(changed.length);
-				for (int i= 0; i < changed.length; i++) {
-					Object curr= changed[i];
+				for (Object curr : changed) {
 					if (curr instanceof IResource) {
 						fResourceToItemsMapper.resourceChanged((IResource) curr);
 					} else {
@@ -202,6 +207,7 @@ public class JavaEditorBreadcrumb extends EditorBreadcrumb {
 			viewer.setLabelProvider(createDropDownLabelProvider());
 			viewer.setComparator(new JavaElementComparator());
 			viewer.addFilter(new SyntheticMembersFilter());
+			WorkbenchViewerSetup.setupViewer(viewer);
 			viewer.addFilter(new ViewerFilter() {
 				@Override
 				public boolean select(Viewer viewer1, Object parentElement, Object element) {
@@ -222,7 +228,7 @@ public class JavaEditorBreadcrumb extends EditorBreadcrumb {
 
 		private ILabelProvider createDropDownLabelProvider() {
 			final AppearanceAwareLabelProvider result= new AppearanceAwareLabelProvider(AppearanceAwareLabelProvider.DEFAULT_TEXTFLAGS | JavaElementLabels.F_APP_TYPE_SIGNATURE
-					| JavaElementLabels.ALL_CATEGORY | JavaElementLabels.P_COMPRESSED, JavaElementImageProvider.SMALL_ICONS | AppearanceAwareLabelProvider.DEFAULT_IMAGEFLAGS);
+					| JavaElementLabels.ALL_CATEGORY2 | JavaElementLabels.P_COMPRESSED, JavaElementImageProvider.SMALL_ICONS | AppearanceAwareLabelProvider.DEFAULT_IMAGEFLAGS);
 
 			return new DecoratingJavaLabelProvider(result);
 		}
@@ -269,15 +275,20 @@ public class JavaEditorBreadcrumb extends EditorBreadcrumb {
 					fElements= new Object[0];
 				}
 			} else if (inputElement instanceof IPackageFragmentRoot) {
-				Object[] fragments= fParent.getChildren(inputElement);
 
 				ArrayList<Object> packages= new ArrayList<>();
-				for (int i= 0; i < fragments.length; i++) {
-					Object object= fragments[i];
+				for (Object object : fParent.getChildren(inputElement)) {
 					if (object instanceof IPackageFragment) {
 						try {
 							if (((IPackageFragment) object).hasChildren())
 								packages.add(object);
+						} catch (JavaModelException e) {
+							JavaPlugin.log(e);
+							packages.add(object);
+						}
+					} else if (object instanceof ITypeRoot && JavaModelUtil.isModuleInfo((ITypeRoot) object)) {
+						try {
+							packages.add(((ITypeRoot) object).getModule()); // skip the compilation unit
 						} catch (JavaModelException e) {
 							JavaPlugin.log(e);
 							packages.add(object);
@@ -312,13 +323,12 @@ public class JavaEditorBreadcrumb extends EditorBreadcrumb {
 				return fParent.getChildren(model);
 			}
 			ArrayList<IAdaptable> result= new ArrayList<>(javaProjects.length + nonJavaResources.length);
-			for (int i= 0; i < nonJavaResources.length; i++) {
-				IProject project= (IProject)nonJavaResources[i];
+			for (Object nonJavaResource : nonJavaResources) {
+				IProject project= (IProject) nonJavaResource;
 				if (project.isAccessible())
 					result.add(project);
 			}
-			for (int i= 0; i < javaProjects.length; i++) {
-				IJavaProject javaProject= javaProjects[i];
+			for (IJavaProject javaProject : javaProjects) {
 				if (javaProject.getProject().isAccessible())
 					result.add(javaProject);
 			}
@@ -334,6 +344,11 @@ public class JavaEditorBreadcrumb extends EditorBreadcrumb {
 				IType declaringType= ((IType) element).getDeclaringType();
 				if (declaringType != null)
 					return declaringType;
+			}
+			if (element instanceof IModuleDescription) {
+				IJavaElement parent= ((IModuleDescription) element).getParent();
+				if (parent instanceof ITypeRoot && parent.getParent().exists()) // no containing package if not on the classpath
+					element= parent;
 			}
 
 			Object result= fParent.getParent(element);
@@ -375,27 +390,25 @@ public class JavaEditorBreadcrumb extends EditorBreadcrumb {
 		private Object[] getPackageContent(IPackageFragment pack) {
 			ArrayList<Object> result= new ArrayList<>();
 			try {
-				ICompilationUnit[] units= pack.getCompilationUnits();
-				for (int i= 0; i < units.length; i++) {
-					if (JavaModelUtil.isPackageInfo(units[i]))
-						result.add(units[i]);
-					IType[] types= units[i].getTypes();
-					for (int j= 0; j < types.length; j++) {
-						if (isValidType(types[j]))
-							result.add(types[j]);
+				for (ICompilationUnit unit : pack.getCompilationUnits()) {
+					if (JavaModelUtil.isPackageInfo(unit)) {
+						result.add(unit);
+					}
+					for (IType type : unit.getTypes()) {
+						if (isValidType(type)) {
+							result.add(type);
+						}
 					}
 				}
 
-				IClassFile[] classFiles= pack.getClassFiles();
-				for (int i= 0; i < classFiles.length; i++) {
-					if (isValidType(classFiles[i].getType()))
-						result.add(classFiles[i].getType());
+				for (IOrdinaryClassFile classFile : pack.getOrdinaryClassFiles()) {
+					if (isValidType(classFile.getType())) {
+						result.add(classFile.getType());
+					}
 				}
 
 				Object[] nonJavaResources= pack.getNonJavaResources();
-				for (int i= 0; i < nonJavaResources.length; i++) {
-					result.add(nonJavaResources[i]);
-				}
+				result.addAll(Arrays.asList(nonJavaResources));
 			} catch (JavaModelException e) {
 				JavaPlugin.log(e);
 			}
@@ -458,19 +471,16 @@ public class JavaEditorBreadcrumb extends EditorBreadcrumb {
 			if (changedElement == null)
 				return;
 
-			fRunnable= new Runnable() {
-				@Override
-				public void run() {
-					if (fViewer == null)
-						return;
+			fRunnable= () -> {
+				if (fViewer == null)
+					return;
 
-					Object newInput= getCurrentInput();
-					if (newInput instanceof IJavaElement)
-						newInput= getInput((IJavaElement) newInput);
+				Object newInput= getCurrentInput();
+				if (newInput instanceof IJavaElement)
+					newInput= getInput((IJavaElement) newInput);
 
-					fViewer.setInput(newInput);
-					fRunnable= null;
-				}
+				fViewer.setInput(newInput);
+				fRunnable= null;
 			};
 			fViewer.getControl().getDisplay().asyncExec(fRunnable);
 		}
@@ -501,9 +511,8 @@ public class JavaEditorBreadcrumb extends EditorBreadcrumb {
 					return element;
 			}
 
-			IJavaElementDelta[] affectedChildren= delta.getAffectedChildren();
-			for (int i= 0; i < affectedChildren.length; i++) {
-				IJavaElement res= getChangedParentElement(input, affectedChildren[i]);
+			for (IJavaElementDelta affectedChild : delta.getAffectedChildren()) {
+				IJavaElement res= getChangedParentElement(input, affectedChild);
 				if (res != null)
 					return res;
 			}
@@ -530,7 +539,7 @@ public class JavaEditorBreadcrumb extends EditorBreadcrumb {
 			if (delta.getKind() != IJavaElementDelta.CHANGED)
 				return true;
 
-			return (delta.getFlags() & IJavaElementDelta.F_CONTENT | IJavaElementDelta.F_FINE_GRAINED) == IJavaElementDelta.F_CONTENT;
+			return (delta.getFlags() & (IJavaElementDelta.F_CONTENT | IJavaElementDelta.F_FINE_GRAINED)) == IJavaElementDelta.F_CONTENT;
 		}
 
 		private boolean onlyChildrenChanged(IJavaElementDelta delta) {
@@ -560,7 +569,8 @@ public class JavaEditorBreadcrumb extends EditorBreadcrumb {
 	protected void activateBreadcrumb() {
 		fEditorSelection= getJavaEditor().getSelectionProvider().getSelection();
 		IEditorSite editorSite= getJavaEditor().getEditorSite();
-		editorSite.getKeyBindingService().setScopes(new String[] { "org.eclipse.jdt.ui.breadcrumbEditorScope" }); //$NON-NLS-1$
+		IContextService contextService = editorSite.getService(IContextService.class);
+		contextService.activateContext("org.eclipse.jdt.ui.breadcrumbEditorScope"); //$NON-NLS-1$
 		getJavaEditor().setActionsActivated(false);
 		fBreadcrumbActionGroup.fillActionBars(editorSite.getActionBars());
 	}
@@ -571,7 +581,8 @@ public class JavaEditorBreadcrumb extends EditorBreadcrumb {
 	@Override
 	protected void deactivateBreadcrumb() {
 		IEditorSite editorSite= getJavaEditor().getEditorSite();
-		editorSite.getKeyBindingService().setScopes(new String[] { "org.eclipse.jdt.ui.javaEditorScope" }); //$NON-NLS-1$
+		IContextService contextService = editorSite.getService(IContextService.class);
+		contextService.activateContext("org.eclipse.jdt.ui.javaEditorScope"); //$NON-NLS-1$
 		getJavaEditor().getActionGroup().fillActionBars(editorSite.getActionBars());
 		getJavaEditor().setActionsActivated(true);
 		fEditorSelection= null;
@@ -588,12 +599,7 @@ public class JavaEditorBreadcrumb extends EditorBreadcrumb {
 		fViewer.setToolTipLabelProvider(createToolTipLabelProvider());
 
 		fViewer.setContentProvider(createContentProvider());
-		fViewer.addSelectionChangedListener(new ISelectionChangedListener() {
-			@Override
-			public void selectionChanged(SelectionChangedEvent event) {
-				fBreadcrumbActionGroup.setContext(new ActionContext(fViewer.getSelection()));
-			}
-		});
+		fViewer.addSelectionChangedListener(event -> fBreadcrumbActionGroup.setContext(new ActionContext(fViewer.getSelection())));
 
 		fBreadcrumbActionGroup= new JavaEditorBreadcrumbActionGroup(getJavaEditor(), fViewer);
 
@@ -617,7 +623,7 @@ public class JavaEditorBreadcrumb extends EditorBreadcrumb {
 
 	/**
 	 * Create a new instance of the content provider to use for the Java editor breadcrumb.
-	 * 
+	 *
 	 * @return a new content provider
 	 * @since 3.5
 	 */
@@ -637,23 +643,16 @@ public class JavaEditorBreadcrumb extends EditorBreadcrumb {
 
 				List<Object> result= new ArrayList<>();
 
-				IPackageFragmentRoot[] roots= project.getPackageFragmentRoots();
-				for (int i= 0; i < roots.length; i++) {
-					IPackageFragmentRoot root= roots[i];
+				for (IPackageFragmentRoot root : project.getPackageFragmentRoots()) {
 					IClasspathEntry classpathEntry= JavaModelUtil.getClasspathEntry(root);
 					int entryKind= classpathEntry.getEntryKind();
-					if (entryKind == IClasspathEntry.CPE_CONTAINER) {
-						// all ClassPathContainers are added later
-					} else if (SHOW_LIBRARIES_NODE && (entryKind == IClasspathEntry.CPE_LIBRARY || entryKind == IClasspathEntry.CPE_VARIABLE)) {
-						// skip: will add the referenced library node later
-					} else {
+					if (entryKind != IClasspathEntry.CPE_CONTAINER // all ClassPathContainers are added later
+							&& (!SHOW_LIBRARIES_NODE || (entryKind != IClasspathEntry.CPE_LIBRARY && entryKind != IClasspathEntry.CPE_VARIABLE))) { // skip: will add the referenced library node later
 						if (isProjectPackageFragmentRoot(root)) {
 							// filter out package fragments that correspond to projects and
 							// replace them with the package fragments directly
 							Object[] fragments= getPackageFragmentRootContent(root);
-							for (int j= 0; j < fragments.length; j++) {
-								result.add(fragments[j]);
-							}
+							result.addAll(Arrays.asList(fragments));
 						} else {
 							result.add(root);
 						}
@@ -665,17 +664,13 @@ public class JavaEditorBreadcrumb extends EditorBreadcrumb {
 				}
 
 				// separate loop to make sure all containers are on the classpath
-				IClasspathEntry[] rawClasspath= project.getRawClasspath();
-				for (int i= 0; i < rawClasspath.length; i++) {
-					IClasspathEntry classpathEntry= rawClasspath[i];
+				for (IClasspathEntry classpathEntry : project.getRawClasspath()) {
 					if (classpathEntry.getEntryKind() == IClasspathEntry.CPE_CONTAINER) {
 						result.add(new ClassPathContainer(project, classpathEntry));
 					}
 				}
 				Object[] resources= project.getNonJavaResources();
-				for (int i= 0; i < resources.length; i++) {
-					result.add(resources[i]);
-				}
+				result.addAll(Arrays.asList(resources));
 				return result.toArray();
 			}
 
@@ -721,7 +716,7 @@ public class JavaEditorBreadcrumb extends EditorBreadcrumb {
 	private static ILabelProvider createLabelProvider() {
 		final AppearanceAwareLabelProvider result= new AppearanceAwareLabelProvider(JavaElementLabels.ROOT_VARIABLE | JavaElementLabels.T_TYPE_PARAMETERS | JavaElementLabels.M_PARAMETER_TYPES
 				| JavaElementLabels.M_APP_TYPE_PARAMETERS | JavaElementLabels.M_APP_RETURNTYPE | JavaElementLabels.F_APP_TYPE_SIGNATURE
-				| JavaElementLabels.ALL_CATEGORY | JavaElementLabels.P_COMPRESSED, JavaElementImageProvider.SMALL_ICONS | AppearanceAwareLabelProvider.DEFAULT_IMAGEFLAGS);
+				| JavaElementLabels.ALL_CATEGORY2 | JavaElementLabels.P_COMPRESSED, JavaElementImageProvider.SMALL_ICONS | AppearanceAwareLabelProvider.DEFAULT_IMAGEFLAGS);
 
 		return new DecoratingJavaLabelProvider(result) {
 
@@ -759,7 +754,7 @@ public class JavaEditorBreadcrumb extends EditorBreadcrumb {
 	 */
 	private ILabelProvider createToolTipLabelProvider() {
 		final AppearanceAwareLabelProvider result= new AppearanceAwareLabelProvider(AppearanceAwareLabelProvider.DEFAULT_TEXTFLAGS | JavaElementLabels.F_APP_TYPE_SIGNATURE
-				| JavaElementLabels.ALL_CATEGORY, JavaElementImageProvider.SMALL_ICONS | AppearanceAwareLabelProvider.DEFAULT_IMAGEFLAGS);
+				| JavaElementLabels.ALL_CATEGORY2, JavaElementImageProvider.SMALL_ICONS | AppearanceAwareLabelProvider.DEFAULT_IMAGEFLAGS);
 
 		return new DecoratingJavaLabelProvider(result);
 	}
@@ -857,8 +852,11 @@ public class JavaEditorBreadcrumb extends EditorBreadcrumb {
 					element= types[0];
 			}
 
-			if (element instanceof IClassFile)
-				element= ((IClassFile) element).getType();
+			if (element instanceof IOrdinaryClassFile)
+				element= ((IOrdinaryClassFile) element).getType();
+
+			if (element instanceof IModularClassFile)
+				element= ((IModularClassFile) element).getModule();
 
 			return element;
 		} catch (JavaModelException e) {

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,9 +14,15 @@
 package org.eclipse.jdt.internal.ui.refactoring.reorg;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import org.eclipse.core.runtime.CoreException;
+import org.eclipse.core.runtime.IPath;
 
 import org.eclipse.core.resources.IContainer;
 import org.eclipse.core.resources.IProject;
@@ -38,6 +47,7 @@ import org.eclipse.jdt.internal.ui.JavaPlugin;
 public final class DestinationContentProvider extends StandardJavaElementContentProvider {
 
 	private IReorgDestinationValidator fValidator;
+	private final Map<IPath, Set<IPath>> classPathRoots = new HashMap<>();
 
 	public DestinationContentProvider(IReorgDestinationValidator validator) {
 		super(true);
@@ -65,15 +75,16 @@ public final class DestinationContentProvider extends StandardJavaElementContent
 	@Override
 	public Object[] getChildren(Object element) {
 		try {
-			if (element instanceof IJavaModel) {
-				return concatenate(getJavaProjects((IJavaModel)element), getOpenNonJavaProjects((IJavaModel)element));
+			if (element instanceof IJavaModel javaModel) {
+				return concatenate(getJavaProjects(javaModel), getOpenNonJavaProjects(javaModel));
 			} else {
 				Object[] children= doGetChildren(element);
 				ArrayList<Object> result= new ArrayList<>(children.length);
-				for (int i= 0; i < children.length; i++) {
-					IReorgDestination destination= ReorgDestinationFactory.createDestination(children[i]);
-					if (fValidator.canElementBeDestination(destination) || fValidator.canChildrenBeDestinations(destination))
-						result.add(children[i]);
+				for (Object child : children) {
+					IReorgDestination destination= ReorgDestinationFactory.createDestination(child);
+					if (fValidator.canElementBeDestination(destination) || fValidator.canChildrenBeDestinations(destination)) {
+						result.add(child);
+					}
 				}
 				return result.toArray();
 			}
@@ -84,8 +95,7 @@ public final class DestinationContentProvider extends StandardJavaElementContent
 	}
 
 	private Object[] doGetChildren(Object parentElement) {
-		if (parentElement instanceof IContainer) {
-			final IContainer container= (IContainer) parentElement;
+		if (parentElement instanceof IContainer container) {
 			return getResources(container);
 		}
 		return super.getChildren(parentElement);
@@ -96,19 +106,20 @@ public final class DestinationContentProvider extends StandardJavaElementContent
 		try {
 			IResource[] members= container.members();
 			IJavaProject javaProject= JavaCore.create(container.getProject());
-			if (javaProject == null || !javaProject.exists())
+			if (javaProject == null || !javaProject.exists()) {
 				return members;
+			}
 			boolean isFolderOnClasspath = javaProject.isOnClasspath(container);
+			Set<IPath> classRootPaths= getClassPathRoots(javaProject);
 			List<IResource> nonJavaResources= new ArrayList<>();
 			// Can be on classpath but as a member of non-java resource folder
-			for (int i= 0; i < members.length; i++) {
-				IResource member= members[i];
+			for (IResource member : members) {
 				// A resource can also be a java element
 				// in the case of exclusion and inclusion filters.
 				// We therefore exclude Java elements from the list
 				// of non-Java resources.
 				if (isFolderOnClasspath) {
-					if (javaProject.findPackageFragmentRoot(member.getFullPath()) == null) {
+					if (!classRootPaths.contains(member.getFullPath())) {
 						nonJavaResources.add(member);
 					}
 				} else if (!javaProject.isOnClasspath(member)) {
@@ -121,11 +132,29 @@ public final class DestinationContentProvider extends StandardJavaElementContent
 		}
 	}
 
+	private synchronized Set<IPath> getClassPathRoots(IJavaProject javaProject) {
+		return classPathRoots.computeIfAbsent(javaProject.getPath(), key -> {
+			Set<IPath> classRootPaths= new HashSet<>();
+			try {
+				for (IPackageFragmentRoot classpathRoot : javaProject.getAllPackageFragmentRoots()) {
+					IPath classRootPath= classpathRoot.getPath();
+					if (classRootPath != null) {
+						classRootPaths.add(classRootPath);
+					}
+				}
+				return classRootPaths;
+			} catch(JavaModelException e) {
+				// Nothing else to do, this was the original behavior too.
+				return Collections.emptySet();
+			}
+		});
+	}
+
 	private static Object[] getOpenNonJavaProjects(IJavaModel model) throws JavaModelException {
 		Object[] nonJavaProjects= model.getNonJavaResources();
 		ArrayList<IProject> result= new ArrayList<>(nonJavaProjects.length);
-		for (int i= 0; i < nonJavaProjects.length; i++) {
-			IProject project = (IProject) nonJavaProjects[i];
+		for (Object nonJavaProject : nonJavaProjects) {
+			IProject project = (IProject) nonJavaProject;
 			if (project.isOpen())
 				result.add(project);
 		}

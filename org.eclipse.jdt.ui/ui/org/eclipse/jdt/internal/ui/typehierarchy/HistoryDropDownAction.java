@@ -1,15 +1,19 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2023 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.typehierarchy;
 
+import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 
@@ -56,7 +60,7 @@ public class HistoryDropDownAction extends Action implements IMenuCreator {
 		fHierarchyView= view;
 		fMenu= null;
 		setToolTipText(TypeHierarchyMessages.HistoryDropDownAction_tooltip);
-		JavaPluginImages.setLocalImageDescriptors(this, "history_list.png"); //$NON-NLS-1$
+		JavaPluginImages.setLocalImageDescriptors(this, "history_list.svg"); //$NON-NLS-1$
 		PlatformUI.getWorkbench().getHelpSystem().setHelp(this, IJavaHelpContextIds.TYPEHIERARCHY_HISTORY_ACTION);
 		setMenuCreator(this);
 	}
@@ -98,7 +102,7 @@ public class HistoryDropDownAction extends Action implements IMenuCreator {
 			if (entries == null || entries.length == 0)
 				continue;
 			HistoryAction action= new HistoryAction(fHierarchyView, entries);
-			action.setChecked(entries.equals(fHierarchyView.getInputElements()));
+			action.setChecked(Arrays.equals(entries, fHierarchyView.getInputElements()));
 			checked= checked || action.isChecked();
 			addActionToMenu(menu, action);
 		}

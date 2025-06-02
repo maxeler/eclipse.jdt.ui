@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2017 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -41,13 +44,13 @@ import org.eclipse.ui.views.navigator.ResourceComparator;
 import org.eclipse.jdt.core.IClasspathEntry;
 import org.eclipse.jdt.core.IJavaProject;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.javadoc.JavaDocLocations;
 
 import org.eclipse.jdt.ui.JavaUI;
 
 import org.eclipse.jdt.internal.ui.IUIConstants;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 import org.eclipse.jdt.internal.ui.viewsupport.FilteredElementTreeSelectionDialog;
 import org.eclipse.jdt.internal.ui.wizards.NewWizardMessages;
 import org.eclipse.jdt.internal.ui.wizards.TypedElementSelectionValidator;
@@ -91,7 +94,7 @@ public final class BuildPathDialogAccess {
 	 * Shows the UI for configuring source attachments, with editing of source attachment encoding
 	 * disabled. <code>null</code> is returned if the user cancels the dialog. The dialog does not
 	 * apply any changes.
-	 * 
+	 *
 	 * @param shell The parent shell for the dialog
 	 * @param initialEntry The entry to edit. The kind of the classpath entry must be either
 	 *            <code>IClasspathEntry.CPE_LIBRARY</code> or
@@ -111,7 +114,7 @@ public final class BuildPathDialogAccess {
 	 * Shows the UI for configuring source attachments. The source attachment encoding can be edited
 	 * depending on the parameter <code>canEditEncoding</code>. <code>null</code> is returned if the
 	 * user cancels the dialog. The dialog does not apply any changes.
-	 * 
+	 *
 	 * @param shell The parent shell for the dialog
 	 * @param initialEntry The entry to edit. The kind of the classpath entry must be either
 	 *            <code>IClasspathEntry.CPE_LIBRARY</code> or
@@ -140,7 +143,7 @@ public final class BuildPathDialogAccess {
 		}
 		return null;
 	}
-	
+
 	/**
 	 * Shows the UI for configuring an external annotations attachment. <code>null</code> is
 	 * returned when the user cancels the dialog. The dialog does not apply any changes.
@@ -152,11 +155,7 @@ public final class BuildPathDialogAccess {
 	 * @since 3.11
 	 */
 	public static IPath configureExternalAnnotationsAttachment(Shell shell, IPath initialEntry) {
-		ExternalAnnotationsAttachmentDialog dialog= new ExternalAnnotationsAttachmentDialog(shell, initialEntry);
-		if (dialog.open() == Window.OK) {
-			return dialog.getResult();
-		}
-		return null;
+		return ExternalAnnotationsAttachmentDialog.configureExternalAnnotationsAttachment(shell, initialEntry, null);
 	}
 
 	/**
@@ -178,7 +177,7 @@ public final class BuildPathDialogAccess {
 		if (libraryName == null) {
 			throw new IllegalArgumentException();
 		}
-		
+
 		if (initialURL != null) {
 			try {
 				initialURL.toURI();
@@ -360,10 +359,9 @@ public final class BuildPathDialogAccess {
 
 		ArrayList<IResource> usedJars= new ArrayList<>(usedEntries.length);
 		IWorkspaceRoot root= ResourcesPlugin.getWorkspace().getRoot();
-		for (int i= 0; i < usedEntries.length; i++) {
-			IPath curr= usedEntries[i];
+		for (IPath curr : usedEntries) {
 			if (!curr.equals(initialEntry)) {
-				IResource resource= root.findMember(usedEntries[i]);
+				IResource resource= root.findMember(curr);
 				if (resource instanceof IFile) {
 					usedJars.add(resource);
 				}
@@ -410,8 +408,8 @@ public final class BuildPathDialogAccess {
 		TypedElementSelectionValidator validator= new TypedElementSelectionValidator(acceptedClasses, true);
 		ArrayList<IResource> usedJars= new ArrayList<>(usedEntries.length);
 		IWorkspaceRoot root= ResourcesPlugin.getWorkspace().getRoot();
-		for (int i= 0; i < usedEntries.length; i++) {
-			IResource resource= root.findMember(usedEntries[i]);
+		for (IPath usedEntry : usedEntries) {
+			IResource resource= root.findMember(usedEntry);
 			if (resource instanceof IFile) {
 				usedJars.add(resource);
 			}
@@ -458,7 +456,7 @@ public final class BuildPathDialogAccess {
 
 		String lastUsedPath= initialEntry.removeLastSegments(1).toOSString();
 
-		FileDialog dialog= new FileDialog(shell, SWT.SINGLE);
+		FileDialog dialog= new FileDialog(shell, SWT.SINGLE | SWT.SHEET);
 		dialog.setText(NewWizardMessages.BuildPathDialogAccess_ExtJARArchiveDialog_edit_title);
 		dialog.setFilterExtensions(ArchiveFileFilter.JAR_ZIP_FILTER_EXTENSIONS);
 		dialog.setFilterPath(lastUsedPath);
@@ -487,7 +485,7 @@ public final class BuildPathDialogAccess {
 		if (lastUsedPath == null) {
 			lastUsedPath= ""; //$NON-NLS-1$
 		}
-		FileDialog dialog= new FileDialog(shell, SWT.MULTI);
+		FileDialog dialog= new FileDialog(shell, SWT.MULTI | SWT.SHEET);
 		dialog.setText(NewWizardMessages.BuildPathDialogAccess_ExtJARArchiveDialog_new_title);
 		dialog.setFilterExtensions(ArchiveFileFilter.ALL_ARCHIVES_FILTER_EXTENSIONS);
 		dialog.setFilterPath(lastUsedPath);
@@ -525,7 +523,7 @@ public final class BuildPathDialogAccess {
 		if (lastUsedPath == null) {
 			lastUsedPath= ""; //$NON-NLS-1$
 		}
-		DirectoryDialog dialog= new DirectoryDialog(shell, SWT.MULTI);
+		DirectoryDialog dialog= new DirectoryDialog(shell, SWT.MULTI | SWT.SHEET);
 		dialog.setText(NewWizardMessages.BuildPathDialogAccess_ExtClassFolderDialog_new_title);
 		dialog.setMessage(NewWizardMessages.BuildPathDialogAccess_ExtClassFolderDialog_new_description);
 		dialog.setFilterPath(lastUsedPath);
@@ -555,7 +553,7 @@ public final class BuildPathDialogAccess {
 	 * @since 3.4
 	 */
 	public static IPath configureExternalClassFolderEntries(Shell shell, IPath initialEntry) {
-		DirectoryDialog dialog= new DirectoryDialog(shell, SWT.SINGLE);
+		DirectoryDialog dialog= new DirectoryDialog(shell, SWT.SINGLE | SWT.SHEET);
 		dialog.setText(NewWizardMessages.BuildPathDialogAccess_ExtClassFolderDialog_edit_title);
 		dialog.setMessage(NewWizardMessages.BuildPathDialogAccess_ExtClassFolderDialog_edit_description);
 		dialog.setFilterPath(initialEntry.toString());
@@ -620,8 +618,8 @@ public final class BuildPathDialogAccess {
 
 		ArrayList<IResource> usedContainers= new ArrayList<>(usedEntries.length);
 		IWorkspaceRoot root= ResourcesPlugin.getWorkspace().getRoot();
-		for (int i= 0; i < usedEntries.length; i++) {
-			IResource resource= root.findMember(usedEntries[i]);
+		for (IPath usedEntry : usedEntries) {
+			IResource resource= root.findMember(usedEntry);
 			if (resource instanceof IContainer) {
 				usedContainers.add(resource);
 			}

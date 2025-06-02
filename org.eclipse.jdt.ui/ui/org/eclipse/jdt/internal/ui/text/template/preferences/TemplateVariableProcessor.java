@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -28,12 +31,7 @@ import org.eclipse.jface.text.templates.TemplateVariableResolver;
 
 public class TemplateVariableProcessor implements IContentAssistProcessor {
 
-	private static Comparator<TemplateVariableProposal> fgTemplateVariableProposalComparator= new Comparator<TemplateVariableProposal>() {
-		@Override
-		public int compare(TemplateVariableProposal proposal0, TemplateVariableProposal proposal1) {
-			return proposal0.getDisplayString().compareTo(proposal1.getDisplayString());
-		}
-	};
+	private static Comparator<TemplateVariableProposal> fgTemplateVariableProposalComparator= Comparator.comparing(TemplateVariableProposal::getDisplayString);
 
 
 	/** the context type */
@@ -89,7 +87,7 @@ public class TemplateVariableProcessor implements IContentAssistProcessor {
 				prefix= string.substring(escape + 2);
 			}
 		}
-		if (prefix.equals("$")) //$NON-NLS-1$
+		if ("$".equals(prefix)) //$NON-NLS-1$
 			prefix= ""; //$NON-NLS-1$
 
 		int length= end - offset;

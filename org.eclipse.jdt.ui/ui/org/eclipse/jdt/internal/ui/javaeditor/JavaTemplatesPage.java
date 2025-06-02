@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2007, 2011 Dakshinamurthy Karra, IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2007, 2019 Dakshinamurthy Karra, IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     Dakshinamurthy Karra (Jalian Systems) - Templates View - https://bugs.eclipse.org/bugs/show_bug.cgi?id=69581
@@ -41,6 +44,7 @@ import org.eclipse.jface.text.templates.persistence.TemplateStore;
 import org.eclipse.ui.texteditor.templates.AbstractTemplatesPage;
 
 import org.eclipse.jdt.core.ICompilationUnit;
+import org.eclipse.jdt.core.IJavaElement;
 
 import org.eclipse.jdt.internal.corext.template.java.CompilationUnitContextType;
 import org.eclipse.jdt.internal.corext.template.java.JavaContext;
@@ -48,6 +52,7 @@ import org.eclipse.jdt.internal.corext.template.java.JavaContextType;
 import org.eclipse.jdt.internal.corext.template.java.JavaDocContext;
 import org.eclipse.jdt.internal.corext.template.java.JavaDocContextType;
 import org.eclipse.jdt.internal.corext.template.java.SWTContextType;
+import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 
 import org.eclipse.jdt.ui.PreferenceConstants;
 import org.eclipse.jdt.ui.text.IJavaPartitions;
@@ -79,7 +84,7 @@ public class JavaTemplatesPage extends AbstractTemplatesPage {
 
 	/**
 	 * Create a new AbstractTemplatesPage for the JavaEditor
-	 * 
+	 *
 	 * @param javaEditor the java editor
 	 */
 	public JavaTemplatesPage(JavaEditor javaEditor) {
@@ -168,9 +173,8 @@ public class JavaTemplatesPage extends AbstractTemplatesPage {
 	 */
 	@Override
 	protected boolean isValidTemplate(IDocument document, Template template, int offset, int length) {
-		String[] contextIds= getContextTypeIds(document, offset);
-		for (int i= 0; i < contextIds.length; i++) {
-			if (contextIds[i].equals(template.getContextTypeId())) {
+		for (String contextId : getContextTypeIds(document, offset)) {
+			if (contextId.equals(template.getContextTypeId())) {
 				DocumentTemplateContext context= getContext(document, template, offset, length);
 				return context.canEvaluate(template) || isTemplateAllowed(context, template);
 			}
@@ -254,7 +258,7 @@ public class JavaTemplatesPage extends AbstractTemplatesPage {
 
 	/**
 	 * Undomanager - end compound change
-	 * 
+	 *
 	 * @param viewer the viewer
 	 */
 	private void endCompoundChange(ISourceViewer viewer) {
@@ -264,7 +268,7 @@ public class JavaTemplatesPage extends AbstractTemplatesPage {
 
 	/**
 	 * Undomanager - begin a compound change
-	 * 
+	 *
 	 * @param viewer the viewer
 	 */
 	private void beginCompoundChange(ISourceViewer viewer) {
@@ -275,7 +279,7 @@ public class JavaTemplatesPage extends AbstractTemplatesPage {
 	/**
 	 * Check whether the template is allowed eventhough the context can't evaluate it. This is
 	 * needed because the Dropping of a template is more lenient than ctl-space invoked code assist.
-	 * 
+	 *
 	 * @param context the template context
 	 * @param template the template
 	 * @return true if the template is allowed
@@ -283,7 +287,7 @@ public class JavaTemplatesPage extends AbstractTemplatesPage {
 	private boolean isTemplateAllowed(DocumentTemplateContext context, Template template) {
 		int offset;
 		try {
-			if (template.getContextTypeId().equals(JavaDocContextType.ID)) {
+			if (JavaDocContextType.ID.equals(template.getContextTypeId())) {
 				return (offset= context.getCompletionOffset()) > 0 && Character.isWhitespace(context.getDocument().getChar(offset - 1));
 			} else {
 				return ((offset= context.getCompletionOffset()) > 0 && !isTemplateNamePart(context.getDocument().getChar(offset - 1)));
@@ -295,7 +299,7 @@ public class JavaTemplatesPage extends AbstractTemplatesPage {
 
 	/**
 	 * Checks whether the character is a valid character in Java template names
-	 * 
+	 *
 	 * @param ch the character
 	 * @return <code>true</code> if the character is part of a template name
 	 */
@@ -305,7 +309,7 @@ public class JavaTemplatesPage extends AbstractTemplatesPage {
 
 	/**
 	 * Get context
-	 * 
+	 *
 	 * @param document the document
 	 * @param template the template
 	 * @param offset the offset
@@ -314,7 +318,7 @@ public class JavaTemplatesPage extends AbstractTemplatesPage {
 	 */
 	private DocumentTemplateContext getContext(IDocument document, Template template, final int offset, int length) {
 		DocumentTemplateContext context;
-		if (template.getContextTypeId().equals(JavaDocContextType.ID)) {
+		if (JavaDocContextType.ID.equals(template.getContextTypeId())) {
 			context= new JavaDocContext(getContextTypeRegistry().getContextType(template.getContextTypeId()), document, new Position(offset, length), (ICompilationUnit) EditorUtility
 					.getEditorInputJavaElement(fJavaEditor, true));
 		} else {
@@ -329,7 +333,7 @@ public class JavaTemplatesPage extends AbstractTemplatesPage {
 	 * <p>
 	 * FIXME: should trigger code assist to get the context.
 	 * </p>
-	 * 
+	 *
 	 * @param document the document
 	 * @param offset the offset
 	 * @return an array of valid context id
@@ -339,8 +343,15 @@ public class JavaTemplatesPage extends AbstractTemplatesPage {
 		try {
 			String partition= TextUtilities.getContentType(document, IJavaPartitions.JAVA_PARTITIONING, offset, true);
 			String[] ids= new String[] { JavaContextType.ID_ALL, JavaContextType.ID_MEMBERS, JavaContextType.ID_STATEMENTS, SWTContextType.ID_ALL, SWTContextType.ID_STATEMENTS, SWTContextType.ID_MEMBERS};
-			if (partition.equals(IJavaPartitions.JAVA_DOC))
+			if (IJavaPartitions.JAVA_DOC.equals(partition))
 				ids= new String[] { JavaDocContextType.ID };
+			IJavaElement elem= EditorUtility.getEditorInputJavaElement(fJavaEditor, true);
+			if (elem != null && JavaModelUtil.MODULE_INFO_JAVA.equals(elem.getElementName())) {
+				ids= new String[] { JavaContextType.ID_MODULE };
+			}
+			if (document.get().trim().length() == 0) {
+				ids= new String[] { JavaContextType.ID_EMPTY };
+			}
 			return ids;
 		} catch (BadLocationException e) {
 			return new String[0];
@@ -349,7 +360,7 @@ public class JavaTemplatesPage extends AbstractTemplatesPage {
 
 	/**
 	 * Get the Java identifier terminated at the given offset
-	 * 
+	 *
 	 * @param document the document
 	 * @param template the template
 	 * @param offset the offset

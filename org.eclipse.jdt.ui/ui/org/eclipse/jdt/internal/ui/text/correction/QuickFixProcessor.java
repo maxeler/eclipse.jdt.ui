@@ -1,16 +1,19 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2025 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *     Benjamin Muskalla <b.muskalla@gmx.net> - [quick fix] Quick fix for missing synchronized modifier - https://bugs.eclipse.org/bugs/show_bug.cgi?id=245250
  *     Stephan Herrmann - Contributions for
  *								[quick fix] Add quick fixes for null annotations - https://bugs.eclipse.org/337977
- *								[quick fix] The fix change parameter type to @Nonnull generated a null change - https://bugs.eclipse.org/400668 
+ *								[quick fix] The fix change parameter type to @Nonnull generated a null change - https://bugs.eclipse.org/400668
  *								[quick fix] don't propose null annotations when those are disabled - https://bugs.eclipse.org/405086
  *								[quickfix] Update null annotation quick fixes for bug 388281 - https://bugs.eclipse.org/395555
  *     Lukas Hanke <hanke@yatta.de> - Bug 241696 [quick fix] quickfix to iterate over a collection - https://bugs.eclipse.org/bugs/show_bug.cgi?id=241696
@@ -22,6 +25,8 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 
+import org.eclipse.swt.graphics.Image;
+
 import org.eclipse.core.runtime.CoreException;
 
 import org.eclipse.jdt.core.IBuffer;
@@ -30,9 +35,20 @@ import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
 import org.eclipse.jdt.core.compiler.IProblem;
+import org.eclipse.jdt.core.dom.ASTNode;
+import org.eclipse.jdt.core.dom.CompilationUnit;
+import org.eclipse.jdt.core.dom.ITypeBinding;
+import org.eclipse.jdt.core.dom.MemberValuePair;
+import org.eclipse.jdt.core.dom.MethodInvocation;
+import org.eclipse.jdt.core.dom.Name;
+import org.eclipse.jdt.core.dom.QualifiedName;
+import org.eclipse.jdt.core.dom.SingleMemberAnnotation;
 
+import org.eclipse.jdt.internal.corext.dom.Bindings;
+import org.eclipse.jdt.internal.corext.fix.FixMessages;
+import org.eclipse.jdt.internal.corext.fix.IProposableFix;
+import org.eclipse.jdt.internal.corext.fix.InlineMethodFixCore;
 import org.eclipse.jdt.internal.corext.fix.NullAnnotationsRewriteOperations.ChangeKind;
-import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 
 import org.eclipse.jdt.ui.text.java.IInvocationContext;
 import org.eclipse.jdt.ui.text.java.IJavaCompletionProposal;
@@ -40,11 +56,11 @@ import org.eclipse.jdt.ui.text.java.IProblemLocation;
 import org.eclipse.jdt.ui.text.java.IQuickFixProcessor;
 import org.eclipse.jdt.ui.text.java.correction.ICommandAccess;
 
+import org.eclipse.jdt.internal.ui.JavaPluginImages;
+import org.eclipse.jdt.internal.ui.text.correction.proposals.FixCorrectionProposal;
 import org.eclipse.jdt.internal.ui.text.correction.proposals.ReplaceCorrectionProposal;
 import org.eclipse.jdt.internal.ui.text.correction.proposals.TaskMarkerProposal;
 
-/**
-  */
 public class QuickFixProcessor implements IQuickFixProcessor {
 
 
@@ -67,6 +83,7 @@ public class QuickFixProcessor implements IQuickFixProcessor {
 			case IProblem.PublicClassMustMatchFileName:
 			case IProblem.PackageIsNotExpectedPackage:
 			case IProblem.UndefinedType:
+			case IProblem.VarIsNotAllowedHere:
 			case IProblem.TypeMismatch:
 			case IProblem.ReturnTypeMismatch:
 			case IProblem.UnhandledException:
@@ -99,7 +116,7 @@ public class QuickFixProcessor implements IQuickFixProcessor {
 			case IProblem.EnumConstantMustImplementAbstractMethod:
 			case IProblem.ShouldImplementHashcode:
 			case IProblem.BodyForNativeMethod:
-			case IProblem.OuterLocalMustBeFinal:
+			case IProblem.OuterLocalMustBeEffectivelyFinal:
 			case IProblem.UninitializedLocalVariable:
 			case IProblem.UninitializedLocalVariableHintMissingDefault:
 			case IProblem.UndefinedConstructorInDefaultConstructor:
@@ -111,6 +128,7 @@ public class QuickFixProcessor implements IQuickFixProcessor {
 			case IProblem.UnusedPrivateField:
 			case IProblem.UnusedPrivateType:
 			case IProblem.LocalVariableIsNeverUsed:
+			case IProblem.LambdaParameterIsNeverUsed:
 			case IProblem.ArgumentIsNeverUsed:
 			case IProblem.MethodRequiresBody:
 			case IProblem.NeedToEmulateFieldReadAccess:
@@ -122,14 +140,23 @@ public class QuickFixProcessor implements IQuickFixProcessor {
 			case IProblem.UnnecessaryInstanceof:
 			case IProblem.IndirectAccessToStaticField:
 			case IProblem.IndirectAccessToStaticMethod:
+			case IProblem.SealedMissingClassModifier:
+			case IProblem.SealedMissingInterfaceModifier:
+			case IProblem.SealedNotDirectSuperInterface:
+			case IProblem.SealedNotDirectSuperClass:
+			case IProblem.SealedSuperClassDoesNotPermit:
+			case IProblem.SealedSuperInterfaceDoesNotPermit:
+			case IProblem.SealedSealedTypeMissingPermits:
 			case IProblem.Task:
 			case IProblem.UnusedMethodDeclaredThrownException:
 			case IProblem.UnusedConstructorDeclaredThrownException:
 			case IProblem.UnqualifiedFieldAccess:
 			case IProblem.JavadocMissing:
 			case IProblem.JavadocMissingParamTag:
+			case IProblem.JavadocMissingProvidesTag:
 			case IProblem.JavadocMissingReturnTag:
 			case IProblem.JavadocMissingThrowsTag:
+			case IProblem.JavadocMissingUsesTag:
 			case IProblem.JavadocUndefinedType:
 			case IProblem.JavadocAmbiguousType:
 			case IProblem.JavadocNotVisibleType:
@@ -137,6 +164,8 @@ public class QuickFixProcessor implements IQuickFixProcessor {
 			case IProblem.JavadocDuplicateThrowsClassName:
 			case IProblem.JavadocDuplicateReturnTag:
 			case IProblem.JavadocDuplicateParamName:
+			case IProblem.JavadocDuplicateProvidesTag:
+			case IProblem.JavadocDuplicateUsesTag:
 			case IProblem.JavadocInvalidParamName:
 			case IProblem.JavadocUnexpectedTag:
 			case IProblem.JavadocInvalidTag:
@@ -164,7 +193,6 @@ public class QuickFixProcessor implements IQuickFixProcessor {
 			case IProblem.DuplicateTypeVariable:
 			case IProblem.DuplicateNestedType:
 			case IProblem.IllegalQualifiedEnumConstantLabel:
-			case IProblem.IllegalModifierForInterfaceMethod:
 			case IProblem.IllegalModifierForInterfaceMethod18:
 			case IProblem.IllegalModifierForInterface:
 			case IProblem.IllegalModifierForClass:
@@ -197,23 +225,20 @@ public class QuickFixProcessor implements IQuickFixProcessor {
 			case IProblem.RedefinedArgument:
 			case IProblem.CodeCannotBeReached:
 			case IProblem.DeadCode:
-			case IProblem.InvalidUsageOfTypeParameters:
-			case IProblem.InvalidUsageOfStaticImports:
-			case IProblem.InvalidUsageOfForeachStatements:
-			case IProblem.InvalidUsageOfTypeArguments:
-			case IProblem.InvalidUsageOfEnumDeclarations:
-			case IProblem.InvalidUsageOfVarargs:
-			case IProblem.InvalidUsageOfAnnotations:
-			case IProblem.InvalidUsageOfAnnotationDeclarations:
 			case IProblem.FieldMissingDeprecatedAnnotation:
 			case IProblem.OverridingDeprecatedMethod:
+			case IProblem.OverridingDeprecatedSinceVersionMethod:
+			case IProblem.OverridingTerminallyDeprecatedMethod:
+			case IProblem.OverridingTerminallyDeprecatedSinceVersionMethod:
 			case IProblem.MethodMissingDeprecatedAnnotation:
 			case IProblem.TypeMissingDeprecatedAnnotation:
+			case IProblem.UsingDeprecatedMethod:
 			case IProblem.MissingOverrideAnnotation:
 			case IProblem.MissingOverrideAnnotationForInterfaceMethodImplementation:
 			case IProblem.MethodMustOverride:
 			case IProblem.MethodMustOverrideOrImplement:
 			case IProblem.IsClassPathCorrect:
+			case IProblem.IsClassPathCorrectWithReferencingType:
 			case IProblem.MethodReturnsVoid:
 			case IProblem.ForbiddenReference:
 			case IProblem.DiscouragedReference:
@@ -229,6 +254,7 @@ public class QuickFixProcessor implements IQuickFixProcessor {
 			case IProblem.FallthroughCase:
 			case IProblem.NonGenericType:
 			case IProblem.UnhandledWarningToken:
+			case IProblem.ProblemNotAnalysed:
 			case IProblem.UnusedWarningToken:
 			case IProblem.RedundantSuperinterface:
 			case IProblem.JavadocInvalidMemberTypeQualification:
@@ -241,13 +267,6 @@ public class QuickFixProcessor implements IQuickFixProcessor {
 			case IProblem.UnusedObjectAllocation:
 			case IProblem.MethodCanBeStatic:
 			case IProblem.MethodCanBePotentiallyStatic:
-			case IProblem.AutoManagedResourceNotBelow17:
-			case IProblem.MultiCatchNotBelow17:
-			case IProblem.PolymorphicMethodNotBelow17:
-			case IProblem.BinaryLiteralNotBelow17:
-			case IProblem.UnderscoresInLiteralsNotBelow17:
-			case IProblem.SwitchOnStringsNotBelow17:
-			case IProblem.DiamondNotBelow17:
 			case IProblem.PotentialHeapPollutionFromVararg :
 			case IProblem.UnsafeGenericArrayForVarargs:
 			case IProblem.SafeVarargsOnFixedArityMethod :
@@ -262,25 +281,47 @@ public class QuickFixProcessor implements IQuickFixProcessor {
 			case IProblem.ParameterLackingNonNullAnnotation:
 			case IProblem.ParameterLackingNullableAnnotation:
 			case IProblem.SpecdNonNullLocalVariableComparisonYieldsFalse:
+			case IProblem.RedundantNullCheckAgainstNonNullType:
 			case IProblem.RedundantNullCheckOnSpecdNonNullLocalVariable:
 			case IProblem.RedundantNullAnnotation:
 			case IProblem.UnusedTypeParameter:
 			case IProblem.NullableFieldReference:
 			case IProblem.ConflictingNullAnnotations:
 			case IProblem.ConflictingInheritedNullAnnotations:
-			case IProblem.ExplicitThisParameterNotBelow18:
-			case IProblem.DefaultMethodNotBelow18:
-			case IProblem.StaticInterfaceMethodNotBelow18:
-			case IProblem.LambdaExpressionNotBelow18:
-			case IProblem.MethodReferenceNotBelow18:
-			case IProblem.ConstructorReferenceNotBelow18:
-			case IProblem.IntersectionCastNotBelow18:
 			case IProblem.InvalidUsageOfTypeAnnotations:
+			case IProblem.MultiConstantCaseLabelsNotSupported:
 			case IProblem.DuplicateInheritedDefaultMethods:
 			case IProblem.InheritedDefaultMethodConflictsWithOtherInherited:
+			case IProblem.IllegalTypeAnnotationsInStaticMemberAccess:
+			case IProblem.TypeAnnotationAtQualifiedName:
+			case IProblem.NullAnnotationAtQualifyingType:
+			case IProblem.IllegalAnnotationForBaseType:
+			case IProblem.MissingNonNullByDefaultAnnotationOnPackage:
+			case IProblem.UndefinedModule:
+			case IProblem.PackageDoesNotExistOrIsEmpty:
+			case IProblem.NotAccessibleType:
+			case IProblem.AbstractServiceImplementation:
+			case IProblem.ProviderMethodOrConstructorRequiredForServiceImpl:
+			case IProblem.ServiceImplDefaultConstructorNotPublic:
+			case IProblem.PreviewFeatureDisabled:
+			case IProblem.PreviewFeatureNotSupported:
+			case IProblem.SwitchExpressionsYieldMissingEnumConstantCase:
+			case IProblem.SwitchExpressionsYieldMissingDefaultCase:
+			case IProblem.PreviewFeaturesNotAllowed:
+			case IProblem.UninitializedBlankFinalField:
+			case IProblem.FeatureNotSupported:
+			case IProblem.SwitchExpressionsReturnWithinSwitchExpression:
+			case IProblem.DanglingReference:
+			case IProblem.UnclosedCloseable:
+			case IProblem.PotentiallyUnclosedCloseable:
+			case IProblem.EnhancedSwitchMissingDefault:
+			case IProblem.IllegalTotalPatternWithDefault:
+			case IProblem.IllegalFallthroughToPattern:
+			case IProblem.ExpressionShouldBeAVariable:
 				return true;
+
 			default:
-				return SuppressWarningsSubProcessor.hasSuppressWarningsProposal(cu.getJavaProject(), problemId)
+				return SuppressWarningsBaseSubProcessor.hasSuppressWarningsProposal(cu.getJavaProject(), problemId)
 						|| ConfigureProblemSeveritySubProcessor.hasConfigureProblemSeverityProposal(problemId);
 		}
 	}
@@ -309,9 +350,8 @@ public class QuickFixProcessor implements IQuickFixProcessor {
 
 		HashSet<Integer> handledProblems= new HashSet<>(locations.length);
 		ArrayList<ICommandAccess> resultingCollections= new ArrayList<>();
-		for (int i= 0; i < locations.length; i++) {
-			IProblemLocation curr= locations[i];
-			Integer id= new Integer(curr.getProblemId());
+		for (IProblemLocation curr : locations) {
+			Integer id= curr.getProblemId();
 			if (handledProblems.add(id)) {
 				process(context, curr, resultingCollections);
 			}
@@ -357,8 +397,28 @@ public class QuickFixProcessor implements IQuickFixProcessor {
 				break;
 			case IProblem.UndefinedField:
 			case IProblem.UndefinedName:
-			case IProblem.UnresolvedVariable:
 				UnresolvedElementsSubProcessor.getVariableProposals(context, problem, null, proposals);
+				break;
+			case IProblem.ExpressionShouldBeAVariable:
+				LocalCorrectionsSubProcessor.getExpressionShouldBeAVariableProposals(context, problem, proposals);
+				break;
+			case IProblem.UnresolvedVariable:
+				CompilationUnit astRoot= context.getASTRoot();
+				ASTNode selectedNode= problem.getCoveredNode(astRoot);
+				if (selectedNode != null) {
+					// type that defines the variable
+					ITypeBinding declaringTypeBinding= Bindings.getBindingOfParentTypeContext(selectedNode);
+					if (declaringTypeBinding == null && selectedNode.getParent() instanceof QualifiedName &&
+								(selectedNode.getParent().getParent() instanceof SingleMemberAnnotation ||
+										selectedNode.getParent().getParent() instanceof MemberValuePair)) {
+						UnresolvedElementsSubProcessor.getTypeProposals(context, problem, proposals);
+					} else {
+						UnresolvedElementsSubProcessor.getVariableProposals(context, problem, null, proposals);
+					}
+				}
+				break;
+			case IProblem.UninitializedBlankFinalField:
+				UnInitializedFinalFieldSubProcessor.getProposals(context, problem, proposals);
 				break;
 			case IProblem.AmbiguousType:
 			case IProblem.JavadocAmbiguousType:
@@ -372,6 +432,7 @@ public class QuickFixProcessor implements IQuickFixProcessor {
 				break;
 			case IProblem.UndefinedType:
 			case IProblem.JavadocUndefinedType:
+			case IProblem.VarIsNotAllowedHere:
 				UnresolvedElementsSubProcessor.getTypeProposals(context, problem, proposals);
 				break;
 			case IProblem.TypeMismatch:
@@ -425,8 +486,27 @@ public class QuickFixProcessor implements IQuickFixProcessor {
 			case IProblem.IndirectAccessToStaticMethod:
 				LocalCorrectionsSubProcessor.addCorrectAccessToStaticProposals(context, problem, proposals);
 				break;
+			case IProblem.SealedMissingClassModifier:
+			case IProblem.SealedMissingInterfaceModifier:
+				ModifierCorrectionSubProcessor.addSealedMissingModifierProposal(context, problem, proposals);
+				break;
+			case IProblem.SealedNotDirectSuperInterface:
+			case IProblem.SealedNotDirectSuperClass:
+				LocalCorrectionsSubProcessor.addSealedAsDirectSuperTypeProposal(context, problem, proposals);
+				break;
+			case IProblem.SealedSuperClassDoesNotPermit:
+			case IProblem.SealedSuperInterfaceDoesNotPermit:
+				LocalCorrectionsSubProcessor.addTypeAsPermittedSubTypeProposal(context, problem, proposals);
+				break;
+			case IProblem.SealedSealedTypeMissingPermits:
+				LocalCorrectionsSubProcessor.createNewTypeAsPermittedSubTypeProposal(context, problem, proposals, IProposalRelevance.CREATE_NEW_SUB_TYPE);
+				break;
 			case IProblem.StaticMethodRequested:
 			case IProblem.NonStaticFieldFromStaticInvocation:
+				LocalCorrectionsSubProcessor.addObjectReferenceProposal(context, problem, proposals);
+				LocalCorrectionsSubProcessor.addVariableReferenceProposal(context, problem, proposals);
+				LocalCorrectionsSubProcessor.addNewObjectProposal(context, problem, proposals);
+				//$FALL-THROUGH$
 			case IProblem.InstanceMethodDuringConstructorInvocation:
 			case IProblem.InstanceFieldDuringConstructorInvocation:
 				ModifierCorrectionSubProcessor.addNonAccessibleReferenceProposal(context, problem, proposals, ModifierCorrectionSubProcessor.TO_STATIC, IProposalRelevance.CHANGE_MODIFIER_TO_STATIC);
@@ -451,7 +531,6 @@ public class QuickFixProcessor implements IQuickFixProcessor {
 				ModifierCorrectionSubProcessor.addChangeOverriddenModifierProposal(context, problem, proposals, ModifierCorrectionSubProcessor.TO_NON_STATIC);
 				break;
 			case IProblem.CannotHideAnInstanceMethodWithAStaticMethod:
-			case IProblem.IllegalModifierForInterfaceMethod:
 			case IProblem.IllegalModifierForInterface:
 			case IProblem.IllegalModifierForClass:
 			case IProblem.IllegalModifierForInterfaceField:
@@ -509,7 +588,7 @@ public class QuickFixProcessor implements IQuickFixProcessor {
 			case IProblem.MethodRequiresBody:
 				ModifierCorrectionSubProcessor.addMethodRequiresBodyProposals(context, problem, proposals);
 				break;
-			case IProblem.OuterLocalMustBeFinal:
+			case IProblem.OuterLocalMustBeEffectivelyFinal:
 				ModifierCorrectionSubProcessor.addNonFinalLocalProposal(context, problem, proposals);
 				break;
 			case IProblem.UninitializedLocalVariable:
@@ -527,6 +606,7 @@ public class QuickFixProcessor implements IQuickFixProcessor {
 			case IProblem.UnusedPrivateType:
 			case IProblem.LocalVariableIsNeverUsed:
 			case IProblem.ArgumentIsNeverUsed:
+			case IProblem.LambdaParameterIsNeverUsed:
 				LocalCorrectionsSubProcessor.addUnusedMemberProposal(context, problem, proposals);
 				break;
 			case IProblem.NeedToEmulateFieldReadAccess:
@@ -561,6 +641,8 @@ public class QuickFixProcessor implements IQuickFixProcessor {
 			case IProblem.JavadocMissingParamTag:
 			case IProblem.JavadocMissingReturnTag:
 			case IProblem.JavadocMissingThrowsTag:
+			case IProblem.JavadocMissingUsesTag:
+			case IProblem.JavadocMissingProvidesTag:
 				JavadocTagsSubProcessor.getMissingJavadocTagProposals(context, problem, proposals);
 				break;
 			case IProblem.JavadocInvalidThrowsClassName:
@@ -571,6 +653,10 @@ public class QuickFixProcessor implements IQuickFixProcessor {
 			case IProblem.JavadocUnexpectedTag:
 			case IProblem.JavadocInvalidTag:
 				JavadocTagsSubProcessor.getRemoveJavadocTagProposals(context, problem, proposals);
+				break;
+			case IProblem.JavadocDuplicateProvidesTag:
+			case IProblem.JavadocDuplicateUsesTag:
+				JavadocTagsSubProcessor.getRemoveDuplicateModuleJavadocTagProposals(context, problem, proposals);
 				break;
 			case IProblem.JavadocInvalidMemberTypeQualification:
 				JavadocTagsSubProcessor.getInvalidQualificationProposals(context, problem, proposals);
@@ -611,38 +697,11 @@ public class QuickFixProcessor implements IQuickFixProcessor {
 			case IProblem.DeadCode:
 				LocalCorrectionsSubProcessor.getUnreachableCodeProposals(context, problem, proposals);
 				break;
-			case IProblem.InvalidUsageOfTypeParameters:
-			case IProblem.InvalidUsageOfStaticImports:
-			case IProblem.InvalidUsageOfForeachStatements:
-			case IProblem.InvalidUsageOfTypeArguments:
-			case IProblem.InvalidUsageOfEnumDeclarations:
-			case IProblem.InvalidUsageOfVarargs:
-			case IProblem.InvalidUsageOfAnnotations:
-			case IProblem.InvalidUsageOfAnnotationDeclarations:
-				ReorgCorrectionsSubProcessor.getNeedHigherComplianceProposals(context, problem, proposals, JavaCore.VERSION_1_5);
-				break;
-			case IProblem.DiamondNotBelow17:
-				TypeArgumentMismatchSubProcessor.getInferDiamondArgumentsProposal(context, problem, proposals);
-				//$FALL-THROUGH$
-			case IProblem.AutoManagedResourceNotBelow17:
-			case IProblem.MultiCatchNotBelow17:
-			case IProblem.PolymorphicMethodNotBelow17:
-			case IProblem.BinaryLiteralNotBelow17:
-			case IProblem.UnderscoresInLiteralsNotBelow17:
-			case IProblem.SwitchOnStringsNotBelow17:
-				ReorgCorrectionsSubProcessor.getNeedHigherComplianceProposals(context, problem, proposals, JavaCore.VERSION_1_7);
-				break;
-			case IProblem.LambdaExpressionNotBelow18:
-				LocalCorrectionsSubProcessor.getConvertLambdaToAnonymousClassCreationsProposals(context, problem, proposals);
-				//$FALL-THROUGH$
-			case IProblem.ExplicitThisParameterNotBelow18:
-			case IProblem.DefaultMethodNotBelow18:
-			case IProblem.StaticInterfaceMethodNotBelow18:
-			case IProblem.MethodReferenceNotBelow18:
-			case IProblem.ConstructorReferenceNotBelow18:
-			case IProblem.IntersectionCastNotBelow18:
 			case IProblem.InvalidUsageOfTypeAnnotations:
 				ReorgCorrectionsSubProcessor.getNeedHigherComplianceProposals(context, problem, proposals, JavaCore.VERSION_1_8);
+				break;
+			case IProblem.MultiConstantCaseLabelsNotSupported:
+				ReorgCorrectionsSubProcessor.getNeedHigherComplianceProposals(context, problem, proposals, JavaCore.VERSION_14);
 				break;
 			case IProblem.NonGenericType:
 				TypeArgumentMismatchSubProcessor.removeMismatchedArguments(context, problem, proposals);
@@ -661,9 +720,28 @@ public class QuickFixProcessor implements IQuickFixProcessor {
 				ModifierCorrectionSubProcessor.addDeprecatedAnnotationProposal(context, problem, proposals);
 				break;
 			case IProblem.OverridingDeprecatedMethod:
+			case IProblem.OverridingDeprecatedSinceVersionMethod:
+			case IProblem.OverridingTerminallyDeprecatedMethod:
+			case IProblem.OverridingTerminallyDeprecatedSinceVersionMethod:
 				ModifierCorrectionSubProcessor.addOverridingDeprecatedMethodProposal(context, problem, proposals);
 				break;
+			case IProblem.UsingDeprecatedMethod:
+				ASTNode deprecatedMethodNode= context.getCoveredNode();
+				if (deprecatedMethodNode != null && !(deprecatedMethodNode instanceof MethodInvocation)) {
+					deprecatedMethodNode= deprecatedMethodNode.getParent();
+				}
+				if (deprecatedMethodNode instanceof MethodInvocation methodInvocation
+						&& QuickAssistProcessorUtil.isDeprecatedMethodCallWithReplacement(methodInvocation)) {
+					IProposableFix fix= InlineMethodFixCore.create(FixMessages.InlineDeprecatedMethod_msg,
+							(CompilationUnit)methodInvocation.getRoot(), methodInvocation);
+					if (fix != null) {
+						Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
+						proposals.add(new FixCorrectionProposal(fix, null, IProposalRelevance.INLINE_DEPRECATED_METHOD, image, context));
+					}
+				}
+				break;
 			case IProblem.IsClassPathCorrect:
+			case IProblem.IsClassPathCorrectWithReferencingType:
 				ReorgCorrectionsSubProcessor.getIncorrectBuildPathProposals(context, problem, proposals);
 				break;
 			case IProblem.ForbiddenReference:
@@ -690,15 +768,27 @@ public class QuickFixProcessor implements IQuickFixProcessor {
 			case IProblem.UnhandledWarningToken:
 				SuppressWarningsSubProcessor.addUnknownSuppressWarningProposals(context, problem, proposals);
 				break;
+			case IProblem.ProblemNotAnalysed:
 			case IProblem.UnusedWarningToken:
 				SuppressWarningsSubProcessor.addRemoveUnusedSuppressWarningProposals(context, problem, proposals);
 				break;
 			case IProblem.MissingEnumConstantCase:
 			case IProblem.MissingEnumDefaultCase:
+			case IProblem.SwitchExpressionsYieldMissingEnumConstantCase:
 				LocalCorrectionsSubProcessor.getMissingEnumConstantCaseProposals(context, problem, proposals);
 				break;
+			case IProblem.EnhancedSwitchMissingDefault:
+			case IProblem.SwitchExpressionsYieldMissingDefaultCase:
+				LocalCorrectionsSubProcessor.addPermittedTypesProposal(context, problem, proposals);
+				//$FALL-THROUGH$
 			case IProblem.MissingDefaultCase:
 				LocalCorrectionsSubProcessor.addMissingDefaultCaseProposal(context, problem, proposals);
+				break;
+			case IProblem.IllegalTotalPatternWithDefault:
+				LocalCorrectionsSubProcessor.removeDefaultCaseProposal(context, problem, proposals);
+				break;
+			case IProblem.IllegalFallthroughToPattern:
+				LocalCorrectionsSubProcessor.addFallThroughProposals(context, problem, proposals);
 				break;
 			case IProblem.MissingEnumConstantCaseDespiteDefault:
 				LocalCorrectionsSubProcessor.getMissingEnumConstantCaseProposals(context, problem, proposals);
@@ -737,11 +827,13 @@ public class QuickFixProcessor implements IQuickFixProcessor {
 				//$FALL-THROUGH$
 			case IProblem.RequiredNonNullButProvidedNull:
 			case IProblem.RequiredNonNullButProvidedPotentialNull:
+			case IProblem.NullityUncheckedTypeAnnotation:
 			case IProblem.ParameterLackingNonNullAnnotation:
 			case IProblem.ParameterLackingNullableAnnotation:
 				NullAnnotationsCorrectionProcessor.addReturnAndArgumentTypeProposal(context, problem, ChangeKind.LOCAL, proposals);
 				NullAnnotationsCorrectionProcessor.addReturnAndArgumentTypeProposal(context, problem, ChangeKind.TARGET, proposals);
 				break;
+			case IProblem.RedundantNullCheckAgainstNonNullType:
 			case IProblem.SpecdNonNullLocalVariableComparisonYieldsFalse:
 			case IProblem.RedundantNullCheckOnSpecdNonNullLocalVariable:
 				IJavaProject prj = context.getCompilationUnit().getJavaProject();
@@ -753,6 +845,8 @@ public class QuickFixProcessor implements IQuickFixProcessor {
 			case IProblem.RedundantNullDefaultAnnotationPackage:
 			case IProblem.RedundantNullDefaultAnnotationType:
 			case IProblem.RedundantNullDefaultAnnotationMethod:
+			case IProblem.RedundantNullDefaultAnnotationLocal:
+			case IProblem.RedundantNullDefaultAnnotationField:
 				NullAnnotationsCorrectionProcessor.addRemoveRedundantAnnotationProposal(context, problem, proposals);
 				break;
 			case IProblem.UnusedTypeParameter:
@@ -765,6 +859,7 @@ public class QuickFixProcessor implements IQuickFixProcessor {
 			case IProblem.ConflictingInheritedNullAnnotations:
 				NullAnnotationsCorrectionProcessor.addReturnAndArgumentTypeProposal(context, problem, ChangeKind.LOCAL, proposals);
 				NullAnnotationsCorrectionProcessor.addReturnAndArgumentTypeProposal(context, problem, ChangeKind.INVERSE, proposals);
+				NullAnnotationsCorrectionProcessor.addReturnAndArgumentTypeProposal(context, problem, ChangeKind.OVERRIDDEN, proposals);
 				break;
 			case IProblem.IllegalQualifiedEnumConstantLabel:
 				LocalCorrectionsSubProcessor.addIllegalQualifiedEnumConstantLabelProposal(context, problem, proposals);
@@ -779,11 +874,62 @@ public class QuickFixProcessor implements IQuickFixProcessor {
 					NullAnnotationsCorrectionProcessor.addLocalVariableAnnotationProposal(context, problem, proposals);
 				}
 				break;
+			case IProblem.TypeAnnotationAtQualifiedName:
+			case IProblem.IllegalTypeAnnotationsInStaticMemberAccess:
+			case IProblem.NullAnnotationAtQualifyingType:
+			case IProblem.IllegalAnnotationForBaseType:
+				TypeAnnotationSubProcessor.addMoveTypeAnnotationToTypeProposal(context, problem, proposals);
+				break;
+			case IProblem.MissingNonNullByDefaultAnnotationOnPackage:
+				NullAnnotationsCorrectionProcessor.addAddMissingDefaultNullnessProposal(context, problem, proposals);
+				break;
+			case IProblem.UndefinedModule:
+				ModuleCorrectionsSubProcessor.getUndefinedModuleProposals(context, problem, proposals);
+				break;
+			case IProblem.NotAccessibleType:
+				// Handle the case in an import statement, if a requires needs to be added.
+				if (!ReorgCorrectionsSubProcessor.importNotFoundProposals(context, problem, proposals)) {
+					ASTNode node= context.getCoveredNode();
+					if (node instanceof Name) {
+						UnresolvedElementsSubProcessor.addRequiresModuleProposals(context.getCompilationUnit(), (Name) node, IProposalRelevance.IMPORT_NOT_FOUND_ADD_REQUIRES_MODULE, proposals, true);
+					}
+				}
+				break;
+			case IProblem.PackageDoesNotExistOrIsEmpty:
+				ModuleCorrectionsSubProcessor.getPackageDoesNotExistProposals(context, problem, proposals);
+				break;
+			case IProblem.AbstractServiceImplementation:
+			case IProblem.ProviderMethodOrConstructorRequiredForServiceImpl:
+			case IProblem.ServiceImplDefaultConstructorNotPublic:
+				LocalCorrectionsSubProcessor.addServiceProviderProposal(context, problem, proposals);
+				LocalCorrectionsSubProcessor.addServiceProviderConstructorProposals(context, problem, proposals);
+				break;
+			case IProblem.PreviewFeatureDisabled:
+				PreviewFeaturesSubProcessor.getEnablePreviewFeaturesProposal(context, proposals);
+				PreviewFeaturesSubProcessor.getOpenCompliancePageToEnablePreviewFeaturesProposal(context, proposals);
+				break;
+			case IProblem.PreviewFeatureNotSupported:
+			case IProblem.PreviewFeaturesNotAllowed:
+				PreviewFeaturesSubProcessor.getNeedHigherComplianceProposals(context, problem, proposals);
+				break;
+			case IProblem.FeatureNotSupported:
+				ReorgCorrectionsSubProcessor.getNeedHigherComplianceProposals(context, problem, proposals);
+				break;
+			case IProblem.SwitchExpressionsReturnWithinSwitchExpression:
+				ReturnTypeSubProcessor.replaceReturnWithYieldStatementProposals(context, problem, proposals);
+				break;
+			case IProblem.UnclosedCloseable:
+			case IProblem.PotentiallyUnclosedCloseable:
+				LocalCorrectionsSubProcessor.getTryWithResourceProposals(context, problem, proposals);
+			    break;
+			case IProblem.ParsingErrorInsertToComplete:
+				CompilationUnit astRoot1= context.getASTRoot();
+				ASTNode selectedNode1= problem.getCoveringNode(astRoot1);
+				QuickAssistProcessor.getAssignToVariableProposals(context, selectedNode1, new IProblemLocation[] {}, proposals);
+				break;
 			default:
 		}
-		if (JavaModelUtil.is50OrHigher(context.getCompilationUnit().getJavaProject())) {
-			SuppressWarningsSubProcessor.addSuppressWarningsProposals(context, problem, proposals);
-		}
+		SuppressWarningsSubProcessor.addSuppressWarningsProposals(context, problem, proposals);
 		ConfigureProblemSeveritySubProcessor.addConfigureProblemSeverityProposal(context, problem, proposals);
 	}
 }

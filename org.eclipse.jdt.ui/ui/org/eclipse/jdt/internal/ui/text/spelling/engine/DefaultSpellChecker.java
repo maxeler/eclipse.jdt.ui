@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2016 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -41,9 +44,9 @@ public class DefaultSpellChecker implements ISpellChecker {
 	 */
 	protected static boolean isDigits(final String word) {
 
-		for (int index= 0; index < word.length(); index++) {
+		for (char c : word.toCharArray()) {
 
-			if (Character.isDigit(word.charAt(index)))
+			if (Character.isDigit(c))
 				return true;
 		}
 		return false;
@@ -112,10 +115,10 @@ public class DefaultSpellChecker implements ISpellChecker {
 	 */
 	protected static boolean isUrl(final String word) {
 
-		for (int index= 0; index < URL_PREFIXES.length; index++) {
-
-			if (word.startsWith(URL_PREFIXES[index]))
+		for (String urlprefix : URL_PREFIXES) {
+			if (word.startsWith(urlprefix)) {
 				return true;
+			}
 		}
 		return false;
 	}
@@ -157,18 +160,12 @@ public class DefaultSpellChecker implements ISpellChecker {
 		fLocale= locale;
 	}
 
-	/*
-	 * @see org.eclipse.spelling.done.ISpellChecker#addDictionary(org.eclipse.spelling.done.ISpellDictionary)
-	 */
 	@Override
 	public final void addDictionary(final ISpellDictionary dictionary) {
 		// synchronizing is necessary as this is a write access
 		fDictionaries.add(dictionary);
 	}
 
-	/*
-	 * @see org.eclipse.jdt.ui.text.spelling.engine.ISpellChecker#acceptsWords()
-	 */
 	@Override
 	public boolean acceptsWords() {
 		// synchronizing might not be needed here since acceptWords is
@@ -179,19 +176,14 @@ public class DefaultSpellChecker implements ISpellChecker {
 			copy= new HashSet<>(fDictionaries);
 		}
 
-		ISpellDictionary dictionary= null;
-		for (final Iterator<ISpellDictionary> iterator= copy.iterator(); iterator.hasNext();) {
+		for (ISpellDictionary dictionary : copy) {
 
-			dictionary= iterator.next();
 			if (dictionary.acceptsWords())
 				return true;
 		}
 		return false;
 	}
 
-	/*
-	 * @see org.eclipse.jdt.internal.ui.text.spelling.engine.ISpellChecker#addWord(java.lang.String)
-	 */
 	@Override
 	public void addWord(final String word) {
 		// synchronizing is necessary as this is a write access
@@ -201,26 +193,19 @@ public class DefaultSpellChecker implements ISpellChecker {
 		}
 
 		final String addable= word.toLowerCase();
-		for (final Iterator<ISpellDictionary> iterator= copy.iterator(); iterator.hasNext();) {
-			ISpellDictionary dictionary= iterator.next();
+		for (ISpellDictionary dictionary : copy) {
 			if (dictionary.acceptsWords())
 				dictionary.addWord(addable);
 		}
 
 	}
 
-	/*
-	 * @see org.eclipse.jdt.ui.text.spelling.engine.ISpellChecker#checkWord(java.lang.String)
-	 */
 	@Override
 	public final void checkWord(final String word) {
 		// synchronizing is necessary as this is a write access
 		fIgnored.remove(word.toLowerCase());
 	}
 
-	/*
-	 * @see org.eclipse.spelling.done.ISpellChecker#execute(org.eclipse.spelling.ISpellCheckTokenizer)
-	 */
 	@Override
 	public void execute(final ISpellEventListener listener, final ISpellCheckIterator iterator) {
 
@@ -254,15 +239,15 @@ public class DefaultSpellChecker implements ISpellChecker {
 					starts= iterator.startsSentence();
 					if (!isCorrect(word)) {
 
-					    boolean isMixed=  isMixedCase(word, true);
-					    boolean isUpper= isUpperCase(word);
-					    boolean isDigits= isDigits(word);
-					    boolean isURL= isUrl(word);
+						boolean isMixed=  isMixedCase(word, true);
+						boolean isUpper= isUpperCase(word);
+						boolean isDigits= isDigits(word);
+						boolean isURL= isUrl(word);
 
-					    if ( !ignoreMixed && isMixed || !ignoreUpper && isUpper || !ignoreDigits && isDigits || !ignoreURLS && isURL || !(isMixed || isUpper || isDigits || isURL)) {
-					        listener.handle(new SpellEvent(this, word, iterator.getBegin(), iterator.getEnd(), starts, false));
-					        problemCount++;
-					    }
+						if ( !ignoreMixed && isMixed || !ignoreUpper && isUpper || !ignoreDigits && isDigits || !ignoreURLS && isURL || (!isMixed && !isUpper && !isDigits && !isURL)) {
+							listener.handle(new SpellEvent(this, word, iterator.getBegin(), iterator.getEnd(), starts, false));
+							problemCount++;
+						}
 
 					} else {
 
@@ -276,9 +261,6 @@ public class DefaultSpellChecker implements ISpellChecker {
 		}
 	}
 
-	/*
-	 * @see org.eclipse.spelling.done.ISpellChecker#getProposals(java.lang.String,boolean)
-	 */
 	@Override
 	public Set<RankedWordProposal> getProposals(final String word, final boolean sentence) {
 
@@ -290,29 +272,20 @@ public class DefaultSpellChecker implements ISpellChecker {
 			copy= new HashSet<>(fDictionaries);
 		}
 
-		ISpellDictionary dictionary= null;
 		final HashSet<RankedWordProposal> proposals= new HashSet<>();
 
-		for (final Iterator<ISpellDictionary> iterator= copy.iterator(); iterator.hasNext();) {
-
-			dictionary= iterator.next();
+		for (ISpellDictionary dictionary : copy) {
 			proposals.addAll(dictionary.getProposals(word, sentence));
 		}
 		return proposals;
 	}
 
-	/*
-	 * @see org.eclipse.jdt.internal.ui.text.spelling.engine.ISpellChecker#ignoreWord(java.lang.String)
-	 */
 	@Override
 	public final void ignoreWord(final String word) {
 		// synchronizing is necessary as this is a write access
 		fIgnored.add(word.toLowerCase());
 	}
 
-	/*
-	 * @see org.eclipse.jdt.internal.ui.text.spelling.engine.ISpellChecker#isCorrect(java.lang.String)
-	 */
 	@Override
 	public final boolean isCorrect(final String word) {
 		// synchronizing is necessary as this is called from execute
@@ -324,29 +297,19 @@ public class DefaultSpellChecker implements ISpellChecker {
 		if (fIgnored.contains(word.toLowerCase()))
 			return true;
 
-		ISpellDictionary dictionary= null;
-		for (final Iterator<ISpellDictionary> iterator= copy.iterator(); iterator.hasNext();) {
-
-			dictionary= iterator.next();
+		for (ISpellDictionary dictionary : copy) {
 			if (dictionary.isCorrect(word))
 				return true;
 		}
 		return false;
 	}
 
-	/*
-	 * @see org.eclipse.spelling.done.ISpellChecker#removeDictionary(org.eclipse.spelling.done.ISpellDictionary)
-	 */
 	@Override
 	public final void removeDictionary(final ISpellDictionary dictionary) {
 		// synchronizing is necessary as this is a write access
 		fDictionaries.remove(dictionary);
 	}
 
-	/*
-	 * @see org.eclipse.jdt.internal.ui.text.spelling.engine.ISpellChecker#getLocale()
-	 * @since 3.3
-	 */
 	@Override
 	public Locale getLocale() {
 		return fLocale;

@@ -1,13 +1,17 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2022 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *     Philippe Ombredanne - bug 149382
+ *     Microsoft Corporation - read formatting options from the compilation unit
  *******************************************************************************/
 package org.eclipse.jdt.ui.actions;
 
@@ -15,11 +19,11 @@ import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import org.eclipse.swt.SWT;
@@ -71,12 +75,14 @@ import org.eclipse.jdt.core.JavaModelException;
 import org.eclipse.jdt.core.Signature;
 import org.eclipse.jdt.core.dom.CompilationUnit;
 
+import org.eclipse.jdt.internal.core.manipulation.CodeTemplateContextType;
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.codemanipulation.AddGetterSetterOperation;
 import org.eclipse.jdt.internal.corext.codemanipulation.CodeGenerationSettings;
 import org.eclipse.jdt.internal.corext.codemanipulation.GetterSetterUtil;
 import org.eclipse.jdt.internal.corext.codemanipulation.IRequestQuery;
+import org.eclipse.jdt.internal.corext.dom.IASTSharedValues;
 import org.eclipse.jdt.internal.corext.refactoring.util.RefactoringASTParser;
-import org.eclipse.jdt.internal.corext.template.java.CodeTemplateContextType;
 import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 import org.eclipse.jdt.internal.corext.util.JdtFlags;
 import org.eclipse.jdt.internal.corext.util.Messages;
@@ -95,13 +101,11 @@ import org.eclipse.jdt.internal.ui.actions.SelectionConverter;
 import org.eclipse.jdt.internal.ui.actions.WorkbenchRunnableAdapter;
 import org.eclipse.jdt.internal.ui.dialogs.SourceActionDialog;
 import org.eclipse.jdt.internal.ui.dialogs.StatusInfo;
-import org.eclipse.jdt.internal.ui.javaeditor.ASTProvider;
 import org.eclipse.jdt.internal.ui.javaeditor.CompilationUnitEditor;
 import org.eclipse.jdt.internal.ui.preferences.JavaPreferencesSettings;
 import org.eclipse.jdt.internal.ui.util.BusyIndicatorRunnableContext;
 import org.eclipse.jdt.internal.ui.util.ElementValidator;
 import org.eclipse.jdt.internal.ui.util.ExceptionHandler;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 import org.eclipse.jdt.internal.ui.viewsupport.JavaElementImageProvider;
 
 /**
@@ -171,6 +175,7 @@ public class AddGetterSetterAction extends SelectionDispatchAction {
 		setEnabled(SelectionConverter.getInputAsCompilationUnit(editor) != null);
 		fEditor.getEditorSite();
 	}
+
 
 	// ---- Structured Viewer -----------------------------------------------------------
 
@@ -245,9 +250,10 @@ public class AddGetterSetterAction extends SelectionDispatchAction {
 		if (fields == null || fields.length == 0)
 			return false;
 		int count= 0;
-		for (int index= 0; index < fields.length; index++) {
-			if (!JdtFlags.isEnum(fields[index]))
+		for (IField field : fields) {
+			if (!JdtFlags.isEnum(field)) {
 				count++;
+			}
 		}
 		if (count == 0)
 			MessageDialog.openInformation(getShell(), DIALOG_TITLE, ActionMessages.AddGetterSetterAction_not_applicable);
@@ -305,7 +311,7 @@ public class AddGetterSetterAction extends SelectionDispatchAction {
 		dialog.setInput(type);
 
 		if (preselected.length > 0) {
-			dialog.setInitialSelections(preselected);
+			dialog.setInitialSelections((Object[]) preselected);
 			dialog.setExpandedElements(preselected);
 		}
 		final Set<IField> keySet= new LinkedHashSet<>(entries.keySet());
@@ -331,7 +337,7 @@ public class AddGetterSetterAction extends SelectionDispatchAction {
 				setterFields= getSetterOnlyFields(result, keySet);
 				getterSetterFields= getGetterSetterFields(result, keySet);
 			}
-			generate(type, getterFields, setterFields, getterSetterFields, new RefactoringASTParser(ASTProvider.SHARED_AST_LEVEL).parse(type.getCompilationUnit(), true), dialog.getElementPosition());
+			generate(type, getterFields, setterFields, getterSetterFields, new RefactoringASTParser(IASTSharedValues.SHARED_AST_LEVEL).parse(type.getCompilationUnit(), true), dialog.getElementPosition());
 		}
 		notifyResult(dialogResult == Window.OK);
 	}
@@ -347,29 +353,27 @@ public class AddGetterSetterAction extends SelectionDispatchAction {
 		@Override
 		public IStatus validate(Object[] selection) {
 			// https://bugs.eclipse.org/bugs/show_bug.cgi?id=38478
-			HashSet<Object> map= null;
-			if ((selection != null) && (selection.length > 1)) {
-				map= new HashSet<>(selection.length);
-			}
-
 			int selectedCount= 0;
 			int possibleDuplicateCount= 0;
-			for (int i= 0; i < selection.length; i++) {
-				try {
-					if (selection[i] instanceof GetterSetterEntry) {
-						Object key= selection[i];
-						IField getsetField= ((GetterSetterEntry) selection[i]).field;
-						if (((GetterSetterEntry) selection[i]).isGetter) {
-							if (!map.add(GetterSetterUtil.getGetterName(getsetField, null)))
-								possibleDuplicateCount++;
-						} else {
-							key= createSignatureKey(GetterSetterUtil.getSetterName(getsetField, null), getsetField);
-							if (!map.add(key))
-								possibleDuplicateCount++;
+			if ((selection != null) && (selection.length > 1)) {
+				HashSet<Object> map= new HashSet<>(selection.length);
+				for (Object element : selection) {
+					try {
+						if (element instanceof GetterSetterEntry) {
+							Object key= element;
+							IField getsetField= ((GetterSetterEntry) element).field;
+							if (((GetterSetterEntry) element).isGetter) {
+								if (!map.add(GetterSetterUtil.getGetterName(getsetField, null)))
+									possibleDuplicateCount++;
+							} else {
+								key= createSignatureKey(GetterSetterUtil.getSetterName(getsetField, null), getsetField);
+								if (!map.add(key))
+									possibleDuplicateCount++;
+							}
+							selectedCount++;
 						}
-						selectedCount++;
+					} catch (JavaModelException e) {
 					}
-				} catch (JavaModelException e) {
 				}
 			}
 
@@ -388,14 +392,14 @@ public class AddGetterSetterAction extends SelectionDispatchAction {
 
 	/**
 	 * Creates a key used in hash maps for a method signature (gettersettername+arguments(fqn)).
-	 * 
+	 *
 	 * @param methodName the method name
 	 * @param field the filed
 	 * @return the signature
 	 * @throws JavaModelException if getting the field's type signature fails
 	 */
 	private static String createSignatureKey(String methodName, IField field) throws JavaModelException {
-		StringBuffer buffer= new StringBuffer();
+		StringBuilder buffer= new StringBuilder();
 		buffer.append(methodName);
 		String fieldType= field.getTypeSignature();
 		String signature= Signature.getSimpleName(Signature.toString(fieldType));
@@ -413,12 +417,9 @@ public class AddGetterSetterAction extends SelectionDispatchAction {
 	// returns a list of fields with setter entries checked
 	private static IField[] getSetterFields(Object[] result, Set<IField> set) {
 		List<IField> list= new ArrayList<>(0);
-		Object each= null;
-		GetterSetterEntry entry= null;
-		for (int i= 0; i < result.length; i++) {
-			each= result[i];
+		for (Object each : result) {
 			if ((each instanceof GetterSetterEntry)) {
-				entry= (GetterSetterEntry) each;
+				GetterSetterEntry entry= (GetterSetterEntry) each;
 				if (!entry.isGetter) {
 					list.add(entry.field);
 				}
@@ -431,12 +432,9 @@ public class AddGetterSetterAction extends SelectionDispatchAction {
 	// returns a list of fields with getter entries checked
 	private static IField[] getGetterFields(Object[] result, Set<IField> set) {
 		List<IField> list= new ArrayList<>(0);
-		Object each= null;
-		GetterSetterEntry entry= null;
-		for (int i= 0; i < result.length; i++) {
-			each= result[i];
+		for (Object each : result) {
 			if ((each instanceof GetterSetterEntry)) {
-				entry= (GetterSetterEntry) each;
+				GetterSetterEntry entry= (GetterSetterEntry) each;
 				if (entry.isGetter) {
 					list.add(entry.field);
 				}
@@ -449,13 +447,10 @@ public class AddGetterSetterAction extends SelectionDispatchAction {
 	// returns a list of fields with only getter entries checked
 	private static IField[] getGetterOnlyFields(Object[] result, Set<IField> set) {
 		List<IField> list= new ArrayList<>(0);
-		Object each= null;
-		GetterSetterEntry entry= null;
 		boolean getterSet= false;
-		for (int i= 0; i < result.length; i++) {
-			each= result[i];
+		for (Object each : result) {
 			if ((each instanceof GetterSetterEntry)) {
-				entry= (GetterSetterEntry) each;
+				GetterSetterEntry entry= (GetterSetterEntry) each;
 				if (entry.isGetter) {
 					list.add(entry.field);
 					getterSet= true;
@@ -474,13 +469,10 @@ public class AddGetterSetterAction extends SelectionDispatchAction {
 	// returns a list of fields with only setter entries checked
 	private static IField[] getSetterOnlyFields(Object[] result, Set<IField> set) {
 		List<IField> list= new ArrayList<>(0);
-		Object each= null;
-		GetterSetterEntry entry= null;
 		boolean getterSet= false;
-		for (int i= 0; i < result.length; i++) {
-			each= result[i];
+		for (Object each : result) {
 			if ((each instanceof GetterSetterEntry)) {
-				entry= (GetterSetterEntry) each;
+				GetterSetterEntry entry= (GetterSetterEntry) each;
 				if (entry.isGetter) {
 					getterSet= true;
 				}
@@ -498,13 +490,10 @@ public class AddGetterSetterAction extends SelectionDispatchAction {
 	// returns a list of fields with both entries checked
 	private static IField[] getGetterSetterFields(Object[] result, Set<IField> set) {
 		List<IField> list= new ArrayList<>(0);
-		Object each= null;
-		GetterSetterEntry entry= null;
 		boolean getterSet= false;
-		for (int i= 0; i < result.length; i++) {
-			each= result[i];
+		for (Object each : result) {
 			if ((each instanceof GetterSetterEntry)) {
-				entry= (GetterSetterEntry) each;
+				GetterSetterEntry entry= (GetterSetterEntry) each;
 				if (entry.isGetter) {
 					getterSet= true;
 				}
@@ -521,8 +510,7 @@ public class AddGetterSetterAction extends SelectionDispatchAction {
 
 	private static List<IField> reorderFields(List<IField> collection, Set<IField> set) {
 		final List<IField> list= new ArrayList<>(collection.size());
-		for (final Iterator<IField> iterator= set.iterator(); iterator.hasNext();) {
-			final IField field= iterator.next();
+		for (IField field : set) {
 			if (collection.contains(field))
 				list.add(field);
 		}
@@ -569,7 +557,12 @@ public class AddGetterSetterAction extends SelectionDispatchAction {
 			if (element != null) {
 				IType type= (IType) element.getAncestor(IJavaElement.TYPE);
 				if (type != null) {
-					if (type.getFields().length > 0) {
+					if (type.isRecord()) {
+						if (type.getRecordComponents().length > 0) {
+							run(type, new IField[0], true);
+							return;
+						}
+					} else if (type.getFields().length > 0) {
 						run(type, new IField[0], true);
 						return;
 					}
@@ -593,7 +586,7 @@ public class AddGetterSetterAction extends SelectionDispatchAction {
 			target.beginCompoundChange();
 		}
 		try {
-			CodeGenerationSettings settings= JavaPreferencesSettings.getCodeGenerationSettings(cu.getJavaProject());
+			CodeGenerationSettings settings= JavaPreferencesSettings.getCodeGenerationSettings(cu);
 			settings.createComments= fGenerateComment;
 
 			AddGetterSetterOperation op= new AddGetterSetterOperation(type, getterFields, setterFields, getterSetterFields, unit, skipReplaceQuery(), elementPosition, settings, true, false);
@@ -632,19 +625,15 @@ public class AddGetterSetterAction extends SelectionDispatchAction {
 	}
 
 	private IRequestQuery skipReplaceQuery() {
-		return new IRequestQuery() {
-
-			@Override
-			public int doQuery(IMember method) {
-				int[] returnCodes= { IRequestQuery.YES, IRequestQuery.NO, IRequestQuery.YES_ALL, IRequestQuery.CANCEL};
-				String skipLabel= ActionMessages.AddGetterSetterAction_SkipExistingDialog_skip_label;
-				String replaceLabel= ActionMessages.AddGetterSetterAction_SkipExistingDialog_replace_label;
-				String skipAllLabel= ActionMessages.AddGetterSetterAction_SkipExistingDialog_skipAll_label;
-				String[] options= { skipLabel, replaceLabel, skipAllLabel, IDialogConstants.CANCEL_LABEL};
-				String methodName= JavaElementLabels.getElementLabel(method, JavaElementLabels.M_PARAMETER_TYPES);
-				String formattedMessage= Messages.format(ActionMessages.AddGetterSetterAction_SkipExistingDialog_message, BasicElementLabels.getJavaElementName(methodName));
-				return showQueryDialog(formattedMessage, options, returnCodes);
-			}
+		return method -> {
+			int[] returnCodes= { IRequestQuery.YES, IRequestQuery.NO, IRequestQuery.YES_ALL, IRequestQuery.CANCEL};
+			String skipLabel= ActionMessages.AddGetterSetterAction_SkipExistingDialog_skip_label;
+			String replaceLabel= ActionMessages.AddGetterSetterAction_SkipExistingDialog_replace_label;
+			String skipAllLabel= ActionMessages.AddGetterSetterAction_SkipExistingDialog_skipAll_label;
+			String[] options= { skipLabel, replaceLabel, skipAllLabel, IDialogConstants.CANCEL_LABEL};
+			String methodName= JavaElementLabels.getElementLabel(method, JavaElementLabels.M_PARAMETER_TYPES);
+			String formattedMessage= Messages.format(ActionMessages.AddGetterSetterAction_SkipExistingDialog_message, BasicElementLabels.getJavaElementName(methodName));
+			return showQueryDialog(formattedMessage, options, returnCodes);
 		};
 	}
 
@@ -655,14 +644,10 @@ public class AddGetterSetterAction extends SelectionDispatchAction {
 			return IRequestQuery.CANCEL;
 		}
 		final int[] result= { Window.CANCEL};
-		shell.getDisplay().syncExec(new Runnable() {
-
-			@Override
-			public void run() {
-				String title= ActionMessages.AddGetterSetterAction_QueryDialog_title;
-				MessageDialog dialog= new MessageDialog(shell, title, null, message, MessageDialog.QUESTION, buttonLabels, 0);
-				result[0]= dialog.open();
-			}
+		shell.getDisplay().syncExec(() -> {
+			String title= ActionMessages.AddGetterSetterAction_QueryDialog_title;
+			MessageDialog dialog= new MessageDialog(shell, title, null, message, MessageDialog.QUESTION, buttonLabels, 0);
+			result[0]= dialog.open();
 		});
 		int returnVal= result[0];
 		return returnVal < 0 ? IRequestQuery.CANCEL : returnCodes[returnVal];
@@ -689,7 +674,7 @@ public class AddGetterSetterAction extends SelectionDispatchAction {
 						if (cu == null) {
 							return null;
 						}
-					} else if (!cu.equals(fld.getCompilationUnit())) {
+					} else if (!Objects.equals(cu, fld.getCompilationUnit())) {
 						// all fields must be in the same CU
 						return null;
 					}
@@ -765,10 +750,8 @@ public class AddGetterSetterAction extends SelectionDispatchAction {
 	 *             accessing its corresponding resource
 	 */
 	private Map<IField, GetterSetterEntry[]> createGetterSetterMapping(IType type) throws JavaModelException {
-		IField[] fields= type.getFields();
 		Map<IField, GetterSetterEntry[]> result= new LinkedHashMap<>();
-		for (int i= 0; i < fields.length; i++) {
-			IField field= fields[i];
+		for (IField field : type.getFields()) {
 			int flags= field.getFlags();
 			if (!Flags.isEnum(flags)) {
 				List<GetterSetterEntry> l= new ArrayList<>(2);
@@ -784,6 +767,21 @@ public class AddGetterSetterAction extends SelectionDispatchAction {
 
 				if (!l.isEmpty())
 					result.put(field, l.toArray(new GetterSetterEntry[l.size()]));
+			}
+		}
+		if (type.isRecord()) {
+			for (IField field : type.getRecordComponents()) {
+				int flags= field.getFlags();
+				if (!Flags.isEnum(flags)) {
+					List<GetterSetterEntry> l= new ArrayList<>(1);
+					if (GetterSetterUtil.getGetter(field) == null) {
+						l.add(new GetterSetterEntry(field, true, Flags.isFinal(flags)));
+						incNumEntries();
+					}
+
+					if (!l.isEmpty())
+						result.put(field, l.toArray(new GetterSetterEntry[l.size()]));
+				}
 			}
 		}
 		return result;
@@ -868,9 +866,8 @@ public class AddGetterSetterAction extends SelectionDispatchAction {
 				GetterSetterEntry getterSetterEntry= (GetterSetterEntry) element;
 				return getterSetterEntry.isGetter || !getterSetterEntry.isFinal;
 			} else if (element instanceof IField) {
-				Object[] children= fContentProvider.getChildren(element);
-				for (int i= 0; i < children.length; i++) {
-					GetterSetterEntry curr= (GetterSetterEntry) children[i];
+				for (Object child : fContentProvider.getChildren(element)) {
+					GetterSetterEntry curr= (GetterSetterEntry) child;
 					if (curr.isGetter || !curr.isFinal) {
 						return true;
 					}
@@ -888,9 +885,9 @@ public class AddGetterSetterAction extends SelectionDispatchAction {
 
 		private static final int SELECT_GETTERS_ID= IDialogConstants.CLIENT_ID + 1;
 		private static final int SELECT_SETTERS_ID= IDialogConstants.CLIENT_ID + 2;
-		private final String SETTINGS_SECTION= "AddGetterSetterDialog"; //$NON-NLS-1$
-		private final String SORT_ORDER= "SortOrdering"; //$NON-NLS-1$
-		private final String ALLOW_SETTERS_FOR_FINALS= "RemoveFinal"; //$NON-NLS-1$
+		private static final String SETTINGS_SECTION= "AddGetterSetterDialog"; //$NON-NLS-1$
+		private static final String SORT_ORDER= "SortOrdering"; //$NON-NLS-1$
+		private static final String ALLOW_SETTERS_FOR_FINALS= "RemoveFinal"; //$NON-NLS-1$
 
 		private IDialogSettings fSettings;
 		private SettersForFinalFieldsFilter fSettersForFinalFieldsFilter;
@@ -939,6 +936,15 @@ public class AddGetterSetterAction extends SelectionDispatchAction {
 			return fAllowSettersForFinals;
 		}
 
+		@Override
+		protected Button createButton(Composite parent, int id, String label, boolean defaultButton) {
+			if(id == IDialogConstants.OK_ID) {
+				return super.createButton(parent, id, ActionMessages.GetterSetterTreeSelectionDialog_generate_button_label, defaultButton);
+			} else {
+				return super.createButton(parent, id, label, defaultButton);
+			}
+		}
+
 		public void allowSettersForFinals(boolean allowSettersForFinals) {
 			if (fAllowSettersForFinals != allowSettersForFinals) {
 				fAllowSettersForFinals= allowSettersForFinals;
@@ -950,10 +956,9 @@ public class AddGetterSetterAction extends SelectionDispatchAction {
 						newChecked.addAll(fPreviousSelectedFinals);
 					}
 					fPreviousSelectedFinals.clear();
-					Object[] checkedElements= treeViewer.getCheckedElements();
-					for (int i= 0; i < checkedElements.length; i++) {
-						if (checkedElements[i] instanceof GetterSetterEntry) {
-							GetterSetterEntry entry= (GetterSetterEntry) checkedElements[i];
+					for (Object checkedElement : treeViewer.getCheckedElements()) {
+						if (checkedElement instanceof GetterSetterEntry) {
+							GetterSetterEntry entry= (GetterSetterEntry) checkedElement;
 							if (allowSettersForFinals || entry.isGetter || !entry.isFinal) {
 								newChecked.add(entry);
 							} else {
@@ -1047,8 +1052,7 @@ public class AddGetterSetterAction extends SelectionDispatchAction {
 			label.setLayoutData(gd);
 
 			final Combo combo= new Combo(composite, SWT.READ_ONLY);
-			combo.setItems(new String[] { ActionMessages.GetterSetterTreeSelectionDialog_alpha_pair_sort,
-					ActionMessages.GetterSetterTreeSelectionDialog_alpha_method_sort});
+			combo.setItems(ActionMessages.GetterSetterTreeSelectionDialog_alpha_pair_sort, ActionMessages.GetterSetterTreeSelectionDialog_alpha_method_sort);
 			final int methodIndex= 1; // Hard-coded. Change this if the
 			// list gets more complicated.
 			// http://bugs.eclipse.org/bugs/show_bug.cgi?id=38400
@@ -1067,13 +1071,9 @@ public class AddGetterSetterAction extends SelectionDispatchAction {
 		}
 
 		private Object[] getGetterSetterElements(boolean isGetter) {
-			Object[] allFields= fContentProvider.getElements(null);
 			Set<GetterSetterEntry> result= new HashSet<>();
-			for (int i= 0; i < allFields.length; i++) {
-				IField field= (IField) allFields[i];
-				GetterSetterEntry[] entries= getEntries(field);
-				for (int j= 0; j < entries.length; j++) {
-					AddGetterSetterAction.GetterSetterEntry entry= entries[j];
+			for (Object allField : fContentProvider.getElements(null)) {
+				for (GetterSetterEntry entry : getEntries((IField) allField)) {
 					if (entry.isGetter == isGetter)
 						result.add(entry);
 				}

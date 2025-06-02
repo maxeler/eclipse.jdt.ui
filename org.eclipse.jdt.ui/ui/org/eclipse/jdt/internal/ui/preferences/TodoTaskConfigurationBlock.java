@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -97,12 +100,17 @@ public class TodoTaskConfigurationBlock extends OptionsConfigurationBlock {
 				}
 				return name;
 			} else {
-				if (PRIORITY_HIGH.equals(task.priority)) {
-					return PreferencesMessages.TodoTaskConfigurationBlock_markers_tasks_high_priority;
-				} else if (PRIORITY_NORMAL.equals(task.priority)) {
-					return PreferencesMessages.TodoTaskConfigurationBlock_markers_tasks_normal_priority;
-				} else if (PRIORITY_LOW.equals(task.priority)) {
-					return PreferencesMessages.TodoTaskConfigurationBlock_markers_tasks_low_priority;
+				if (task.priority != null) {
+					switch (task.priority) {
+						case PRIORITY_HIGH:
+							return PreferencesMessages.TodoTaskConfigurationBlock_markers_tasks_high_priority;
+						case PRIORITY_NORMAL:
+							return PreferencesMessages.TodoTaskConfigurationBlock_markers_tasks_normal_priority;
+						case PRIORITY_LOW:
+							return PreferencesMessages.TodoTaskConfigurationBlock_markers_tasks_low_priority;
+						default:
+							break;
+					}
 				}
 				return ""; //$NON-NLS-1$
 			}
@@ -293,8 +301,8 @@ public class TodoTaskConfigurationBlock extends OptionsConfigurationBlock {
 
 	protected final void updateModel(DialogField field) {
 		if (field == fTodoTasksList) {
-			StringBuffer tags= new StringBuffer();
-			StringBuffer prios= new StringBuffer();
+			StringBuilder tags= new StringBuilder();
+			StringBuilder prios= new StringBuilder();
 			List<TodoTask> list= fTodoTasksList.getElements();
 			for (int i= 0; i < list.size(); i++) {
 				if (i > 0) {

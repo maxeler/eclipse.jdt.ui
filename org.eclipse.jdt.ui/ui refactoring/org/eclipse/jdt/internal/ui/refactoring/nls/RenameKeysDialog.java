@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -23,18 +26,12 @@ import org.eclipse.jdt.internal.corext.refactoring.nls.NLSSubstitution;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.LayoutUtil;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.StringDialogField;
 
-/**
- *
- */
 public class RenameKeysDialog extends StatusDialog {
 
 	private StringDialogField fNameField;
 	private List<NLSSubstitution> fSelectedSubstitutions;
 	private int fCommonPrefixLength;
 
-	/**
-	 * @param parent
-	 */
 	public RenameKeysDialog(Shell parent, List<NLSSubstitution> selectedSubstitutions) {
 		super(parent);
 		setTitle(NLSUIMessages.RenameKeysDialog_title);
@@ -65,8 +62,7 @@ public class RenameKeysDialog extends StatusDialog {
 	@Override
 	protected void okPressed() {
 		String prefix= fNameField.getText();
-		for (int i= 0; i < fSelectedSubstitutions.size(); i++) {
-			NLSSubstitution sub= fSelectedSubstitutions.get(i);
+		for (NLSSubstitution sub : fSelectedSubstitutions) {
 			String newKey= prefix + sub.getKey().substring(fCommonPrefixLength);
 			sub.setKey(newKey);
 		}
@@ -75,8 +71,7 @@ public class RenameKeysDialog extends StatusDialog {
 
 	private String getInitialPrefix(List<NLSSubstitution> selectedSubstitutions) {
 		String prefix= null;
-		for (int i= 0; i < selectedSubstitutions.size(); i++) {
-			NLSSubstitution sub= selectedSubstitutions.get(i);
+		for (NLSSubstitution sub : selectedSubstitutions) {
 			String curr= sub.getKey();
 			if (prefix == null) {
 				prefix= curr;

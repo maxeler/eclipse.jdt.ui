@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2025 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *   Konstantin Scheglov (scheglov_ke@nlmk.ru) - initial API and implementation
@@ -21,10 +24,15 @@ import java.util.Hashtable;
 import java.util.Iterator;
 import java.util.List;
 
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
+
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 import org.eclipse.jdt.testplugin.TestOptions;
 
-import org.eclipse.core.runtime.Preferences;
+import org.eclipse.core.runtime.preferences.IEclipsePreferences;
 
 import org.eclipse.jface.preference.IPreferenceStore;
 
@@ -35,11 +43,11 @@ import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.formatter.DefaultCodeFormatterConstants;
 
-import org.eclipse.jdt.internal.corext.codemanipulation.StubUtility;
-import org.eclipse.jdt.internal.corext.template.java.CodeTemplateContextType;
+import org.eclipse.jdt.internal.core.manipulation.CodeTemplateContextType;
+import org.eclipse.jdt.internal.core.manipulation.StubUtility;
 
 import org.eclipse.jdt.ui.PreferenceConstants;
-import org.eclipse.jdt.ui.tests.core.ProjectTestSetup;
+import org.eclipse.jdt.ui.tests.core.rules.ProjectTestSetup;
 import org.eclipse.jdt.ui.text.java.IJavaCompletionProposal;
 import org.eclipse.jdt.ui.text.java.correction.CUCorrectionProposal;
 
@@ -48,31 +56,15 @@ import org.eclipse.jdt.internal.ui.text.correction.AssistContext;
 import org.eclipse.jdt.internal.ui.text.correction.CorrectionMessages;
 import org.eclipse.jdt.internal.ui.text.correction.QuickTemplateProcessor;
 
-import junit.framework.Test;
-import junit.framework.TestSuite;
-
 public class AdvancedQuickAssistTest extends QuickFixTest {
-
-	private static final Class<AdvancedQuickAssistTest> THIS= AdvancedQuickAssistTest.class;
+	@Rule
+    public ProjectTestSetup projectSetup= new ProjectTestSetup();
 
 	private IJavaProject fJProject1;
 	private IPackageFragmentRoot fSourceFolder;
 
-	public AdvancedQuickAssistTest(String name) {
-		super(name);
-	}
-
-	public static Test suite() {
-		return setUpTest(new TestSuite(THIS));
-	}
-
-	public static Test setUpTest(Test test) {
-		return new ProjectTestSetup(test);
-	}
-
-
-	@Override
-	protected void setUp() throws Exception {
+	@Before
+	public void setUp() throws Exception {
 		Hashtable<String, String> options= TestOptions.getDefaultOptions();
 		options.put(DefaultCodeFormatterConstants.FORMATTER_TAB_CHAR, JavaCore.SPACE);
 		options.put(DefaultCodeFormatterConstants.FORMATTER_TAB_SIZE, "4");
@@ -85,147 +77,154 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 
 		StubUtility.setCodeTemplate(CodeTemplateContextType.METHODSTUB_ID, "//TODO\n${body_statement}", null);
 
-		Preferences corePrefs= JavaPlugin.getJavaCorePluginPreferences();
-		corePrefs.setValue(JavaCore.CODEASSIST_FIELD_PREFIXES, "");
-		corePrefs.setValue(JavaCore.CODEASSIST_STATIC_FIELD_PREFIXES, "");
-		corePrefs.setValue(JavaCore.CODEASSIST_FIELD_SUFFIXES, "");
-		corePrefs.setValue(JavaCore.CODEASSIST_STATIC_FIELD_SUFFIXES, "");
+		IEclipsePreferences corePrefs= JavaPlugin.getJavaCorePluginPreferencesNew();
+		corePrefs.put(JavaCore.CODEASSIST_FIELD_PREFIXES, "");
+		corePrefs.put(JavaCore.CODEASSIST_STATIC_FIELD_PREFIXES, "");
+		corePrefs.put(JavaCore.CODEASSIST_FIELD_SUFFIXES, "");
+		corePrefs.put(JavaCore.CODEASSIST_STATIC_FIELD_SUFFIXES, "");
 
-		fJProject1= ProjectTestSetup.getProject();
+		fJProject1= projectSetup.getProject();
 
 		fSourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 	}
 
-
-	@Override
-	protected void tearDown() throws Exception {
-		JavaProjectHelper.clear(fJProject1, ProjectTestSetup.getDefaultClasspath());
+	@After
+	public void tearDown() throws Exception {
+		JavaProjectHelper.clear(fJProject1, projectSetup.getDefaultClasspath());
 	}
 
+	@Test
 	public void testSplitIfCondition1() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, int b) {\n");
-		buf.append("        if (a && (b == 0)) {\n");
-		buf.append("            b= 9;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, int b) {
+			        if (a && (b == 0)) {
+			            b= 9;
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("&&");
+		int offset= str.indexOf("&&");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, int b) {\n");
-		buf.append("        if (a) {\n");
-		buf.append("            if (b == 0) {\n");
-		buf.append("                b= 9;\n");
-		buf.append("            }\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, int b) {
+			        if (a) {
+			            if (b == 0) {
+			                b= 9;
+			            }
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
+	@Test
 	public void testSplitIfCondition2() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, int b, boolean c) {\n");
-		buf.append("        if (a && (b == 0) && c) {\n");
-		buf.append("            b= 9;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, int b, boolean c) {
+			        if (a && (b == 0) && c) {
+			            b= 9;
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("&& (");
+		int offset= str.indexOf("&& (");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, int b, boolean c) {\n");
-		buf.append("        if (a) {\n");
-		buf.append("            if (b == 0 && c) {\n");
-		buf.append("                b= 9;\n");
-		buf.append("            }\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, int b, boolean c) {
+			        if (a) {
+			            if (b == 0 && c) {
+			                b= 9;
+			            }
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
+	@Test
 	public void testSplitIfCondition3() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, int b, boolean c) {\n");
-		buf.append("        if (a && (b == 0) && c) {\n");
-		buf.append("            b= 9;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, int b, boolean c) {
+			        if (a && (b == 0) && c) {
+			            b= 9;
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("&& c");
+		int offset= str.indexOf("&& c");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, int b, boolean c) {\n");
-		buf.append("        if (a && (b == 0)) {\n");
-		buf.append("            if (c) {\n");
-		buf.append("                b= 9;\n");
-		buf.append("            }\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, int b, boolean c) {
+			        if (a && (b == 0)) {
+			            if (c) {
+			                b= 9;
+			            }
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
+	@Test
 	public void testSplitIfElseCondition() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, int b) {\n");
-		buf.append("        if (a && (b == 0)) {\n");
-		buf.append("            b= 9;\n");
-		buf.append("        } else {\n");
-		buf.append("            b= 2;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, int b) {
+			        if (a && (b == 0)) {
+			            b= 9;
+			        } else {
+			            b= 2;
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("&&");
+		int offset= str.indexOf("&&");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
@@ -234,8 +233,8 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 
 		ArrayList<String> previews= new ArrayList<>();
 		ArrayList<String> expecteds= new ArrayList<>();
-		
-		buf= new StringBuffer();
+
+		StringBuffer buf= new StringBuffer();
 		buf.append("package test1;\n");
 		buf.append("public class E {\n");
 		buf.append("    public void foo(boolean a, int b) {\n");
@@ -251,7 +250,7 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 		buf.append("    }\n");
 		buf.append("}\n");
 		addPreviewAndExpected(proposals, buf, expecteds, previews);
-		
+
 		buf= new StringBuffer();
 		buf.append("package test1;\n");
 		buf.append("public class E {\n");
@@ -264,7 +263,7 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 		buf.append("    }\n");
 		buf.append("}\n");
 		addPreviewAndExpected(proposals, buf, expecteds, previews);
-		
+
 		buf= new StringBuffer();
 		buf.append("package test1;\n");
 		buf.append("public class E {\n");
@@ -278,7 +277,7 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 		buf.append("    }\n");
 		buf.append("}\n");
 		addPreviewAndExpected(proposals, buf, expecteds, previews);
-		
+
 		buf= new StringBuffer();
 		buf.append("package test1;\n");
 		buf.append("public class E {\n");
@@ -292,7 +291,7 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 		buf.append("    }\n");
 		buf.append("}\n");
 		addPreviewAndExpected(proposals, buf, expecteds, previews);
-		
+
 		buf= new StringBuffer();
 		buf.append("package test1;\n");
 		buf.append("public class E {\n");
@@ -308,200 +307,212 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 
 		assertEqualStringsIgnoreOrder(previews, expecteds);
 	}
-	
+
+	@Test
 	public void testJoinAndIfStatements1() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, int b, boolean c) {\n");
-		buf.append("        if (a && (b == 0)) {\n");
-		buf.append("            if (c) {\n");
-		buf.append("                b= 9;\n");
-		buf.append("            }\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, int b, boolean c) {
+			        if (a && (b == 0)) {
+			            if (c) {
+			                b= 9;
+			            }
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("if (a");
+		int offset= str.indexOf("if (a");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, int b, boolean c) {\n");
-		buf.append("        if (a && (b == 0) && c) {\n");
-		buf.append("            b= 9;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, int b, boolean c) {
+			        if (a && (b == 0) && c) {
+			            b= 9;
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
+	@Test
 	public void testJoinAndIfStatements2() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, int b, boolean c) {\n");
-		buf.append("        if (a && (b == 0))\n");
-		buf.append("            if (c) {\n");
-		buf.append("                b= 9;\n");
-		buf.append("            }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, int b, boolean c) {
+			        if (a && (b == 0))
+			            if (c) {
+			                b= 9;
+			            }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("if (a");
+		int offset= str.indexOf("if (a");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, int b, boolean c) {\n");
-		buf.append("        if (a && (b == 0) && c) {\n");
-		buf.append("            b= 9;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, int b, boolean c) {
+			        if (a && (b == 0) && c) {
+			            b= 9;
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testJoinAndIfStatements3() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, int b, boolean c) {\n");
-		buf.append("        if (a && (b == 0)) {\n");
-		buf.append("            if (c) {\n");
-		buf.append("                b= 9;\n");
-		buf.append("            }\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, int b, boolean c) {
+			        if (a && (b == 0)) {
+			            if (c) {
+			                b= 9;
+			            }
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("if (c");
+		int offset= str.indexOf("if (c");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, int b, boolean c) {\n");
-		buf.append("        if (a && (b == 0) && c) {\n");
-		buf.append("            b= 9;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, int b, boolean c) {
+			        if (a && (b == 0) && c) {
+			            b= 9;
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testJoinAndIfStatements4() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, int b, boolean c) {\n");
-		buf.append("        if (a && (b == 0))\n");
-		buf.append("            if (c) {\n");
-		buf.append("                b= 9;\n");
-		buf.append("            }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, int b, boolean c) {
+			        if (a && (b == 0))
+			            if (c) {
+			                b= 9;
+			            }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("if (c");
+		int offset= str.indexOf("if (c");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, int b, boolean c) {\n");
-		buf.append("        if (a && (b == 0) && c) {\n");
-		buf.append("            b= 9;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, int b, boolean c) {
+			        if (a && (b == 0) && c) {
+			            b= 9;
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
+	@Test
 	public void testJoinAndIfStatementsBug335173() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object a, int x) {\n");
-		buf.append("        if (a instanceof String) {\n");
-		buf.append("            if (x > 2) {\n");
-		buf.append("            }\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(Object a, int x) {
+			        if (a instanceof String) {
+			            if (x > 2) {
+			            }
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("if (a");
+		int offset= str.indexOf("if (a");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object a, int x) {\n");
-		buf.append("        if (a instanceof String && x > 2) {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(Object a, int x) {
+			        if (a instanceof String && x > 2) {
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testJoinOrIfStatements1() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, int b, boolean c) {\n");
-		buf.append("        if (a)\n");
-		buf.append("            return;\n");
-		buf.append("        if (b == 5)\n");
-		buf.append("            return;\n");
-		buf.append("        b= 9;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, int b, boolean c) {
+			        if (a)
+			            return;
+			        if (b == 5)
+			            return;
+			        b= 9;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset1= buf.toString().indexOf("if (a");
-		int offset2= buf.toString().lastIndexOf("b= 9;");
+		int offset1= str.indexOf("if (a");
+		int offset2= str.lastIndexOf("b= 9;");
 		AssistContext context= getCorrectionContext(cu, offset1, offset2 - offset1);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
@@ -513,38 +524,40 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, int b, boolean c) {\n");
-		buf.append("        if (a || b == 5)\n");
-		buf.append("            return;\n");
-		buf.append("        b= 9;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, int b, boolean c) {
+			        if (a || b == 5)
+			            return;
+			        b= 9;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
+	@Test
 	public void testJoinOrIfStatementsBug335173() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object a, int x) {\n");
-		buf.append("        if (a instanceof String)\n");
-		buf.append("            return;\n");
-		buf.append("        if (x > 2)\n");
-		buf.append("            return;\n");
-		buf.append("        x= 9;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(Object a, int x) {
+			        if (a instanceof String)
+			            return;
+			        if (x > 2)
+			            return;
+			        x= 9;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset1= buf.toString().indexOf("if (a");
-		int offset2= buf.toString().lastIndexOf("x= 9;");
+		int offset1= str.indexOf("if (a");
+		int offset2= str.lastIndexOf("x= 9;");
 		AssistContext context= getCorrectionContext(cu, offset1, offset2 - offset1);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
@@ -556,2595 +569,2920 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object a, int x) {\n");
-		buf.append("        if (a instanceof String || x > 2)\n");
-		buf.append("            return;\n");
-		buf.append("        x= 9;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(Object a, int x) {
+			        if (a instanceof String || x > 2)
+			            return;
+			        x= 9;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testSplitOrCondition1() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, int b, boolean c) {\n");
-		buf.append("        if (a || b == 5)\n");
-		buf.append("            return;\n");
-		buf.append("        b= 9;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, int b, boolean c) {
+			        if (a || b == 5)
+			            return;
+			        b= 9;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("||");
+		int offset= str.indexOf("||");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, int b, boolean c) {\n");
-		buf.append("        if (a)\n");
-		buf.append("            return;\n");
-		buf.append("        else if (b == 5)\n");
-		buf.append("            return;\n");
-		buf.append("        b= 9;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, int b, boolean c) {
+			        if (a)
+			            return;
+			        else if (b == 5)
+			            return;
+			        b= 9;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 	}
 
+	@Test
 	public void testSplitOrCondition2() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, int b, boolean c) {\n");
-		buf.append("        if (a || b == 5)\n");
-		buf.append("            return;\n");
-		buf.append("        else {\n");
-		buf.append("            b= 8;\n");
-		buf.append("        }\n");
-		buf.append("        b= 9;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, int b, boolean c) {
+			        if (a || b == 5)
+			            return;
+			        else {
+			            b= 8;
+			        }
+			        b= 9;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("||");
+		int offset= str.indexOf("||");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, int b, boolean c) {\n");
-		buf.append("        if (a)\n");
-		buf.append("            return;\n");
-		buf.append("        else if (b == 5)\n");
-		buf.append("            return;\n");
-		buf.append("        else {\n");
-		buf.append("            b= 8;\n");
-		buf.append("        }\n");
-		buf.append("        b= 9;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, int b, boolean c) {
+			        if (a)
+			            return;
+			        else if (b == 5)
+			            return;
+			        else {
+			            b= 8;
+			        }
+			        b= 9;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 	}
 
+	@Test
 	public void testIfReturnIntoIfElseAtEndOfVoidMethod1() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, int b) {\n");
-		buf.append("        if (a) {\n");
-		buf.append("            b= 9;\n");
-		buf.append("            return;\n");
-		buf.append("        }\n");
-		buf.append("        b= 0;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, int b) {
+			        if (a) {
+			            b= 9;
+			            return;
+			        }
+			        b= 0;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("if (");
+		int offset= str.indexOf("if (");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, int b) {\n");
-		buf.append("        if (a) {\n");
-		buf.append("            b= 9;\n");
-		buf.append("        } else {\n");
-		buf.append("            b= 0;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, int b) {
+			        if (a) {
+			            b= 9;
+			        } else {
+			            b= 0;
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
+	@Test
 	public void testInverseIfContinueIntoIfThenInLoops1() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("import java.util.*;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, ArrayList list) {\n");
-		buf.append("        for (Iterator I = list.iterator(); I.hasNext();) {\n");
-		buf.append("            if (a) {\n");
-		buf.append("                b= 9;\n");
-		buf.append("            }\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			import java.util.*;
+			public class E {
+			    public void foo(boolean a, ArrayList list) {
+			        for (Iterator I = list.iterator(); I.hasNext();) {
+			            if (a) {
+			                b= 9;
+			            }
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("if (");
+		int offset= str.indexOf("if (");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("import java.util.*;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, ArrayList list) {\n");
-		buf.append("        for (Iterator I = list.iterator(); I.hasNext();) {\n");
-		buf.append("            if (!a)\n");
-		buf.append("                continue;\n");
-		buf.append("            b= 9;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			import java.util.*;
+			public class E {
+			    public void foo(boolean a, ArrayList list) {
+			        for (Iterator I = list.iterator(); I.hasNext();) {
+			            if (!a)
+			                continue;
+			            b= 9;
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
+	@Test
 	public void testInverseIfIntoContinueInLoops1() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("import java.util.*;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, ArrayList list) {\n");
-		buf.append("        for (Iterator I = list.iterator(); I.hasNext();) {\n");
-		buf.append("            if (!a)\n");
-		buf.append("                continue;\n");
-		buf.append("            b= 9;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			import java.util.*;
+			public class E {
+			    public void foo(boolean a, ArrayList list) {
+			        for (Iterator I = list.iterator(); I.hasNext();) {
+			            if (!a)
+			                continue;
+			            b= 9;
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("if (");
+		int offset= str.indexOf("if (");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("import java.util.*;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, ArrayList list) {\n");
-		buf.append("        for (Iterator I = list.iterator(); I.hasNext();) {\n");
-		buf.append("            if (a) {\n");
-		buf.append("                b= 9;\n");
-		buf.append("            }\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			import java.util.*;
+			public class E {
+			    public void foo(boolean a, ArrayList list) {
+			        for (Iterator I = list.iterator(); I.hasNext();) {
+			            if (a) {
+			                b= 9;
+			            }
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
+	@Test
 	public void testRemoveExtraParentheses1() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, int b, Object o) {\n");
-		buf.append("        if (a && (b == 0) && (o instanceof Integer) && (a || b)) {\n");
-		buf.append("            b= 9;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, int b, Object o) {
+			        if (a && (b == 0) && (o instanceof Integer) && (a || b)) {
+			            b= 9;
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset1= buf.toString().indexOf("if (");
-		int offset2= buf.toString().indexOf(") {", offset1);
+		int offset1= str.indexOf("if (");
+		int offset2= str.indexOf(") {", offset1);
 		AssistContext context= getCorrectionContext(cu, offset1, offset2 - offset1);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, int b, Object o) {\n");
-		buf.append("        if (a && b == 0 && o instanceof Integer && (a || b)) {\n");
-		buf.append("            b= 9;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, int b, Object o) {
+			        if (a && b == 0 && o instanceof Integer && (a || b)) {
+			            b= 9;
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
+	@Test
 	public void testRemoveExtraParentheses2() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public int foo() {\n");
-		buf.append("        return (9+ 8);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str1= """
+			package test1;
+			public class E {
+			    public int foo() {
+			        return (9+ 8);
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str1, false, null);
 
 		String str= "(9+ 8)";
-		AssistContext context= getCorrectionContext(cu, buf.toString().indexOf(str), 0);
+		AssistContext context= getCorrectionContext(cu, str1.indexOf(str), 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public int foo() {\n");
-		buf.append("        return 9+ 8;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public int foo() {
+			        return 9+ 8;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 	}
 
+	@Test
 	public void testAddParanoidalParentheses1() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, int b, int c, Object o) {\n");
-		buf.append("        if (a && b == 0 && b + c > 3 && o instanceof Integer) {\n");
-		buf.append("            b= 9;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, int b, int c, Object o) {
+			        if (a && b == 0 && b + c > 3 && o instanceof Integer) {
+			            b= 9;
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset1= buf.toString().indexOf("if (");
-		int offset2= buf.toString().indexOf(") {", offset1);
+		int offset1= str.indexOf("if (");
+		int offset2= str.indexOf(") {", offset1);
 		AssistContext context= getCorrectionContext(cu, offset1, offset2 - offset1);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, int b, int c, Object o) {\n");
-		buf.append("        if (a && (b == 0) && ((b + c) > 3) && (o instanceof Integer)) {\n");
-		buf.append("            b= 9;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, int b, int c, Object o) {
+			        if (a && (b == 0) && ((b + c) > 3) && (o instanceof Integer)) {
+			            b= 9;
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
+	@Test
 	public void testAddParenthesesForExpression1() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object obj) {\n");
-		buf.append("        if (obj instanceof String) {\n");
-		buf.append("            String string = (String) obj;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(Object obj) {
+			        if (obj instanceof String) {
+			            String string = (String) obj;
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		AssistContext context= getCorrectionContext(cu, buf.toString().indexOf("(String) obj"), 0);
+		AssistContext context= getCorrectionContext(cu, str.indexOf("(String) obj"), 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object obj) {\n");
-		buf.append("        if (obj instanceof String) {\n");
-		buf.append("            String string = ((String) obj);\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(Object obj) {
+			        if (obj instanceof String) {
+			            String string = ((String) obj);
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testAddParenthesesForExpression2() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object obj) {\n");
-		buf.append("        if (obj instanceof String) {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(Object obj) {
+			        if (obj instanceof String) {
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		AssistContext context= getCorrectionContext(cu, buf.toString().indexOf("instanceof"), 0);
+		AssistContext context= getCorrectionContext(cu, str.indexOf("instanceof"), 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object obj) {\n");
-		buf.append("        if ((obj instanceof String)) {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(Object obj) {
+			        if ((obj instanceof String)) {
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testAddParenthesesForExpression3() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, int b, int c) {\n");
-		buf.append("        if (a + b == 0 && b + c > 3) {\n");
-		buf.append("            b= 9;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(int a, int b, int c) {
+			        if (a + b == 0 && b + c > 3) {
+			            b= 9;
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		AssistContext context= getCorrectionContext(cu, buf.toString().indexOf("=="), 0);
+		AssistContext context= getCorrectionContext(cu, str.indexOf("=="), 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, int b, int c) {\n");
-		buf.append("        if ((a + b == 0) && b + c > 3) {\n");
-		buf.append("            b= 9;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(int a, int b, int c) {
+			        if ((a + b == 0) && b + c > 3) {
+			            b= 9;
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testAddParenthesesForExpression4() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, int b, int c) {\n");
-		buf.append("        if (a + b == 0 && b + c > 3) {\n");
-		buf.append("            b= 9;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(int a, int b, int c) {
+			        if (a + b == 0 && b + c > 3) {
+			            b= 9;
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		AssistContext context= getCorrectionContext(cu, buf.toString().indexOf("+"), 0);
+		AssistContext context= getCorrectionContext(cu, str.indexOf("+"), 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, int b, int c) {\n");
-		buf.append("        if ((a + b) == 0 && b + c > 3) {\n");
-		buf.append("            b= 9;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(int a, int b, int c) {
+			        if ((a + b) == 0 && b + c > 3) {
+			            b= 9;
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testAddParenthesesForExpression5() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, int b, int c) {\n");
-		buf.append("        int d = a > 10 ? b : c;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(int a, int b, int c) {
+			        int d = a > 10 ? b : c;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		AssistContext context= getCorrectionContext(cu, buf.toString().indexOf("?"), 0);
+		AssistContext context= getCorrectionContext(cu, str.indexOf("?"), 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, int b, int c) {\n");
-		buf.append("        int d = (a > 10 ? b : c);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(int a, int b, int c) {
+			        int d = (a > 10 ? b : c);
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testAddParenthesesForExpression6() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, int b, int c) {\n");
-		buf.append("        if (a > 3 && b > 5) {\n");
-		buf.append("            a= 3;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(int a, int b, int c) {
+			        if (a > 3 && b > 5) {
+			            a= 3;
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		AssistContext context= getCorrectionContext(cu, buf.toString().indexOf("a > 3"), "a > 3".length());
+		AssistContext context= getCorrectionContext(cu, str.indexOf("a > 3"), "a > 3".length());
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 		assertNumberOfProposals(proposals, 7);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, int b, int c) {\n");
-		buf.append("        if ((a > 3) && b > 5) {\n");
-		buf.append("            a= 3;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(int a, int b, int c) {
+			        if ((a > 3) && b > 5) {
+			            a= 3;
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testAddParenthesesForExpression7() throws Exception {
 		//https://bugs.eclipse.org/bugs/show_bug.cgi?id=338675
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, int b, int c) {\n");
-		buf.append("        if (a > 3 && b > 5) {\n");
-		buf.append("            a= 3;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(int a, int b, int c) {
+			        if (a > 3 && b > 5) {
+			            a= 3;
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		AssistContext context= getCorrectionContext(cu, buf.toString().indexOf("a >"), "a >".length());
+		AssistContext context= getCorrectionContext(cu, str.indexOf("a >"), "a >".length());
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertProposalDoesNotExist(proposals, "Put '>' expression in parentheses");
-		
+
 	}
 
+	@Test
 	public void testAddParenthesesForExpression8() throws Exception {
 		//https://bugs.eclipse.org/bugs/show_bug.cgi?id=338675
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, int b, int c) {\n");
-		buf.append("        if (a > 3 && b > 5) {\n");
-		buf.append("            a= 3;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(int a, int b, int c) {
+			        if (a > 3 && b > 5) {
+			            a= 3;
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		AssistContext context= getCorrectionContext(cu, buf.toString().indexOf("a >"), 1);
+		AssistContext context= getCorrectionContext(cu, str.indexOf("a >"), 1);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertProposalDoesNotExist(proposals, "Put '>' expression in parentheses");
-		
+
 	}
 
+	@Test
 	public void testInverseIfCondition1() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, int b) {\n");
-		buf.append("        if (a && (b == 0)) {\n");
-		buf.append("            return;\n");
-		buf.append("        } else {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, int b) {
+			        if (a && (b == 0)) {
+			            return;
+			        } else {
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("if (");
+		int offset= str.indexOf("if (");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, int b) {\n");
-		buf.append("        if (!a || (b != 0)) {\n");
-		buf.append("        } else {\n");
-		buf.append("            return;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, int b) {
+			        if (!a || (b != 0)) {
+			        } else {
+			            return;
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
+	@Test
 	public void testInverseIfCondition2() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, boolean b, boolean c) {\n");
-		buf.append("        if (a || b && c) {\n");
-		buf.append("            return;\n");
-		buf.append("        } else {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, boolean b, boolean c) {
+			        if (a || b && c) {
+			            return;
+			        } else {
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("if (");
+		int offset= str.indexOf("if (");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, boolean b, boolean c) {\n");
-		buf.append("        if (!a && (!b || !c)) {\n");
-		buf.append("        } else {\n");
-		buf.append("            return;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, boolean b, boolean c) {
+			        if (!a && (!b || !c)) {
+			        } else {
+			            return;
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
+	@Test
 	public void testInverseIfCondition3() throws Exception {
 		//https://bugs.eclipse.org/bugs/show_bug.cgi?id=75109
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, boolean b) {\n");
-		buf.append("        if (a)\n");
-		buf.append("            if (b) //inverse\n");
-		buf.append("                return 1;\n");
-		buf.append("            else\n");
-		buf.append("                return 2;\n");
-		buf.append("        return 17;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, boolean b) {
+			        if (a)
+			            if (b) //inverse
+			                return 1;
+			            else
+			                return 2;
+			        return 17;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("if (b");
+		int offset= str.indexOf("if (b");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, boolean b) {\n");
-		buf.append("        if (a)\n");
-		buf.append("            if (!b)\n");
-		buf.append("                return 2;\n");
-		buf.append("            else\n");
-		buf.append("                return 1;\n");
-		buf.append("        return 17;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, boolean b) {
+			        if (a)
+			            if (!b)
+			                return 2;
+			            else
+			                return 1;
+			        return 17;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
+	@Test
 	public void testInverseIfCondition4() throws Exception {
 		//https://bugs.eclipse.org/bugs/show_bug.cgi?id=74580
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, boolean b, boolean c) {\n");
-		buf.append("        if (a) {\n");
-		buf.append("            one();\n");
-		buf.append("        } else if (b) {\n");
-		buf.append("            two();\n");
-		buf.append("        } else {\n");
-		buf.append("            three();\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, boolean b, boolean c) {
+			        if (a) {
+			            one();
+			        } else if (b) {
+			            two();
+			        } else {
+			            three();
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("if (a");
+		int offset= str.indexOf("if (a");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, boolean b, boolean c) {\n");
-		buf.append("        if (!a) {\n");
-		buf.append("            if (b) {\n");
-		buf.append("                two();\n");
-		buf.append("            } else {\n");
-		buf.append("                three();\n");
-		buf.append("            }\n");
-		buf.append("        } else {\n");
-		buf.append("            one();\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, boolean b, boolean c) {
+			        if (!a) {
+			            if (b) {
+			                two();
+			            } else {
+			                three();
+			            }
+			        } else {
+			            one();
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
+	@Test
 	public void testInverseIfCondition5() throws Exception {
 		//https://bugs.eclipse.org/bugs/show_bug.cgi?id=74580
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int i) {\n");
-		buf.append("        if (i == 1)\n");
-		buf.append("            one();\n");
-		buf.append("        else if (i == 2)\n");
-		buf.append("            two();\n");
-		buf.append("        else\n");
-		buf.append("            three();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(int i) {
+			        if (i == 1)
+			            one();
+			        else if (i == 2)
+			            two();
+			        else
+			            three();
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("if (i == 1");
+		int offset= str.indexOf("if (i == 1");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int i) {\n");
-		buf.append("        if (i != 1) {\n");
-		buf.append("            if (i == 2)\n");
-		buf.append("                two();\n");
-		buf.append("            else\n");
-		buf.append("                three();\n");
-		buf.append("        } else\n");
-		buf.append("            one();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(int i) {
+			        if (i != 1) {
+			            if (i == 2)
+			                two();
+			            else
+			                three();
+			        } else
+			            one();
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
+	@Test
 	public void testInverseIfCondition_bug119251() throws Exception {
 		//https://bugs.eclipse.org/bugs/show_bug.cgi?id=119251
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test;\n");
-		buf.append("public class E {\n");
-		buf.append("    private boolean a() { return false; }\n");
-		buf.append("    private void foo(int i) {}\n");
-		buf.append("    public void b() {\n");
-		buf.append("        if (!a() && !a() && !a() && !a())\n");
-		buf.append("            foo(1);\n");
-		buf.append("        else\n");
-		buf.append("            foo(2);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test;
+			public class E {
+			    private boolean a() { return false; }
+			    private void foo(int i) {}
+			    public void b() {
+			        if (!a() && !a() && !a() && !a())
+			            foo(1);
+			        else
+			            foo(2);
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("if");
+		int offset= str.indexOf("if");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test;\n");
-		buf.append("public class E {\n");
-		buf.append("    private boolean a() { return false; }\n");
-		buf.append("    private void foo(int i) {}\n");
-		buf.append("    public void b() {\n");
-		buf.append("        if (a() || a() || a() || a())\n");
-		buf.append("            foo(2);\n");
-		buf.append("        else\n");
-		buf.append("            foo(1);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test;
+			public class E {
+			    private boolean a() { return false; }
+			    private void foo(int i) {}
+			    public void b() {
+			        if (a() || a() || a() || a())
+			            foo(2);
+			        else
+			            foo(1);
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 	}
 
+	@Test
 	public void testInverseIfCondition6() throws Exception {
 		//https://bugs.eclipse.org/bugs/show_bug.cgi?id=119251
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test;\n");
-		buf.append("public class E {\n");
-		buf.append("    private boolean a() { return false; }\n");
-		buf.append("    private void foo(int i) {}\n");
-		buf.append("    public void b() {\n");
-		buf.append("        if (!a() && !a() || !a() && !a())\n");
-		buf.append("            foo(1);\n");
-		buf.append("        else\n");
-		buf.append("            foo(2);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test;
+			public class E {
+			    private boolean a() { return false; }
+			    private void foo(int i) {}
+			    public void b() {
+			        if (!a() && !a() || !a() && !a())
+			            foo(1);
+			        else
+			            foo(2);
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("if");
+		int offset= str.indexOf("if");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test;\n");
-		buf.append("public class E {\n");
-		buf.append("    private boolean a() { return false; }\n");
-		buf.append("    private void foo(int i) {}\n");
-		buf.append("    public void b() {\n");
-		buf.append("        if ((a() || a()) && (a() || a()))\n");
-		buf.append("            foo(2);\n");
-		buf.append("        else\n");
-		buf.append("            foo(1);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test;
+			public class E {
+			    private boolean a() { return false; }
+			    private void foo(int i) {}
+			    public void b() {
+			        if ((a() || a()) && (a() || a()))
+			            foo(2);
+			        else
+			            foo(1);
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 	}
 
+	@Test
 	public void testInverseIfConditionUnboxing() throws Exception {
 		//https://bugs.eclipse.org/bugs/show_bug.cgi?id=297645
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Boolean b) {\n");
-		buf.append("        if (b) {\n");
-		buf.append("            System.out.println(\"######\");\n");
-		buf.append("        } else {\n");
-		buf.append("            System.out.println(\"-\");\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
-		
-		int offset= buf.toString().indexOf("if");
+		String str= """
+			package test;
+			public class E {
+			    public void foo(Boolean b) {
+			        if (b) {
+			            System.out.println("######");
+			        } else {
+			            System.out.println("-");
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
+
+		int offset= str.indexOf("if");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
-		
+
 		assertCorrectLabels(proposals);
-		
-		buf= new StringBuffer();
-		buf.append("package test;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Boolean b) {\n");
-		buf.append("        if (!b) {\n");
-		buf.append("            System.out.println(\"-\");\n");
-		buf.append("        } else {\n");
-		buf.append("            System.out.println(\"######\");\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
-		
+
+		String expected1= """
+			package test;
+			public class E {
+			    public void foo(Boolean b) {
+			        if (!b) {
+			            System.out.println("-");
+			        } else {
+			            System.out.println("######");
+			        }
+			    }
+			}
+			""";
+
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 	}
 
+	@Test
 	public void testInverseIfConditionEquals() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, boolean b) {\n");
-		buf.append("        if (a == (b && a))\n");
-		buf.append("            return 1;\n");
-		buf.append("        else\n");
-		buf.append("            return 2;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
-	
-		int offset= buf.toString().indexOf("if (");
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, boolean b) {
+			        if (a == (b && a))
+			            return 1;
+			        else
+			            return 2;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
+
+		int offset= str.indexOf("if (");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
-	
+
 		assertCorrectLabels(proposals);
-	
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, boolean b) {\n");
-		buf.append("        if (a != (b && a))\n");
-		buf.append("            return 2;\n");
-		buf.append("        else\n");
-		buf.append("            return 1;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
-	
+
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, boolean b) {
+			        if (a != (b && a))
+			            return 2;
+			        else
+			            return 1;
+			    }
+			}
+			""";
+
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 	}
 
+	@Test
 	public void testInverseIfCondition_bug117960() throws Exception {
 		//https://bugs.eclipse.org/bugs/show_bug.cgi?id=117960
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, boolean b) {\n");
-		buf.append("        if (a || b ? a : b) {\n");
-		buf.append("            System.out.println();\n");
-		buf.append("        } else {\n");
-		buf.append("            return;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test;
+			public class E {
+			    public void foo(boolean a, boolean b) {
+			        if (a || b ? a : b) {
+			            System.out.println();
+			        } else {
+			            return;
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("if");
+		int offset= str.indexOf("if");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, boolean b) {\n");
-		buf.append("        if (a || b ? !a : !b) {\n");
-		buf.append("            return;\n");
-		buf.append("        } else {\n");
-		buf.append("            System.out.println();\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test;
+			public class E {
+			    public void foo(boolean a, boolean b) {
+			        if (a || b ? !a : !b) {
+			            return;
+			        } else {
+			            System.out.println();
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 	}
 
+	@Test
 	public void testInverseIfCondition_bug388074() throws Exception {
 		//https://bugs.eclipse.org/bugs/show_bug.cgi?id=388074
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, boolean b) {\n");
-		buf.append("        if (!(a || b) || c) {\n");
-		buf.append("            return 0;\n");
-		buf.append("        } else {\n");
-		buf.append("            return 1;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, boolean b) {
+			        if (!(a || b) || c) {
+			            return 0;
+			        } else {
+			            return 1;
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("if (!");
+		int offset= str.indexOf("if (!");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, boolean b) {\n");
-		buf.append("        if ((a || b) && !c) {\n");
-		buf.append("            return 1;\n");
-		buf.append("        } else {\n");
-		buf.append("            return 0;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, boolean b) {
+			        if ((a || b) && !c) {
+			            return 1;
+			        } else {
+			            return 0;
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testInverseConditionalStatement1() throws Exception {
 		//https://bugs.eclipse.org/bugs/show_bug.cgi?id=74746
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public int foo(boolean a) {\n");
-		buf.append("        return a ? 4 : 5;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public int foo(boolean a) {
+			        return a ? 4 : 5;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("?");
+		int offset= str.indexOf("?");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public int foo(boolean a) {\n");
-		buf.append("        return !a ? 5 : 4;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public int foo(boolean a) {
+			        return !a ? 5 : 4;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
+	@Test
 	public void testInverseConditionalStatement2() throws Exception {
 		//https://bugs.eclipse.org/bugs/show_bug.cgi?id=74746
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public int foo(int a) {\n");
-		buf.append("        return a + 6 == 9 ? 4 : 5;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public int foo(int a) {
+			        return a + 6 == 9 ? 4 : 5;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("?");
+		int offset= str.indexOf("?");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public int foo(int a) {\n");
-		buf.append("        return a + 6 != 9 ? 5 : 4;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public int foo(int a) {
+			        return a + 6 != 9 ? 5 : 4;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
+	@Test
 	public void testInnerAndOuterIfConditions1() throws Exception {
 		//https://bugs.eclipse.org/bugs/show_bug.cgi?id=74746
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public int foo(int a, Object b) {\n");
-		buf.append("        if (a == 8) {\n");
-		buf.append("            if (b instanceof String) {\n");
-		buf.append("                return 0;\n");
-		buf.append("            }\n");
-		buf.append("        }\n");
-		buf.append("        return 1;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public int foo(int a, Object b) {
+			        if (a == 8) {
+			            if (b instanceof String) {
+			                return 0;
+			            }
+			        }
+			        return 1;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("if (a");
+		int offset= str.indexOf("if (a");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public int foo(int a, Object b) {\n");
-		buf.append("        if (b instanceof String) {\n");
-		buf.append("            if (a == 8) {\n");
-		buf.append("                return 0;\n");
-		buf.append("            }\n");
-		buf.append("        }\n");
-		buf.append("        return 1;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public int foo(int a, Object b) {
+			        if (b instanceof String) {
+			            if (a == 8) {
+			                return 0;
+			            }
+			        }
+			        return 1;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
+	@Test
 	public void testInnerAndOuterIfConditions2() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public int foo(int a, Object b) {\n");
-		buf.append("        if (a == 8)\n");
-		buf.append("            if (b instanceof String) {\n");
-		buf.append("                return 0;\n");
-		buf.append("            }\n");
-		buf.append("        return 1;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public int foo(int a, Object b) {
+			        if (a == 8)
+			            if (b instanceof String) {
+			                return 0;
+			            }
+			        return 1;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("if (a");
+		int offset= str.indexOf("if (a");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public int foo(int a, Object b) {\n");
-		buf.append("        if (b instanceof String)\n");
-		buf.append("            if (a == 8) {\n");
-		buf.append("                return 0;\n");
-		buf.append("            }\n");
-		buf.append("        return 1;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public int foo(int a, Object b) {
+			        if (b instanceof String)
+			            if (a == 8) {
+			                return 0;
+			            }
+			        return 1;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testInnerAndOuterIfConditions3() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public int foo(int a, Object b) {\n");
-		buf.append("        if (a == 8) {\n");
-		buf.append("            if (b instanceof String) {\n");
-		buf.append("                return 0;\n");
-		buf.append("            }\n");
-		buf.append("        }\n");
-		buf.append("        return 1;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public int foo(int a, Object b) {
+			        if (a == 8) {
+			            if (b instanceof String) {
+			                return 0;
+			            }
+			        }
+			        return 1;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("if (b");
+		int offset= str.indexOf("if (b");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public int foo(int a, Object b) {\n");
-		buf.append("        if (b instanceof String) {\n");
-		buf.append("            if (a == 8) {\n");
-		buf.append("                return 0;\n");
-		buf.append("            }\n");
-		buf.append("        }\n");
-		buf.append("        return 1;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public int foo(int a, Object b) {
+			        if (b instanceof String) {
+			            if (a == 8) {
+			                return 0;
+			            }
+			        }
+			        return 1;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testInnerAndOuterIfConditions4() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public int foo(int a, Object b) {\n");
-		buf.append("        if (a == 8)\n");
-		buf.append("            if (b instanceof String) {\n");
-		buf.append("                return 0;\n");
-		buf.append("            }\n");
-		buf.append("        return 1;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public int foo(int a, Object b) {
+			        if (a == 8)
+			            if (b instanceof String) {
+			                return 0;
+			            }
+			        return 1;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("if (b");
+		int offset= str.indexOf("if (b");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public int foo(int a, Object b) {\n");
-		buf.append("        if (b instanceof String)\n");
-		buf.append("            if (a == 8) {\n");
-		buf.append("                return 0;\n");
-		buf.append("            }\n");
-		buf.append("        return 1;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public int foo(int a, Object b) {
+			        if (b instanceof String)
+			            if (a == 8) {
+			                return 0;
+			            }
+			        return 1;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testExchangeOperands1() throws Exception {
 		//https://bugs.eclipse.org/bugs/show_bug.cgi?id=74746
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public boolean foo(int a, Object b) {\n");
-		buf.append("        return a == b.hashCode();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public boolean foo(int a, Object b) {
+			        return a == b.hashCode();
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("==");
+		int offset= str.indexOf("==");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public boolean foo(int a, Object b) {\n");
-		buf.append("        return b.hashCode() == a;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public boolean foo(int a, Object b) {
+			        return b.hashCode() == a;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
+	@Test
 	public void testExchangeOperands2() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public boolean foo(int a, int b) {\n");
-		buf.append("        return (0 == (a & b));\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public boolean foo(int a, int b) {
+			        return (0 == (a & b));
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("==");
+		int offset= str.indexOf("==");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public boolean foo(int a, int b) {\n");
-		buf.append("        return ((a & b) == 0);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public boolean foo(int a, int b) {
+			        return ((a & b) == 0);
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testExchangeOperands3() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        int n = (2 + 3) * (4 + 5);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo() {
+			        int n = (2 + 3) * (4 + 5);
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("*");
+		int offset= str.indexOf("*");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        int n = (4 + 5) * (2 + 3);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo() {
+			        int n = (4 + 5) * (2 + 3);
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testExchangeOperands4() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public boolean foo(int a, int b) {\n");
-		buf.append("        return (a < b);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public boolean foo(int a, int b) {
+			        return (a < b);
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("<");
+		int offset= str.indexOf("<");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public boolean foo(int a, int b) {\n");
-		buf.append("        return (b > a);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public boolean foo(int a, int b) {
+			        return (b > a);
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testExchangeOperands5() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public boolean foo(int a, int b) {\n");
-		buf.append("        return (a <= b);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public boolean foo(int a, int b) {
+			        return (a <= b);
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("<=");
+		int offset= str.indexOf("<=");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public boolean foo(int a, int b) {\n");
-		buf.append("        return (b >= a);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public boolean foo(int a, int b) {
+			        return (b >= a);
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testExchangeOperands6() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public boolean foo(int a, int b) {\n");
-		buf.append("        return (a > b);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public boolean foo(int a, int b) {
+			        return (a > b);
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf(">");
+		int offset= str.indexOf(">");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public boolean foo(int a, int b) {\n");
-		buf.append("        return (b < a);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public boolean foo(int a, int b) {
+			        return (b < a);
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testExchangeOperands7() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public boolean foo(int a, int b) {\n");
-		buf.append("        return (a >= b);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public boolean foo(int a, int b) {
+			        return (a >= b);
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf(">=");
+		int offset= str.indexOf(">=");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public boolean foo(int a, int b) {\n");
-		buf.append("        return (b <= a);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public boolean foo(int a, int b) {
+			        return (b <= a);
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testExchangeOperandsBug332019_1() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public boolean foo(int a, int b) {\n");
-		buf.append("        return b != 0 != (a == b);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public boolean foo(int a, int b) {
+			        return b != 0 != (a == b);
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("!= (");
+		int offset= str.indexOf("!= (");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public boolean foo(int a, int b) {\n");
-		buf.append("        return (a == b) != (b != 0);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public boolean foo(int a, int b) {
+			        return (a == b) != (b != 0);
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testExchangeOperandsBug332019_2() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public boolean foo(int a, int b) {\n");
-		buf.append("        return b > 0 != (a == b);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public boolean foo(int a, int b) {
+			        return b > 0 != (a == b);
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("!=");
+		int offset= str.indexOf("!=");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public boolean foo(int a, int b) {\n");
-		buf.append("        return (a == b) != b > 0;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public boolean foo(int a, int b) {
+			        return (a == b) != b > 0;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testExchangeOperandsBug332019_3() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public boolean foo(int a, int b) {\n");
-		buf.append("        return b == 0 == true == false;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public boolean foo(int a, int b) {
+			        return b == 0 == true == false;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("== false");
+		int offset= str.indexOf("== false");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public boolean foo(int a, int b) {\n");
-		buf.append("        return false == (b == 0 == true);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public boolean foo(int a, int b) {
+			        return false == (b == 0 == true);
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testExchangeOperandsBug332019_4() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public boolean foo(int a, int b) {\n");
-		buf.append("        return b + 1 != a - 1;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public boolean foo(int a, int b) {
+			        return b + 1 != a - 1;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("!=");
+		int offset= str.indexOf("!=");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public boolean foo(int a, int b) {\n");
-		buf.append("        return a - 1 != b + 1;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public boolean foo(int a, int b) {
+			        return a - 1 != b + 1;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testAssignAndCast1() throws Exception {
 		//https://bugs.eclipse.org/bugs/show_bug.cgi?id=75066
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, Object b) {\n");
-		buf.append("        if (b instanceof String) {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(int a, Object b) {
+			        if (b instanceof String) {
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("instanceof");
+		int offset= str.indexOf("instanceof");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, Object b) {\n");
-		buf.append("        if (b instanceof String) {\n");
-		buf.append("            String string = (String) b;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(int a, Object b) {
+			        if (b instanceof String) {
+			            String string = (String) b;
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
+	@Test
 	public void testAssignAndCast2() throws Exception {
 		//https://bugs.eclipse.org/bugs/show_bug.cgi?id=75066
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, Object b) {\n");
-		buf.append("        while (b instanceof String)\n");
-		buf.append("            return;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(int a, Object b) {
+			        while (b instanceof String)
+			            return;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("instanceof");
+		int offset= str.indexOf("instanceof");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, Object b) {\n");
-		buf.append("        while (b instanceof String) {\n");
-		buf.append("            String string = (String) b;\n");
-		buf.append("            return;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(int a, Object b) {
+			        while (b instanceof String) {
+			            String string = (String) b;
+			            return;
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
+	@Test
 	public void testAssignAndCastBug_104021() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, Object b) {\n");
-		buf.append("        if (b instanceof String) {\n");
-		buf.append("            String string = \"\";\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(int a, Object b) {
+			        if (b instanceof String) {
+			            String string = "";
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("instanceof");
+		int offset= str.indexOf("instanceof");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, Object b) {\n");
-		buf.append("        if (b instanceof String) {\n");
-		buf.append("            String string2 = (String) b;\n");
-		buf.append("            String string = \"\";\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(int a, Object b) {
+			        if (b instanceof String) {
+			            String string2 = (String) b;
+			            String string = "";
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
+	@Test
 	public void testAssignAndCastBug129336_1() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, Object b) {\n");
-		buf.append("        if (!(b instanceof String)) {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(int a, Object b) {
+			        if (!(b instanceof String)) {
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("instanceof");
+		int offset= str.indexOf("instanceof");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, Object b) {\n");
-		buf.append("        if (!(b instanceof String)) {\n");
-		buf.append("        }\n");
-		buf.append("        String string = (String) b;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(int a, Object b) {
+			        if (!(b instanceof String)) {
+			        }
+			        String string = (String) b;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
+	@Test
 	public void testAssignAndCast129336_2() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, Object b) {\n");
-		buf.append("        while (!(b instanceof String))\n");
-		buf.append("            return;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(int a, Object b) {
+			        while (!(b instanceof String))
+			            return;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("instanceof");
+		int offset= str.indexOf("instanceof");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, Object b) {\n");
-		buf.append("        while (!(b instanceof String))\n");
-		buf.append("            return;\n");
-		buf.append("        String string = (String) b;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(int a, Object b) {
+			        while (!(b instanceof String))
+			            return;
+			        String string = (String) b;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
+	@Test
 	public void testAssignAndCastBug129336_3() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, Object b) {\n");
-		buf.append("        if (!(b instanceof String)) {\n");
-		buf.append("        } else {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(int a, Object b) {
+			        if (!(b instanceof String)) {
+			        } else {
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("instanceof");
+		int offset= str.indexOf("instanceof");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, Object b) {\n");
-		buf.append("        if (!(b instanceof String)) {\n");
-		buf.append("        } else {\n");
-		buf.append("            String string = (String) b;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(int a, Object b) {
+			        if (!(b instanceof String)) {
+			        } else {
+			            String string = (String) b;
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
+	@Test
 	public void testAssignAndCastBug331195_1() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, Object b) {\n");
-		buf.append("        if (b instanceof String) {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(int a, Object b) {
+			        if (b instanceof String) {
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("}") - 1;
+		int offset= str.indexOf("}") - 1;
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, Object b) {\n");
-		buf.append("        if (b instanceof String) {\n");
-		buf.append("            String string = (String) b;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(int a, Object b) {
+			        if (b instanceof String) {
+			            String string = (String) b;
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testAssignAndCastBug331195_2() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, Object b) {\n");
-		buf.append("        while (b instanceof String) {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(int a, Object b) {
+			        while (b instanceof String) {
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("}") - 1;
+		int offset= str.indexOf("}") - 1;
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, Object b) {\n");
-		buf.append("        while (b instanceof String) {\n");
-		buf.append("            String string = (String) b;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(int a, Object b) {
+			        while (b instanceof String) {
+			            String string = (String) b;
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testAssignAndCastBug331195_3() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, Object b) {\n");
-		buf.append("        if (b instanceof String) {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(int a, Object b) {
+			        if (b instanceof String) {
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("b instanceof");
+		int offset= str.indexOf("b instanceof");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, Object b) {\n");
-		buf.append("        if (b instanceof String) {\n");
-		buf.append("            String string = (String) b;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(int a, Object b) {
+			        if (b instanceof String) {
+			            String string = (String) b;
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testAssignAndCastBug331195_4() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, Object b) {\n");
-		buf.append("        if (b instanceof String) {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(int a, Object b) {
+			        if (b instanceof String) {
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("String)");
+		int offset= str.indexOf("String)");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, Object b) {\n");
-		buf.append("        if (b instanceof String) {\n");
-		buf.append("            String string = (String) b;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(int a, Object b) {
+			        if (b instanceof String) {
+			            String string = (String) b;
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testAssignAndCastBug331195_5() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, Object b) {\n");
-		buf.append("        if (b instanceof String && a > 10) {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(int a, Object b) {
+			        if (b instanceof String && a > 10) {
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("}") - 1;
+		int offset= str.indexOf("}") - 1;
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, Object b) {\n");
-		buf.append("        if (b instanceof String && a > 10) {\n");
-		buf.append("            String string = (String) b;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(int a, Object b) {
+			        if (b instanceof String && a > 10) {
+			            String string = (String) b;
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testAssignAndCastBug331195_6() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, Object b) {\n");
-		buf.append("        if (b instanceof String) {\n");
-		buf.append("            int x=10;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(int a, Object b) {
+			        if (b instanceof String) {
+			            int x=10;
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("int x") - 1;
+		int offset= str.indexOf("int x") - 1;
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, Object b) {\n");
-		buf.append("        if (b instanceof String) {\n");
-		buf.append("            String string = (String) b;\n");
-		buf.append("            int x=10;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(int a, Object b) {
+			        if (b instanceof String) {
+			            String string = (String) b;
+			            int x=10;
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testAssignAndCastBug331195_7() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, Object b) {\n");
-		buf.append("        if (b instanceof String) \n");
-		buf.append("            return;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(int a, Object b) {
+			        if (b instanceof String)\s
+			            return;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("return") - 1;
+		int offset= str.indexOf("return") - 1;
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, Object b) {\n");
-		buf.append("        if (b instanceof String) {\n");
-		buf.append("            String string = (String) b;\n");
-		buf.append("            return;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(int a, Object b) {
+			        if (b instanceof String) {
+			            String string = (String) b;
+			            return;
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
-
+@Test
 	public void testAssignAndCastBug331195_8() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, Object b) {\n");
-		buf.append("        while (b instanceof String) \n");
-		buf.append("            System.out.println(b);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(int a, Object b) {
+			        while (b instanceof String)\s
+			            System.out.println(b);
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("System") - 1;
+		int offset= str.indexOf("System") - 1;
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, Object b) {\n");
-		buf.append("        while (b instanceof String) {\n");
-		buf.append("            String string = (String) b;\n");
-		buf.append("            System.out.println(b);\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(int a, Object b) {
+			        while (b instanceof String) {
+			            String string = (String) b;
+			            System.out.println(b);
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+@Test
 	public void testReplaceReturnConditionWithIf1() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public String foo(Object b) {\n");
-		buf.append("        return (b == null) ? null : b.toString();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public String foo(Object b) {
+			        return (b == null) ? null : b.toString();
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("?");
+		int offset= str.indexOf("?");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public String foo(Object b) {\n");
-		buf.append("        if (b == null)\n");
-		buf.append("            return null;\n");
-		buf.append("        else\n");
-		buf.append("            return b.toString();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public String foo(Object b) {
+			        if (b == null)
+			            return null;
+			        else
+			            return b.toString();
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 	}
 
+@Test
 	public void testReplaceReturnConditionWithIf2() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public String foo(Object b) {\n");
-		buf.append("        return (b == null) ? null : b.toString();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public String foo(Object b) {
+			        return (b == null) ? null : b.toString();
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("return");
+		int offset= str.indexOf("return");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public String foo(Object b) {\n");
-		buf.append("        if (b == null)\n");
-		buf.append("            return null;\n");
-		buf.append("        else\n");
-		buf.append("            return b.toString();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public String foo(Object b) {
+			        if (b == null)
+			            return null;
+			        else
+			            return b.toString();
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 	}
 
+	@Test
 	public void testReplaceReturnConditionWithIf3() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public String foo(Object b) {\n");
-		buf.append("        return (b == null) ? null : b.toString();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public String foo(Object b) {
+			        return (b == null) ? null : b.toString();
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int startOffset= buf.toString().indexOf("return");
-		int endOffset= buf.toString().indexOf("    }");
+		int startOffset= str.indexOf("return");
+		int endOffset= str.indexOf("    }");
 		AssistContext context= getCorrectionContext(cu, startOffset, endOffset - startOffset - 1);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public String foo(Object b) {\n");
-		buf.append("        if (b == null)\n");
-		buf.append("            return null;\n");
-		buf.append("        else\n");
-		buf.append("            return b.toString();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public String foo(Object b) {
+			        if (b == null)
+			            return null;
+			        else
+			            return b.toString();
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 	}
 
+	@Test
 	public void testReplaceReturnConditionWithIf4() throws Exception {
 		//https://bugs.eclipse.org/bugs/show_bug.cgi?id=112443
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("import java.util.Collections;\n");
-		buf.append("import java.util.List;\n");
-		buf.append("public class E {\n");
-		buf.append("    List<String> foo(List<String> list) {\n");
-		buf.append("        return list != null ? list : Collections.emptyList();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			import java.util.Collections;
+			import java.util.List;
+			public class E {
+			    List<String> foo(List<String> list) {
+			        return list != null ? list : Collections.emptyList();
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("?");
+		int offset= str.indexOf("?");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("import java.util.Collections;\n");
-		buf.append("import java.util.List;\n");
-		buf.append("public class E {\n");
-		buf.append("    List<String> foo(List<String> list) {\n");
-		buf.append("        if (list != null)\n");
-		buf.append("            return list;\n");
-		buf.append("        else\n");
-		buf.append("            return Collections.emptyList();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			import java.util.Collections;
+			import java.util.List;
+			public class E {
+			    List<String> foo(List<String> list) {
+			        if (list != null)
+			            return list;
+			        else
+			            return Collections.emptyList();
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 	}
 
+	@Test
 	public void testReplaceAssignConditionWithIf1() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object b) {\n");
-		buf.append("        Object res= (b == null) ? null : b.toString();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(Object b) {
+			        Object res= (b == null) ? null : b.toString();
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("?");
+		int offset= str.indexOf("?");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object b) {\n");
-		buf.append("        Object res;\n");
-		buf.append("        if (b == null)\n");
-		buf.append("            res = null;\n");
-		buf.append("        else\n");
-		buf.append("            res = b.toString();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(Object b) {
+			        Object res;
+			        if (b == null)
+			            res = null;
+			        else
+			            res = b.toString();
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 	}
 
+	@Test
 	public void testReplaceAssignConditionWithIf2() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object b) {\n");
-		buf.append("        Object res;\n");
-		buf.append("        res= (b == null) ? null : b.toString();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(Object b) {
+			        Object res;
+			        res= (b == null) ? null : b.toString();
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("?");
+		int offset= str.indexOf("?");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object b) {\n");
-		buf.append("        Object res;\n");
-		buf.append("        if (b == null)\n");
-		buf.append("            res = null;\n");
-		buf.append("        else\n");
-		buf.append("            res = b.toString();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(Object b) {
+			        Object res;
+			        if (b == null)
+			            res = null;
+			        else
+			            res = b.toString();
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 	}
 
+	@Test
 	public void testReplaceAssignConditionWithIf3() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean b) {\n");
-		buf.append("        int i = 42;\n");
-		buf.append("        i += ( b ) ? 1 : 2;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(boolean b) {
+			        int i = 42;
+			        i += ( b ) ? 1 : 2;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("?");
+		int offset= str.indexOf("?");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean b) {\n");
-		buf.append("        int i = 42;\n");
-		buf.append("        if (b)\n");
-		buf.append("            i += 1;\n");
-		buf.append("        else\n");
-		buf.append("            i += 2;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(boolean b) {
+			        int i = 42;
+			        if (b)
+			            i += 1;
+			        else
+			            i += 2;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 	}
 
+	@Test
 	public void testReplaceAssignConditionWithIf4() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object b) {\n");
-		buf.append("        Object res= (b == null) ? null : b.toString();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(Object b) {
+			        Object res= (b == null) ? null : b.toString();
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("res");
+		int offset= str.indexOf("res");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object b) {\n");
-		buf.append("        Object res;\n");
-		buf.append("        if (b == null)\n");
-		buf.append("            res = null;\n");
-		buf.append("        else\n");
-		buf.append("            res = b.toString();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(Object b) {
+			        Object res;
+			        if (b == null)
+			            res = null;
+			        else
+			            res = b.toString();
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 	}
 
+	@Test
 	public void testReplaceAssignConditionWithIf5() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object b) {\n");
-		buf.append("        Object res= (b == null) ? null : b.toString();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(Object b) {
+			        Object res= (b == null) ? null : b.toString();
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("Object res");
+		int offset= str.indexOf("Object res");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object b) {\n");
-		buf.append("        Object res;\n");
-		buf.append("        if (b == null)\n");
-		buf.append("            res = null;\n");
-		buf.append("        else\n");
-		buf.append("            res = b.toString();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(Object b) {
+			        Object res;
+			        if (b == null)
+			            res = null;
+			        else
+			            res = b.toString();
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 	}
 
+	@Test
 	public void testReplaceAssignConditionWithIf6() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object b) {\n");
-		buf.append("        Object res= (b == null) ? null : b.toString();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(Object b) {
+			        Object res= (b == null) ? null : b.toString();
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int startOffset= buf.toString().indexOf("Object res");
-		int endOffset= buf.toString().indexOf("    }");
+		int startOffset= str.indexOf("Object res");
+		int endOffset= str.indexOf("    }");
 		AssistContext context= getCorrectionContext(cu, startOffset, endOffset - startOffset - 1);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object b) {\n");
-		buf.append("        Object res;\n");
-		buf.append("        if (b == null)\n");
-		buf.append("            res = null;\n");
-		buf.append("        else\n");
-		buf.append("            res = b.toString();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(Object b) {
+			        Object res;
+			        if (b == null)
+			            res = null;
+			        else
+			            res = b.toString();
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 	}
 
+	@Test
 	public void testReplaceAssignConditionWithIf7() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object b) {\n");
-		buf.append("        Object res;\n");
-		buf.append("        res= (b == null) ? null : b.toString();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(Object b) {
+			        Object res;
+			        res= (b == null) ? null : b.toString();
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("res=");
+		int offset= str.indexOf("res=");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object b) {\n");
-		buf.append("        Object res;\n");
-		buf.append("        if (b == null)\n");
-		buf.append("            res = null;\n");
-		buf.append("        else\n");
-		buf.append("            res = b.toString();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(Object b) {
+			        Object res;
+			        if (b == null)
+			            res = null;
+			        else
+			            res = b.toString();
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 	}
 
+	@Test
 	public void testReplaceAssignConditionWithIf8() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object b) {\n");
-		buf.append("        Object res;\n");
-		buf.append("        res= (b == null) ? null : b.toString();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(Object b) {
+			        Object res;
+			        res= (b == null) ? null : b.toString();
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int startOffset= buf.toString().indexOf("res=");
-		int endOffset= buf.toString().indexOf("    }");
+		int startOffset= str.indexOf("res=");
+		int endOffset= str.indexOf("    }");
 		AssistContext context= getCorrectionContext(cu, startOffset, endOffset - startOffset - 1);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object b) {\n");
-		buf.append("        Object res;\n");
-		buf.append("        if (b == null)\n");
-		buf.append("            res = null;\n");
-		buf.append("        else\n");
-		buf.append("            res = b.toString();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(Object b) {
+			        Object res;
+			        if (b == null)
+			            res = null;
+			        else
+			            res = b.toString();
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 	}
+	@Test
+	public void testReplaceConditionalWithIf9() throws Exception {
+		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public int f1() {
+			        boolean b = true;
+			        return (b) ? 1 : 2;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
+		int startOffset= str.indexOf("?");
+		AssistContext context= getCorrectionContext(cu, startOffset, 1);
+		assertNoErrors(context);
+		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
+
+		assertCorrectLabels(proposals);
+
+		String expected1= """
+			package test1;
+			public class E {
+			    public int f1() {
+			        boolean b = true;
+			        if (b)
+			            return 1;
+			        else
+			            return 2;
+			    }
+			}
+			""";
+
+		assertExpectedExistInProposals(proposals, new String[] { expected1 });
+	}
+	@Test
+	public void testReplaceConditionalWithIf10() throws Exception {
+		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public int f1() {
+			        boolean b = true;
+			        int r = ((b)) ? ((1)) : ((2));
+			        return r;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
+
+		int startOffset= str.indexOf("?");
+		AssistContext context= getCorrectionContext(cu, startOffset, 1);
+		assertNoErrors(context);
+		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
+
+		assertCorrectLabels(proposals);
+
+		String expected1= """
+			package test1;
+			public class E {
+			    public int f1() {
+			        boolean b = true;
+			        int r;
+			        if (b)
+			            r = 1;
+			        else
+			            r = 2;
+			        return r;
+			    }
+			}
+			""";
+
+		assertExpectedExistInProposals(proposals, new String[] { expected1 });
+	}
+	public void testReplaceConditionalWithIf11() throws Exception {
+		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public int f1() {
+			        boolean b = true;
+			        int r = 2;
+			        r += (((b ? 1 : 2)));
+			        return r;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
+
+		int startOffset= str.indexOf("?");
+		AssistContext context= getCorrectionContext(cu, startOffset, 1);
+		assertNoErrors(context);
+		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
+
+		assertCorrectLabels(proposals);
+
+		String expected1= """
+			package test1;
+			public class E {
+			    public int f1() {
+			        boolean b = true;
+			        int r = 2;
+			        if (b)
+			            r += 1;
+			        else
+			            r += 2;
+			        return r;
+			    }
+			}
+			""";
+
+		assertExpectedExistInProposals(proposals, new String[] { expected1 });
+	}
+	public void testReplaceConditionalWithIf12() throws Exception {
+		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public int f1() {
+			        boolean b = true;
+			        return (((b) ? (1) : (2)));
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
+
+		int startOffset= str.indexOf("?");
+		AssistContext context= getCorrectionContext(cu, startOffset, 1);
+		assertNoErrors(context);
+		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
+
+		assertCorrectLabels(proposals);
+
+		String expected1= """
+			package test1;
+			public class E {
+			    public int f1() {
+			        boolean b = true;
+			        if (b)
+			            return 1;
+			        else
+			            return 2;
+			    }
+			}
+			""";
+
+		assertExpectedExistInProposals(proposals, new String[] { expected1 });
+	}
+	@Test
 	public void testReplaceReturnIfWithCondition() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public String foo(Object b) {\n");
-		buf.append("        if (b == null) {\n");
-		buf.append("            return null;\n");
-		buf.append("        } else {\n");
-		buf.append("            return b.toString();\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
+		String str= """
+			package test1;
+			public class E {
+			    public String foo(Object b) {
+			        if (b == null) {
+			            return null;
+			        } else {
+			            return b.toString();
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
-
-		int offset= buf.toString().indexOf("if");
+		int offset= str.indexOf("if");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public String foo(Object b) {\n");
-		buf.append("        return b == null ? null : b.toString();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public String foo(Object b) {
+			        return b == null ? null : b.toString();
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 	}
 
+	@Test
 	public void testReplaceReturnIfWithCondition2() throws Exception {
 		try {
-			JavaProjectHelper.set14CompilerOptions(fJProject1);
+			JavaProjectHelper.set18CompilerOptions(fJProject1);
 
 			IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-			StringBuffer buf= new StringBuffer();
-			buf.append("package test1;\n");
-			buf.append("public class E {\n");
-			buf.append("    public Number foo(Integer integer) {\n");
-			buf.append("        if (integer != null) {\n");
-			buf.append("            return integer;\n");
-			buf.append("        } else {\n");
-			buf.append("            return new Double(Double.MAX_VALUE);\n");
-			buf.append("        }\n");
-			buf.append("    }\n");
-			buf.append("}\n");
+			String str= """
+				package test1;
+				public class E {
+				    public Number foo(Integer integer) {
+				        if (integer != null) {
+				            return integer;
+				        } else {
+				            return Double.valueOf(Double.MAX_VALUE);
+				        }
+				    }
+				}
+				""";
+			ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-			ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
-
-			int offset= buf.toString().indexOf("if");
+			int offset= str.indexOf("if");
 			AssistContext context= getCorrectionContext(cu, offset, 0);
 			assertNoErrors(context);
 			List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 			assertCorrectLabels(proposals);
 
-			buf= new StringBuffer();
-			buf.append("package test1;\n");
-			buf.append("public class E {\n");
-			buf.append("    public Number foo(Integer integer) {\n");
-			buf.append("        return integer != null ? integer : (Number) new Double(Double.MAX_VALUE);\n");
-			buf.append("    }\n");
-			buf.append("}\n");
-			String expected1= buf.toString();
+			String expected1= """
+				package test1;
+				public class E {
+				    public Number foo(Integer integer) {
+				        return integer != null ? integer : Double.valueOf(Double.MAX_VALUE);
+				    }
+				}
+				""";
 
 			assertExpectedExistInProposals(proposals, new String[] {expected1});
 		} finally {
-			JavaProjectHelper.set15CompilerOptions(fJProject1);
+			JavaProjectHelper.set18CompilerOptions(fJProject1);
 		}
 	}
 
+	@Test
+	public void testReplaceReturnIfWithCondition3() throws Exception {
+		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public String foo(Object b) {
+			        if (b == null) {
+			            return null;
+			        }
+			        return b.toString();
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
+
+		int offset= str.indexOf("if");
+		AssistContext context= getCorrectionContext(cu, offset, 0);
+		assertNoErrors(context);
+		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
+
+		assertCorrectLabels(proposals);
+
+		String expected1= """
+			package test1;
+			public class E {
+			    public String foo(Object b) {
+			        return b == null ? null : b.toString();
+			    }
+			}
+			""";
+
+		assertExpectedExistInProposals(proposals, new String[] {expected1});
+	}
 
 
+	@Test
 	public void testReplaceAssignIfWithCondition1() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object b) {\n");
-		buf.append("        Object res;\n");
-		buf.append("        if (b == null) {\n");
-		buf.append("            res = null;\n");
-		buf.append("        } else {\n");
-		buf.append("            res = b.toString();\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(Object b) {
+			        Object res;
+			        if (b == null) {
+			            res = null;
+			        } else {
+			            res = b.toString();
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("if");
+		int offset= str.indexOf("if");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object b) {\n");
-		buf.append("        Object res;\n");
-		buf.append("        res = b == null ? null : b.toString();\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(Object b) {
+			        Object res;
+			        res = b == null ? null : b.toString();
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
+	@Test
 	public void testReplaceAssignIfWithCondition2() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean b) {\n");
-		buf.append("        int res= 0;\n");
-		buf.append("        if (b) {\n");
-		buf.append("            res -= 2;\n");
-		buf.append("        } else {\n");
-		buf.append("            res -= 3;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(boolean b) {
+			        int res= 0;
+			        if (b) {
+			            res -= 2;
+			        } else {
+			            res -= 3;
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("if");
+		int offset= str.indexOf("if");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean b) {\n");
-		buf.append("        int res= 0;\n");
-		buf.append("        res -= b ? 2 : 3;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(boolean b) {
+			        int res= 0;
+			        res -= b ? 2 : 3;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
@@ -3152,506 +3490,535 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 
 
 
+	@Test
 	public void testInverseVariable1() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public boolean foo(boolean b) {\n");
-		buf.append("        boolean var= false;\n");
-		buf.append("        boolean d= var && b;\n");
-		buf.append("        return d;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public boolean foo(boolean b) {
+			        boolean var= false;
+			        boolean d= var && b;
+			        return d;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("var");
+		int offset= str.indexOf("var");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public boolean foo(boolean b) {\n");
-		buf.append("        boolean notVar= true;\n");
-		buf.append("        boolean d= !notVar && b;\n");
-		buf.append("        return d;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public boolean foo(boolean b) {
+			        boolean notVar= true;
+			        boolean d= !notVar && b;
+			        return d;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 	}
 
+	@Test
 	public void testInverseVariable2() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean b) {\n");
-		buf.append("        boolean var= b && !b;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(boolean b) {
+			        boolean var= b && !b;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("var");
+		int offset= str.indexOf("var");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean b) {\n");
-		buf.append("        boolean notVar= !b || b;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(boolean b) {
+			        boolean notVar= !b || b;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 	}
 
+	@Test
 	public void testInverseVariable2b() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean b) {\n");
-		buf.append("        boolean var= b & !b;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(boolean b) {
+			        boolean var= b & !b;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("var");
+		int offset= str.indexOf("var");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean b) {\n");
-		buf.append("        boolean notVar= !b | b;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(boolean b) {
+			        boolean notVar= !b | b;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 	}
 
+	@Test
 	public void testInverseVariable3() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean b) {\n");
-		buf.append("        boolean var= true;\n");
-		buf.append("        b= var && !var;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(boolean b) {
+			        boolean var= true;
+			        b= var && !var;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("var");
+		int offset= str.indexOf("var");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean b) {\n");
-		buf.append("        boolean notVar= false;\n");
-		buf.append("        b= !notVar && notVar;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(boolean b) {
+			        boolean notVar= false;
+			        b= !notVar && notVar;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
 
+	@Test
 	public void testInverseVariable4() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean b) {\n");
-		buf.append("        boolean var= false;\n");
-		buf.append("        var |= b;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(boolean b) {
+			        boolean var= false;
+			        var |= b;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("var");
+		int offset= str.indexOf("var");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean b) {\n");
-		buf.append("        boolean notVar= true;\n");
-		buf.append("        notVar &= !b;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(boolean b) {
+			        boolean notVar= true;
+			        notVar &= !b;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
+	@Test
 	public void testInverseVariableBug117960() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, boolean b) {\n");
-		buf.append("        boolean var= a || b ? a : b;\n");
-		buf.append("        var |= b;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, boolean b) {
+			        boolean var= a || b ? a : b;
+			        var |= b;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("var");
+		int offset= str.indexOf("var");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, boolean b) {\n");
-		buf.append("        boolean notVar= a || b ? !a : !b;\n");
-		buf.append("        notVar &= !b;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, boolean b) {
+			        boolean notVar= a || b ? !a : !b;
+			        notVar &= !b;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testInverseCondition1() throws Exception {
 		//https://bugs.eclipse.org/bugs/show_bug.cgi?id=334876
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object a, Object b) {\n");
-		buf.append("        if (a == null ^ b == null) {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(Object a, Object b) {
+			        if (a == null ^ b == null) {
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("a ==");
+		int offset= str.indexOf("a ==");
 		int length= "a == null ^ b == null".length();
 		AssistContext context= getCorrectionContext(cu, offset, length);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object a, Object b) {\n");
-		buf.append("        if (!(a == null ^ b == null)) {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(Object a, Object b) {
+			        if (!(a == null ^ b == null)) {
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testInverseCondition2() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object a) {\n");
-		buf.append("        if (!(a instanceof String)) {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(Object a) {
+			        if (!(a instanceof String)) {
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("!");
+		int offset= str.indexOf("!");
 		int length= "!(a instanceof String)".length();
 		AssistContext context= getCorrectionContext(cu, offset, length);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object a) {\n");
-		buf.append("        if (a instanceof String) {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(Object a) {
+			        if (a instanceof String) {
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testInverseCondition3() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object a) {\n");
-		buf.append("        while (!(a instanceof String)) {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(Object a) {
+			        while (!(a instanceof String)) {
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("!");
+		int offset= str.indexOf("!");
 		int length= "!(a instanceof String)".length();
 		AssistContext context= getCorrectionContext(cu, offset, length);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object a) {\n");
-		buf.append("        while (a instanceof String) {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(Object a) {
+			        while (a instanceof String) {
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testInverseCondition4() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object a) {\n");
-		buf.append("        for (int i = 0; !(a instanceof String); i++) {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(Object a) {
+			        for (int i = 0; !(a instanceof String); i++) {
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("!");
+		int offset= str.indexOf("!");
 		int length= "!(a instanceof String)".length();
 		AssistContext context= getCorrectionContext(cu, offset, length);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object a) {\n");
-		buf.append("        for (int i = 0; a instanceof String; i++) {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(Object a) {
+			        for (int i = 0; a instanceof String; i++) {
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testInverseCondition5() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object a) {\n");
-		buf.append("        do {\n");
-		buf.append("        } while (!(a instanceof String));\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(Object a) {
+			        do {
+			        } while (!(a instanceof String));
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("!");
+		int offset= str.indexOf("!");
 		int length= "!(a instanceof String)".length();
 		AssistContext context= getCorrectionContext(cu, offset, length);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object a) {\n");
-		buf.append("        do {\n");
-		buf.append("        } while (a instanceof String);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(Object a) {
+			        do {
+			        } while (a instanceof String);
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testInverseCondition6() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object a) {\n");
-		buf.append("        assert !(a instanceof String);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(Object a) {
+			        assert !(a instanceof String);
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("!");
+		int offset= str.indexOf("!");
 		int length= "!(a instanceof String)".length();
 		AssistContext context= getCorrectionContext(cu, offset, length);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object a) {\n");
-		buf.append("        assert a instanceof String;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(Object a) {
+			        assert a instanceof String;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testPushNegationDown1() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int i, int j, int k) {\n");
-		buf.append("        boolean b= (i > 1) || !(j < 2 || k < 3);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(int i, int j, int k) {
+			        boolean b= (i > 1) || !(j < 2 || k < 3);
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("!(");
+		int offset= str.indexOf("!(");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int i, int j, int k) {\n");
-		buf.append("        boolean b= (i > 1) || j >= 2 && k >= 3;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(int i, int j, int k) {
+			        boolean b= (i > 1) || j >= 2 && k >= 3;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
+	@Test
 	public void testPushNegationDown2() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int i, int j, int k) {\n");
-		buf.append("        boolean b= (i > 1) && !(j < 2 && k < 3);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(int i, int j, int k) {
+			        boolean b= (i > 1) && !(j < 2 && k < 3);
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("!(");
+		int offset= str.indexOf("!(");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int i, int j, int k) {\n");
-		buf.append("        boolean b= (i > 1) && (j >= 2 || k >= 3);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(int i, int j, int k) {
+			        boolean b= (i > 1) && (j >= 2 || k >= 3);
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
+	@Test
 	public void testPushNegationDown3() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int i, int j, int k) {\n");
-		buf.append("        boolean b= (i > 1) || !(j < 2 || k < 3);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(int i, int j, int k) {
+			        boolean b= (i > 1) || !(j < 2 || k < 3);
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("(j < 2");
+		int offset= str.indexOf("(j < 2");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int i, int j, int k) {\n");
-		buf.append("        boolean b= (i > 1) || j >= 2 && k >= 3;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(int i, int j, int k) {
+			        boolean b= (i > 1) || j >= 2 && k >= 3;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testPushNegationDownBug335778_1() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean b) {\n");
-		buf.append("        if (!(b)) {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(boolean b) {
+			        if (!(b)) {
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("!(");
+		int offset= str.indexOf("!(");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
@@ -3661,19 +4028,21 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 		assertProposalDoesNotExist(proposals, "Push negation down");
 	}
 
+	@Test
 	public void testPushNegationDownBug335778_2() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object a) {\n");
-		buf.append("        if (!(a instanceof String)) {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(Object a) {
+			        if (!(a instanceof String)) {
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("!(");
+		int offset= str.indexOf("!(");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
@@ -3683,86 +4052,90 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 		assertProposalDoesNotExist(proposals, "Push negation down");
 	}
 
+	@Test
 	public void testPushNegationDownBug117960() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, boolean b) {\n");
-		buf.append("        if (!(a || b ? !a : !b)) {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, boolean b) {
+			        if (!(a || b ? !a : !b)) {
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("!(");
+		int offset= str.indexOf("!(");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, boolean b) {\n");
-		buf.append("        if (a || b ? a : b) {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, boolean b) {
+			        if (a || b ? a : b) {
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testPullNegationUp() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int i, int j, int k, int m, int n) {\n");
-		buf.append("        boolean b = i > 1 || j >= 2 && k >= 3 || m > 4 || n > 5;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(int i, int j, int k, int m, int n) {
+			        boolean b = i > 1 || j >= 2 && k >= 3 || m > 4 || n > 5;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset1= buf.toString().indexOf("j >= 2");
-		int offset2= buf.toString().indexOf(" || m > 4");
+		int offset1= str.indexOf("j >= 2");
+		int offset2= str.indexOf(" || m > 4");
 		AssistContext context= getCorrectionContext(cu, offset1, offset2 - offset1);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int i, int j, int k, int m, int n) {\n");
-		buf.append("        boolean b = i > 1 || !(j < 2 || k < 3) || m > 4 || n > 5;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(int i, int j, int k, int m, int n) {
+			        boolean b = i > 1 || !(j < 2 || k < 3) || m > 4 || n > 5;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
+	@Test
 	public void testPullNegationUpBug335778_1() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean b) {\n");
-		buf.append("        if (!b) {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(boolean b) {
+			        if (!b) {
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("!b");
+		int offset= str.indexOf("!b");
 		int length= "!b".length();
 		AssistContext context= getCorrectionContext(cu, offset, length);
 		assertNoErrors(context);
@@ -3773,19 +4146,21 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 		assertProposalDoesNotExist(proposals, "Pull negation up");
 	}
 
+	@Test
 	public void testPullNegationUpBug335778_2() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(Object a) {\n");
-		buf.append("        if (!(a instanceof String)) {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(Object a) {
+			        if (!(a instanceof String)) {
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("!(");
+		int offset= str.indexOf("!(");
 		int length= "!(a instanceof String)".length();
 		AssistContext context= getCorrectionContext(cu, offset, length);
 		assertNoErrors(context);
@@ -3796,19 +4171,21 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 		assertProposalDoesNotExist(proposals, "Pull negation up");
 	}
 
+	@Test
 	public void testPullNegationUpBug117960() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, boolean b) {\n");
-		buf.append("        if (a || b ? a : b) {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, boolean b) {
+			        if (a || b ? a : b) {
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("a || b");
+		int offset= str.indexOf("a || b");
 		int length= "a || b ? a : b".length();
 		AssistContext context= getCorrectionContext(cu, offset, length);
 		assertNoErrors(context);
@@ -3816,105 +4193,107 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(boolean a, boolean b) {\n");
-		buf.append("        if (!(a || b ? !a : !b)) {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(boolean a, boolean b) {
+			        if (!(a || b ? !a : !b)) {
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testJoinIfListInIfElseIf() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, int b) {\n");
-		buf.append("        if (a == 1)\n");
-		buf.append("            System.out.println(1);\n");
-		buf.append("        if (a == 2)\n");
-		buf.append("            if (b > 0)\n");
-		buf.append("                System.out.println(2);\n");
-		buf.append("        if (a == 3)\n");
-		buf.append("            if (b > 0)\n");
-		buf.append("                System.out.println(3);\n");
-		buf.append("            else\n");
-		buf.append("                System.out.println(-3);\n");
-		buf.append("        if (a == 4)\n");
-		buf.append("            System.out.println(4);\n");
-		buf.append("        int stop;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(int a, int b) {
+			        if (a == 1)
+			            System.out.println(1);
+			        if (a == 2)
+			            if (b > 0)
+			                System.out.println(2);
+			        if (a == 3)
+			            if (b > 0)
+			                System.out.println(3);
+			            else
+			                System.out.println(-3);
+			        if (a == 4)
+			            System.out.println(4);
+			        int stop;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset1= buf.toString().indexOf("if (a == 1)");
-		int offset2= buf.toString().indexOf("int stop;");
+		int offset1= str.indexOf("if (a == 1)");
+		int offset2= str.indexOf("int stop;");
 		AssistContext context= getCorrectionContext(cu, offset1, offset2 - offset1);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a, int b) {\n");
-		buf.append("        if (a == 1)\n");
-		buf.append("            System.out.println(1);\n");
-		buf.append("        else if (a == 2) {\n");
-		buf.append("            if (b > 0)\n");
-		buf.append("                System.out.println(2);\n");
-		buf.append("        } else if (a == 3)\n");
-		buf.append("            if (b > 0)\n");
-		buf.append("                System.out.println(3);\n");
-		buf.append("            else\n");
-		buf.append("                System.out.println(-3); else if (a == 4)\n");
-		buf.append("                System.out.println(4);\n");
-		buf.append("        int stop;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(int a, int b) {
+			        if (a == 1)
+			            System.out.println(1);
+			        else if (a == 2) {
+			            if (b > 0)
+			                System.out.println(2);
+			        } else if (a == 3)
+			            if (b > 0)
+			                System.out.println(3);
+			            else
+			                System.out.println(-3); else if (a == 4)
+			                System.out.println(4);
+			        int stop;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
 
+	@Test
 	public void testConvertSwitchToIf() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a) {\n");
-		buf.append("        switch (a) {\n");
-		buf.append("            case 1:\n");
-		buf.append("                {\n");
-		buf.append("                    System.out.println(1);\n");
-		buf.append("                    break;\n");
-		buf.append("                }\n");
-		buf.append("            case 2:\n");
-		buf.append("            case 3:\n");
-		buf.append("                System.out.println(2);\n");
-		buf.append("                break;\n");
-		buf.append("            case 4:\n");
-		buf.append("                System.out.println(4);\n");
-		buf.append("                return;\n");
-		buf.append("            default:\n");
-		buf.append("                System.out.println(-1);\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(int a) {
+			        switch (a) {
+			            case 1:
+			                {
+			                    System.out.println(1);
+			                    break;
+			                }
+			            case 2:
+			            case 3:
+			                System.out.println(2);
+			                break;
+			            case 4:
+			                System.out.println(4);
+			                return;
+			            default:
+			                System.out.println(-1);
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("switch");
+		int offset= str.indexOf("switch");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
@@ -3922,56 +4301,57 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 		assertNumberOfProposals(proposals, 1);
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a) {\n");
-		buf.append("        if (a == 1) {\n");
-		buf.append("            System.out.println(1);\n");
-		buf.append("        } else if (a == 2 || a == 3) {\n");
-		buf.append("            System.out.println(2);\n");
-		buf.append("        } else if (a == 4) {\n");
-		buf.append("            System.out.println(4);\n");
-		buf.append("            return;\n");
-		buf.append("        } else {\n");
-		buf.append("            System.out.println(-1);\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(int a) {
+			        if (a == 1) {
+			            System.out.println(1);
+			        } else if (a == 2 || a == 3) {
+			            System.out.println(2);
+			        } else if (a == 4) {
+			            System.out.println(4);
+			            return;
+			        } else {
+			            System.out.println(-1);
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 
 	}
 
+	@Test
 	public void testConvertSwitchToIf2() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("pack", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package pack;\n");
-		buf.append("\n");
-		buf.append("public class A {\n");
-		buf.append("    public enum TimeUnit {\n");
-		buf.append("        SECONDS, MILLISECONDS, MICROSECONDS, NANOSECONDS\n");
-		buf.append("    }\n");
-		buf.append("    public static int getPower(TimeUnit unit) {\n");
-		buf.append("        switch (unit) {\n");
-		buf.append("        case SECONDS:\n");
-		buf.append("                return 0;\n");
-		buf.append("        case MILLISECONDS:\n");
-		buf.append("                return -3;\n");
-		buf.append("        case MICROSECONDS:\n");
-		buf.append("                return -6;\n");
-		buf.append("        case NANOSECONDS:\n");
-		buf.append("                return -9;\n");
-		buf.append("        default:\n");
-		buf.append("                throw new InternalError();\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("A.java", buf.toString(), false, null);
+		String str= """
+			package pack;
 
-		int offset= buf.toString().indexOf("switch");
+			public class A {
+			    public enum TimeUnit {
+			        SECONDS, MILLISECONDS, MICROSECONDS, NANOSECONDS
+			    }
+			    public static int getPower(TimeUnit unit) {
+			        switch (unit) {
+			        case SECONDS:
+			                return 0;
+			        case MILLISECONDS:
+			                return -3;
+			        case MICROSECONDS:
+			                return -6;
+			        case NANOSECONDS:
+			                return -9;
+			        default:
+			                throw new InternalError();
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("A.java", str, false, null);
+
+		int offset= str.indexOf("switch");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
@@ -3979,57 +4359,59 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 		assertNumberOfProposals(proposals, 1);
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package pack;\n");
-		buf.append("\n");
-		buf.append("public class A {\n");
-		buf.append("    public enum TimeUnit {\n");
-		buf.append("        SECONDS, MILLISECONDS, MICROSECONDS, NANOSECONDS\n");
-		buf.append("    }\n");
-		buf.append("    public static int getPower(TimeUnit unit) {\n");
-		buf.append("        if (unit == TimeUnit.SECONDS) {\n");
-		buf.append("            return 0;\n");
-		buf.append("        } else if (unit == TimeUnit.MILLISECONDS) {\n");
-		buf.append("            return -3;\n");
-		buf.append("        } else if (unit == TimeUnit.MICROSECONDS) {\n");
-		buf.append("            return -6;\n");
-		buf.append("        } else if (unit == TimeUnit.NANOSECONDS) {\n");
-		buf.append("            return -9;\n");
-		buf.append("        } else {\n");
-		buf.append("            throw new InternalError();\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package pack;
+
+			public class A {
+			    public enum TimeUnit {
+			        SECONDS, MILLISECONDS, MICROSECONDS, NANOSECONDS
+			    }
+			    public static int getPower(TimeUnit unit) {
+			        if (unit == TimeUnit.SECONDS) {
+			            return 0;
+			        } else if (unit == TimeUnit.MILLISECONDS) {
+			            return -3;
+			        } else if (unit == TimeUnit.MICROSECONDS) {
+			            return -6;
+			        } else if (unit == TimeUnit.NANOSECONDS) {
+			            return -9;
+			        } else {
+			            throw new InternalError();
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 	}
 
+	@Test
 	public void testConvertSwitchToIf3() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("pack", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package pack;\n");
-		buf.append("\n");
-		buf.append("public class A {\n");
-		buf.append("    final static int SECONDS=1, MILLISECONDS=2, MICROSECONDS=4,NANOSECONDS=8;\n");
-		buf.append("    public static int getPower(int unit) {\n");
-		buf.append("        switch (unit) {\n");
-		buf.append("        case SECONDS:\n");
-		buf.append("                return 0;\n");
-		buf.append("        case MILLISECONDS:\n");
-		buf.append("                return -3;\n");
-		buf.append("        case MICROSECONDS:\n");
-		buf.append("                return -6;\n");
-		buf.append("        case NANOSECONDS:\n");
-		buf.append("                return -9;\n");
-		buf.append("        default:\n");
-		buf.append("                throw new InternalError();\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("A.java", buf.toString(), false, null);
+		String str= """
+			package pack;
 
-		int offset= buf.toString().indexOf("switch");
+			public class A {
+			    final static int SECONDS=1, MILLISECONDS=2, MICROSECONDS=4,NANOSECONDS=8;
+			    public static int getPower(int unit) {
+			        switch (unit) {
+			        case SECONDS:
+			                return 0;
+			        case MILLISECONDS:
+			                return -3;
+			        case MICROSECONDS:
+			                return -6;
+			        case NANOSECONDS:
+			                return -9;
+			        default:
+			                throw new InternalError();
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("A.java", str, false, null);
+
+		int offset= str.indexOf("switch");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
@@ -4037,55 +4419,57 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 		assertNumberOfProposals(proposals, 1);
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package pack;\n");
-		buf.append("\n");
-		buf.append("public class A {\n");
-		buf.append("    final static int SECONDS=1, MILLISECONDS=2, MICROSECONDS=4,NANOSECONDS=8;\n");
-		buf.append("    public static int getPower(int unit) {\n");
-		buf.append("        if (unit == SECONDS) {\n");
-		buf.append("            return 0;\n");
-		buf.append("        } else if (unit == MILLISECONDS) {\n");
-		buf.append("            return -3;\n");
-		buf.append("        } else if (unit == MICROSECONDS) {\n");
-		buf.append("            return -6;\n");
-		buf.append("        } else if (unit == NANOSECONDS) {\n");
-		buf.append("            return -9;\n");
-		buf.append("        } else {\n");
-		buf.append("            throw new InternalError();\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package pack;
+
+			public class A {
+			    final static int SECONDS=1, MILLISECONDS=2, MICROSECONDS=4,NANOSECONDS=8;
+			    public static int getPower(int unit) {
+			        if (unit == SECONDS) {
+			            return 0;
+			        } else if (unit == MILLISECONDS) {
+			            return -3;
+			        } else if (unit == MICROSECONDS) {
+			            return -6;
+			        } else if (unit == NANOSECONDS) {
+			            return -9;
+			        } else {
+			            throw new InternalError();
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 	}
 
+	@Test
 	public void testConvertSwitchToIfBug252104_1() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foobar() {\n");
-		buf.append("        switch (getFoo() ? getBar() : getBar()) {\n");
-		buf.append("        case 1:\n");
-		buf.append("            System.out.println();\n");
-		buf.append("            break;\n");
-		buf.append("        case 2:\n");
-		buf.append("            System.out.println();\n");
-		buf.append("            break;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("    private int getBar() {\n");
-		buf.append("        return 0;\n");
-		buf.append("    }\n");
-		buf.append("    private boolean getFoo() {\n");
-		buf.append("        return false;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foobar() {
+			        switch (getFoo() ? getBar() : getBar()) {
+			        case 1:
+			            System.out.println();
+			            break;
+			        case 2:
+			            System.out.println();
+			            break;
+			        }
+			    }
+			    private int getBar() {
+			        return 0;
+			    }
+			    private boolean getFoo() {
+			        return false;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("switch");
+		int offset= str.indexOf("switch");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
@@ -4093,50 +4477,51 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 		assertNumberOfProposals(proposals, 1);
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foobar() {\n");
-		buf.append("        int i = getFoo() ? getBar() : getBar();\n");
-		buf.append("        if (i == 1) {\n");
-		buf.append("            System.out.println();\n");
-		buf.append("        } else if (i == 2) {\n");
-		buf.append("            System.out.println();\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("    private int getBar() {\n");
-		buf.append("        return 0;\n");
-		buf.append("    }\n");
-		buf.append("    private boolean getFoo() {\n");
-		buf.append("        return false;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foobar() {
+			        int i = getFoo() ? getBar() : getBar();
+			        if (i == 1) {
+			            System.out.println();
+			        } else if (i == 2) {
+			            System.out.println();
+			        }
+			    }
+			    private int getBar() {
+			        return 0;
+			    }
+			    private boolean getFoo() {
+			        return false;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testConvertSwitchToIfBug252104_2() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int x, int y) {\n");
-		buf.append("        switch (x + y) {\n");
-		buf.append("        case 1:\n");
-		buf.append("            System.out.println();\n");
-		buf.append("            break;\n");
-		buf.append("        case 2:\n");
-		buf.append("            System.out.println();\n");
-		buf.append("            break;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(int x, int y) {
+			        switch (x + y) {
+			        case 1:
+			            System.out.println();
+			            break;
+			        case 2:
+			            System.out.println();
+			            break;
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("switch");
+		int offset= str.indexOf("switch");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
@@ -4144,51 +4529,50 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 		assertNumberOfProposals(proposals, 1);
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int x, int y) {\n");
-		buf.append("        int i = x + y;\n");
-		buf.append("        if (i == 1) {\n");
-		buf.append("            System.out.println();\n");
-		buf.append("        } else if (i == 2) {\n");
-		buf.append("            System.out.println();\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(int x, int y) {
+			        int i = x + y;
+			        if (i == 1) {
+			            System.out.println();
+			        } else if (i == 2) {
+			            System.out.println();
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testConvertSwitchToIfBug252040_1() throws Exception {
 		//https://bugs.eclipse.org/bugs/show_bug.cgi?id=252040
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        switch (getSomethingWithSideEffects()) {\n");
-		buf.append("        case 1:\n");
-		buf.append("            System.out.println();\n");
-		buf.append("            break;\n");
-		buf.append("        case 2:\n");
-		buf.append("            System.out.println();\n");
-		buf.append("            break;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("    private int getSomethingWithSideEffects() {\n");
-		buf.append("        System.out.println(\"side effect\");\n");
-		buf.append("        return 2;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
+		String str= """
+			package test1;
+			public class E {
+			    public void foo() {
+			        switch (getSomethingWithSideEffects()) {
+			        case 1:
+			            System.out.println();
+			            break;
+			        case 2:
+			            System.out.println();
+			            break;
+			        }
+			    }
+			    private int getSomethingWithSideEffects() {
+			        System.out.println("side effect");
+			        return 2;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
-
-		int offset= buf.toString().indexOf("switch");
+		int offset= str.indexOf("switch");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
@@ -4196,56 +4580,55 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 		assertNumberOfProposals(proposals, 1);
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        int somethingWithSideEffects = getSomethingWithSideEffects();\n");
-		buf.append("        if (somethingWithSideEffects == 1) {\n");
-		buf.append("            System.out.println();\n");
-		buf.append("        } else if (somethingWithSideEffects == 2) {\n");
-		buf.append("            System.out.println();\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("    private int getSomethingWithSideEffects() {\n");
-		buf.append("        System.out.println(\"side effect\");\n");
-		buf.append("        return 2;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo() {
+			        int somethingWithSideEffects = getSomethingWithSideEffects();
+			        if (somethingWithSideEffects == 1) {
+			            System.out.println();
+			        } else if (somethingWithSideEffects == 2) {
+			            System.out.println();
+			        }
+			    }
+			    private int getSomethingWithSideEffects() {
+			        System.out.println("side effect");
+			        return 2;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testConvertSwitchToIfBug252040_2() throws Exception {
 		//https://bugs.eclipse.org/bugs/show_bug.cgi?id=252040
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        if (true)\n");
-		buf.append("            switch (getSomethingWithSideEffects()) {\n");
-		buf.append("            case 1:\n");
-		buf.append("                System.out.println();\n");
-		buf.append("                break;\n");
-		buf.append("            case 2:\n");
-		buf.append("                System.out.println();\n");
-		buf.append("                break;\n");
-		buf.append("            }\n");
-		buf.append("    }\n");
-		buf.append("    private int getSomethingWithSideEffects() {\n");
-		buf.append("        System.out.println(\"side effect\");\n");
-		buf.append("        return 2;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
+		String str= """
+			package test1;
+			public class E {
+			    public void foo() {
+			        if (true)
+			            switch (getSomethingWithSideEffects()) {
+			            case 1:
+			                System.out.println();
+			                break;
+			            case 2:
+			                System.out.println();
+			                break;
+			            }
+			    }
+			    private int getSomethingWithSideEffects() {
+			        System.out.println("side effect");
+			        return 2;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
-
-		int offset= buf.toString().indexOf("switch");
+		int offset= str.indexOf("switch");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
@@ -4253,55 +4636,56 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 		assertNumberOfProposals(proposals, 1);
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        if (true) {\n");
-		buf.append("            int somethingWithSideEffects = getSomethingWithSideEffects();\n");
-		buf.append("            if (somethingWithSideEffects == 1) {\n");
-		buf.append("                System.out.println();\n");
-		buf.append("            } else if (somethingWithSideEffects == 2) {\n");
-		buf.append("                System.out.println();\n");
-		buf.append("            }\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("    private int getSomethingWithSideEffects() {\n");
-		buf.append("        System.out.println(\"side effect\");\n");
-		buf.append("        return 2;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo() {
+			        if (true) {
+			            int somethingWithSideEffects = getSomethingWithSideEffects();
+			            if (somethingWithSideEffects == 1) {
+			                System.out.println();
+			            } else if (somethingWithSideEffects == 2) {
+			                System.out.println();
+			            }
+			        }
+			    }
+			    private int getSomethingWithSideEffects() {
+			        System.out.println("side effect");
+			        return 2;
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 	}
 
+	@Test
 	public void testConvertSwitchToIfBug352422() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a) {\n");
-		buf.append("        switch (a) {\n");
-		buf.append("            case 1:\n");
-		buf.append("                System.out.println(1);\n");
-		buf.append("                break;\n");
-		buf.append("            case 2:\n");
-		buf.append("            case 3:\n");
-		buf.append("                System.out.println(2);\n");
-		buf.append("                break;\n");
-		buf.append("            case 4:\n");
-		buf.append("            case 5:\n");
-		buf.append("            default:\n");
-		buf.append("                System.out.println(-1);\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(int a) {
+			        switch (a) {
+			            case 1:
+			                System.out.println(1);
+			                break;
+			            case 2:
+			            case 3:
+			                System.out.println(2);
+			                break;
+			            case 4:
+			            case 5:
+			            default:
+			                System.out.println(-1);
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("switch");
+		int offset= str.indexOf("switch");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
@@ -4309,76 +4693,79 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 		assertNumberOfProposals(proposals, 1);
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a) {\n");
-		buf.append("        if (a == 1) {\n");
-		buf.append("            System.out.println(1);\n");
-		buf.append("        } else if (a == 2 || a == 3) {\n");
-		buf.append("            System.out.println(2);\n");
-		buf.append("        } else if (a == 4 || a == 5 || true) {\n");
-		buf.append("            System.out.println(-1);\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(int a) {
+			        if (a == 1) {
+			            System.out.println(1);
+			        } else if (a == 2 || a == 3) {
+			            System.out.println(2);
+			        } else if (a == 4 || a == 5 || true) {
+			            System.out.println(-1);
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] {expected1});
 	}
 
+	@Test
 	public void testConvertSwitchToIfBug352422_2() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a) {\n");
-		buf.append("        switch (a) {\n");
-		buf.append("            case 1:\n");
-		buf.append("                System.out.println(1);\n");
-		buf.append("                break;\n");
-		buf.append("            case 2:\n");
-		buf.append("            case 3:\n");
-		buf.append("                System.out.println(2);\n");
-		buf.append("                break;\n");
-		buf.append("            case 4:\n");
-		buf.append("            default:\n");
-		buf.append("            case 5:\n");
-		buf.append("                System.out.println(-1);\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
-		
-		int offset= buf.toString().indexOf("switch");
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(int a) {
+			        switch (a) {
+			            case 1:
+			                System.out.println(1);
+			                break;
+			            case 2:
+			            case 3:
+			                System.out.println(2);
+			                break;
+			            case 4:
+			            default:
+			            case 5:
+			                System.out.println(-1);
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
+
+		int offset= str.indexOf("switch");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
-		
+
 		assertNumberOfProposals(proposals, 0);
 	}
-	
-	public void testConvertIfToSwitch1() throws Exception {
-		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a) {\n");
-		buf.append("        if (a == 1) {\n");
-		buf.append("            System.out.println(1);\n");
-		buf.append("        } else if (a == 2 || a == 3 || a == 4 || a == 5) {\n");
-		buf.append("            System.out.println(2);\n");
-		buf.append("        } else if (a == 6) {\n");
-		buf.append("            System.out.println(4);\n");
-		buf.append("        } else {\n");
-		buf.append("            System.out.println(-1);\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
 
-		int offset= buf.toString().indexOf("if");
+	@Test
+	public void testConvertIfToSwitch() throws Exception {
+		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(int a) {
+			        if (a == 1) {
+			            System.out.println(1);
+			        } else if (a == 2 || a == 3 || a == 4 || a == 5) {
+			            System.out.println(2);
+			        } else if (a == 6) {
+			            System.out.println(4);
+			        } else {
+			            System.out.println(-1);
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
+
+		int offset= str.indexOf("if");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
@@ -4386,53 +4773,762 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 		assertNumberOfProposals(proposals, 4);
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(int a) {\n");
-		buf.append("        switch (a) {\n");
-		buf.append("            case 1 :\n");
-		buf.append("                System.out.println(1);\n");
-		buf.append("                break;\n");
-		buf.append("            case 2 :\n");
-		buf.append("            case 3 :\n");
-		buf.append("            case 4 :\n");
-		buf.append("            case 5 :\n");
-		buf.append("                System.out.println(2);\n");
-		buf.append("                break;\n");
-		buf.append("            case 6 :\n");
-		buf.append("                System.out.println(4);\n");
-		buf.append("                break;\n");
-		buf.append("            default :\n");
-		buf.append("                System.out.println(-1);\n");
-		buf.append("                break;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-
-		String expected1= buf.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo(int a) {
+			        switch (a) {
+			            case 1 :
+			                System.out.println(1);
+			                break;
+			            case 2 :
+			            case 3 :
+			            case 4 :
+			            case 5 :
+			                System.out.println(2);
+			                break;
+			            case 6 :
+			                System.out.println(4);
+			                break;
+			            default :
+			                System.out.println(-1);
+			                break;
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 	}
 
-	public void testConvertIfToSwitch2() throws Exception {
+	@Test
+	public void testConvertIfToSwitchWithEagerOr() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(String s) {\n");
-		buf.append("        if (\"abc\".equals(s)) {\n");
-		buf.append("            System.out.println();\n");
-		buf.append("        } else if (\"xyz\".equals(s)) {\n");
-		buf.append("            System.out.println();\n");
-		buf.append("        } else {\n");
-		buf.append("            System.out.println();\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String given= """
+			package test1;
 
-		int offset= buf.toString().indexOf("if");
+			public class E {
+			    public void foo(int a) {
+			        if (a == 1) {
+			            System.out.println(1);
+			        } else if (a == 2 | a == 3 | a == 4 | a == 5) {
+			            System.out.println(2);
+			        } else if (a == 6) {
+			            System.out.println(4);
+			        } else {
+			            System.out.println(-1);
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", given, false, null);
+
+		int offset= given.indexOf("if");
+		AssistContext context= getCorrectionContext(cu, offset, 0);
+		assertNoErrors(context);
+		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
+
+		assertNumberOfProposals(proposals, 4);
+		assertCorrectLabels(proposals);
+
+		String expected= """
+			package test1;
+
+			public class E {
+			    public void foo(int a) {
+			        switch (a) {
+			            case 1 :
+			                System.out.println(1);
+			                break;
+			            case 2 :
+			            case 3 :
+			            case 4 :
+			            case 5 :
+			                System.out.println(2);
+			                break;
+			            case 6 :
+			                System.out.println(4);
+			                break;
+			            default :
+			                System.out.println(-1);
+			                break;
+			        }
+			    }
+			}
+			""";
+
+		assertExpectedExistInProposals(proposals, new String[] { expected });
+	}
+
+	@Test
+	public void testConvertIfToSwitchWithXOr() throws Exception {
+		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
+		String given= """
+			package test1;
+
+			public class E {
+			    public void foo(int a) {
+			        if (a == 1) {
+			            System.out.println(1);
+			        } else if (a == 2 ^ a == 3 ^ a == 4 ^ a == 5) {
+			            System.out.println(2);
+			        } else if (a == 6) {
+			            System.out.println(4);
+			        } else {
+			            System.out.println(-1);
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", given, false, null);
+
+		int offset= given.indexOf("if");
+		AssistContext context= getCorrectionContext(cu, offset, 0);
+		assertNoErrors(context);
+		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
+
+		assertNumberOfProposals(proposals, 4);
+		assertCorrectLabels(proposals);
+
+		String expected= """
+			package test1;
+
+			public class E {
+			    public void foo(int a) {
+			        switch (a) {
+			            case 1 :
+			                System.out.println(1);
+			                break;
+			            case 2 :
+			            case 3 :
+			            case 4 :
+			            case 5 :
+			                System.out.println(2);
+			                break;
+			            case 6 :
+			                System.out.println(4);
+			                break;
+			            default :
+			                System.out.println(-1);
+			                break;
+			        }
+			    }
+			}
+			""";
+
+		assertExpectedExistInProposals(proposals, new String[] { expected });
+	}
+
+	@Test
+	public void testConvertIfToSwitchWithOperation() throws Exception {
+		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
+		String given= """
+			package test1;
+
+			public class E {
+			    public void foo(int a) {
+			        if (a == 1) {
+			            System.out.println(1);
+			        } else if (a == 2 || a == 3 || a == 4 || a == 2 + 3) {
+			            System.out.println(1 + 1);
+			        } else if (a == 6) {
+			            System.out.println(4);
+			        } else {
+			            System.out.println(-1);
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", given, false, null);
+
+		int offset= given.indexOf("if");
+		AssistContext context= getCorrectionContext(cu, offset, 0);
+		assertNoErrors(context);
+		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
+
+		assertNumberOfProposals(proposals, 4);
+		assertCorrectLabels(proposals);
+
+		String expected= """
+			package test1;
+
+			public class E {
+			    public void foo(int a) {
+			        switch (a) {
+			            case 1 :
+			                System.out.println(1);
+			                break;
+			            case 2 :
+			            case 3 :
+			            case 4 :
+			            case 2 + 3 :
+			                System.out.println(1 + 1);
+			                break;
+			            case 6 :
+			                System.out.println(4);
+			                break;
+			            default :
+			                System.out.println(-1);
+			                break;
+			        }
+			    }
+			}
+			""";
+
+		assertExpectedExistInProposals(proposals, new String[] { expected });
+	}
+
+	@Test
+	public void testConvertIfToSwitchWithComments() throws Exception {
+		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
+		String given= """
+			package test1;
+
+			public class E {
+			    public void foo(int a) {
+			        if (a == 1) {
+			            System.out.println(1);
+			        } else if (a == 2 || a == 3 || a == 4 || a == 2 + /* Addition */ 3) {
+			            System.out.println(1 + /* Addition */ 1);
+			        } else if (a == 6) {
+			            System.out.println(4);
+			        } else {
+			            System.out.println(-1);
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", given, false, null);
+
+		int offset= given.indexOf("if");
+		AssistContext context= getCorrectionContext(cu, offset, 0);
+		assertNoErrors(context);
+		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
+
+		assertNumberOfProposals(proposals, 4);
+		assertCorrectLabels(proposals);
+
+		String expected= """
+			package test1;
+
+			public class E {
+			    public void foo(int a) {
+			        switch (a) {
+			            case 1 :
+			                System.out.println(1);
+			                break;
+			            case 2 :
+			            case 3 :
+			            case 4 :
+			            case 2 + /* Addition */ 3 :
+			                System.out.println(1 + /* Addition */ 1);
+			                break;
+			            case 6 :
+			                System.out.println(4);
+			                break;
+			            default :
+			                System.out.println(-1);
+			                break;
+			        }
+			    }
+			}
+			""";
+
+		assertExpectedExistInProposals(proposals, new String[] { expected });
+	}
+
+	@Test
+	public void testConvertIfToSwitchDoNotConvertAnnoyingBreak() throws Exception {
+		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
+		String given= """
+			package test1;
+
+			public class E {
+			    public void foo(int a) {
+			        while (a-- > 0) {
+			            if (a == 1) {
+			                System.out.println(1);
+			                break;
+			            } else if (a == 2 || a == 3 || a == 4 || a == 5) {
+			                System.out.println(2);
+			            } else if (a == 6) {
+			                System.out.println(4);
+			            } else {
+			                System.out.println(-1);
+			            }
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", given, false, null);
+
+		int offset= given.indexOf("if");
+		AssistContext context= getCorrectionContext(cu, offset, 0);
+		assertNoErrors(context);
+		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
+
+		assertNumberOfProposals(proposals, 2);
+		assertCorrectLabels(proposals);
+
+		assertProposalDoesNotExist(proposals, CorrectionMessages.AdvancedQuickAssistProcessor_convertIfElseToSwitch);
+	}
+
+	@Test
+	public void testConvertIfToSwitchOnEnumWithEqual() throws Exception {
+		IPackageFragment pack1= fSourceFolder.createPackageFragment("pack", false, null);
+		String str= """
+			package pack;
+
+			public class A {
+			    public enum TimeUnit {
+			        SECONDS, MILLISECONDS, MICROSECONDS, NANOSECONDS
+			    }
+			    public static int getPower(TimeUnit unit) {
+			        if (unit == TimeUnit.SECONDS) {
+			            return 0;
+			        } else if (unit == TimeUnit.MILLISECONDS) {
+			            return -3;
+			        } else if (unit == TimeUnit.MICROSECONDS) {
+			            return -6;
+			        } else if (unit == TimeUnit.NANOSECONDS) {
+			            return -9;
+			        } else {
+			            throw new InternalError();
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("A.java", str, false, null);
+
+		int offset= str.indexOf("if");
+		AssistContext context= getCorrectionContext(cu, offset, 0);
+		assertNoErrors(context);
+		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
+
+		assertNumberOfProposals(proposals, 4);
+		assertCorrectLabels(proposals);
+
+		String expected1= """
+			package pack;
+
+			public class A {
+			    public enum TimeUnit {
+			        SECONDS, MILLISECONDS, MICROSECONDS, NANOSECONDS
+			    }
+			    public static int getPower(TimeUnit unit) {
+			        switch (unit) {
+			            case SECONDS :
+			                return 0;
+			            case MILLISECONDS :
+			                return -3;
+			            case MICROSECONDS :
+			                return -6;
+			            case NANOSECONDS :
+			                return -9;
+			            default :
+			                throw new InternalError();
+			        }
+			    }
+			}
+			""";
+
+		assertExpectedExistInProposals(proposals, new String[] { expected1 });
+	}
+
+	@Test
+	public void testConvertIfToSwitchOnEnumWithMethod() throws Exception {
+		IPackageFragment pack1= fSourceFolder.createPackageFragment("pack", false, null);
+		String str= """
+			package pack;
+
+			public class A {
+			    public enum TimeUnit {
+			        SECONDS, MILLISECONDS, MICROSECONDS, NANOSECONDS
+			    }
+			    public static int getPower(TimeUnit unit) {
+			        if (unit.equals(TimeUnit.SECONDS)) {
+			            return 0;
+			        } else if (unit.equals(TimeUnit.MILLISECONDS)) {
+			            return -3;
+			        } else if (unit.equals(TimeUnit.MICROSECONDS)) {
+			            return -6;
+			        } else if (unit.equals(TimeUnit.NANOSECONDS)) {
+			            return -9;
+			        } else {
+			            throw new InternalError();
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("A.java", str, false, null);
+
+		int offset= str.indexOf("if");
+		AssistContext context= getCorrectionContext(cu, offset, 0);
+		assertNoErrors(context);
+		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
+
+		assertNumberOfProposals(proposals, 4);
+		assertCorrectLabels(proposals);
+
+		String expected1= """
+			package pack;
+
+			public class A {
+			    public enum TimeUnit {
+			        SECONDS, MILLISECONDS, MICROSECONDS, NANOSECONDS
+			    }
+			    public static int getPower(TimeUnit unit) {
+			        switch (unit) {
+			            case SECONDS :
+			                return 0;
+			            case MILLISECONDS :
+			                return -3;
+			            case MICROSECONDS :
+			                return -6;
+			            case NANOSECONDS :
+			                return -9;
+			            default :
+			                throw new InternalError();
+			        }
+			    }
+			}
+			""";
+
+		assertExpectedExistInProposals(proposals, new String[] { expected1 });
+	}
+
+	@Test
+	public void testConvertIfToSwitchUsingConstants() throws Exception {
+		IPackageFragment pack1= fSourceFolder.createPackageFragment("pack", false, null);
+		String str= """
+			package pack;
+
+			public class A {
+			    final static int SECONDS=1, MILLISECONDS=2, MICROSECONDS=4,NANOSECONDS=8;
+			    public static int getPower(int unit) {
+			        if (unit == SECONDS) {
+			            return 0;
+			        } else if (unit == MILLISECONDS) {
+			            return -3;
+			        } else if (unit == MICROSECONDS) {
+			            return -6;
+			        } else if (unit == NANOSECONDS) {
+			            return -9;
+			        } else {
+			            throw new InternalError();
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("A.java", str, false, null);
+
+		int offset= str.indexOf("if");
+		AssistContext context= getCorrectionContext(cu, offset, 0);
+		assertNoErrors(context);
+		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
+
+		assertNumberOfProposals(proposals, 4);
+		assertCorrectLabels(proposals);
+
+		String expected1= """
+			package pack;
+
+			public class A {
+			    final static int SECONDS=1, MILLISECONDS=2, MICROSECONDS=4,NANOSECONDS=8;
+			    public static int getPower(int unit) {
+			        switch (unit) {
+			            case SECONDS :
+			                return 0;
+			            case MILLISECONDS :
+			                return -3;
+			            case MICROSECONDS :
+			                return -6;
+			            case NANOSECONDS :
+			                return -9;
+			            default :
+			                throw new InternalError();
+			        }
+			    }
+			}
+			""";
+
+		assertExpectedExistInProposals(proposals, new String[] { expected1 });
+	}
+
+	@Test
+	public void testConvertIfToSwitchWithoutJumpStatement() throws Exception {
+		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
+		String str= """
+			package test1;
+			public class E {
+			    private int a= 10;
+			    public void foo() {
+			        if (this.a == 1) {
+			            System.out.println(1);
+			        } else if (this.a == 2 || this.a == 3 || this.a == 4) {
+			            System.out.println(2);
+			        } else if (this.a == 5) {
+			            System.out.println(4);
+			        } else {
+			            System.out.println(-1);
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
+
+		int offset= str.indexOf("if");
+		AssistContext context= getCorrectionContext(cu, offset, 0);
+		assertNoErrors(context);
+		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
+
+		assertNumberOfProposals(proposals, 4);
+		assertCorrectLabels(proposals);
+
+		String expected1= """
+			package test1;
+			public class E {
+			    private int a= 10;
+			    public void foo() {
+			        switch (this.a) {
+			            case 1 :
+			                System.out.println(1);
+			                break;
+			            case 2 :
+			            case 3 :
+			            case 4 :
+			                System.out.println(2);
+			                break;
+			            case 5 :
+			                System.out.println(4);
+			                break;
+			            default :
+			                System.out.println(-1);
+			                break;
+			        }
+			    }
+			}
+			""";
+
+		assertExpectedExistInProposals(proposals, new String[] { expected1 });
+	}
+
+	@Test
+	public void testConvertIfToSwitchWithContinueStatement() throws Exception {
+		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
+		String given= """
+			package test1;
+
+			public class E {
+			    public void foo(int a) {
+			        while (a-- > 0) {
+			            if (a == 1) {
+			                System.out.println(1);
+			                continue;
+			            } else if (a == 2 || a == 3 || a == 4 || a == 5) {
+			                System.out.println(2);
+			            } else if (a == 6) {
+			                System.out.println(4);
+			            } else {
+			                System.out.println(-1);
+			            }
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", given, false, null);
+
+		int offset= given.indexOf("if");
+		AssistContext context= getCorrectionContext(cu, offset, 0);
+		assertNoErrors(context);
+		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
+
+		assertNumberOfProposals(proposals, 3);
+		assertCorrectLabels(proposals);
+
+		String expected= """
+			package test1;
+
+			public class E {
+			    public void foo(int a) {
+			        while (a-- > 0) {
+			            switch (a) {
+			                case 1 :
+			                    System.out.println(1);
+			                    continue;
+			                case 2 :
+			                case 3 :
+			                case 4 :
+			                case 5 :
+			                    System.out.println(2);
+			                    break;
+			                case 6 :
+			                    System.out.println(4);
+			                    break;
+			                default :
+			                    System.out.println(-1);
+			                    break;
+			            }
+			        }
+			    }
+			}
+			""";
+
+		assertExpectedExistInProposals(proposals, new String[] { expected });
+	}
+
+	@Test
+	public void testConvertIfToSwitchWithLabeledBreak() throws Exception {
+		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
+		String given= """
+			package test1;
+
+			public class E {
+			    public void foo(int a) {
+			        loop: while (a-- > 0) {
+			            if (a == 1) {
+			                System.out.println(1);
+			                break loop;
+			            } else if (a == 2 || a == 3 || a == 4 || a == 5) {
+			                System.out.println(2);
+			            } else if (a == 6) {
+			                System.out.println(4);
+			            } else {
+			                System.out.println(-1);
+			            }
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", given, false, null);
+
+		int offset= given.indexOf("if");
+		AssistContext context= getCorrectionContext(cu, offset, 0);
+		assertNoErrors(context);
+		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
+
+		assertNumberOfProposals(proposals, 3);
+		assertCorrectLabels(proposals);
+
+		String expected= """
+			package test1;
+
+			public class E {
+			    public void foo(int a) {
+			        loop: while (a-- > 0) {
+			            switch (a) {
+			                case 1 :
+			                    System.out.println(1);
+			                    break loop;
+			                case 2 :
+			                case 3 :
+			                case 4 :
+			                case 5 :
+			                    System.out.println(2);
+			                    break;
+			                case 6 :
+			                    System.out.println(4);
+			                    break;
+			                default :
+			                    System.out.println(-1);
+			                    break;
+			            }
+			        }
+			    }
+			}
+			""";
+
+		assertExpectedExistInProposals(proposals, new String[] { expected });
+	}
+
+	@Test
+	public void testConvertIfToSwitchWithMethodAsDiscriminant() throws Exception {
+		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
+		String str= """
+			package test1;
+			public class E {
+			    private int a= 10;
+			    public int getA() {
+			        return a;
+			    }
+			    public void foo() {
+			        if (getA() == 1) {
+			            System.out.println(1);
+			        } else if (getA() == 2) {
+			            System.out.println(2);
+			        } else if (getA() == 3) {
+			            System.out.println(3);
+			        } else {
+			            System.out.println(-1);
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
+
+		int offset= str.indexOf("if");
+		AssistContext context= getCorrectionContext(cu, offset, 0);
+		assertNoErrors(context);
+		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
+
+		assertNumberOfProposals(proposals, 4);
+		assertCorrectLabels(proposals);
+
+		String expected1= """
+			package test1;
+			public class E {
+			    private int a= 10;
+			    public int getA() {
+			        return a;
+			    }
+			    public void foo() {
+			        switch (getA()) {
+			            case 1 :
+			                System.out.println(1);
+			                break;
+			            case 2 :
+			                System.out.println(2);
+			                break;
+			            case 3 :
+			                System.out.println(3);
+			                break;
+			            default :
+			                System.out.println(-1);
+			                break;
+			        }
+			    }
+			}
+			""";
+
+		assertExpectedExistInProposals(proposals, new String[] { expected1 });
+	}
+
+	@Test
+	public void testConvertIfToSwitchDoNotFixOnDifferentDiscriminant() throws Exception {
+		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
+		String str= """
+			package test1;
+			public class E {
+			    private int a= 10;
+			    public int getA() {
+			        return a;
+			    }
+			    public void foo() {
+			        if (getA() == 1) {
+			            System.out.println(1);
+			        } else if (this.a == 2) {
+			            System.out.println(2);
+			        } else if (getA() == 3) {
+			            System.out.println(3);
+			        } else {
+			            System.out.println(-1);
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
+
+		int offset= str.indexOf("if");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
@@ -4443,360 +5539,34 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 		assertProposalDoesNotExist(proposals, CorrectionMessages.AdvancedQuickAssistProcessor_convertIfElseToSwitch);
 	}
 
-	public void testConvertIfToSwitch3() throws Exception {
+	@Test
+	public void testConvertIfToSwitchOnEnum() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("pack", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package pack;\n");
-		buf.append("\n");
-		buf.append("public class A {\n");
-		buf.append("    public enum TimeUnit {\n");
-		buf.append("        SECONDS, MILLISECONDS, MICROSECONDS, NANOSECONDS\n");
-		buf.append("    }\n");
-		buf.append("    public static int getPower(TimeUnit unit) {\n");
-		buf.append("        if (unit == TimeUnit.SECONDS) {\n");
-		buf.append("            return 0;\n");
-		buf.append("        } else if (unit == TimeUnit.MILLISECONDS) {\n");
-		buf.append("            return -3;\n");
-		buf.append("        } else if (unit == TimeUnit.MICROSECONDS) {\n");
-		buf.append("            return -6;\n");
-		buf.append("        } else if (unit == TimeUnit.NANOSECONDS) {\n");
-		buf.append("            return -9;\n");
-		buf.append("        } else {\n");
-		buf.append("            throw new InternalError();\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("A.java", buf.toString(), false, null);
+		String str= """
+			package pack;
 
-		int offset= buf.toString().indexOf("if");
-		AssistContext context= getCorrectionContext(cu, offset, 0);
-		assertNoErrors(context);
-		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
+			public class A {
+			    public enum TimeUnit {
+			        SECONDS, MILLISECONDS, MICROSECONDS, NANOSECONDS
+			    }
+			    public static int getPower(TimeUnit unit) {
+			        if (TimeUnit.SECONDS.equals(unit)) {
+			            return 0;
+			        } else if (TimeUnit.MILLISECONDS.equals(unit)) {
+			            return -3;
+			        } else if (TimeUnit.MICROSECONDS.equals(unit)) {
+			            return -6;
+			        } else if (TimeUnit.NANOSECONDS.equals(unit)) {
+			            return -9;
+			        } else {
+			            throw new InternalError();
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("A.java", str, false, null);
 
-		assertNumberOfProposals(proposals, 4);
-		assertCorrectLabels(proposals);
-
-		buf= new StringBuffer();
-		buf.append("package pack;\n");
-		buf.append("\n");
-		buf.append("public class A {\n");
-		buf.append("    public enum TimeUnit {\n");
-		buf.append("        SECONDS, MILLISECONDS, MICROSECONDS, NANOSECONDS\n");
-		buf.append("    }\n");
-		buf.append("    public static int getPower(TimeUnit unit) {\n");
-		buf.append("        switch (unit) {\n");
-		buf.append("            case SECONDS :\n");
-		buf.append("                return 0;\n");
-		buf.append("            case MILLISECONDS :\n");
-		buf.append("                return -3;\n");
-		buf.append("            case MICROSECONDS :\n");
-		buf.append("                return -6;\n");
-		buf.append("            case NANOSECONDS :\n");
-		buf.append("                return -9;\n");
-		buf.append("            default :\n");
-		buf.append("                throw new InternalError();\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
-
-		assertExpectedExistInProposals(proposals, new String[] { expected1 });
-	}
-
-	public void testConvertIfToSwitch4() throws Exception {
-		IPackageFragment pack1= fSourceFolder.createPackageFragment("pack", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package pack;\n");
-		buf.append("\n");
-		buf.append("public class A {\n");
-		buf.append("    public enum TimeUnit {\n");
-		buf.append("        SECONDS, MILLISECONDS, MICROSECONDS, NANOSECONDS\n");
-		buf.append("    }\n");
-		buf.append("    public static int getPower(TimeUnit unit) {\n");
-		buf.append("        if (unit.equals(TimeUnit.SECONDS)) {\n");
-		buf.append("            return 0;\n");
-		buf.append("        } else if (unit.equals(TimeUnit.MILLISECONDS)) {\n");
-		buf.append("            return -3;\n");
-		buf.append("        } else if (unit.equals(TimeUnit.MICROSECONDS)) {\n");
-		buf.append("            return -6;\n");
-		buf.append("        } else if (unit.equals(TimeUnit.NANOSECONDS)) {\n");
-		buf.append("            return -9;\n");
-		buf.append("        } else {\n");
-		buf.append("            throw new InternalError();\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("A.java", buf.toString(), false, null);
-
-		int offset= buf.toString().indexOf("if");
-		AssistContext context= getCorrectionContext(cu, offset, 0);
-		assertNoErrors(context);
-		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
-
-		assertNumberOfProposals(proposals, 4);
-		assertCorrectLabels(proposals);
-
-		buf= new StringBuffer();
-		buf.append("package pack;\n");
-		buf.append("\n");
-		buf.append("public class A {\n");
-		buf.append("    public enum TimeUnit {\n");
-		buf.append("        SECONDS, MILLISECONDS, MICROSECONDS, NANOSECONDS\n");
-		buf.append("    }\n");
-		buf.append("    public static int getPower(TimeUnit unit) {\n");
-		buf.append("        switch (unit) {\n");
-		buf.append("            case SECONDS :\n");
-		buf.append("                return 0;\n");
-		buf.append("            case MILLISECONDS :\n");
-		buf.append("                return -3;\n");
-		buf.append("            case MICROSECONDS :\n");
-		buf.append("                return -6;\n");
-		buf.append("            case NANOSECONDS :\n");
-		buf.append("                return -9;\n");
-		buf.append("            default :\n");
-		buf.append("                throw new InternalError();\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
-
-		assertExpectedExistInProposals(proposals, new String[] { expected1 });
-	}
-
-	public void testConvertIfToSwitch5() throws Exception {
-		IPackageFragment pack1= fSourceFolder.createPackageFragment("pack", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package pack;\n");
-		buf.append("\n");
-		buf.append("public class A {\n");
-		buf.append("    final static int SECONDS=1, MILLISECONDS=2, MICROSECONDS=4,NANOSECONDS=8;\n");
-		buf.append("    public static int getPower(int unit) {\n");
-		buf.append("        if (unit == SECONDS) {\n");
-		buf.append("            return 0;\n");
-		buf.append("        } else if (unit == MILLISECONDS) {\n");
-		buf.append("            return -3;\n");
-		buf.append("        } else if (unit == MICROSECONDS) {\n");
-		buf.append("            return -6;\n");
-		buf.append("        } else if (unit == NANOSECONDS) {\n");
-		buf.append("            return -9;\n");
-		buf.append("        } else {\n");
-		buf.append("            throw new InternalError();\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("A.java", buf.toString(), false, null);
-
-		int offset= buf.toString().indexOf("if");
-		AssistContext context= getCorrectionContext(cu, offset, 0);
-		assertNoErrors(context);
-		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
-
-		assertNumberOfProposals(proposals, 4);
-		assertCorrectLabels(proposals);
-
-		buf= new StringBuffer();
-		buf.append("package pack;\n");
-		buf.append("\n");
-		buf.append("public class A {\n");
-		buf.append("    final static int SECONDS=1, MILLISECONDS=2, MICROSECONDS=4,NANOSECONDS=8;\n");
-		buf.append("    public static int getPower(int unit) {\n");
-		buf.append("        switch (unit) {\n");
-		buf.append("            case SECONDS :\n");
-		buf.append("                return 0;\n");
-		buf.append("            case MILLISECONDS :\n");
-		buf.append("                return -3;\n");
-		buf.append("            case MICROSECONDS :\n");
-		buf.append("                return -6;\n");
-		buf.append("            case NANOSECONDS :\n");
-		buf.append("                return -9;\n");
-		buf.append("            default :\n");
-		buf.append("                throw new InternalError();\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
-
-		assertExpectedExistInProposals(proposals, new String[] { expected1 });
-	}
-
-	public void testConvertIfToSwitch6() throws Exception {
-		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    private int a= 10;\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        if (this.a == 1) {\n");
-		buf.append("            System.out.println(1);\n");
-		buf.append("        } else if (this.a == 2 || this.a == 3 || this.a == 4) {\n");
-		buf.append("            System.out.println(2);\n");
-		buf.append("        } else if (this.a == 5) {\n");
-		buf.append("            System.out.println(4);\n");
-		buf.append("        } else {\n");
-		buf.append("            System.out.println(-1);\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
-
-		int offset= buf.toString().indexOf("if");
-		AssistContext context= getCorrectionContext(cu, offset, 0);
-		assertNoErrors(context);
-		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
-
-		assertNumberOfProposals(proposals, 4);
-		assertCorrectLabels(proposals);
-
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    private int a= 10;\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        switch (this.a) {\n");
-		buf.append("            case 1 :\n");
-		buf.append("                System.out.println(1);\n");
-		buf.append("                break;\n");
-		buf.append("            case 2 :\n");
-		buf.append("            case 3 :\n");
-		buf.append("            case 4 :\n");
-		buf.append("                System.out.println(2);\n");
-		buf.append("                break;\n");
-		buf.append("            case 5 :\n");
-		buf.append("                System.out.println(4);\n");
-		buf.append("                break;\n");
-		buf.append("            default :\n");
-		buf.append("                System.out.println(-1);\n");
-		buf.append("                break;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-
-		String expected1= buf.toString();
-
-		assertExpectedExistInProposals(proposals, new String[] { expected1 });
-	}
-
-	public void testConvertIfToSwitch7() throws Exception {
-		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    private int a= 10;\n");
-		buf.append("    public int getA() {\n");
-		buf.append("        return a;\n");
-		buf.append("    }\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        if (getA() == 1) {\n");
-		buf.append("            System.out.println(1);\n");
-		buf.append("        } else if (getA() == 2) {\n");
-		buf.append("            System.out.println(2);\n");
-		buf.append("        } else if (getA() == 3) {\n");
-		buf.append("            System.out.println(3);\n");
-		buf.append("        } else {\n");
-		buf.append("            System.out.println(-1);\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
-
-		int offset= buf.toString().indexOf("if");
-		AssistContext context= getCorrectionContext(cu, offset, 0);
-		assertNoErrors(context);
-		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
-
-		assertNumberOfProposals(proposals, 4);
-		assertCorrectLabels(proposals);
-
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    private int a= 10;\n");
-		buf.append("    public int getA() {\n");
-		buf.append("        return a;\n");
-		buf.append("    }\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        switch (getA()) {\n");
-		buf.append("            case 1 :\n");
-		buf.append("                System.out.println(1);\n");
-		buf.append("                break;\n");
-		buf.append("            case 2 :\n");
-		buf.append("                System.out.println(2);\n");
-		buf.append("                break;\n");
-		buf.append("            case 3 :\n");
-		buf.append("                System.out.println(3);\n");
-		buf.append("                break;\n");
-		buf.append("            default :\n");
-		buf.append("                System.out.println(-1);\n");
-		buf.append("                break;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-
-		String expected1= buf.toString();
-
-		assertExpectedExistInProposals(proposals, new String[] { expected1 });
-	}
-
-	public void testConvertIfToSwitch8() throws Exception {
-		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    private int a= 10;\n");
-		buf.append("    public int getA() {\n");
-		buf.append("        return a;\n");
-		buf.append("    }\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        if (getA() == 1) {\n");
-		buf.append("            System.out.println(1);\n");
-		buf.append("        } else if (this.a == 2) {\n");
-		buf.append("            System.out.println(2);\n");
-		buf.append("        } else if (getA() == 3) {\n");
-		buf.append("            System.out.println(3);\n");
-		buf.append("        } else {\n");
-		buf.append("            System.out.println(-1);\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
-
-		int offset= buf.toString().indexOf("if");
-		AssistContext context= getCorrectionContext(cu, offset, 0);
-		assertNoErrors(context);
-		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
-
-		assertNumberOfProposals(proposals, 3);
-		assertCorrectLabels(proposals);
-
-		assertProposalDoesNotExist(proposals, CorrectionMessages.AdvancedQuickAssistProcessor_convertIfElseToSwitch);
-	}
-
-	public void testConvertIfToSwitch9() throws Exception {
-		IPackageFragment pack1= fSourceFolder.createPackageFragment("pack", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package pack;\n");
-		buf.append("\n");
-		buf.append("public class A {\n");
-		buf.append("    public enum TimeUnit {\n");
-		buf.append("        SECONDS, MILLISECONDS, MICROSECONDS, NANOSECONDS\n");
-		buf.append("    }\n");
-		buf.append("    public static int getPower(TimeUnit unit) {\n");
-		buf.append("        if (TimeUnit.SECONDS.equals(unit)) {\n");
-		buf.append("            return 0;\n");
-		buf.append("        } else if (TimeUnit.MILLISECONDS.equals(unit)) {\n");
-		buf.append("            return -3;\n");
-		buf.append("        } else if (TimeUnit.MICROSECONDS.equals(unit)) {\n");
-		buf.append("            return -6;\n");
-		buf.append("        } else if (TimeUnit.NANOSECONDS.equals(unit)) {\n");
-		buf.append("            return -9;\n");
-		buf.append("        } else {\n");
-		buf.append("            throw new InternalError();\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("A.java", buf.toString(), false, null);
-
-		int offset= buf.toString().indexOf("if");
+		int offset= str.indexOf("if");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
@@ -4804,78 +5574,80 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 		assertNumberOfProposals(proposals, 5);
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package pack;\n");
-		buf.append("\n");
-		buf.append("public class A {\n");
-		buf.append("    public enum TimeUnit {\n");
-		buf.append("        SECONDS, MILLISECONDS, MICROSECONDS, NANOSECONDS\n");
-		buf.append("    }\n");
-		buf.append("    public static int getPower(TimeUnit unit) {\n");
-		buf.append("        switch (unit) {\n");
-		buf.append("            case SECONDS :\n");
-		buf.append("                return 0;\n");
-		buf.append("            case MILLISECONDS :\n");
-		buf.append("                return -3;\n");
-		buf.append("            case MICROSECONDS :\n");
-		buf.append("                return -6;\n");
-		buf.append("            case NANOSECONDS :\n");
-		buf.append("                return -9;\n");
-		buf.append("            default :\n");
-		buf.append("                throw new InternalError();\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected1= buf.toString();
+		String expected1= """
+			package pack;
 
-		buf= new StringBuffer();
-		buf.append("package pack;\n");
-		buf.append("\n");
-		buf.append("public class A {\n");
-		buf.append("    public enum TimeUnit {\n");
-		buf.append("        SECONDS, MILLISECONDS, MICROSECONDS, NANOSECONDS\n");
-		buf.append("    }\n");
-		buf.append("    public static int getPower(TimeUnit unit) {\n");
-		buf.append("        if (unit == null) {\n");
-		buf.append("            throw new InternalError();\n");
-		buf.append("        } else {\n");
-		buf.append("            switch (unit) {\n");
-		buf.append("                case SECONDS :\n");
-		buf.append("                    return 0;\n");
-		buf.append("                case MILLISECONDS :\n");
-		buf.append("                    return -3;\n");
-		buf.append("                case MICROSECONDS :\n");
-		buf.append("                    return -6;\n");
-		buf.append("                case NANOSECONDS :\n");
-		buf.append("                    return -9;\n");
-		buf.append("                default :\n");
-		buf.append("                    throw new InternalError();\n");
-		buf.append("            }\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected2= buf.toString();
+			public class A {
+			    public enum TimeUnit {
+			        SECONDS, MILLISECONDS, MICROSECONDS, NANOSECONDS
+			    }
+			    public static int getPower(TimeUnit unit) {
+			        switch (unit) {
+			            case SECONDS :
+			                return 0;
+			            case MILLISECONDS :
+			                return -3;
+			            case MICROSECONDS :
+			                return -6;
+			            case NANOSECONDS :
+			                return -9;
+			            default :
+			                throw new InternalError();
+			        }
+			    }
+			}
+			""";
+
+		String expected2= """
+			package pack;
+
+			public class A {
+			    public enum TimeUnit {
+			        SECONDS, MILLISECONDS, MICROSECONDS, NANOSECONDS
+			    }
+			    public static int getPower(TimeUnit unit) {
+			        if (unit == null) {
+			            throw new InternalError();
+			        } else {
+			            switch (unit) {
+			                case SECONDS :
+			                    return 0;
+			                case MILLISECONDS :
+			                    return -3;
+			                case MICROSECONDS :
+			                    return -6;
+			                case NANOSECONDS :
+			                    return -9;
+			                default :
+			                    throw new InternalError();
+			            }
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected1, expected2 });
 	}
 
+	@Test
 	public void testConvertIfToSwitchBug392847() throws Exception {
 		//https://bugs.eclipse.org/bugs/show_bug.cgi?id=392847
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo(String[] args) {\n");
-		buf.append("        int n = 42;\n");
-		buf.append("        if (n == args.length)\n");
-		buf.append("            System.out.println();\n");
-		buf.append("        else {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo(String[] args) {
+			        int n = 42;
+			        if (n == args.length)
+			            System.out.println();
+			        else {
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("if");
+		int offset= str.indexOf("if");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
@@ -4886,19 +5658,21 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 		assertProposalDoesNotExist(proposals, CorrectionMessages.AdvancedQuickAssistProcessor_convertIfElseToSwitch);
 	}
 
+	@Test
 	public void testConvertIfToSwitchBug393147() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        if (equals(\"a\")) {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo() {
+			        if (equals("a")) {
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("if");
+		int offset= str.indexOf("if");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
@@ -4909,19 +5683,21 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 		assertProposalDoesNotExist(proposals, CorrectionMessages.AdvancedQuickAssistProcessor_convertIfElseToSwitch);
 	}
 
+	@Test
 	public void testConvertIfToSwitchBug393147_2() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        if (this.equals(\"a\")) {\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo() {
+			        if (this.equals("a")) {
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("if");
+		int offset= str.indexOf("if");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		assertNoErrors(context);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
@@ -4932,19 +5708,21 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 		assertProposalDoesNotExist(proposals, CorrectionMessages.AdvancedQuickAssistProcessor_convertIfElseToSwitch);
 	}
 
+	@Test
 	public void testSurroundWithTemplate01() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        System.out.println(1);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E1.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        System.out.println(1);
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E1.java", str, false, null);
 
 		String selection= "System.out.println(1);";
-		int offset= buf.toString().indexOf(selection);
+		int offset= str.indexOf(selection);
 
 		AssistContext context= getCorrectionContext(cu, offset, selection.length());
 		assertNoErrors(context);
@@ -4955,131 +5733,133 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 
 		String[] expected= new String[9];
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        do {\n");
-		buf.append("            System.out.println(1);\n");
-		buf.append("        } while (condition);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[0]= buf.toString();
+		expected[0]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        do {
+			            System.out.println(1);
+			        } while (condition);
+			    }
+			}
+			""";
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        for (int i = 0; i < array.length; i++) {\n");
-		buf.append("            System.out.println(1);\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[1]= buf.toString();
+		expected[1]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        for (int i = 0; i < array.length; i++) {
+			            System.out.println(1);
+			        }
+			    }
+			}
+			""";
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        if (condition) {\n");
-		buf.append("            System.out.println(1);\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[2]= buf.toString();
+		expected[2]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        if (condition) {
+			            System.out.println(1);
+			        }
+			    }
+			}
+			""";
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        new Runnable() {\n");
-		buf.append("            public void run() {\n");
-		buf.append("                System.out.println(1);\n");
-		buf.append("            }\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[3]= buf.toString();
+		expected[3]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        new Runnable() {
+			            public void run() {
+			                System.out.println(1);
+			            }
+			        }
+			    }
+			}
+			""";
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        synchronized (mutex) {\n");
-		buf.append("            System.out.println(1);\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[4]= buf.toString();
+		expected[4]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        synchronized (mutex) {
+			            System.out.println(1);
+			        }
+			    }
+			}
+			""";
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        try {\n");
-		buf.append("            System.out.println(1);\n");
-		buf.append("        } catch (Exception e) {\n");
-		buf.append("            // TODO: handle exception\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[5]= buf.toString();
+		expected[5]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        try {
+			            System.out.println(1);
+			        } catch (Exception e) {
+			            // TODO: handle exception
+			        }
+			    }
+			}
+			""";
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        while (condition) {\n");
-		buf.append("            System.out.println(1);\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[6]= buf.toString();
+		expected[6]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        while (condition) {
+			            System.out.println(1);
+			        }
+			    }
+			}
+			""";
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        try {\n");
-		buf.append("            System.out.println(1);\n");
-		buf.append("        } finally {\n");
-		buf.append("            // TODO: handle finally clause\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[7]= buf.toString();
+		expected[7]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        try {
+			            System.out.println(1);
+			        } finally {
+			            // TODO: handle finally clause
+			        }
+			    }
+			}
+			""";
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        lock.lock();\n");
-		buf.append("        try {\n");
-		buf.append("            System.out.println(1);\n");
-		buf.append("        } finally {\n");
-		buf.append("            lock.unlock();\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[8]= buf.toString();
+		expected[8]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        lock.lock();
+			        try {
+			            System.out.println(1);
+			        } finally {
+			            lock.unlock();
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, expected);
 	}
 
+	@Test
 	public void testSurroundWithTemplate02() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        int i= 10;\n");
-		buf.append("        System.out.println(i);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E1.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        int i= 10;
+			        System.out.println(i);
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E1.java", str, false, null);
 
 		String selection= "System.out.println(i);";
-		int offset= buf.toString().indexOf(selection);
+		int offset= str.indexOf(selection);
 
 		AssistContext context= getCorrectionContext(cu, offset, selection.length());
 		assertNoErrors(context);
@@ -5090,141 +5870,143 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 
 		String[] expected= new String[9];
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        int i= 10;\n");
-		buf.append("        do {\n");
-		buf.append("            System.out.println(i);\n");
-		buf.append("        } while (condition);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[0]= buf.toString();
+		expected[0]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        int i= 10;
+			        do {
+			            System.out.println(i);
+			        } while (condition);
+			    }
+			}
+			""";
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        int i= 10;\n");
-		buf.append("        for (int j = 0; j < array.length; j++) {\n");
-		buf.append("            System.out.println(i);\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[1]= buf.toString();
+		expected[1]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        int i= 10;
+			        for (int j = 0; j < array.length; j++) {
+			            System.out.println(i);
+			        }
+			    }
+			}
+			""";
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        int i= 10;\n");
-		buf.append("        if (condition) {\n");
-		buf.append("            System.out.println(i);\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[2]= buf.toString();
+		expected[2]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        int i= 10;
+			        if (condition) {
+			            System.out.println(i);
+			        }
+			    }
+			}
+			""";
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        final int i= 10;\n");
-		buf.append("        new Runnable() {\n");
-		buf.append("            public void run() {\n");
-		buf.append("                System.out.println(i);\n");
-		buf.append("            }\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[3]= buf.toString();
+		expected[3]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        final int i= 10;
+			        new Runnable() {
+			            public void run() {
+			                System.out.println(i);
+			            }
+			        }
+			    }
+			}
+			""";
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        int i= 10;\n");
-		buf.append("        synchronized (mutex) {\n");
-		buf.append("            System.out.println(i);\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[4]= buf.toString();
+		expected[4]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        int i= 10;
+			        synchronized (mutex) {
+			            System.out.println(i);
+			        }
+			    }
+			}
+			""";
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        int i= 10;\n");
-		buf.append("        try {\n");
-		buf.append("            System.out.println(i);\n");
-		buf.append("        } catch (Exception e) {\n");
-		buf.append("            // TODO: handle exception\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[5]= buf.toString();
+		expected[5]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        int i= 10;
+			        try {
+			            System.out.println(i);
+			        } catch (Exception e) {
+			            // TODO: handle exception
+			        }
+			    }
+			}
+			""";
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        int i= 10;\n");
-		buf.append("        while (condition) {\n");
-		buf.append("            System.out.println(i);\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[6]= buf.toString();
+		expected[6]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        int i= 10;
+			        while (condition) {
+			            System.out.println(i);
+			        }
+			    }
+			}
+			""";
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        int i= 10;\n");
-		buf.append("        try {\n");
-		buf.append("            System.out.println(i);\n");
-		buf.append("        } finally {\n");
-		buf.append("            // TODO: handle finally clause\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[7]= buf.toString();
+		expected[7]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        int i= 10;
+			        try {
+			            System.out.println(i);
+			        } finally {
+			            // TODO: handle finally clause
+			        }
+			    }
+			}
+			""";
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        int i= 10;\n");
-		buf.append("        lock.lock();\n");
-		buf.append("        try {\n");
-		buf.append("            System.out.println(i);\n");
-		buf.append("        } finally {\n");
-		buf.append("            lock.unlock();\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[8]= buf.toString();
+		expected[8]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        int i= 10;
+			        lock.lock();
+			        try {
+			            System.out.println(i);
+			        } finally {
+			            lock.unlock();
+			        }
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, expected);
 	}
 
+	@Test
 	public void testSurroundWithTemplate03() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        int i= 10;\n");
-		buf.append("        System.out.println(i);\n");
-		buf.append("        System.out.println(i);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E1.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        int i= 10;
+			        System.out.println(i);
+			        System.out.println(i);
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E1.java", str, false, null);
 
 		String selection= "int i= 10;\n        System.out.println(i);";
-		int offset= buf.toString().indexOf(selection);
+		int offset= str.indexOf(selection);
 
 		AssistContext context= getCorrectionContext(cu, offset, selection.length());
 		assertNoErrors(context);
@@ -5235,159 +6017,161 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 
 		String[] expected= new String[9];
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        int i;\n");
-		buf.append("        do {\n");
-		buf.append("            i = 10;\n");
-		buf.append("            System.out.println(i);\n");
-		buf.append("        } while (condition);\n");
-		buf.append("        System.out.println(i);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[0]= buf.toString();
+		expected[0]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        int i;
+			        do {
+			            i = 10;
+			            System.out.println(i);
+			        } while (condition);
+			        System.out.println(i);
+			    }
+			}
+			""";
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        int i;\n");
-		buf.append("        for (int j = 0; j < array.length; j++) {\n");
-		buf.append("            i = 10;\n");
-		buf.append("            System.out.println(i);\n");
-		buf.append("        }\n");
-		buf.append("        System.out.println(i);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[1]= buf.toString();
+		expected[1]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        int i;
+			        for (int j = 0; j < array.length; j++) {
+			            i = 10;
+			            System.out.println(i);
+			        }
+			        System.out.println(i);
+			    }
+			}
+			""";
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        int i;\n");
-		buf.append("        if (condition) {\n");
-		buf.append("            i = 10;\n");
-		buf.append("            System.out.println(i);\n");
-		buf.append("        }\n");
-		buf.append("        System.out.println(i);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[2]= buf.toString();
+		expected[2]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        int i;
+			        if (condition) {
+			            i = 10;
+			            System.out.println(i);
+			        }
+			        System.out.println(i);
+			    }
+			}
+			""";
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        int i;\n");
-		buf.append("        new Runnable() {\n");
-		buf.append("            public void run() {\n");
-		buf.append("                i = 10;\n");
-		buf.append("                System.out.println(i);\n");
-		buf.append("            }\n");
-		buf.append("        }\n");
-		buf.append("        System.out.println(i);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[3]= buf.toString();
+		expected[3]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        int i;
+			        new Runnable() {
+			            public void run() {
+			                i = 10;
+			                System.out.println(i);
+			            }
+			        }
+			        System.out.println(i);
+			    }
+			}
+			""";
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        int i;\n");
-		buf.append("        synchronized (mutex) {\n");
-		buf.append("            i = 10;\n");
-		buf.append("            System.out.println(i);\n");
-		buf.append("        }\n");
-		buf.append("        System.out.println(i);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[4]= buf.toString();
+		expected[4]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        int i;
+			        synchronized (mutex) {
+			            i = 10;
+			            System.out.println(i);
+			        }
+			        System.out.println(i);
+			    }
+			}
+			""";
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        int i;\n");
-		buf.append("        try {\n");
-		buf.append("            i = 10;\n");
-		buf.append("            System.out.println(i);\n");
-		buf.append("        } catch (Exception e) {\n");
-		buf.append("            // TODO: handle exception\n");
-		buf.append("        }\n");
-		buf.append("        System.out.println(i);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[5]= buf.toString();
+		expected[5]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        int i;
+			        try {
+			            i = 10;
+			            System.out.println(i);
+			        } catch (Exception e) {
+			            // TODO: handle exception
+			        }
+			        System.out.println(i);
+			    }
+			}
+			""";
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        int i;\n");
-		buf.append("        while (condition) {\n");
-		buf.append("            i = 10;\n");
-		buf.append("            System.out.println(i);\n");
-		buf.append("        }\n");
-		buf.append("        System.out.println(i);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[6]= buf.toString();
+		expected[6]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        int i;
+			        while (condition) {
+			            i = 10;
+			            System.out.println(i);
+			        }
+			        System.out.println(i);
+			    }
+			}
+			""";
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        int i;\n");
-		buf.append("        try {\n");
-		buf.append("            i = 10;\n");
-		buf.append("            System.out.println(i);\n");
-		buf.append("        } finally {\n");
-		buf.append("            // TODO: handle finally clause\n");
-		buf.append("        }\n");
-		buf.append("        System.out.println(i);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[7]= buf.toString();
+		expected[7]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        int i;
+			        try {
+			            i = 10;
+			            System.out.println(i);
+			        } finally {
+			            // TODO: handle finally clause
+			        }
+			        System.out.println(i);
+			    }
+			}
+			""";
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        int i;\n");
-		buf.append("        lock.lock();\n");
-		buf.append("        try {\n");
-		buf.append("            i = 10;\n");
-		buf.append("            System.out.println(i);\n");
-		buf.append("        } finally {\n");
-		buf.append("            lock.unlock();\n");
-		buf.append("        }\n");
-		buf.append("        System.out.println(i);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[8]= buf.toString();
+		expected[8]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        int i;
+			        lock.lock();
+			        try {
+			            i = 10;
+			            System.out.println(i);
+			        } finally {
+			            lock.unlock();
+			        }
+			        System.out.println(i);
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, expected);
 	}
 
+	@Test
 	public void testSurroundWithTemplate04() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        int i= 10;\n");
-		buf.append("        System.out.println(i);\n");
-		buf.append("        System.out.println(i);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E1.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        int i= 10;
+			        System.out.println(i);
+			        System.out.println(i);
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E1.java", str, false, null);
 
 		String selection= "System.out.println(i);";
-		int offset= buf.toString().indexOf(selection);
+		int offset= str.indexOf(selection);
 
 		AssistContext context= getCorrectionContext(cu, offset, selection.length());
 		assertNoErrors(context);
@@ -5398,209 +6182,215 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 
 		String[] expected= new String[9];
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        int i= 10;\n");
-		buf.append("        do {\n");
-		buf.append("            System.out.println(i);\n");
-		buf.append("        } while (condition);\n");
-		buf.append("        System.out.println(i);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[0]= buf.toString();
+		expected[0]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        int i= 10;
+			        do {
+			            System.out.println(i);
+			        } while (condition);
+			        System.out.println(i);
+			    }
+			}
+			""";
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        int i= 10;\n");
-		buf.append("        for (int j = 0; j < array.length; j++) {\n");
-		buf.append("            System.out.println(i);\n");
-		buf.append("        }\n");
-		buf.append("        System.out.println(i);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[1]= buf.toString();
+		expected[1]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        int i= 10;
+			        for (int j = 0; j < array.length; j++) {
+			            System.out.println(i);
+			        }
+			        System.out.println(i);
+			    }
+			}
+			""";
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        int i= 10;\n");
-		buf.append("        if (condition) {\n");
-		buf.append("            System.out.println(i);\n");
-		buf.append("        }\n");
-		buf.append("        System.out.println(i);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[2]= buf.toString();
+		expected[2]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        int i= 10;
+			        if (condition) {
+			            System.out.println(i);
+			        }
+			        System.out.println(i);
+			    }
+			}
+			""";
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        final int i= 10;\n");
-		buf.append("        new Runnable() {\n");
-		buf.append("            public void run() {\n");
-		buf.append("                System.out.println(i);\n");
-		buf.append("            }\n");
-		buf.append("        }\n");
-		buf.append("        System.out.println(i);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[3]= buf.toString();
+		expected[3]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        final int i= 10;
+			        new Runnable() {
+			            public void run() {
+			                System.out.println(i);
+			            }
+			        }
+			        System.out.println(i);
+			    }
+			}
+			""";
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        int i= 10;\n");
-		buf.append("        synchronized (mutex) {\n");
-		buf.append("            System.out.println(i);\n");
-		buf.append("        }\n");
-		buf.append("        System.out.println(i);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[4]= buf.toString();
+		expected[4]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        int i= 10;
+			        synchronized (mutex) {
+			            System.out.println(i);
+			        }
+			        System.out.println(i);
+			    }
+			}
+			""";
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        int i= 10;\n");
-		buf.append("        try {\n");
-		buf.append("            System.out.println(i);\n");
-		buf.append("        } catch (Exception e) {\n");
-		buf.append("            // TODO: handle exception\n");
-		buf.append("        }\n");
-		buf.append("        System.out.println(i);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[5]= buf.toString();
+		expected[5]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        int i= 10;
+			        try {
+			            System.out.println(i);
+			        } catch (Exception e) {
+			            // TODO: handle exception
+			        }
+			        System.out.println(i);
+			    }
+			}
+			""";
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        int i= 10;\n");
-		buf.append("        while (condition) {\n");
-		buf.append("            System.out.println(i);\n");
-		buf.append("        }\n");
-		buf.append("        System.out.println(i);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[6]= buf.toString();
+		expected[6]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        int i= 10;
+			        while (condition) {
+			            System.out.println(i);
+			        }
+			        System.out.println(i);
+			    }
+			}
+			""";
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        int i= 10;\n");
-		buf.append("        try {\n");
-		buf.append("            System.out.println(i);\n");
-		buf.append("        } finally {\n");
-		buf.append("            // TODO: handle finally clause\n");
-		buf.append("        }\n");
-		buf.append("        System.out.println(i);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[7]= buf.toString();
+		expected[7]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        int i= 10;
+			        try {
+			            System.out.println(i);
+			        } finally {
+			            // TODO: handle finally clause
+			        }
+			        System.out.println(i);
+			    }
+			}
+			""";
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E1 {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        int i= 10;\n");
-		buf.append("        lock.lock();\n");
-		buf.append("        try {\n");
-		buf.append("            System.out.println(i);\n");
-		buf.append("        } finally {\n");
-		buf.append("            lock.unlock();\n");
-		buf.append("        }\n");
-		buf.append("        System.out.println(i);\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		expected[8]= buf.toString();
+		expected[8]= """
+			package test1;
+			public class E1 {
+			    public void foo() {
+			        int i= 10;
+			        lock.lock();
+			        try {
+			            System.out.println(i);
+			        } finally {
+			            lock.unlock();
+			        }
+			        System.out.println(i);
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, expected);
 	}
 
+	@Test
 	public void testPickOutStringProposals1() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        String string = \"Hello World\";\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo() {
+			        String string = "Hello World";
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("llo");
+		int offset= str.indexOf("llo");
 		int length= "llo".length();
 		AssistContext context= getCorrectionContext(cu, offset, length);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        String string = \"He\" + \"llo\" + \" World\";\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected= buf.toString();
+		String expected= """
+			package test1;
+			public class E {
+			    public void foo() {
+			        String string = "He" + "llo" + " World";
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected });
 
-	}
+}
 
+	@Test
 	public void testPickOutStringProposals2() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        String string = \"Hello World\";\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo() {
+			        String string = "Hello World";
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("Hel");
+		int offset= str.indexOf("Hel");
 		int length= "Hel".length();
 		AssistContext context= getCorrectionContext(cu, offset, length);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
 
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        String string = \"Hel\" + \"lo World\";\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected= buf.toString();
+		String expected= """
+			package test1;
+			public class E {
+			    public void foo() {
+			        String string = "Hel" + "lo World";
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected });
 
 	}
 
+	@Test
 	public void testPickOutStringProposals3() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        String string = \"Hello World\";\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo() {
+			        String string = "Hello World";
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("World");
+		int offset= str.indexOf("World");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
@@ -5608,18 +6398,20 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 
 	}
 
+	@Test
 	public void testPickOutStringProposals4() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        String string = \"Hello World\";\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo() {
+			        String string = "Hello World";
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("Hello");
+		int offset= str.indexOf("Hello");
 		int length= "Hello World".length();
 		AssistContext context= getCorrectionContext(cu, offset, length);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
@@ -5627,131 +6419,141 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 		assertProposalDoesNotExist(proposals, "Pick out selected part of String");
 
 	}
-	
+
+	@Test
 	public void testCombineStringsProposals1() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        String string = \"Hello\" + \" World\";\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo() {
+			        String string = "Hello" + " World";
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("\"Hello\"");
+		int offset= str.indexOf("\"Hello\"");
 		int length= "\"Hello\" + \"World\"".length();
 		AssistContext context= getCorrectionContext(cu, offset, length);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
-		
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        String string = \"Hello World\";\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected= buf.toString();
+
+		String expected= """
+			package test1;
+			public class E {
+			    public void foo() {
+			        String string = "Hello World";
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected });
 
 	}
-	
+
+	@Test
 	public void testCombineStringsProposals2() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        String string = \"Hello\" + \" \" + \"World\";\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo() {
+			        String string = "Hello" + " " + "World";
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("\"Hello\"");
+		int offset= str.indexOf("\"Hello\"");
 		int length= "\"Hello\" + \" \" + \"World\"".length();
 		AssistContext context= getCorrectionContext(cu, offset, length);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
-		
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        String string = \"Hello World\";\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected= buf.toString();
+
+		String expected= """
+			package test1;
+			public class E {
+			    public void foo() {
+			        String string = "Hello World";
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected });
 
 	}
-	
+
+	@Test
 	public void testCombineStringsProposals3() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        String string = \"Hello World\";\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo() {
+			        String string = "Hello World";
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("\"Hello World\"");
+		int offset= str.indexOf("\"Hello World\"");
 		AssistContext context= getCorrectionContext(cu, offset, 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertProposalDoesNotExist(proposals, CorrectionMessages.AdvancedQuickAssistProcessor_combineSelectedStrings);
 
 	}
-	
+
+	@Test
 	public void testCombineStringsProposals4() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        System.out.println(\"Hello\" + \" \" + \"World\");\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo() {
+			        System.out.println("Hello" + " " + "World");
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("\"Hello\"");
+		int offset= str.indexOf("\"Hello\"");
 		int length= "\"Hello\" + \" \" + \"World\"".length();
 		AssistContext context= getCorrectionContext(cu, offset, length);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 
 		assertCorrectLabels(proposals);
-		
-		buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        System.out.println(\"Hello World\");\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		String expected= buf.toString();
+
+		String expected= """
+			package test1;
+			public class E {
+			    public void foo() {
+			        System.out.println("Hello World");
+			    }
+			}
+			""";
 
 		assertExpectedExistInProposals(proposals, new String[] { expected });
 
 	}
-	
+
+	@Test
 	public void testCombineStringsProposals5() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo() {\n");
-		buf.append("        String string = \"Hello\" + \"World\" + 2;\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str= """
+			package test1;
+			public class E {
+			    public void foo() {
+			        String string = "Hello" + "World" + 2;
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str, false, null);
 
-		int offset= buf.toString().indexOf("\"Hello\" + \"World\"");
+		int offset= str.indexOf("\"Hello\" + \"World\"");
 		int length= "\"Hello\" + \"World\"".length();
 		AssistContext context= getCorrectionContext(cu, offset, length);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
@@ -5760,286 +6562,347 @@ public class AdvancedQuickAssistTest extends QuickFixTest {
 
 	}
 
+	@Test
 	public void testConvertToIfReturn1() throws Exception {
 		// positive cases
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo1() {\n");
-		buf.append("        if (a) {\n");
-		buf.append("            System.out.println(\"1\");\n");
-		buf.append("            System.out.println(\"11\");\n");
-		buf.append("        }\n");
-		buf.append("    }\n\n");
-		buf.append("    public void foo2() {\n");
-		buf.append("        bar();\n");
-		buf.append("        if (b) {\n");
-		buf.append("            System.out.println(\"2\");\n");
-		buf.append("            System.out.println(\"22\");\n");
-		buf.append("        }\n");
-		buf.append("    }\n\n");
-		buf.append("    public void foo3() {\n");
-		buf.append("        if (c) {\n");
-		buf.append("            if (d) {\n");
-		buf.append("                System.out.println(\"3\");\n");
-		buf.append("                System.out.println(\"33\");\n");
-		buf.append("        	}\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str1= """
+			package test1;
+			public class E {
+			    public void foo1() {
+			        if (a) {
+			            System.out.println("1");
+			            System.out.println("11");
+			        }
+			    }
+
+			    public void foo2() {
+			        bar();
+			        if (b) {
+			            System.out.println("2");
+			            System.out.println("22");
+			        }
+			    }
+
+			    public void foo3() {
+			        if (c) {
+			            if (d) {
+			                System.out.println("3");
+			                System.out.println("33");
+			        	}
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str1, false, null);
 
 		String str= "if (a)";
-		AssistContext context= getCorrectionContext(cu, buf.toString().indexOf(str) + str.length(), 0);
+		AssistContext context= getCorrectionContext(cu, str1.indexOf(str) + str.length(), 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 		assertNumberOfProposals(proposals, 3);
 		assertCorrectLabels(proposals);
-		StringBuffer buf1= new StringBuffer();
-		buf1.append("package test1;\n");
-		buf1.append("public class E {\n");
-		buf1.append("    public void foo1() {\n");
-		buf1.append("        if (!a)\n");
-		buf1.append("            return;\n");
-		buf1.append("        System.out.println(\"1\");\n");
-		buf1.append("        System.out.println(\"11\");\n");
-		buf1.append("    }\n\n");
-		buf1.append("    public void foo2() {\n");
-		buf1.append("        bar();\n");
-		buf1.append("        if (b) {\n");
-		buf1.append("            System.out.println(\"2\");\n");
-		buf1.append("            System.out.println(\"22\");\n");
-		buf1.append("        }\n");
-		buf1.append("    }\n\n");
-		buf1.append("    public void foo3() {\n");
-		buf1.append("        if (c) {\n");
-		buf1.append("            if (d) {\n");
-		buf1.append("                System.out.println(\"3\");\n");
-		buf1.append("                System.out.println(\"33\");\n");
-		buf1.append("        	}\n");
-		buf1.append("        }\n");
-		buf1.append("    }\n");
-		buf1.append("}\n");
-		String expected1= buf1.toString();
+		String expected1= """
+			package test1;
+			public class E {
+			    public void foo1() {
+			        if (!a)
+			            return;
+			        System.out.println("1");
+			        System.out.println("11");
+			    }
+
+			    public void foo2() {
+			        bar();
+			        if (b) {
+			            System.out.println("2");
+			            System.out.println("22");
+			        }
+			    }
+
+			    public void foo3() {
+			        if (c) {
+			            if (d) {
+			                System.out.println("3");
+			                System.out.println("33");
+			        	}
+			        }
+			    }
+			}
+			""";
 		assertExpectedExistInProposals(proposals, new String[] { expected1 });
 
 		str= "if (b)";
-		context= getCorrectionContext(cu, buf.toString().indexOf(str) + str.length(), 0);
+		context= getCorrectionContext(cu, str1.indexOf(str) + str.length(), 0);
 		proposals= collectAssists(context, false);
 		assertNumberOfProposals(proposals, 3);
 		assertCorrectLabels(proposals);
-		buf1= new StringBuffer();
-		buf1.append("package test1;\n");
-		buf1.append("public class E {\n");
-		buf1.append("    public void foo1() {\n");
-		buf1.append("        if (a) {\n");
-		buf1.append("            System.out.println(\"1\");\n");
-		buf1.append("            System.out.println(\"11\");\n");
-		buf1.append("        }\n");
-		buf1.append("    }\n\n");
-		buf1.append("    public void foo2() {\n");
-		buf1.append("        bar();\n");
-		buf1.append("        if (!b)\n");
-		buf1.append("            return;\n");
-		buf1.append("        System.out.println(\"2\");\n");
-		buf1.append("        System.out.println(\"22\");\n");
-		buf1.append("    }\n\n");
-		buf1.append("    public void foo3() {\n");
-		buf1.append("        if (c) {\n");
-		buf1.append("            if (d) {\n");
-		buf1.append("                System.out.println(\"3\");\n");
-		buf1.append("                System.out.println(\"33\");\n");
-		buf1.append("        	}\n");
-		buf1.append("        }\n");
-		buf1.append("    }\n");
-		buf1.append("}\n");
-		String expected2= buf1.toString();
+		String expected2= """
+			package test1;
+			public class E {
+			    public void foo1() {
+			        if (a) {
+			            System.out.println("1");
+			            System.out.println("11");
+			        }
+			    }
+
+			    public void foo2() {
+			        bar();
+			        if (!b)
+			            return;
+			        System.out.println("2");
+			        System.out.println("22");
+			    }
+
+			    public void foo3() {
+			        if (c) {
+			            if (d) {
+			                System.out.println("3");
+			                System.out.println("33");
+			        	}
+			        }
+			    }
+			}
+			""";
 		assertExpectedExistInProposals(proposals, new String[] { expected2 });
 
 		str= "if (d)";
-		context= getCorrectionContext(cu, buf.toString().indexOf(str) + str.length(), 0);
+		context= getCorrectionContext(cu, str1.indexOf(str) + str.length(), 0);
 		proposals= collectAssists(context, false);
 		assertNumberOfProposals(proposals, 5);
 		assertCorrectLabels(proposals);
-		buf1= new StringBuffer();
-		buf1.append("package test1;\n");
-		buf1.append("public class E {\n");
-		buf1.append("    public void foo1() {\n");
-		buf1.append("        if (a) {\n");
-		buf1.append("            System.out.println(\"1\");\n");
-		buf1.append("            System.out.println(\"11\");\n");
-		buf1.append("        }\n");
-		buf1.append("    }\n\n");
-		buf1.append("    public void foo2() {\n");
-		buf1.append("        bar();\n");
-		buf1.append("        if (b) {\n");
-		buf1.append("            System.out.println(\"2\");\n");
-		buf1.append("            System.out.println(\"22\");\n");
-		buf1.append("        }\n");
-		buf1.append("    }\n\n");
-		buf1.append("    public void foo3() {\n");
-		buf1.append("        if (c) {\n");
-		buf1.append("            if (!d)\n");
-		buf1.append("                return;\n");
-		buf1.append("            System.out.println(\"3\");\n");
-		buf1.append("            System.out.println(\"33\");\n");
-		buf1.append("        }\n");
-		buf1.append("    }\n");
-		buf1.append("}\n");
-		String expected3= buf1.toString();
+		String expected3= """
+			package test1;
+			public class E {
+			    public void foo1() {
+			        if (a) {
+			            System.out.println("1");
+			            System.out.println("11");
+			        }
+			    }
+
+			    public void foo2() {
+			        bar();
+			        if (b) {
+			            System.out.println("2");
+			            System.out.println("22");
+			        }
+			    }
+
+			    public void foo3() {
+			        if (c) {
+			            if (!d)
+			                return;
+			            System.out.println("3");
+			            System.out.println("33");
+			        }
+			    }
+			}
+			""";
 		assertExpectedExistInProposals(proposals, new String[] { expected3 });
 	}
 
+	@Test
 	public void testConvertToIfReturn2() throws Exception {
 		// negative cases
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo1() {\n");
-		buf.append("        if (true) {\n");
-		buf.append("            System.out.println(\"1\");\n");
-		buf.append("            System.out.println(\"2\");\n");
-		buf.append("        }\n");
-		buf.append("        bar();");
-		buf.append("    }\n\n");
-		buf.append("    public void foo2() {\n");
-		buf.append("        if (a) \n");
-		buf.append("            if (b) {\n");
-		buf.append("                System.out.println(\"1\");\n");
-		buf.append("                System.out.println(\"2\");\n");
-		buf.append("        	}\n");
-		buf.append("    }\n\n");
-		buf.append("    public void foo3() {\n");
-		buf.append("        if (c) {\n");
-		buf.append("            return;\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str1= """
+			package test1;
+			public class E {
+			    public void foo1() {
+			        if (true) {
+			            System.out.println("1");
+			            System.out.println("2");
+			        }
+			        bar();\
+			    }
+
+			    public void foo2() {
+			        if (a)\s
+			            if (b) {
+			                System.out.println("1");
+			                System.out.println("2");
+			        	}
+			    }
+
+			    public void foo3() {
+			        if (c) {
+			            return;
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str1, false, null);
 
 		String str= "if (true)"; // not the last executable statement in the method
-		AssistContext context= getCorrectionContext(cu, buf.toString().indexOf(str) + str.length(), 0);
+		AssistContext context= getCorrectionContext(cu, str1.indexOf(str) + str.length(), 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 		assertNumberOfProposals(proposals, 2);
 		assertCorrectLabels(proposals);
 		assertProposalDoesNotExist(proposals, CorrectionMessages.AdvancedQuickAssistProcessor_convertToIfReturn);
 
 		str= "if (b)"; // not present in a block
-		context= getCorrectionContext(cu, buf.toString().indexOf(str) + str.length(), 0);
+		context= getCorrectionContext(cu, str1.indexOf(str) + str.length(), 0);
 		proposals= collectAssists(context, false);
 		assertNumberOfProposals(proposals, 4);
 		assertCorrectLabels(proposals);
 		assertProposalDoesNotExist(proposals, CorrectionMessages.AdvancedQuickAssistProcessor_convertToIfReturn);
 
 		str= "if (c)"; // no other statement in 'then' part other than 'return'
-		context= getCorrectionContext(cu, buf.toString().indexOf(str) + str.length(), 0);
+		context= getCorrectionContext(cu, str1.indexOf(str) + str.length(), 0);
 		proposals= collectAssists(context, false);
 		assertNumberOfProposals(proposals, 4);
 		assertCorrectLabels(proposals);
 		assertProposalDoesNotExist(proposals, CorrectionMessages.AdvancedQuickAssistProcessor_convertToIfReturn);
 	}
 
+	@Test
 	public void testConvertToIfReturn3() throws Exception {
 		// 'if' should be in a 'method' returning 'void'
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    static {\n");
-		buf.append("        if (a) {\n");
-		buf.append("            System.out.println(\"1\");\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("    public String foo1() {\n");
-		buf.append("        if (b) {\n");
-		buf.append("            System.out.println(\"1\");\n");
-		buf.append("            return \"foo\"\n");
-		buf.append("        }\n");
-		buf.append("    }\n\n");
+		String str1= """
+			package test1;
+			public class E {
+			    static {
+			        if (a) {
+			            System.out.println("1");
+			        }
+			    }
+			    public String foo1() {
+			        if (b) {
+			            System.out.println("1");
+			            return "foo"
+			        }
+			    }
 
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str1, false, null);
 
 		String str= "if (a)"; // not in a method
-		AssistContext context= getCorrectionContext(cu, buf.toString().indexOf(str) + str.length(), 0);
+		AssistContext context= getCorrectionContext(cu, str1.indexOf(str) + str.length(), 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 		assertNumberOfProposals(proposals, 3);
 		assertCorrectLabels(proposals);
 		assertProposalDoesNotExist(proposals, CorrectionMessages.AdvancedQuickAssistProcessor_convertToIfReturn);
 
 		str= "if (b)"; // method does not return 'void'
-		context= getCorrectionContext(cu, buf.toString().indexOf(str) + str.length(), 0);
+		context= getCorrectionContext(cu, str1.indexOf(str) + str.length(), 0);
 		proposals= collectAssists(context, false);
 		assertNumberOfProposals(proposals, 2);
 		assertCorrectLabels(proposals);
 		assertProposalDoesNotExist(proposals, CorrectionMessages.AdvancedQuickAssistProcessor_convertToIfReturn);
 	}
 
+	@Test
 	public void testConvertToIfReturn4() throws Exception {
 		// 'if' should not be in a loop
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
-		buf.append("package test1;\n");
-		buf.append("public class E {\n");
-		buf.append("    public void foo1() {\n");
-		buf.append("        for (int i; i < 3; i++) {\n");
-		buf.append("            if (a) {\n");
-		buf.append("                System.out.println(\"1\");\n");
-		buf.append("        	}\n");
-		buf.append("        }\n");
-		buf.append("    }\n\n");
-		buf.append("    public void foo2() {\n");
-		buf.append("        List<String> strs= new ArrayList<String>;\n");
-		buf.append("        for (String s : strs) {\n");
-		buf.append("            if (b) {\n");
-		buf.append("                System.out.println(\"2\");\n");
-		buf.append("        	}\n");
-		buf.append("        }\n");
-		buf.append("    }\n\n");
-		buf.append("    public void foo3() {\n");
-		buf.append("        do {\n");
-		buf.append("            if (c) {\n");
-		buf.append("                System.out.println(\"3\");\n");
-		buf.append("        	}\n");
-		buf.append("        } while (true)\n");
-		buf.append("    }\n\n");
-		buf.append("    public void foo4() {\n");
-		buf.append("        while (true) {\n");
-		buf.append("            if (d) {\n");
-		buf.append("                System.out.println(\"4\");\n");
-		buf.append("        	}\n");
-		buf.append("        }\n");
-		buf.append("    }\n");
-		buf.append("}\n");
-		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+		String str1= """
+			package test1;
+			public class E {
+			    public void foo1() {
+			        for (int i; i < 3; i++) {
+			            if (a) {
+			                System.out.println("1");
+			        	}
+			        }
+			    }
+
+			    public void foo2() {
+			        List<String> strs= new ArrayList<String>;
+			        for (String s : strs) {
+			            if (b) {
+			                System.out.println("2");
+			        	}
+			        }
+			    }
+
+			    public void foo3() {
+			        do {
+			            if (c) {
+			                System.out.println("3");
+			        	}
+			        } while (true)
+			    }
+
+			    public void foo4() {
+			        while (true) {
+			            if (d) {
+			                System.out.println("4");
+			        	}
+			        }
+			    }
+			}
+			""";
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", str1, false, null);
 
 		String str= "if (a)";
-		AssistContext context= getCorrectionContext(cu, buf.toString().indexOf(str) + str.length(), 0);
+		AssistContext context= getCorrectionContext(cu, str1.indexOf(str) + str.length(), 0);
 		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
 		assertNumberOfProposals(proposals, 4);
 		assertCorrectLabels(proposals);
 		assertProposalDoesNotExist(proposals, CorrectionMessages.AdvancedQuickAssistProcessor_convertToIfReturn);
 
 		str= "if (b)";
-		context= getCorrectionContext(cu, buf.toString().indexOf(str) + str.length(), 0);
+		context= getCorrectionContext(cu, str1.indexOf(str) + str.length(), 0);
 		proposals= collectAssists(context, false);
 		assertNumberOfProposals(proposals, 3);
 		assertCorrectLabels(proposals);
 		assertProposalDoesNotExist(proposals, CorrectionMessages.AdvancedQuickAssistProcessor_convertToIfReturn);
 
 		str= "if (c)";
-		context= getCorrectionContext(cu, buf.toString().indexOf(str) + str.length(), 0);
+		context= getCorrectionContext(cu, str1.indexOf(str) + str.length(), 0);
 		proposals= collectAssists(context, false);
 		assertNumberOfProposals(proposals, 3);
 		assertCorrectLabels(proposals);
 		assertProposalDoesNotExist(proposals, CorrectionMessages.AdvancedQuickAssistProcessor_convertToIfReturn);
 
 		str= "if (d)";
-		context= getCorrectionContext(cu, buf.toString().indexOf(str) + str.length(), 0);
+		context= getCorrectionContext(cu, str1.indexOf(str) + str.length(), 0);
 		proposals= collectAssists(context, false);
 		assertNumberOfProposals(proposals, 4);
 		assertCorrectLabels(proposals);
 		assertProposalDoesNotExist(proposals, CorrectionMessages.AdvancedQuickAssistProcessor_convertToIfReturn);
+	}
+
+	@Test
+	public void testConvertParamsToFields() throws Exception {
+		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
+		String buf= """
+			package test;
+
+			package test16_3;
+			public class App {
+				private String s;
+
+				public App(String s, String s3, String s2) {
+				}
+			}""";
+
+		ICompilationUnit cu= pack1.createCompilationUnit("App.java", buf, false, null);
+
+		String str= "String s3";
+		AssistContext context= getCorrectionContext(cu, buf.indexOf(str) + str.length(), 0);
+		List<IJavaCompletionProposal> proposals= collectAssists(context, false);
+		assertProposalExists(proposals, CorrectionMessages.AssignToVariableAssistProposal_assignallparamstofields_description);
+		String expected= """
+			package test;
+
+			package test16_3;
+			public class App {
+				private String s;
+			    private String s4;
+			    private String s3;
+			    private String s2;
+
+				public App(String s, String s3, String s2) {
+			        s4 = s;
+			        this.s3 = s3;
+			        this.s2 = s2;
+				}
+			}""";
+
+		assertProposalPreviewEquals(expected, CorrectionMessages.AssignToVariableAssistProposal_assignallparamstofields_description, proposals);
 	}
 }

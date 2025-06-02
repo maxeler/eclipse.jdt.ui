@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2007, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,6 +15,7 @@ package org.eclipse.jdt.core.refactoring.descriptors;
 
 import java.util.ArrayList;
 import java.util.Map;
+import java.util.Objects;
 
 import org.eclipse.core.runtime.Assert;
 
@@ -113,10 +117,7 @@ public class ExtractClassDescriptor extends JavaRefactoringDescriptor {
 
 		@Override
 		public int hashCode() {
-			final int prime= 31;
-			int result= 1;
-			result= prime * result + ((fFieldName == null) ? 0 : fFieldName.hashCode());
-			return result;
+			return Objects.hash(fFieldName);
 		}
 
 		@Override
@@ -128,11 +129,9 @@ public class ExtractClassDescriptor extends JavaRefactoringDescriptor {
 			if (getClass() != obj.getClass())
 				return false;
 			Field other= (Field) obj;
-			if (fFieldName == null) {
-				if (other.fFieldName != null)
-					return false;
-			} else if (!fFieldName.equals(other.fFieldName))
+			if (!Objects.equals(fFieldName, other.fFieldName)) {
 				return false;
+			}
 			return true;
 		}
 
@@ -214,10 +213,8 @@ public class ExtractClassDescriptor extends JavaRefactoringDescriptor {
 	 * @throws JavaModelException if the type does not exist or if an exception occurs while accessing its corresponding resource.
 	 */
 	public static Field[] getFields(IType type) throws JavaModelException {
-		IField[] fields= type.getFields();
 		ArrayList<Field> result= new ArrayList<>();
-		for (int i= 0; i < fields.length; i++) {
-			IField field= fields[i];
+		for (IField field : type.getFields()) {
 			if (!Flags.isStatic(field.getFlags()) && !field.isEnumConstant())
 				result.add(new Field(field.getElementName()));
 		}
@@ -235,8 +232,7 @@ public class ExtractClassDescriptor extends JavaRefactoringDescriptor {
 	 * @throws IllegalArgumentException if one of the fields is <code>null</code>
 	 */
 	public void setFields(Field[] fields) throws IllegalArgumentException {
-		for (int i= 0; i < fields.length; i++) {
-			Field field= fields[i];
+		for (Field field : fields) {
 			if (field == null)
 				throw new IllegalArgumentException("Field can not be null"); //$NON-NLS-1$
 		}

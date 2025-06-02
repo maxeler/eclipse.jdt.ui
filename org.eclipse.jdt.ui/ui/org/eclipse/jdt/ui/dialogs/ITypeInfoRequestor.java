@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -34,21 +37,21 @@ public interface ITypeInfoRequestor {
 	 *
 	 * @return the type's modifiers
 	 */
-	public int getModifiers();
+	int getModifiers();
 
 	/**
 	 * Returns the type name.
 	 *
 	 * @return the info's type name.
 	 */
-	public String getTypeName();
+	String getTypeName();
 
 	/**
 	 * Returns the package name.
 	 *
 	 * @return the info's package name.
 	 */
-	public String getPackageName();
+	String getPackageName();
 
 	/**
 	 * Returns a dot separated string of the enclosing types or an
@@ -56,5 +59,5 @@ public interface ITypeInfoRequestor {
 	 *
 	 * @return a dot separated string of the enclosing types
 	 */
-	public String getEnclosingName();
+	String getEnclosingName();
 }

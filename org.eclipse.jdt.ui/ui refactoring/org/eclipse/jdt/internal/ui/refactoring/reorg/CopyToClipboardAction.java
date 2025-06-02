@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2023 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -49,14 +52,13 @@ import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.internal.corext.refactoring.TypedSource;
 import org.eclipse.jdt.internal.corext.refactoring.reorg.JavaElementTransfer;
 import org.eclipse.jdt.internal.corext.refactoring.reorg.ParentChecker;
-import org.eclipse.jdt.internal.corext.refactoring.reorg.ReorgUtils;
+import org.eclipse.jdt.internal.corext.refactoring.reorg.ReorgUtilsCore;
 import org.eclipse.jdt.internal.corext.refactoring.util.JavaElementUtil;
 
 import org.eclipse.jdt.ui.JavaElementLabelProvider;
 import org.eclipse.jdt.ui.actions.SelectionDispatchAction;
 
 import org.eclipse.jdt.internal.ui.IJavaHelpContextIds;
-import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.util.ExceptionHandler;
 
 
@@ -77,7 +79,6 @@ public class CopyToClipboardAction extends SelectionDispatchAction{
 		ISharedImages workbenchImages= getWorkbenchSharedImages();
 		setDisabledImageDescriptor(workbenchImages.getImageDescriptor(ISharedImages.IMG_TOOL_COPY_DISABLED));
 		setImageDescriptor(workbenchImages.getImageDescriptor(ISharedImages.IMG_TOOL_COPY));
-		setHoverImageDescriptor(workbenchImages.getImageDescriptor(ISharedImages.IMG_TOOL_COPY));
 		update(getSelection());
 
 		PlatformUI.getWorkbench().getHelpSystem().setHelp(this, IJavaHelpContextIds.COPY_ACTION);
@@ -88,15 +89,15 @@ public class CopyToClipboardAction extends SelectionDispatchAction{
 	}
 
 	private static ISharedImages getWorkbenchSharedImages() {
-		return JavaPlugin.getDefault().getWorkbench().getSharedImages();
+		return ISharedImages.get();
 	}
 
 	@Override
 	public void selectionChanged(IStructuredSelection selection) {
 		List<?> elements= selection.toList();
-		IResource[] resources= ReorgUtils.getResources(elements);
-		IJavaElement[] javaElements= ReorgUtils.getJavaElements(elements);
-		IJarEntryResource[] jarEntryResources= ReorgUtils.getJarEntryResources(elements);
+		IResource[] resources= ReorgUtilsCore.getResources(elements);
+		IJavaElement[] javaElements= ReorgUtilsCore.getJavaElements(elements);
+		IJarEntryResource[] jarEntryResources= ReorgUtilsCore.getJarEntryResources(elements);
 		if (elements.size() != resources.length + javaElements.length + jarEntryResources.length)
 			setEnabled(false);
 		else
@@ -107,9 +108,9 @@ public class CopyToClipboardAction extends SelectionDispatchAction{
 	public void run(IStructuredSelection selection) {
 		try {
 			List<?> elements= selection.toList();
-			IResource[] resources= ReorgUtils.getResources(elements);
-			IJavaElement[] javaElements= ReorgUtils.getJavaElements(elements);
-			IJarEntryResource[] jarEntryResources= ReorgUtils.getJarEntryResources(elements);
+			IResource[] resources= ReorgUtilsCore.getResources(elements);
+			IJavaElement[] javaElements= ReorgUtilsCore.getJavaElements(elements);
+			IJarEntryResource[] jarEntryResources= ReorgUtilsCore.getJarEntryResources(elements);
 			if (elements.size() == resources.length + javaElements.length + jarEntryResources.length && canEnable(resources, javaElements, jarEntryResources))
 				doRun(resources, javaElements, jarEntryResources);
 		} catch (CoreException e) {
@@ -172,16 +173,16 @@ public class CopyToClipboardAction extends SelectionDispatchAction{
 				processResources(fileNames, namesBuf);
 				processJavaElements(fileNames, namesBuf);
 
-				IType[] mainTypes= ReorgUtils.getMainTypes(fJavaElements);
-				ICompilationUnit[] cusOfMainTypes= ReorgUtils.getCompilationUnits(mainTypes);
-				IResource[] resourcesOfMainTypes= ReorgUtils.getResources(cusOfMainTypes);
+				IType[] mainTypes= ReorgUtilsCore.getMainTypes(fJavaElements);
+				ICompilationUnit[] cusOfMainTypes= ReorgUtilsCore.getCompilationUnits(mainTypes);
+				IResource[] resourcesOfMainTypes= ReorgUtilsCore.getResources(cusOfMainTypes);
 				addFileNames(fileNames, resourcesOfMainTypes);
 
-				IResource[] cuResources= ReorgUtils.getResources(getCompilationUnits(fJavaElements));
+				IResource[] cuResources= ReorgUtilsCore.getResources(getCompilationUnits(fJavaElements));
 				addFileNames(fileNames, cuResources);
 
-				IResource[] resourcesForClipboard= ReorgUtils.union(fResources, ReorgUtils.union(cuResources, resourcesOfMainTypes));
-				IJavaElement[] javaElementsForClipboard= ReorgUtils.union(fJavaElements, cusOfMainTypes);
+				IResource[] resourcesForClipboard= ReorgUtilsCore.union(fResources, ReorgUtilsCore.union(cuResources, resourcesOfMainTypes));
+				IJavaElement[] javaElementsForClipboard= ReorgUtilsCore.union(fJavaElements, cusOfMainTypes);
 
 				TypedSource[] typedSources= TypedSource.createTypedSources(javaElementsForClipboard);
 				String[] fileNameArray= fileNames.toArray(new String[fileNames.size()]);
@@ -190,7 +191,7 @@ public class CopyToClipboardAction extends SelectionDispatchAction{
 		}
 
 		private static IJavaElement[] getCompilationUnits(IJavaElement[] javaElements) {
-			List<?> cus= ReorgUtils.getElementsOfType(javaElements, IJavaElement.COMPILATION_UNIT);
+			List<?> cus= ReorgUtilsCore.getElementsOfType(javaElements, IJavaElement.COMPILATION_UNIT);
 			return cus.toArray(new ICompilationUnit[cus.size()]);
 		}
 
@@ -200,7 +201,7 @@ public class CopyToClipboardAction extends SelectionDispatchAction{
 				addFileName(fileNames, resource);
 
 				if (namesBuf.length() > 0 || i > 0)
-					namesBuf.append(System.getProperty("line.separator")); //$NON-NLS-1$
+					namesBuf.append(System.lineSeparator());
 				namesBuf.append(getName(resource));
 			}
 		}
@@ -214,35 +215,35 @@ public class CopyToClipboardAction extends SelectionDispatchAction{
 					case IJavaElement.PACKAGE_FRAGMENT :
 					case IJavaElement.COMPILATION_UNIT :
 					case IJavaElement.CLASS_FILE :
-						addFileName(fileNames, ReorgUtils.getResource(element));
+						addFileName(fileNames, ReorgUtilsCore.getResource(element));
 						break;
 					default :
 						break;
 				}
 
 				if (namesBuf.length() > 0 || i > 0)
-					namesBuf.append(System.getProperty("line.separator")); //$NON-NLS-1$
+					namesBuf.append(System.lineSeparator());
 				namesBuf.append(getName(element));
 			}
 		}
 
 		/**
 		 * Gets the names of the jar entry resources and adds them to the string buffer.
-		 * 
+		 *
 		 * @param namesBuf the names buffer
 		 * @since 3.6
 		 */
 		private void processJarEntryResources(StringBuffer namesBuf) {
 			for (int i= 0; i < fJarEntryResources.length; i++) {
 				if (namesBuf.length() > 0 || i > 0)
-					namesBuf.append(System.getProperty("line.separator")); //$NON-NLS-1$
+					namesBuf.append(System.lineSeparator());
 				namesBuf.append(getName(fJarEntryResources[i]));
 			}
 		}
 
 		private static void addFileNames(Set<String> fileName, IResource[] resources) {
-			for (int i= 0; i < resources.length; i++) {
-				addFileName(fileName, resources[i]);
+			for (IResource resource : resources) {
+				addFileName(fileName, resource);
 			}
 		}
 
@@ -356,14 +357,20 @@ public class CopyToClipboardAction extends SelectionDispatchAction{
 		}
 
 		private boolean canCopyAllToClipboard() {
-			for (int i= 0; i < fResources.length; i++) {
-				if (! canCopyToClipboard(fResources[i])) return false;
+			for (IResource resource : fResources) {
+				if (!canCopyToClipboard(resource)) {
+					return false;
+				}
 			}
-			for (int i= 0; i < fJavaElements.length; i++) {
-				if (! canCopyToClipboard(fJavaElements[i])) return false;
+			for (IJavaElement javaElement : fJavaElements) {
+				if (!canCopyToClipboard(javaElement)) {
+					return false;
+				}
 			}
-			for (int i= 0; i < fJarEntryResources.length; i++) {
-				if (fJarEntryResources[i] == null) return false;
+			for (IJarEntryResource jarEntryResource : fJarEntryResources) {
+				if (jarEntryResource == null) {
+					return false;
+				}
 			}
 			return true;
 		}
@@ -386,21 +393,29 @@ public class CopyToClipboardAction extends SelectionDispatchAction{
 		}
 
 		private boolean hasProjects() {
-			for (int i= 0; i < fResources.length; i++) {
-				if (ReorgUtils.isProject(fResources[i])) return true;
+			for (IResource resource : fResources) {
+				if (ReorgUtilsCore.isProject(resource)) {
+					return true;
+				}
 			}
-			for (int i= 0; i < fJavaElements.length; i++) {
-				if (ReorgUtils.isProject(fJavaElements[i])) return true;
+			for (IJavaElement javaElement : fJavaElements) {
+				if (ReorgUtilsCore.isProject(javaElement)) {
+					return true;
+				}
 			}
 			return false;
 		}
 
 		private boolean hasNonProjects() {
-			for (int i= 0; i < fResources.length; i++) {
-				if (! ReorgUtils.isProject(fResources[i])) return true;
+			for (IResource resource : fResources) {
+				if (!ReorgUtilsCore.isProject(resource)) {
+					return true;
+				}
 			}
-			for (int i= 0; i < fJavaElements.length; i++) {
-				if (! ReorgUtils.isProject(fJavaElements[i])) return true;
+			for (IJavaElement javaElement : fJavaElements) {
+				if (!ReorgUtilsCore.isProject(javaElement)) {
+					return true;
+				}
 			}
 			return false;
 		}

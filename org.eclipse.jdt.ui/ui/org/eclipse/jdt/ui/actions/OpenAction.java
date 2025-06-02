@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2021 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,7 +15,6 @@ package org.eclipse.jdt.ui.actions;
 
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 
 import org.eclipse.core.runtime.CoreException;
@@ -38,12 +40,14 @@ import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.texteditor.IEditorStatusLine;
 
 import org.eclipse.jdt.core.IJavaElement;
+import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.ISourceReference;
 import org.eclipse.jdt.core.ITypeRoot;
 import org.eclipse.jdt.core.JavaModelException;
 
+import org.eclipse.jdt.internal.core.manipulation.search.IOccurrencesFinder.OccurrenceLocation;
 import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
@@ -59,16 +63,14 @@ import org.eclipse.jdt.internal.ui.javaeditor.EditorUtility;
 import org.eclipse.jdt.internal.ui.javaeditor.JavaEditor;
 import org.eclipse.jdt.internal.ui.javaeditor.JavaElementHyperlinkDetector;
 import org.eclipse.jdt.internal.ui.packageview.PackageExplorerPart;
-import org.eclipse.jdt.internal.ui.search.IOccurrencesFinder.OccurrenceLocation;
 import org.eclipse.jdt.internal.ui.util.ExceptionHandler;
 
 
 /**
  * This action opens a Java editor on a Java element or file.
  * <p>
- * The action is applicable to selections containing elements of
- * type <code>ICompilationUnit</code>, <code>IMember</code>
- * or <code>IFile</code>.
+ * The action is applicable to selections containing elements of type <code>ICompilationUnit</code>,
+ * <code>IMember</code> or <code>IFile</code>.
  *
  * <p>
  * This class may be instantiated; it is not intended to be subclassed.
@@ -83,8 +85,8 @@ public class OpenAction extends SelectionDispatchAction {
 	private JavaEditor fEditor;
 
 	/**
-	 * Creates a new <code>OpenAction</code>. The action requires
-	 * that the selection provided by the site's selection provider is of type <code>
+	 * Creates a new <code>OpenAction</code>. The action requires that the selection provided by the
+	 * site's selection provider is of type <code>
 	 * org.eclipse.jface.viewers.IStructuredSelection</code>.
 	 *
 	 * @param site the site providing context information for this action
@@ -99,6 +101,7 @@ public class OpenAction extends SelectionDispatchAction {
 
 	/**
 	 * Note: This constructor is for internal use only. Clients should not call this constructor.
+	 *
 	 * @param editor the Java editor
 	 *
 	 * @noreference This constructor is not intended to be referenced by clients.
@@ -122,8 +125,7 @@ public class OpenAction extends SelectionDispatchAction {
 	private boolean checkEnabled(IStructuredSelection selection) {
 		if (selection.isEmpty())
 			return false;
-		for (Iterator<?> iter= selection.iterator(); iter.hasNext();) {
-			Object element= iter.next();
+		for (Object element : selection) {
 			if (element instanceof ISourceReference)
 				continue;
 			if (element instanceof IFile)
@@ -143,7 +145,17 @@ public class OpenAction extends SelectionDispatchAction {
 			return;
 		}
 		IRegion region= new Region(selection.getOffset(), selection.getLength());
-		OccurrenceLocation location= JavaElementHyperlinkDetector.findBreakOrContinueTarget(input, region);
+		OccurrenceLocation location= JavaElementHyperlinkDetector.findEnumConstructorTarget(input, region);
+		if (location != null) {
+			fEditor.selectAndReveal(location.getOffset(), location.getLength());
+			return;
+		}
+		location= JavaElementHyperlinkDetector.findBreakOrContinueTarget(input, region);
+		if (location != null) {
+			fEditor.selectAndReveal(location.getOffset(), location.getLength());
+			return;
+		}
+		location= JavaElementHyperlinkDetector.findSwitchCaseTarget(input, region);
 		if (location != null) {
 			fEditor.selectAndReveal(location.getOffset(), location.getLength());
 			return;
@@ -160,15 +172,14 @@ public class OpenAction extends SelectionDispatchAction {
 
 			IJavaElement element= elements[0];
 			if (elements.length > 1) {
-				// If there are multiple IPackageFragments that could be selected, use the first one on the build path.
-				if (!(element instanceof IPackageFragment)) {
+				if (needsUserSelection(elements, input)) {
 					element= SelectionConverter.selectJavaElement(elements, getShell(), getDialogTitle(), ActionMessages.OpenAction_select_element);
 					if (element == null)
 						return;
 				}
 			}
 
-			run(new Object[] {element} );
+			run(new Object[] { element });
 		} catch (InvocationTargetException e) {
 			ExceptionHandler.handle(e, getShell(), getDialogTitle(), ActionMessages.OpenAction_error_message);
 		} catch (InterruptedException e) {
@@ -176,9 +187,32 @@ public class OpenAction extends SelectionDispatchAction {
 		}
 	}
 
+	private boolean needsUserSelection(IJavaElement[] elements, ITypeRoot input) {
+		if (elements[0] instanceof IPackageFragment) {
+			IJavaProject javaProject= input.getJavaProject();
+			if (JavaModelUtil.is9OrHigher(javaProject)) {
+				try {
+					if (javaProject.getModuleDescription() != null) {
+						for (IJavaElement element : elements) {
+							IPackageFragmentRoot root= (IPackageFragmentRoot) element.getAncestor(IJavaElement.PACKAGE_FRAGMENT_ROOT);
+							if (root.getModuleDescription() != null)
+								return true;
+						}
+					}
+				} catch (JavaModelException e) {
+					// silent
+				}
+			}
+			// below 9 or with no modules in the picture:
+			// if there are multiple IPackageFragments that could be selected, use the first one on the build path.
+			return false;
+		}
+		return true;
+	}
+
 	/**
 	 * Sets the error message in the status line.
-	 * 
+	 *
 	 * @since 3.7
 	 */
 	private void setStatusLineMessage() {
@@ -198,8 +232,7 @@ public class OpenAction extends SelectionDispatchAction {
 	 */
 	private IJavaElement[] selectOpenableElements(IJavaElement[] elements) {
 		List<IJavaElement> result= new ArrayList<>(elements.length);
-		for (int i= 0; i < elements.length; i++) {
-			IJavaElement element= elements[i];
+		for (IJavaElement element : elements) {
 			switch (element.getElementType()) {
 				case IJavaElement.PACKAGE_DECLARATION:
 				case IJavaElement.PACKAGE_FRAGMENT_ROOT:
@@ -234,8 +267,7 @@ public class OpenAction extends SelectionDispatchAction {
 
 		MultiStatus status= new MultiStatus(JavaUI.ID_PLUGIN, IStatus.OK, ActionMessages.OpenAction_multistatus_message, null);
 
-		for (int i= 0; i < elements.length; i++) {
-			Object element= elements[i];
+		for (Object element : elements) {
 			try {
 				Object javaElement= getElementToOpen(element);
 				if (javaElement instanceof IPackageFragment) {
@@ -250,7 +282,7 @@ public class OpenAction extends SelectionDispatchAction {
 						setStatusLineMessage();
 						return;
 					}
-					
+
 				} else {
 					boolean activateOnOpen= fEditor != null ? true : OpenStrategy.activateOnOpen();
 					IEditorPart part= EditorUtility.openInEditor(javaElement, activateOnOpen);
@@ -258,10 +290,12 @@ public class OpenAction extends SelectionDispatchAction {
 						JavaUI.revealInEditor(part, (IJavaElement) javaElement);
 				}
 			} catch (PartInitException e) {
-				String message= Messages.format(ActionMessages.OpenAction_error_problem_opening_editor, new String[] { JavaElementLabels.getTextLabel(element, JavaElementLabels.ALL_DEFAULT), e.getStatus().getMessage() });
+				String message= Messages.format(ActionMessages.OpenAction_error_problem_opening_editor,
+						new String[] { JavaElementLabels.getTextLabel(element, JavaElementLabels.ALL_DEFAULT), e.getStatus().getMessage() });
 				status.add(new Status(IStatus.ERROR, JavaUI.ID_PLUGIN, IStatus.ERROR, message, null));
 			} catch (CoreException e) {
-				String message= Messages.format(ActionMessages.OpenAction_error_problem_opening_editor, new String[] { JavaElementLabels.getTextLabel(element, JavaElementLabels.ALL_DEFAULT), e.getStatus().getMessage() });
+				String message= Messages.format(ActionMessages.OpenAction_error_problem_opening_editor,
+						new String[] { JavaElementLabels.getTextLabel(element, JavaElementLabels.ALL_DEFAULT), e.getStatus().getMessage() });
 				status.add(new Status(IStatus.ERROR, JavaUI.ID_PLUGIN, IStatus.ERROR, message, null));
 				JavaPlugin.log(e);
 			}
@@ -297,7 +331,7 @@ public class OpenAction extends SelectionDispatchAction {
 			typeRoot= (packageFragment).getCompilationUnit(JavaModelUtil.PACKAGE_INFO_JAVA);
 		if (typeRoot.exists())
 			return typeRoot;
-		
+
 		Object[] nonJavaResources= (packageFragment).getNonJavaResources();
 		for (Object nonJavaResource : nonJavaResources) {
 			if (nonJavaResource instanceof IFile) {

@@ -1,16 +1,19 @@
 /*******************************************************************************
  * Copyright (c) 2005, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.testplugin;
 
-import org.junit.Assert;
+import org.junit.jupiter.api.Assertions;
 
 import org.eclipse.core.resources.IResource;
 
@@ -166,12 +169,12 @@ public class MixedLineDelimiterDetector  {
 	}
 	public static void assertNoMixedLineDelimiters(IResource resource) {
 		IResource[] mixedResources= findFilesWithMixedLineDelimiters(resource);
-		Assert.assertTrue(mixedResources == null || mixedResources.length == 0);
+		Assertions.assertTrue(mixedResources == null || mixedResources.length == 0);
 	}
 
 	/**
 	 * Finds files with mixed line delimiters.
-	 * 
+	 *
 	 * @param resource the resource to search
 	 * @return the resources with mixed line delimiters
 	 */
@@ -183,7 +186,7 @@ public class MixedLineDelimiterDetector  {
 //		engine.search(scope, false, collector, new LineDelimiterLocator(MIXED_LD));
 //		return (IResource[])result.toArray(new IResource[result.size()]);
 
-		Assert.fail("support currently disabled");
+		Assertions.fail("support currently disabled");
 
 		return new IResource[0];
 	}

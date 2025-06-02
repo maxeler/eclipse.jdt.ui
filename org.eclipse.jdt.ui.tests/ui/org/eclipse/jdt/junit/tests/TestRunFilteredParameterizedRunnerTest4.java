@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2006, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2006, 2020 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,13 +14,14 @@
 
 package org.eclipse.jdt.junit.tests;
 
+import org.junit.Before;
+import org.junit.Test;
+
 import org.eclipse.jdt.junit.JUnitCore;
 import org.eclipse.jdt.junit.TestRunListener;
 import org.eclipse.jdt.junit.model.ITestElement.ProgressState;
 import org.eclipse.jdt.junit.model.ITestElement.Result;
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
-
-import org.eclipse.core.runtime.Path;
 
 import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.core.JavaCore;
@@ -38,49 +42,52 @@ public class TestRunFilteredParameterizedRunnerTest4 extends AbstractTestRunList
 			JUnitCore.removeTestRunListener(testRunListener);
 		}
 	}
-	
+
 	@Override
-	protected void setUp() throws Exception {
+	@Before
+	public void setUp() throws Exception {
 		fProject= JavaProjectHelper.createJavaProject("TestRunListenerTest", "bin");
-		JavaProjectHelper.addVariableEntry(fProject, new Path("JUNIT_HOME/junit.jar"), null, null);
 		JavaProjectHelper.addToClasspath(fProject, JavaCore.newContainerEntry(JUnitCore.JUNIT4_CONTAINER_PATH));
 		JavaProjectHelper.addRTJar15(fProject);
 		String source=
-				"package pack;\n"+
-				"\n"+
-				"import java.util.Arrays;\n"+
-				"\n"+
-				"import org.junit.Assert;\n"+
-				"import org.junit.Test;\n"+
-				"import org.junit.runner.RunWith;\n"+
-				"import org.junit.runners.Parameterized;\n"+
-				"import org.junit.runners.Parameterized.Parameter;\n"+
-				"import org.junit.runners.Parameterized.Parameters;\n"+
-				"\n" +
-				"@RunWith(Parameterized.class)\n"+
-				"public class ATestCase {\n"+
-				"\n"+
-				"	@Parameters\n"+
-				"	public static Iterable<Object[]> data() {\n"+
-				"		return Arrays.asList(new Object[][] { { 6 }, { 12 } });\n"+
-				"	}\n"+
-				"\n"+
-				"	@Parameter\n"+
-				"	public int param;\n"+
-				"\n"+
-				"	@Test\n"+
-				"	public void testDiv() {\n"+
-				"		Assert.assertEquals(0, param % 2);\n"+
-				"	}\n"+
-				"\n"+
-				"	@Test\n"+
-				"	public void testDiv2() {\n"+
-				"		Assert.assertEquals(0, param % 3);\n"+
-				"	}\n"+
-				"}\n;";
+				"""
+			package pack;
+			
+			import java.util.Arrays;
+			
+			import org.junit.Assert;
+			import org.junit.Test;
+			import org.junit.runner.RunWith;
+			import org.junit.runners.Parameterized;
+			import org.junit.runners.Parameterized.Parameter;
+			import org.junit.runners.Parameterized.Parameters;
+			
+			@RunWith(Parameterized.class)
+			public class ATestCase {
+			
+				@Parameters
+				public static Iterable<Object[]> data() {
+					return Arrays.asList(new Object[][] { { 6 }, { 12 } });
+				}
+			
+				@Parameter
+				public int param;
+			
+				@Test
+				public void testDiv() {
+					Assert.assertEquals(0, param % 2);
+				}
+			
+				@Test
+				public void testDiv2() {
+					Assert.assertEquals(0, param % 3);
+				}
+			}
+			;""";
 		fATestCase= createType(source, "pack", "ATestCase.java");
 	}
 
+	@Test
 	public void testMatchRoot() throws Exception {
 		String[] expectedSequence= new String[] {
 				TestRunListeners.sessionAsString("ATestCase pack.ATestCase", ProgressState.COMPLETED, Result.OK, 0),
@@ -95,7 +102,7 @@ public class TestRunFilteredParameterizedRunnerTest4 extends AbstractTestRunList
 		String[] actual= runTreeTest(fATestCase, "pack.ATestCase", 10);
 		assertEqualLog(expectedSequence, actual);
 	}
-	
+	@Test
 	public void testMatchSubtree1ByName() throws Exception {
 		String[] expectedSequence= new String[] {
 				TestRunListeners.sessionAsString("ATestCase [0]", ProgressState.COMPLETED, Result.OK, 0),
@@ -106,7 +113,7 @@ public class TestRunFilteredParameterizedRunnerTest4 extends AbstractTestRunList
 		String[] actual= runTreeTest(fATestCase, "[0]", 6);
 		assertEqualLog(expectedSequence, actual);
 	}
-	
+	@Test
 	public void testMatchSubtree1Leaf1ByName() throws Exception {
 		String[] expectedSequence= new String[] {
 				TestRunListeners.sessionAsString("ATestCase testDiv[0]", ProgressState.COMPLETED, Result.OK, 0),
@@ -115,7 +122,7 @@ public class TestRunFilteredParameterizedRunnerTest4 extends AbstractTestRunList
 		String[] actual= runTreeTest(fATestCase, "testDiv[0]", 4);
 		assertEqualLog(expectedSequence, actual);
 	}
-	
+	@Test
 	public void testMatchSubtree1Leaf1ByNameAndClass() throws Exception {
 		String[] expectedSequence= new String[] {
 				TestRunListeners.sessionAsString("ATestCase testDiv[0]", ProgressState.COMPLETED, Result.OK, 0),
@@ -124,7 +131,7 @@ public class TestRunFilteredParameterizedRunnerTest4 extends AbstractTestRunList
 		String[] actual2= runTreeTest(fATestCase, "testDiv[0](pack.ATestCase)", 4);
 		assertEqualLog(expectedSequence, actual2);
 	}
-	
+	@Test
 	public void testMatchSubtree1Leaf2ByName() throws Exception {
 		String[] expectedSequence= new String[] {
 				TestRunListeners.sessionAsString("ATestCase testDiv[1]", ProgressState.COMPLETED, Result.OK, 0),
@@ -133,7 +140,7 @@ public class TestRunFilteredParameterizedRunnerTest4 extends AbstractTestRunList
 		String[] actual= runTreeTest(fATestCase, "testDiv[1]", 4);
 		assertEqualLog(expectedSequence, actual);
 	}
-	
+	@Test
 	public void testMatchSubtree2ByName() throws Exception {
 		String[] expectedSequence= new String[] {
 				TestRunListeners.sessionAsString("ATestCase [1]", ProgressState.COMPLETED, Result.OK, 0),
@@ -144,7 +151,7 @@ public class TestRunFilteredParameterizedRunnerTest4 extends AbstractTestRunList
 		String[] actual= runTreeTest(fATestCase, "[1]", 6);
 		assertEqualLog(expectedSequence, actual);
 	}
-	
+	@Test
 	public void testMatchAllFirstLeafs() throws Exception {
 		String[] expectedSequence= new String[] {
 				TestRunListeners.sessionAsString("ATestCase testDiv", ProgressState.COMPLETED, Result.OK, 0),
@@ -157,5 +164,5 @@ public class TestRunFilteredParameterizedRunnerTest4 extends AbstractTestRunList
 		String[] actual= runTreeTest(fATestCase, "testDiv", 6);
 		assertEqualLog(expectedSequence, actual);
 	}
-	
+
 }

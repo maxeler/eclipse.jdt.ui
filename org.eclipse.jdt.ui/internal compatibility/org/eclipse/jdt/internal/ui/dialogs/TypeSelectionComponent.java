@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -19,17 +22,11 @@ import org.eclipse.swt.accessibility.AccessibleAdapter;
 import org.eclipse.swt.accessibility.AccessibleEvent;
 import org.eclipse.swt.custom.CLabel;
 import org.eclipse.swt.custom.ViewForm;
-import org.eclipse.swt.events.DisposeEvent;
-import org.eclipse.swt.events.DisposeListener;
 import org.eclipse.swt.events.KeyEvent;
 import org.eclipse.swt.events.KeyListener;
-import org.eclipse.swt.events.ModifyEvent;
-import org.eclipse.swt.events.ModifyListener;
 import org.eclipse.swt.events.SelectionAdapter;
 import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.events.SelectionListener;
-import org.eclipse.swt.events.TraverseEvent;
-import org.eclipse.swt.events.TraverseListener;
 import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.graphics.Point;
 import org.eclipse.swt.graphics.Rectangle;
@@ -50,8 +47,6 @@ import org.eclipse.jface.action.IMenuManager;
 import org.eclipse.jface.action.MenuManager;
 import org.eclipse.jface.dialogs.DialogSettings;
 import org.eclipse.jface.dialogs.IDialogSettings;
-import org.eclipse.jface.util.IPropertyChangeListener;
-import org.eclipse.jface.util.PropertyChangeEvent;
 
 import org.eclipse.ui.IMemento;
 import org.eclipse.ui.IWorkingSet;
@@ -84,16 +79,16 @@ import org.eclipse.jdt.internal.ui.workingsets.WorkingSetFilterActionGroup;
 @Deprecated
 @SuppressWarnings("all")
 public class TypeSelectionComponent extends Composite implements ITypeSelectionComponent {
-	
+
 	private IDialogSettings fSettings;
 	private boolean fMultipleSelection;
 	private ITitleLabel fTitleLabel;
-	
+
 	private ToolBar fToolBar;
 	private ToolItem fToolItem;
 	private MenuManager fMenuManager;
 	private WorkingSetFilterActionGroup fFilterActionGroup;
-	
+
 	private TypeSelectionExtension fTypeSelectionExtension;
 	private Text fFilter;
 	private String fInitialFilterText;
@@ -101,16 +96,16 @@ public class TypeSelectionComponent extends Composite implements ITypeSelectionC
 	private TypeInfoViewer fViewer;
 	private ViewForm fForm;
 	private CLabel fLabel;
-	
+
 	public static final int NONE= 0;
 	public static final int CARET_BEGINNING= 1;
 	public static final int FULL_SELECTION= 2;
-	
+
 	private static final String DIALOG_SETTINGS= "org.eclipse.jdt.internal.ui.dialogs.TypeSelectionComponent"; //$NON-NLS-1$
 	private static final String SHOW_STATUS_LINE= "show_status_line"; //$NON-NLS-1$
 	private static final String FULLY_QUALIFY_DUPLICATES= "fully_qualify_duplicates"; //$NON-NLS-1$
 	private static final String WORKINGS_SET_SETTINGS= "workingset_settings"; //$NON-NLS-1$
-	
+
 	private class ToggleStatusLineAction extends Action {
 		public ToggleStatusLineAction() {
 			super(JavaUIMessages.TypeSelectionComponent_show_status_line_label, IAction.AS_CHECK_BOX);
@@ -127,7 +122,7 @@ public class TypeSelectionComponent extends Composite implements ITypeSelectionC
 			TypeSelectionComponent.this.layout();
 		}
 	}
-	
+
 	private class FullyQualifyDuplicatesAction extends Action {
 		public FullyQualifyDuplicatesAction() {
 			super(JavaUIMessages.TypeSelectionComponent_fully_qualify_duplicates_label, IAction.AS_CHECK_BOX);
@@ -139,7 +134,7 @@ public class TypeSelectionComponent extends Composite implements ITypeSelectionC
 			fSettings.put(FULLY_QUALIFY_DUPLICATES, checked);
 		}
 	}
-	
+
 	/**
 	 * Special interface to access a title lable in
 	 * a generic fashion.
@@ -147,12 +142,12 @@ public class TypeSelectionComponent extends Composite implements ITypeSelectionC
 	public interface ITitleLabel {
 		/**
 		 * Sets the title to the given text
-		 * 
+		 *
 		 * @param text the title text
 		 */
-		public void setText(String text);
+		void setText(String text);
 	}
-	
+
 	public TypeSelectionComponent(Composite parent, int style, String message, boolean multi,
 			IJavaSearchScope scope, int elementKind, String initialFilter, ITitleLabel titleLabel,
 			TypeSelectionExtension extension) {
@@ -174,32 +169,32 @@ public class TypeSelectionComponent extends Composite implements ITypeSelectionC
 		}
 		createContent(message, elementKind);
 	}
-	
+
 	@Override
 	public void triggerSearch() {
 		fViewer.forceSearch();
 	}
-	
+
 	public TypeNameMatch[] getSelection() {
 		return fViewer.getSelection();
 	}
-	
+
 	public IJavaSearchScope getScope() {
 		return fScope;
 	}
-	
+
 	private void createContent(final String message, int elementKind) {
 		GridLayout layout= new GridLayout();
 		layout.numColumns= 2;
 		layout.marginWidth= 0; layout.marginHeight= 0;
 		setLayout(layout);
 		Font font= getFont();
-		
+
 		Control header= createHeader(this, font, message);
 		GridData gd= new GridData(GridData.FILL_HORIZONTAL);
 		gd.horizontalSpan= 2;
 		header.setLayoutData(gd);
-		
+
 		fFilter= new Text(this, SWT.BORDER | SWT.FLAT);
 		fFilter.setFont(font);
 		if (fInitialFilterText != null) {
@@ -208,12 +203,7 @@ public class TypeSelectionComponent extends Composite implements ITypeSelectionC
 		gd= new GridData(GridData.FILL_HORIZONTAL);
 		gd.horizontalSpan= 2;
 		fFilter.setLayoutData(gd);
-		fFilter.addModifyListener(new ModifyListener() {
-			@Override
-			public void modifyText(ModifyEvent e) {
-				patternChanged((Text)e.widget);
-			}
-		});
+		fFilter.addModifyListener(event -> patternChanged((Text)event.widget));
 		fFilter.addKeyListener(new KeyListener() {
 			@Override
 			public void keyReleased(KeyEvent e) {
@@ -232,17 +222,14 @@ public class TypeSelectionComponent extends Composite implements ITypeSelectionC
 			}
 		});
 		TextFieldNavigationHandler.install(fFilter);
-		
+
 		Label label= new Label(this, SWT.NONE);
 		label.setFont(font);
 		label.setText(JavaUIMessages.TypeSelectionComponent_label);
-		label.addTraverseListener(new TraverseListener() {
-			@Override
-			public void keyTraversed(TraverseEvent e) {
-				if (e.detail == SWT.TRAVERSE_MNEMONIC && e.doit) {
-					e.detail= SWT.TRAVERSE_NONE;
-					fViewer.setFocus();
-				}
+		label.addTraverseListener(event -> {
+			if (event.detail == SWT.TRAVERSE_MNEMONIC && event.doit) {
+				event.detail= SWT.TRAVERSE_NONE;
+				fViewer.setFocus();
 			}
 		});
 		label= new Label(this, SWT.RIGHT);
@@ -304,12 +291,7 @@ public class TypeSelectionComponent extends Composite implements ITypeSelectionC
 				}
 			});
 		}
-		addDisposeListener(new DisposeListener() {
-			@Override
-			public void widgetDisposed(DisposeEvent event) {
-				disposeComponent();
-			}
-		});
+		addDisposeListener(event -> disposeComponent());
 		if (fTypeSelectionExtension != null) {
 			fTypeSelectionExtension.initialize(this);
 		}
@@ -318,7 +300,7 @@ public class TypeSelectionComponent extends Composite implements ITypeSelectionC
 	public void addSelectionListener(SelectionListener listener) {
 		fViewer.getTable().addSelectionListener(listener);
 	}
-	
+
 	public void populate(int selectionMode) {
 		if (fInitialFilterText != null) {
 			switch(selectionMode) {
@@ -333,11 +315,11 @@ public class TypeSelectionComponent extends Composite implements ITypeSelectionC
 		fFilter.setFocus();
 		fViewer.startup();
 	}
-	
+
 	private void patternChanged(Text text) {
 		fViewer.setSearchPattern(text.getText());
 	}
-	
+
 	private Control createHeader(Composite parent, Font font, String message) {
 		Composite header= new Composite(parent, SWT.NONE);
 		GridLayout layout= new GridLayout();
@@ -348,22 +330,19 @@ public class TypeSelectionComponent extends Composite implements ITypeSelectionC
 		Label label= new Label(header, SWT.NONE);
 		label.setText(message);
 		label.setFont(font);
-		label.addTraverseListener(new TraverseListener() {
-			@Override
-			public void keyTraversed(TraverseEvent e) {
-				if (e.detail == SWT.TRAVERSE_MNEMONIC && e.doit) {
-					e.detail= SWT.TRAVERSE_NONE;
-					fFilter.setFocus();
-				}
+		label.addTraverseListener(event -> {
+			if (event.detail == SWT.TRAVERSE_MNEMONIC && event.doit) {
+				event.detail= SWT.TRAVERSE_NONE;
+				fFilter.setFocus();
 			}
 		});
 		GridData gd= new GridData(GridData.FILL_HORIZONTAL);
 		label.setLayoutData(gd);
-		
+
 		createViewMenu(header);
 		return header;
 	}
-	
+
 	private void createViewMenu(Composite parent) {
 		fToolBar= new ToolBar(parent, SWT.FLAT);
 		fToolItem= new ToolItem(fToolBar, SWT.PUSH, 0);
@@ -373,7 +352,6 @@ public class TypeSelectionComponent extends Composite implements ITypeSelectionC
 		fToolBar.setLayoutData(data);
 
 		fToolItem.setImage(JavaPluginImages.get(JavaPluginImages.IMG_ELCL_VIEW_MENU));
-		fToolItem.setDisabledImage(JavaPluginImages.get(JavaPluginImages.IMG_DLCL_VIEW_MENU));
 		fToolItem.setToolTipText(JavaUIMessages.TypeSelectionComponent_menu);
 		fToolItem.addSelectionListener(new SelectionAdapter() {
 			@Override
@@ -381,14 +359,14 @@ public class TypeSelectionComponent extends Composite implements ITypeSelectionC
 				showViewMenu();
 			}
 		});
-		
+
 		fMenuManager= new MenuManager();
 		fillViewMenu(fMenuManager);
 
 		// ICommandService commandService= (ICommandService)PlatformUI.getWorkbench().getAdapter(ICommandService.class);
 		// IHandlerService handlerService= (IHandlerService)PlatformUI.getWorkbench().getAdapter(IHandlerService.class);
 	}
-	
+
 	private void showViewMenu() {
 		Menu menu = fMenuManager.createContextMenu(getShell());
 		Rectangle bounds = fToolItem.getBounds();
@@ -397,7 +375,7 @@ public class TypeSelectionComponent extends Composite implements ITypeSelectionC
 		menu.setLocation(topLeft.x, topLeft.y);
 		menu.setVisible(true);
 	}
-	
+
 	private void fillViewMenu(IMenuManager viewMenu) {
 		if (!fMultipleSelection) {
 			ToggleStatusLineAction showStatusLineAction= new ToggleStatusLineAction();
@@ -410,19 +388,16 @@ public class TypeSelectionComponent extends Composite implements ITypeSelectionC
 		if (fScope == null) {
 			fFilterActionGroup= new WorkingSetFilterActionGroup(getShell(),
 				JavaPlugin.getActivePage(),
-				new IPropertyChangeListener() {
-					@Override
-					public void propertyChange(PropertyChangeEvent event) {
-						IWorkingSet ws= (IWorkingSet)event.getNewValue();
-						if (ws == null || (ws.isAggregateWorkingSet() && ws.isEmpty())) {
-							fScope= SearchEngine.createWorkspaceScope();
-							fTitleLabel.setText(null);
-						} else {
-							fScope= JavaSearchScopeFactory.getInstance().createJavaSearchScope(ws, true);
-							fTitleLabel.setText(ws.getLabel());
-						}
-						fViewer.setSearchScope(fScope, true);
+				event -> {
+					IWorkingSet ws= (IWorkingSet)event.getNewValue();
+					if (ws == null || (ws.isAggregateWorkingSet() && ws.isEmpty())) {
+						fScope= SearchEngine.createWorkspaceScope();
+						fTitleLabel.setText(null);
+					} else {
+						fScope= JavaSearchScopeFactory.getInstance().createJavaSearchScope(ws, true);
+						fTitleLabel.setText(ws.getLabel());
 					}
+					fViewer.setSearchScope(fScope, true);
 				});
 			String setting= fSettings.get(WORKINGS_SET_SETTINGS);
 			if (setting != null) {

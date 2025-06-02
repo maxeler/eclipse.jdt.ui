@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2025 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,6 +15,7 @@
  *     Lukas Hanke <hanke@yatta.de> - Bug 241696 [quick fix] quickfix to iterate over a collection - https://bugs.eclipse.org/bugs/show_bug.cgi?id=241696
  *     Sandra Lions <sandra.lions-piron@oracle.com> - [quick fix] for qualified enum constants in switch-case labels - https://bugs.eclipse.org/bugs/90140
  *     Stephan Herrmann - Contribution for Bug 463360 - [override method][null] generating method override should not create redundant null annotations
+ *     Microsoft Corporation - read preferences from the compilation unit
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.text.correction;
 
@@ -19,7 +23,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Hashtable;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
@@ -45,19 +48,19 @@ import org.eclipse.ui.IWorkbenchPage;
 import org.eclipse.ui.part.FileEditorInput;
 
 import org.eclipse.jdt.core.ICompilationUnit;
+import org.eclipse.jdt.core.IJavaElement;
+import org.eclipse.jdt.core.IJavaProject;
+import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.jdt.core.IType;
+import org.eclipse.jdt.core.JavaModelException;
 import org.eclipse.jdt.core.compiler.IProblem;
 import org.eclipse.jdt.core.dom.AST;
 import org.eclipse.jdt.core.dom.ASTNode;
 import org.eclipse.jdt.core.dom.ASTVisitor;
 import org.eclipse.jdt.core.dom.AbstractTypeDeclaration;
-import org.eclipse.jdt.core.dom.Annotation;
 import org.eclipse.jdt.core.dom.ArrayType;
-import org.eclipse.jdt.core.dom.Assignment;
 import org.eclipse.jdt.core.dom.Block;
-import org.eclipse.jdt.core.dom.BodyDeclaration;
 import org.eclipse.jdt.core.dom.CastExpression;
-import org.eclipse.jdt.core.dom.CatchClause;
 import org.eclipse.jdt.core.dom.ChildListPropertyDescriptor;
 import org.eclipse.jdt.core.dom.ClassInstanceCreation;
 import org.eclipse.jdt.core.dom.CompilationUnit;
@@ -66,26 +69,22 @@ import org.eclipse.jdt.core.dom.EmptyStatement;
 import org.eclipse.jdt.core.dom.EnumDeclaration;
 import org.eclipse.jdt.core.dom.Expression;
 import org.eclipse.jdt.core.dom.ExpressionStatement;
-import org.eclipse.jdt.core.dom.FieldAccess;
+import org.eclipse.jdt.core.dom.FieldDeclaration;
 import org.eclipse.jdt.core.dom.ForStatement;
-import org.eclipse.jdt.core.dom.IBinding;
 import org.eclipse.jdt.core.dom.IMethodBinding;
 import org.eclipse.jdt.core.dom.ITypeBinding;
 import org.eclipse.jdt.core.dom.IVariableBinding;
 import org.eclipse.jdt.core.dom.IfStatement;
 import org.eclipse.jdt.core.dom.InfixExpression;
-import org.eclipse.jdt.core.dom.Initializer;
-import org.eclipse.jdt.core.dom.InstanceofExpression;
-import org.eclipse.jdt.core.dom.LambdaExpression;
 import org.eclipse.jdt.core.dom.MethodDeclaration;
 import org.eclipse.jdt.core.dom.MethodInvocation;
-import org.eclipse.jdt.core.dom.MethodReference;
 import org.eclipse.jdt.core.dom.Modifier;
 import org.eclipse.jdt.core.dom.Name;
 import org.eclipse.jdt.core.dom.NameQualifiedType;
 import org.eclipse.jdt.core.dom.ParenthesizedExpression;
 import org.eclipse.jdt.core.dom.PrefixExpression;
 import org.eclipse.jdt.core.dom.PrimitiveType;
+import org.eclipse.jdt.core.dom.ProvidesDirective;
 import org.eclipse.jdt.core.dom.QualifiedName;
 import org.eclipse.jdt.core.dom.ReturnStatement;
 import org.eclipse.jdt.core.dom.SimpleName;
@@ -96,47 +95,42 @@ import org.eclipse.jdt.core.dom.StructuralPropertyDescriptor;
 import org.eclipse.jdt.core.dom.SwitchCase;
 import org.eclipse.jdt.core.dom.SwitchStatement;
 import org.eclipse.jdt.core.dom.ThrowStatement;
-import org.eclipse.jdt.core.dom.TryStatement;
 import org.eclipse.jdt.core.dom.Type;
 import org.eclipse.jdt.core.dom.TypeDeclaration;
-import org.eclipse.jdt.core.dom.UnionType;
-import org.eclipse.jdt.core.dom.VariableDeclarationExpression;
-import org.eclipse.jdt.core.dom.VariableDeclarationFragment;
+import org.eclipse.jdt.core.dom.VariableDeclarationStatement;
 import org.eclipse.jdt.core.dom.WhileStatement;
 import org.eclipse.jdt.core.dom.rewrite.ASTRewrite;
 import org.eclipse.jdt.core.dom.rewrite.ImportRewrite;
 import org.eclipse.jdt.core.dom.rewrite.ImportRewrite.ImportRewriteContext;
+import org.eclipse.jdt.core.dom.rewrite.ImportRewrite.TypeLocation;
 import org.eclipse.jdt.core.dom.rewrite.ListRewrite;
+import org.eclipse.jdt.core.manipulation.CUCorrectionProposalCore;
 
+import org.eclipse.jdt.internal.core.manipulation.dom.ASTResolving;
+import org.eclipse.jdt.internal.core.manipulation.dom.NecessaryParenthesesChecker;
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.codemanipulation.CodeGenerationSettings;
 import org.eclipse.jdt.internal.corext.codemanipulation.ContextSensitiveImportRewriteContext;
-import org.eclipse.jdt.internal.corext.codemanipulation.StubUtility;
-import org.eclipse.jdt.internal.corext.codemanipulation.StubUtility2;
-import org.eclipse.jdt.internal.corext.dom.ASTNodeFactory;
+import org.eclipse.jdt.internal.corext.codemanipulation.StubUtility2Core;
 import org.eclipse.jdt.internal.corext.dom.ASTNodes;
 import org.eclipse.jdt.internal.corext.dom.Bindings;
 import org.eclipse.jdt.internal.corext.dom.BodyDeclarationRewrite;
-import org.eclipse.jdt.internal.corext.dom.CodeScopeBuilder;
-import org.eclipse.jdt.internal.corext.dom.NecessaryParenthesesChecker;
-import org.eclipse.jdt.internal.corext.dom.Selection;
-import org.eclipse.jdt.internal.corext.dom.TypeRules;
 import org.eclipse.jdt.internal.corext.fix.CleanUpConstants;
-import org.eclipse.jdt.internal.corext.fix.CodeStyleFix;
+import org.eclipse.jdt.internal.corext.fix.CodeStyleFixCore;
 import org.eclipse.jdt.internal.corext.fix.IProposableFix;
-import org.eclipse.jdt.internal.corext.fix.Java50Fix;
-import org.eclipse.jdt.internal.corext.fix.StringFix;
-import org.eclipse.jdt.internal.corext.fix.TypeParametersFix;
-import org.eclipse.jdt.internal.corext.fix.UnimplementedCodeFix;
-import org.eclipse.jdt.internal.corext.fix.UnusedCodeFix;
-import org.eclipse.jdt.internal.corext.refactoring.code.Invocations;
-import org.eclipse.jdt.internal.corext.refactoring.surround.ExceptionAnalyzer;
-import org.eclipse.jdt.internal.corext.refactoring.surround.SurroundWithAnalyzer;
-import org.eclipse.jdt.internal.corext.refactoring.surround.SurroundWithTryCatchRefactoring;
-import org.eclipse.jdt.internal.corext.refactoring.util.NoCommentSourceRangeComputer;
+import org.eclipse.jdt.internal.corext.fix.Java50FixCore;
+import org.eclipse.jdt.internal.corext.fix.RenameUnusedVariableFixCore;
+import org.eclipse.jdt.internal.corext.fix.StringFixCore;
+import org.eclipse.jdt.internal.corext.fix.TypeParametersFixCore;
+import org.eclipse.jdt.internal.corext.fix.UnimplementedCodeFixCore;
+import org.eclipse.jdt.internal.corext.fix.UnusedCodeFixCore;
+import org.eclipse.jdt.internal.corext.refactoring.structure.ASTNodeSearchUtil;
+import org.eclipse.jdt.internal.corext.refactoring.structure.CompilationUnitRewrite;
 import org.eclipse.jdt.internal.corext.refactoring.util.TightSourceRangeComputer;
 import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
+import org.eclipse.jdt.ui.JavaElementImageDescriptor;
 import org.eclipse.jdt.ui.actions.GenerateHashCodeEqualsAction;
 import org.eclipse.jdt.ui.actions.IJavaEditorActionDefinitionIds;
 import org.eclipse.jdt.ui.actions.InferTypeArgumentsAction;
@@ -145,330 +139,69 @@ import org.eclipse.jdt.ui.cleanup.ICleanUp;
 import org.eclipse.jdt.ui.text.java.IInvocationContext;
 import org.eclipse.jdt.ui.text.java.IProblemLocation;
 import org.eclipse.jdt.ui.text.java.correction.ASTRewriteCorrectionProposal;
+import org.eclipse.jdt.ui.text.java.correction.ASTRewriteCorrectionProposalCore;
 import org.eclipse.jdt.ui.text.java.correction.CUCorrectionProposal;
 import org.eclipse.jdt.ui.text.java.correction.ChangeCorrectionProposal;
 import org.eclipse.jdt.ui.text.java.correction.ICommandAccess;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.JavaPluginImages;
-import org.eclipse.jdt.internal.ui.fix.CodeStyleCleanUp;
+import org.eclipse.jdt.internal.ui.fix.CodeStyleCleanUpCore;
 import org.eclipse.jdt.internal.ui.fix.Java50CleanUp;
 import org.eclipse.jdt.internal.ui.fix.StringCleanUp;
 import org.eclipse.jdt.internal.ui.fix.TypeParametersCleanUp;
 import org.eclipse.jdt.internal.ui.fix.UnimplementedCodeCleanUp;
-import org.eclipse.jdt.internal.ui.fix.UnnecessaryCodeCleanUp;
 import org.eclipse.jdt.internal.ui.javaeditor.JavaEditor;
 import org.eclipse.jdt.internal.ui.preferences.JavaPreferencesSettings;
 import org.eclipse.jdt.internal.ui.refactoring.nls.ExternalizeWizard;
 import org.eclipse.jdt.internal.ui.text.correction.proposals.ChangeMethodSignatureProposal;
-import org.eclipse.jdt.internal.ui.text.correction.proposals.ChangeMethodSignatureProposal.ChangeDescription;
-import org.eclipse.jdt.internal.ui.text.correction.proposals.ChangeMethodSignatureProposal.InsertDescription;
-import org.eclipse.jdt.internal.ui.text.correction.proposals.ChangeMethodSignatureProposal.RemoveDescription;
+import org.eclipse.jdt.internal.ui.text.correction.proposals.ChangeMethodSignatureProposalCore;
+import org.eclipse.jdt.internal.ui.text.correction.proposals.ChangeMethodSignatureProposalCore.ChangeDescription;
+import org.eclipse.jdt.internal.ui.text.correction.proposals.ChangeMethodSignatureProposalCore.RemoveDescription;
 import org.eclipse.jdt.internal.ui.text.correction.proposals.ConstructorFromSuperclassProposal;
+import org.eclipse.jdt.internal.ui.text.correction.proposals.ConstructorFromSuperclassProposalCore;
+import org.eclipse.jdt.internal.ui.text.correction.proposals.CreateNewObjectProposal;
+import org.eclipse.jdt.internal.ui.text.correction.proposals.CreateNewObjectProposalCore;
+import org.eclipse.jdt.internal.ui.text.correction.proposals.CreateObjectReferenceProposal;
+import org.eclipse.jdt.internal.ui.text.correction.proposals.CreateObjectReferenceProposalCore;
+import org.eclipse.jdt.internal.ui.text.correction.proposals.CreateVariableReferenceProposal;
+import org.eclipse.jdt.internal.ui.text.correction.proposals.CreateVariableReferenceProposalCore;
 import org.eclipse.jdt.internal.ui.text.correction.proposals.FixCorrectionProposal;
+import org.eclipse.jdt.internal.ui.text.correction.proposals.FixCorrectionProposalCore;
 import org.eclipse.jdt.internal.ui.text.correction.proposals.LinkedCorrectionProposal;
+import org.eclipse.jdt.internal.ui.text.correction.proposals.LinkedCorrectionProposalCore;
 import org.eclipse.jdt.internal.ui.text.correction.proposals.LinkedNamesAssistProposal;
 import org.eclipse.jdt.internal.ui.text.correction.proposals.MissingAnnotationAttributesProposal;
+import org.eclipse.jdt.internal.ui.text.correction.proposals.MissingAnnotationAttributesProposalCore;
+import org.eclipse.jdt.internal.ui.text.correction.proposals.ModifierChangeCorrectionProposal;
+import org.eclipse.jdt.internal.ui.text.correction.proposals.ModifierChangeCorrectionProposalCore;
+import org.eclipse.jdt.internal.ui.text.correction.proposals.NewCUUsingWizardProposal;
+import org.eclipse.jdt.internal.ui.text.correction.proposals.NewLocalVariableCorrectionProposal;
+import org.eclipse.jdt.internal.ui.text.correction.proposals.NewLocalVariableCorrectionProposalCore;
+import org.eclipse.jdt.internal.ui.text.correction.proposals.NewMethodCorrectionProposal;
+import org.eclipse.jdt.internal.ui.text.correction.proposals.NewMethodCorrectionProposalCore;
+import org.eclipse.jdt.internal.ui.text.correction.proposals.NewProviderMethodDeclaration;
 import org.eclipse.jdt.internal.ui.text.correction.proposals.NewVariableCorrectionProposal;
+import org.eclipse.jdt.internal.ui.text.correction.proposals.NewVariableCorrectionProposalCore;
 import org.eclipse.jdt.internal.ui.text.correction.proposals.RefactoringCorrectionProposal;
+import org.eclipse.jdt.internal.ui.text.correction.proposals.RefactoringCorrectionProposalCore;
 import org.eclipse.jdt.internal.ui.text.correction.proposals.ReplaceCorrectionProposal;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
+import org.eclipse.jdt.internal.ui.text.correction.proposals.ReplaceCorrectionProposalCore;
+import org.eclipse.jdt.internal.ui.util.ASTHelper;
+import org.eclipse.jdt.internal.ui.viewsupport.JavaElementImageProvider;
 
-/**
-  */
-public class LocalCorrectionsSubProcessor {
+public class LocalCorrectionsSubProcessor extends LocalCorrectionsBaseSubProcessor<ICommandAccess>{
 
 	private static final String RAW_TYPE_REFERENCE_ID= "org.eclipse.jdt.ui.correction.rawTypeReference"; //$NON-NLS-1$
-	private static final String ADD_EXCEPTION_TO_THROWS_ID= "org.eclipse.jdt.ui.correction.addThrowsDecl"; //$NON-NLS-1$
+
 	private static final String ADD_NON_NLS_ID= "org.eclipse.jdt.ui.correction.addNonNLS"; //$NON-NLS-1$
-	private static final String ADD_FIELD_QUALIFICATION_ID= "org.eclipse.jdt.ui.correction.qualifyField"; //$NON-NLS-1$
-	private static final String ADD_STATIC_ACCESS_ID= "org.eclipse.jdt.ui.correction.changeToStatic"; //$NON-NLS-1$
+
 	private static final String REMOVE_UNNECESSARY_NLS_TAG_ID= "org.eclipse.jdt.ui.correction.removeNlsTag"; //$NON-NLS-1$
 
+	private static final String ADD_STATIC_ACCESS_ID= "org.eclipse.jdt.ui.correction.changeToStatic"; //$NON-NLS-1$
+
 	public static void addUncaughtExceptionProposals(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) throws CoreException {
-		ICompilationUnit cu= context.getCompilationUnit();
-
-		CompilationUnit astRoot= context.getASTRoot();
-		ASTNode selectedNode= problem.getCoveringNode(astRoot);
-		if (selectedNode == null) {
-			return;
-		}
-		while (selectedNode != null && !(selectedNode instanceof Statement) && !(selectedNode instanceof VariableDeclarationExpression) 
-				&& !(selectedNode.getLocationInParent() == LambdaExpression.BODY_PROPERTY) && !(selectedNode instanceof MethodReference)) {
-			selectedNode= selectedNode.getParent();
-		}
-		if (selectedNode == null) {
-			return;
-		}
-
-		int offset= selectedNode.getStartPosition();
-		int length= selectedNode.getLength();
-		int selectionEnd= context.getSelectionOffset() + context.getSelectionLength();
-		if (selectionEnd > offset + length) {
-			// extend the selection if more than one statement is selected (bug 72149)
-			length= selectionEnd - offset;
-		}
-
-		//Surround with proposals
-		SurroundWithTryCatchRefactoring refactoring= SurroundWithTryCatchRefactoring.create(cu, offset, length);
-		if (refactoring == null)
-			return;
-
-		refactoring.setLeaveDirty(true);
-		if (refactoring.checkActivationBasics(astRoot).isOK()) {
-			String label= CorrectionMessages.LocalCorrectionsSubProcessor_surroundwith_trycatch_description;
-			Image image= JavaPluginImages.get(JavaPluginImages.IMG_OBJS_EXCEPTION);
-			RefactoringCorrectionProposal proposal= new RefactoringCorrectionProposal(label, cu, refactoring, IProposalRelevance.SURROUND_WITH_TRY_CATCH, image);
-			proposal.setLinkedProposalModel(refactoring.getLinkedProposalModel());
-			proposals.add(proposal);
-		}
-
-		if (JavaModelUtil.is17OrHigher(cu.getJavaProject())) {
-			refactoring= SurroundWithTryCatchRefactoring.create(cu, offset, length, true);
-			if (refactoring == null)
-				return;
-
-			refactoring.setLeaveDirty(true);
-			if (refactoring.checkActivationBasics(astRoot).isOK()) {
-				String label= CorrectionMessages.LocalCorrectionsSubProcessor_surroundwith_trymulticatch_description;
-				Image image= JavaPluginImages.get(JavaPluginImages.IMG_OBJS_EXCEPTION);
-				RefactoringCorrectionProposal proposal= new RefactoringCorrectionProposal(label, cu, refactoring, IProposalRelevance.SURROUND_WITH_TRY_MULTICATCH, image);
-				proposal.setLinkedProposalModel(refactoring.getLinkedProposalModel());
-				proposals.add(proposal);
-			}
-		}
-
-		//Catch exception
-		BodyDeclaration decl= ASTResolving.findParentBodyDeclaration(selectedNode);
-		if (decl == null) {
-			return;
-		}
-
-		ASTNode enclosingNode= SurroundWithAnalyzer.getEnclosingNode(selectedNode);
-		if (enclosingNode == null) {
-			return;
-		}
-
-		ITypeBinding[] uncaughtExceptions= ExceptionAnalyzer.perform(enclosingNode, Selection.createFromStartLength(offset, length));
-		if (uncaughtExceptions.length == 0) {
-			return;
-		}
-
-		TryStatement surroundingTry= ASTResolving.findParentTryStatement(selectedNode);
-		AST ast= astRoot.getAST();
-		if (surroundingTry != null && (ASTNodes.isParent(selectedNode, surroundingTry.getBody()) || selectedNode.getLocationInParent() == TryStatement.RESOURCES_PROPERTY)) {
-			{
-				ASTRewrite rewrite= ASTRewrite.create(surroundingTry.getAST());
-
-				String label= CorrectionMessages.LocalCorrectionsSubProcessor_addadditionalcatch_description;
-				Image image= JavaPluginImages.get(JavaPluginImages.IMG_OBJS_EXCEPTION);
-				LinkedCorrectionProposal proposal= new LinkedCorrectionProposal(label, cu, rewrite, IProposalRelevance.ADD_ADDITIONAL_CATCH, image);
-
-				ImportRewrite imports= proposal.createImportRewrite(context.getASTRoot());
-				ImportRewriteContext importRewriteContext= new ContextSensitiveImportRewriteContext(decl, imports);
-
-				CodeScopeBuilder.Scope scope= CodeScopeBuilder.perform(decl, Selection.createFromStartLength(offset, length)).
-						findScope(offset, length);
-				scope.setCursor(offset);
-
-				ListRewrite clausesRewrite= rewrite.getListRewrite(surroundingTry, TryStatement.CATCH_CLAUSES_PROPERTY);
-				for (int i= 0; i < uncaughtExceptions.length; i++) {
-					ITypeBinding excBinding= uncaughtExceptions[i];
-					String varName= StubUtility.getExceptionVariableName(cu.getJavaProject());
-					String name= scope.createName(varName, false);
-					SingleVariableDeclaration var= ast.newSingleVariableDeclaration();
-					var.setName(ast.newSimpleName(name));
-					var.setType(imports.addImport(excBinding, ast, importRewriteContext));
-					CatchClause newClause= ast.newCatchClause();
-					newClause.setException(var);
-					String catchBody= StubUtility.getCatchBodyContent(cu, excBinding.getName(), name, selectedNode, String.valueOf('\n'));
-					if (catchBody != null) {
-						ASTNode node= rewrite.createStringPlaceholder(catchBody, ASTNode.RETURN_STATEMENT);
-						newClause.getBody().statements().add(node);
-					}
-					clausesRewrite.insertLast(newClause, null);
-
-					String typeKey= "type" + i; //$NON-NLS-1$
-					String nameKey= "name" + i; //$NON-NLS-1$
-					proposal.addLinkedPosition(rewrite.track(var.getType()), false, typeKey);
-					proposal.addLinkedPosition(rewrite.track(var.getName()), false, nameKey);
-					addExceptionTypeLinkProposals(proposal, excBinding, typeKey);
-				}
-				proposals.add(proposal);
-			}
-
-			if (JavaModelUtil.is17OrHigher(cu.getJavaProject())) {
-				List<CatchClause> catchClauses= surroundingTry.catchClauses();
-
-				if (catchClauses != null && catchClauses.size() == 1) {
-					List<ITypeBinding> filteredExceptions= SurroundWithTryCatchRefactoring.filterSubtypeExceptions(uncaughtExceptions);
-					String label= filteredExceptions.size() > 1
-							? CorrectionMessages.LocalCorrectionsSubProcessor_addexceptionstoexistingcatch_description
-							: CorrectionMessages.LocalCorrectionsSubProcessor_addexceptiontoexistingcatch_description;
-					Image image= JavaPluginImages.get(JavaPluginImages.IMG_OBJS_EXCEPTION);
-					ASTRewrite rewrite= ASTRewrite.create(ast);
-					LinkedCorrectionProposal proposal= new LinkedCorrectionProposal(label, cu, rewrite, IProposalRelevance.ADD_EXCEPTIONS_TO_EXISTING_CATCH, image);
-					ImportRewrite imports= proposal.createImportRewrite(context.getASTRoot());
-					ImportRewriteContext importRewriteContext= new ContextSensitiveImportRewriteContext(decl, imports);
-
-					CatchClause catchClause= catchClauses.get(0);
-					Type type= catchClause.getException().getType();
-					if (type instanceof UnionType) {
-						UnionType unionType= (UnionType) type;
-						ListRewrite listRewrite= rewrite.getListRewrite(unionType, UnionType.TYPES_PROPERTY);
-						for (int i= 0; i < filteredExceptions.size(); i++) {
-							ITypeBinding excBinding= filteredExceptions.get(i);
-							Type type2= imports.addImport(excBinding, ast, importRewriteContext);
-							listRewrite.insertLast(type2, null);
-
-							String typeKey= "type" + i; //$NON-NLS-1$
-							proposal.addLinkedPosition(rewrite.track(type2), false, typeKey);
-							addExceptionTypeLinkProposals(proposal, excBinding, typeKey);
-						}
-					} else {
-						UnionType newUnionType= ast.newUnionType();
-						List<Type> types= newUnionType.types();
-
-						types.add((Type) rewrite.createCopyTarget(type));
-						for (int i= 0; i < filteredExceptions.size(); i++) {
-							ITypeBinding excBinding= filteredExceptions.get(i);
-							Type type2= imports.addImport(excBinding, ast, importRewriteContext);
-							types.add(type2);
-
-							String typeKey= "type" + i; //$NON-NLS-1$
-							proposal.addLinkedPosition(rewrite.track(type2), false, typeKey);
-							addExceptionTypeLinkProposals(proposal, excBinding, typeKey);
-						}
-						rewrite.replace(type, newUnionType, null);
-					}
-					proposals.add(proposal);
-				} else if (catchClauses != null && catchClauses.size() == 0) {
-					List<ITypeBinding> filteredExceptions= SurroundWithTryCatchRefactoring.filterSubtypeExceptions(uncaughtExceptions);
-					if (filteredExceptions.size() > 1) {
-						String label= CorrectionMessages.LocalCorrectionsSubProcessor_addadditionalmulticatch_description;
-						Image image= JavaPluginImages.get(JavaPluginImages.IMG_OBJS_EXCEPTION);
-						ASTRewrite rewrite= ASTRewrite.create(ast);
-						LinkedCorrectionProposal proposal= new LinkedCorrectionProposal(label, cu, rewrite, IProposalRelevance.ADD_ADDITIONAL_MULTI_CATCH, image);
-						ImportRewrite imports= proposal.createImportRewrite(context.getASTRoot());
-						ImportRewriteContext importRewriteContext= new ContextSensitiveImportRewriteContext(decl, imports);
-
-						CodeScopeBuilder.Scope scope= CodeScopeBuilder.perform(decl, Selection.createFromStartLength(offset, length)).findScope(offset, length);
-						scope.setCursor(offset);
-
-						CatchClause newCatchClause= ast.newCatchClause();
-						String varName= StubUtility.getExceptionVariableName(cu.getJavaProject());
-						String name= scope.createName(varName, false);
-						SingleVariableDeclaration var= ast.newSingleVariableDeclaration();
-						var.setName(ast.newSimpleName(name));
-
-						UnionType newUnionType= ast.newUnionType();
-						List<Type> types= newUnionType.types();
-
-						for (int i= 0; i < filteredExceptions.size(); i++) {
-							ITypeBinding excBinding= filteredExceptions.get(i);
-							Type type2= imports.addImport(excBinding, ast, importRewriteContext);
-							types.add(type2);
-
-							String typeKey= "type" + i; //$NON-NLS-1$
-							proposal.addLinkedPosition(rewrite.track(type2), false, typeKey);
-							addExceptionTypeLinkProposals(proposal, excBinding, typeKey);
-						}
-						String nameKey= "name"; //$NON-NLS-1$
-						proposal.addLinkedPosition(rewrite.track(var.getName()), false, nameKey);
-						var.setType(newUnionType);
-						newCatchClause.setException(var);
-						String catchBody= StubUtility.getCatchBodyContent(cu, "Exception", name, selectedNode, String.valueOf('\n')); //$NON-NLS-1$
-						if (catchBody != null) {
-							ASTNode node= rewrite.createStringPlaceholder(catchBody, ASTNode.RETURN_STATEMENT);
-							newCatchClause.getBody().statements().add(node);
-						}
-						ListRewrite listRewrite= rewrite.getListRewrite(surroundingTry, TryStatement.CATCH_CLAUSES_PROPERTY);
-						listRewrite.insertFirst(newCatchClause, null);
-						proposals.add(proposal);
-					}
-				}
-			}
-		}
-
-		//Add throws declaration
-		if (enclosingNode instanceof MethodDeclaration) {
-			MethodDeclaration methodDecl= (MethodDeclaration) enclosingNode;
-			IMethodBinding binding= methodDecl.resolveBinding();
-			boolean isApplicable= (binding != null);
-			if (isApplicable) {
-				IMethodBinding overriddenMethod= Bindings.findOverriddenMethod(binding, true);
-				if (overriddenMethod != null ) {
-					isApplicable= overriddenMethod.getDeclaringClass().isFromSource();
-					if (!isApplicable) { // bug 349051
-						ITypeBinding[] exceptionTypes= overriddenMethod.getExceptionTypes();
-						ArrayList<ITypeBinding> unhandledExceptions= new ArrayList<>(uncaughtExceptions.length);
-						for (int i= 0; i < uncaughtExceptions.length; i++) {
-							ITypeBinding curr= uncaughtExceptions[i];
-							if (isSubtype(curr, exceptionTypes)) {
-								unhandledExceptions.add(curr);
-							}
-						}
-						uncaughtExceptions= unhandledExceptions.toArray(new ITypeBinding[unhandledExceptions.size()]);
-						isApplicable|= uncaughtExceptions.length > 0;
-					}
-				}
-			}
-			if (isApplicable) {
-				ITypeBinding[] methodExceptions= binding.getExceptionTypes();
-				ArrayList<ITypeBinding> unhandledExceptions= new ArrayList<>(uncaughtExceptions.length);
-				for (int i= 0; i < uncaughtExceptions.length; i++) {
-					ITypeBinding curr= uncaughtExceptions[i];
-					if (!isSubtype(curr, methodExceptions)) {
-						unhandledExceptions.add(curr);
-					}
-				}
-				uncaughtExceptions= unhandledExceptions.toArray(new ITypeBinding[unhandledExceptions.size()]);
-
-				List<Type> exceptions= methodDecl.thrownExceptionTypes();
-				int nExistingExceptions= exceptions.size();
-				ChangeDescription[] desc= new ChangeDescription[nExistingExceptions + uncaughtExceptions.length];
-				for (int i= 0; i < exceptions.size(); i++) {
-					Type elem= exceptions.get(i);
-					if (isSubtype(elem.resolveBinding(), uncaughtExceptions)) {
-						desc[i]= new RemoveDescription();
-					}
-				}
-				for (int i = 0; i < uncaughtExceptions.length; i++) {
-					desc[i + nExistingExceptions]= new InsertDescription(uncaughtExceptions[i], ""); //$NON-NLS-1$
-				}
-
-				String label= CorrectionMessages.LocalCorrectionsSubProcessor_addthrows_description;
-				Image image= JavaPluginImages.get(JavaPluginImages.IMG_OBJS_EXCEPTION);
-
-				ChangeMethodSignatureProposal proposal= new ChangeMethodSignatureProposal(label, cu, astRoot, binding, null, desc, IProposalRelevance.ADD_THROWS_DECLARATION, image);
-				for (int i= 0; i < uncaughtExceptions.length; i++) {
-					addExceptionTypeLinkProposals(proposal, uncaughtExceptions[i], proposal.getExceptionTypeGroupId(i + nExistingExceptions));
-				}
-				proposal.setCommandId(ADD_EXCEPTION_TO_THROWS_ID);
-				proposals.add(proposal);
-			}
-		}
-	}
-
-	private static void addExceptionTypeLinkProposals(LinkedCorrectionProposal proposal, ITypeBinding exc, String key) {
-		// all super classes except Object
-		while (exc != null && !"java.lang.Object".equals(exc.getQualifiedName())) { //$NON-NLS-1$
-			proposal.addLinkedPositionProposal(key, exc);
-			exc= exc.getSuperclass();
-		}
-	}
-
-
-	private static boolean isSubtype(ITypeBinding curr, ITypeBinding[] addedExceptions) {
-		while (curr != null) {
-			for (int i= 0; i < addedExceptions.length; i++) {
-				if (curr == addedExceptions[i]) {
-					return true;
-				}
-			}
-			curr= curr.getSuperclass();
-		}
-		return false;
+		new LocalCorrectionsSubProcessor().getUncaughtExceptionProposals(context, problem, proposals);
 	}
 
 	public static void addUnreachableCatchProposals(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
@@ -482,7 +215,7 @@ public class LocalCorrectionsSubProcessor {
 
 	public static void addNLSProposals(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) throws CoreException {
 		final ICompilationUnit cu= context.getCompilationUnit();
-		if (cu == null || !cu.exists()){
+		if (cu == null || !cu.exists()) {
 			return;
 		}
 		String name= CorrectionMessages.LocalCorrectionsSubProcessor_externalizestrings_description;
@@ -492,6 +225,7 @@ public class LocalCorrectionsSubProcessor {
 			public void apply(IDocument document) {
 				ExternalizeWizard.open(cu, JavaPlugin.getActiveWorkbenchShell());
 			}
+
 			@Override
 			public Object getAdditionalProposalInfo(IProgressMonitor monitor) {
 				return CorrectionMessages.LocalCorrectionsSubProcessor_externalizestrings_additional_info;
@@ -500,7 +234,7 @@ public class LocalCorrectionsSubProcessor {
 		};
 		proposals.add(proposal);
 
-		IProposableFix fix= StringFix.createFix(context.getASTRoot(), problem, false, true);
+		IProposableFix fix= StringFixCore.createFix(context.getASTRoot(), problem, false, true);
 		if (fix != null) {
 			Image image= JavaPluginImages.get(JavaPluginImages.IMG_OBJS_NLS_NEVER_TRANSLATE);
 			Map<String, String> options= new Hashtable<>();
@@ -512,9 +246,9 @@ public class LocalCorrectionsSubProcessor {
 	}
 
 	public static void getUnnecessaryNLSTagProposals(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) throws CoreException {
-		IProposableFix fix= StringFix.createFix(context.getASTRoot(), problem, true, false);
+		IProposableFix fix= StringFixCore.createFix(context.getASTRoot(), problem, true, false);
 		if (fix != null) {
-			Image image= JavaPlugin.getDefault().getWorkbench().getSharedImages().getImage(ISharedImages.IMG_TOOL_DELETE);
+			Image image= ISharedImages.get().getImage(ISharedImages.IMG_TOOL_DELETE);
 			Map<String, String> options= new Hashtable<>();
 			options.put(CleanUpConstants.REMOVE_UNNECESSARY_NLS_TAGS, CleanUpOptions.TRUE);
 			FixCorrectionProposal proposal= new FixCorrectionProposal(fix, new StringCleanUp(options), IProposalRelevance.UNNECESSARY_NLS_TAG, image, context);
@@ -525,29 +259,29 @@ public class LocalCorrectionsSubProcessor {
 
 
 	/*
-	 * Fix instance accesses and indirect (static) accesses to static fields/methods
+	 * Fix instance accesses and indirect (static) accesses to fields/methods
 	 */
 	public static void addCorrectAccessToStaticProposals(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) throws CoreException {
-		IProposableFix fix= CodeStyleFix.createIndirectAccessToStaticFix(context.getASTRoot(), problem);
+		IProposableFix fix= CodeStyleFixCore.createIndirectAccessToStaticFix(context.getASTRoot(), problem);
+		Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
+
 		if (fix != null) {
-			Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
 			Map<String, String> options= new HashMap<>();
 			options.put(CleanUpConstants.MEMBER_ACCESSES_STATIC_QUALIFY_WITH_DECLARING_CLASS, CleanUpOptions.TRUE);
 			options.put(CleanUpConstants.MEMBER_ACCESSES_STATIC_QUALIFY_WITH_DECLARING_CLASS_SUBTYPE_ACCESS, CleanUpOptions.TRUE);
-			FixCorrectionProposal proposal= new FixCorrectionProposal(fix, new CodeStyleCleanUp(options), IProposalRelevance.CREATE_INDIRECT_ACCESS_TO_STATIC, image, context);
+			FixCorrectionProposal proposal= new FixCorrectionProposal(fix, new CodeStyleCleanUpCore(options), IProposalRelevance.CREATE_INDIRECT_ACCESS_TO_STATIC, image, context);
 			proposal.setCommandId(ADD_STATIC_ACCESS_ID);
 			proposals.add(proposal);
 			return;
 		}
 
-		IProposableFix[] fixes= CodeStyleFix.createNonStaticAccessFixes(context.getASTRoot(), problem);
+		IProposableFix[] fixes= CodeStyleFixCore.createNonStaticAccessFixes(context.getASTRoot(), problem);
 		if (fixes != null) {
 			IProposableFix fix1= fixes[0];
-			Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
 			Map<String, String> options= new HashMap<>();
 			options.put(CleanUpConstants.MEMBER_ACCESSES_STATIC_QUALIFY_WITH_DECLARING_CLASS, CleanUpOptions.TRUE);
 			options.put(CleanUpConstants.MEMBER_ACCESSES_STATIC_QUALIFY_WITH_DECLARING_CLASS_INSTANCE_ACCESS, CleanUpOptions.TRUE);
-			FixCorrectionProposal proposal= new FixCorrectionProposal(fix1, new CodeStyleCleanUp(options), IProposalRelevance.CREATE_NON_STATIC_ACCESS_USING_DECLARING_TYPE, image, context);
+			FixCorrectionProposal proposal= new FixCorrectionProposal(fix1, new CodeStyleCleanUpCore(options), IProposalRelevance.CREATE_NON_STATIC_ACCESS_USING_DECLARING_TYPE, image, context);
 			proposal.setCommandId(ADD_STATIC_ACCESS_ID);
 			proposals.add(proposal);
 
@@ -557,7 +291,7 @@ public class LocalCorrectionsSubProcessor {
 				options1.put(CleanUpConstants.MEMBER_ACCESSES_STATIC_QUALIFY_WITH_DECLARING_CLASS_SUBTYPE_ACCESS, CleanUpOptions.TRUE);
 				options1.put(CleanUpConstants.MEMBER_ACCESSES_STATIC_QUALIFY_WITH_DECLARING_CLASS_INSTANCE_ACCESS, CleanUpOptions.TRUE);
 				IProposableFix fix2= fixes[1];
-				proposal= new FixCorrectionProposal(fix2, new CodeStyleCleanUp(options), IProposalRelevance.CREATE_NON_STATIC_ACCESS_USING_INSTANCE_TYPE, image, context);
+				proposal= new FixCorrectionProposal(fix2, new CodeStyleCleanUpCore(options1), IProposalRelevance.CREATE_NON_STATIC_ACCESS_USING_INSTANCE_TYPE, image, context);
 				proposals.add(proposal);
 			}
 		}
@@ -565,7 +299,7 @@ public class LocalCorrectionsSubProcessor {
 	}
 
 	public static void addUnimplementedMethodsProposals(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
-		IProposableFix addMethodFix= UnimplementedCodeFix.createAddUnimplementedMethodsFix(context.getASTRoot(), problem);
+		IProposableFix addMethodFix= UnimplementedCodeFixCore.createAddUnimplementedMethodsFix(context.getASTRoot(), problem);
 		if (addMethodFix != null) {
 			Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
 
@@ -576,7 +310,7 @@ public class LocalCorrectionsSubProcessor {
 			proposals.add(new FixCorrectionProposal(addMethodFix, cleanUp, IProposalRelevance.ADD_UNIMPLEMENTED_METHODS, image, context));
 		}
 
-		IProposableFix makeAbstractFix= UnimplementedCodeFix.createMakeTypeAbstractFix(context.getASTRoot(), problem);
+		IProposableFix makeAbstractFix= UnimplementedCodeFixCore.createMakeTypeAbstractFix(context.getASTRoot(), problem);
 		if (makeAbstractFix != null) {
 			Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
 
@@ -589,98 +323,60 @@ public class LocalCorrectionsSubProcessor {
 	}
 
 	public static void addUninitializedLocalVariableProposal(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
-		ICompilationUnit cu= context.getCompilationUnit();
-
-		ASTNode selectedNode= problem.getCoveringNode(context.getASTRoot());
-		if (!(selectedNode instanceof Name)) {
-			return;
-		}
-		Name name= (Name) selectedNode;
-		IBinding binding= name.resolveBinding();
-		if (!(binding instanceof IVariableBinding)) {
-			return;
-		}
-		IVariableBinding varBinding= (IVariableBinding) binding;
-
-		CompilationUnit astRoot= context.getASTRoot();
-		ASTNode node= astRoot.findDeclaringNode(binding);
-		if (node instanceof VariableDeclarationFragment) {
-			ASTRewrite rewrite= ASTRewrite.create(node.getAST());
-
-			VariableDeclarationFragment fragment= (VariableDeclarationFragment) node;
-			if (fragment.getInitializer() != null) {
-				return;
-			}
-			Expression expression= ASTNodeFactory.newDefaultExpression(astRoot.getAST(), varBinding.getType());
-			if (expression == null) {
-				return;
-			}
-			rewrite.set(fragment, VariableDeclarationFragment.INITIALIZER_PROPERTY, expression, null);
-
-			String label= CorrectionMessages.LocalCorrectionsSubProcessor_uninitializedvariable_description;
-			Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
-
-			LinkedCorrectionProposal proposal= new LinkedCorrectionProposal(label, cu, rewrite, IProposalRelevance.INITIALIZE_VARIABLE, image);
-			proposal.addLinkedPosition(rewrite.track(expression), false, "initializer"); //$NON-NLS-1$
-			proposals.add(proposal);
-		}
+		new LocalCorrectionsSubProcessor().getUninitializedLocalVariableProposal(context, problem, proposals);
 	}
 
 	public static void addConstructorFromSuperclassProposal(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) throws CoreException {
-		ASTNode selectedNode= problem.getCoveringNode(context.getASTRoot());
-		if (selectedNode == null) {
-			return;
-		}
+		new LocalCorrectionsSubProcessor().getConstructorFromSuperclassProposal(context, problem, proposals);
+	}
 
-		TypeDeclaration typeDeclaration= null;
-		if (selectedNode.getLocationInParent() == TypeDeclaration.NAME_PROPERTY) {
-			typeDeclaration= (TypeDeclaration) selectedNode.getParent();
-		} else {
-			BodyDeclaration declaration= ASTResolving.findParentBodyDeclaration(selectedNode);
-			if (declaration instanceof Initializer && problem.getProblemId() == IProblem.UnhandledExceptionInDefaultConstructor) {
-				addUncaughtExceptionProposals(context, problem, proposals);
-			}
-			return;
-		}
+	public static void addNewObjectProposal(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) throws CoreException {
+		new LocalCorrectionsSubProcessor().getNewObjectProposal(context, problem, proposals);
+	}
 
-		ITypeBinding binding= typeDeclaration.resolveBinding();
-		if (binding == null || binding.getSuperclass() == null) {
-			return;
-		}
-		ICompilationUnit cu= context.getCompilationUnit();
-		IMethodBinding[] methods= binding.getSuperclass().getDeclaredMethods();
-		for (int i= 0; i < methods.length; i++) {
-			IMethodBinding curr= methods[i];
-			if (curr.isConstructor() && !Modifier.isPrivate(curr.getModifiers())) {
-				proposals.add(new ConstructorFromSuperclassProposal(cu, typeDeclaration, curr, IProposalRelevance.ADD_CONSTRUCTOR_FROM_SUPER_CLASS));
-			}
-		}
+	public static void addObjectReferenceProposal(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) throws CoreException {
+		new LocalCorrectionsSubProcessor().getObjectReferenceProposal(context, problem, proposals);
+	}
+
+	public static void addVariableReferenceProposal(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) throws CoreException {
+		new LocalCorrectionsSubProcessor().getVariableReferenceProposal(context, problem, proposals);
 	}
 
 	public static void addUnusedMemberProposal(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
-		int problemId = problem.getProblemId();
-		UnusedCodeFix fix= UnusedCodeFix.createUnusedMemberFix(context.getASTRoot(), problem, false);
+		int problemId= problem.getProblemId();
+		if (JavaModelUtil.is22OrHigher(context.getCompilationUnit().getJavaProject()) &&
+				(problemId == IProblem.LocalVariableIsNeverUsed || problemId == IProblem.LambdaParameterIsNeverUsed)) {
+			RenameUnusedVariableFixCore fix= RenameUnusedVariableFixCore.createRenameToUnnamedFix(context.getASTRoot(), problem);
+			if (fix != null) {
+				addRenameProposal(context, proposals, fix);
+				return;
+			}
+		}
+		if (problemId == IProblem.LambdaParameterIsNeverUsed) {
+			return;
+		}
+		UnusedCodeFixCore fix= UnusedCodeFixCore.createUnusedMemberFix(context.getASTRoot(), problem, false);
 		if (fix != null) {
 			addProposal(context, proposals, fix);
 		}
 
-		if (problemId==IProblem.LocalVariableIsNeverUsed){
-			fix= UnusedCodeFix.createUnusedMemberFix(context.getASTRoot(), problem, true);
+		if (problemId == IProblem.LocalVariableIsNeverUsed) {
+			fix= UnusedCodeFixCore.createUnusedMemberFix(context.getASTRoot(), problem, true);
 			addProposal(context, proposals, fix);
 		}
 
 		if (problemId == IProblem.ArgumentIsNeverUsed) {
+			addProposal(context, proposals, UnusedCodeFixCore.createUnusedParameterFix(context.getASTRoot(), problem));
 			JavadocTagsSubProcessor.getUnusedAndUndocumentedParameterOrExceptionProposals(context, problem, proposals);
 		}
 
 		if (problemId == IProblem.UnusedPrivateField) {
 			GetterSetterCorrectionSubProcessor.addGetterSetterProposal(context, problem, proposals, IProposalRelevance.GETTER_SETTER_UNUSED_PRIVATE_FIELD);
 		}
-
 	}
 
 	public static void addUnusedTypeParameterProposal(IInvocationContext context, IProblemLocation problemLoc, Collection<ICommandAccess> proposals) {
-		UnusedCodeFix fix= UnusedCodeFix.createUnusedTypeParameterFix(context.getASTRoot(), problemLoc);
+		UnusedCodeFixCore fix= UnusedCodeFixCore.createUnusedTypeParameterFix(context.getASTRoot(), problemLoc);
 		if (fix != null) {
 			addProposal(context, proposals, fix);
 		}
@@ -689,98 +385,39 @@ public class LocalCorrectionsSubProcessor {
 	}
 
 	public static void addRedundantSuperInterfaceProposal(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
-		ASTNode selectedNode= problem.getCoveringNode(context.getASTRoot());
-		if (!(selectedNode instanceof Name)) {
-			return;
-		}
-		ASTNode node= ASTNodes.getNormalizedNode(selectedNode);
-
-		ASTRewrite rewrite= ASTRewrite.create(node.getAST());
-		rewrite.remove(node, null);
-
-		String label= CorrectionMessages.LocalCorrectionsSubProcessor_remove_redundant_superinterface;
-		Image image= JavaPlugin.getDefault().getWorkbench().getSharedImages().getImage(ISharedImages.IMG_TOOL_DELETE);
-
-		ASTRewriteCorrectionProposal proposal= new ASTRewriteCorrectionProposal(label, context.getCompilationUnit(), rewrite, IProposalRelevance.REMOVE_REDUNDANT_SUPER_INTERFACE, image);
-		proposals.add(proposal);
-
+		new LocalCorrectionsSubProcessor().getRedundantSuperInterfaceProposal(context, problem, proposals);
 	}
 
-	private static void addProposal(IInvocationContext context, Collection<ICommandAccess> proposals, final UnusedCodeFix fix) {
+	private static void addProposal(IInvocationContext context, Collection<ICommandAccess> proposals, final UnusedCodeFixCore fix) {
 		if (fix != null) {
-			Image image= JavaPlugin.getDefault().getWorkbench().getSharedImages().getImage(ISharedImages.IMG_TOOL_DELETE);
+			Image image= ISharedImages.get().getImage(ISharedImages.IMG_TOOL_DELETE);
 			FixCorrectionProposal proposal= new FixCorrectionProposal(fix, fix.getCleanUp(), IProposalRelevance.UNUSED_MEMBER, image, context);
 			proposals.add(proposal);
 		}
 	}
 
-	public static void addSuperfluousSemicolonProposal(IInvocationContext context, IProblemLocation problem,  Collection<ICommandAccess> proposals) {
-		String label= CorrectionMessages.LocalCorrectionsSubProcessor_removesemicolon_description;
-		ReplaceCorrectionProposal proposal= new ReplaceCorrectionProposal(label, context.getCompilationUnit(), problem.getOffset(), problem.getLength(), "", IProposalRelevance.REMOVE_SEMICOLON); //$NON-NLS-1$
-		proposals.add(proposal);
-	}
-
-	public static void addUnnecessaryCastProposal(IInvocationContext context, IProblemLocation problem,  Collection<ICommandAccess> proposals) {
-		IProposableFix fix= UnusedCodeFix.createRemoveUnusedCastFix(context.getASTRoot(), problem);
+	private static void addRenameProposal(IInvocationContext context, Collection<ICommandAccess> proposals, final RenameUnusedVariableFixCore fix) {
 		if (fix != null) {
-			Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
-			Map<String, String> options= new Hashtable<>();
-			options.put(CleanUpConstants.REMOVE_UNNECESSARY_CASTS, CleanUpOptions.TRUE);
-			FixCorrectionProposal proposal= new FixCorrectionProposal(fix, new UnnecessaryCodeCleanUp(options), IProposalRelevance.REMOVE_UNUSED_CAST, image, context);
+			Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_LINKED_RENAME);
+			FixCorrectionProposal proposal= new FixCorrectionProposal(fix, fix.getCleanUp(), IProposalRelevance.UNUSED_MEMBER, image, context);
 			proposals.add(proposal);
 		}
+	}
+
+	public static void addSuperfluousSemicolonProposal(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
+		new LocalCorrectionsSubProcessor().getSuperfluousSemicolonProposal(context, problem, proposals);
+	}
+
+	public static void addUnnecessaryCastProposal(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
+		new LocalCorrectionsSubProcessor().getUnnecessaryCastProposal(context, problem, proposals);
 	}
 
 	public static void addUnnecessaryInstanceofProposal(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
-		ASTNode selectedNode= problem.getCoveringNode(context.getASTRoot());
-
-		ASTNode curr= selectedNode;
-		while (curr instanceof ParenthesizedExpression) {
-			curr= ((ParenthesizedExpression) curr).getExpression();
-		}
-
-		if (curr instanceof InstanceofExpression) {
-			AST ast= curr.getAST();
-
-			ASTRewrite rewrite= ASTRewrite.create(ast);
-
-			InstanceofExpression inst= (InstanceofExpression) curr;
-
-			InfixExpression expression= ast.newInfixExpression();
-			expression.setLeftOperand((Expression) rewrite.createCopyTarget(inst.getLeftOperand()));
-			expression.setOperator(InfixExpression.Operator.NOT_EQUALS);
-			expression.setRightOperand(ast.newNullLiteral());
-
-			rewrite.replace(inst, expression, null);
-
-			String label= CorrectionMessages.LocalCorrectionsSubProcessor_unnecessaryinstanceof_description;
-			Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
-			ASTRewriteCorrectionProposal proposal= new ASTRewriteCorrectionProposal(label, context.getCompilationUnit(), rewrite, IProposalRelevance.UNNECESSARY_INSTANCEOF, image);
-			proposals.add(proposal);
-		}
-
+		new LocalCorrectionsSubProcessor().getUnnecessaryInstanceofProposal(context, problem, proposals);
 	}
 
 	public static void addIllegalQualifiedEnumConstantLabelProposal(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
-		ASTNode coveringNode= problem.getCoveringNode(context.getASTRoot());
-
-		ASTNode curr= coveringNode;
-		while (curr instanceof ParenthesizedExpression) {
-			curr= ((ParenthesizedExpression) curr).getExpression();
-		}
-
-		if (!(curr instanceof QualifiedName)) {
-			return;
-		}
-
-		SimpleName simpleName= ((QualifiedName) curr).getName();
-		final ASTRewrite rewrite= ASTRewrite.create(curr.getAST());
-		rewrite.replace(coveringNode, simpleName, null);
-
-		String label= Messages.format(CorrectionMessages.LocalCorrectionsSubProcessor_replace_with_unqualified_enum_constant, BasicElementLabels.getJavaElementName(simpleName.getIdentifier()));
-		Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
-		ASTRewriteCorrectionProposal proposal= new ASTRewriteCorrectionProposal(label, context.getCompilationUnit(), rewrite, IProposalRelevance.REPLACE_WITH_UNQUALIFIED_ENUM_CONSTANT, image);
-		proposals.add(proposal);
+		new LocalCorrectionsSubProcessor().getIllegalQualifiedEnumConstantLabelProposal(context, problem, proposals);
 	}
 
 	public static void addUnnecessaryThrownExceptionProposal(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
@@ -811,16 +448,7 @@ public class LocalCorrectionsSubProcessor {
 	}
 
 	public static void addUnqualifiedFieldAccessProposal(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
-		IProposableFix fix= CodeStyleFix.createAddFieldQualifierFix(context.getASTRoot(), problem);
-		if (fix != null) {
-			Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
-			Map<String, String> options= new HashMap<>();
-			options.put(CleanUpConstants.MEMBER_ACCESSES_NON_STATIC_FIELD_USE_THIS, CleanUpOptions.TRUE);
-			options.put(CleanUpConstants.MEMBER_ACCESSES_NON_STATIC_FIELD_USE_THIS_ALWAYS, CleanUpOptions.TRUE);
-			FixCorrectionProposal proposal= new FixCorrectionProposal(fix, new CodeStyleCleanUp(options), IProposalRelevance.ADD_FIELD_QUALIFIER, image, context);
-			proposal.setCommandId(ADD_FIELD_QUALIFICATION_ID);
-			proposals.add(proposal);
-		}
+		new LocalCorrectionsSubProcessor().getUnqualifiedFieldAccessProposal(context, problem, proposals);
 	}
 
 	public static void addInvalidVariableNameProposals(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
@@ -828,8 +456,12 @@ public class LocalCorrectionsSubProcessor {
 
 		CompilationUnit root= context.getASTRoot();
 		ASTNode selectedNode= problem.getCoveringNode(root);
-		if (selectedNode instanceof MethodDeclaration) {
-			selectedNode= ((MethodDeclaration) selectedNode).getName();
+		if (selectedNode instanceof MethodDeclaration methodDeclaration) {
+			if (methodDeclaration.isConstructor()) {
+				addRemoveProposal(context, methodDeclaration, proposals);
+				return;
+			}
+			selectedNode= methodDeclaration.getName();
 		}
 		if (!(selectedNode instanceof SimpleName)) {
 			return;
@@ -874,11 +506,7 @@ public class LocalCorrectionsSubProcessor {
 		CompilationUnit root= context.getASTRoot();
 		AST ast= root.getAST();
 
-		ASTNode selectedNode= problem.getCoveringNode(root);
-
-		while (selectedNode instanceof ParenthesizedExpression) {
-			selectedNode= ((ParenthesizedExpression) selectedNode).getExpression();
-		}
+		ASTNode selectedNode= ASTNodes.getUnparenthesedExpression(problem.getCoveringNode(root));
 
 		if (selectedNode instanceof PrefixExpression) {
 			// !x instanceof X -> !(x instanceof X)
@@ -893,7 +521,7 @@ public class LocalCorrectionsSubProcessor {
 						label= CorrectionMessages.LocalCorrectionsSubProcessor_setparenteses_instanceof_description;
 						break;
 					case ASTNode.INFIX_EXPRESSION:
-						InfixExpression infixExpression= (InfixExpression)parent;
+						InfixExpression infixExpression= (InfixExpression) parent;
 						label= Messages.format(CorrectionMessages.LocalCorrectionsSubProcessor_setparenteses_description, infixExpression.getOperator().toString());
 						break;
 				}
@@ -923,6 +551,11 @@ public class LocalCorrectionsSubProcessor {
 				Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CAST);
 				CUCorrectionProposal proposal= new CUCorrectionProposal(label, context.getCompilationUnit(), IProposalRelevance.INVALID_OPERATOR, image) {
 					@Override
+					protected boolean useDelegateToCreateTextChange() {
+						return false;
+					}
+
+					@Override
 					protected void addEdits(IDocument document, TextEdit edit) throws CoreException {
 						InfixExpression compareExpression= opFinder.getCompareExpression();
 						InfixExpression expression= opFinder.getParentInfixExpression();
@@ -951,6 +584,7 @@ public class LocalCorrectionsSubProcessor {
 	private static class CompareInBitWiseOpFinder extends ASTVisitor {
 
 		private InfixExpression fCompareExpression= null;
+
 		private final ASTNode fSelectedNode;
 
 		public CompareInBitWiseOpFinder(ASTNode selectedNode) {
@@ -986,89 +620,66 @@ public class LocalCorrectionsSubProcessor {
 	}
 
 	public static void getUnnecessaryElseProposals(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
-		CompilationUnit root= context.getASTRoot();
-		ASTNode selectedNode= problem.getCoveringNode(root);
-		if (selectedNode == null) {
-			return;
-		}
-		ASTNode parent= selectedNode.getParent();
-		if (parent instanceof ExpressionStatement) {
-			parent= parent.getParent();
-		}
-		if (!(parent instanceof IfStatement)) {
-			return;
-		}
-		IfStatement ifStatement= (IfStatement) parent;
-		ASTNode ifParent= ifStatement.getParent();
-		if (!(ifParent instanceof Block) && !(ifParent instanceof SwitchStatement) && !ASTNodes.isControlStatementBody(ifStatement.getLocationInParent())) {
-			return;
-		}
-
-		ASTRewrite rewrite= ASTRewrite.create(root.getAST());
-		ASTNode placeholder=QuickAssistProcessor.getCopyOfInner(rewrite, ifStatement.getElseStatement(), false);
-		if (placeholder == null) {
-			return;
-		}
-		rewrite.remove(ifStatement.getElseStatement(), null);
-
-		if (ifParent instanceof Block) {
-			ListRewrite listRewrite= rewrite.getListRewrite(ifParent, Block.STATEMENTS_PROPERTY);
-			listRewrite.insertAfter(placeholder, ifStatement, null);
-		} else if (ifParent instanceof SwitchStatement) {
-			ListRewrite listRewrite= rewrite.getListRewrite(ifParent, SwitchStatement.STATEMENTS_PROPERTY);
-			listRewrite.insertAfter(placeholder, ifStatement, null);
-		} else {
-			Block block= root.getAST().newBlock();
-			rewrite.replace(ifStatement, block, null);
-			block.statements().add(rewrite.createCopyTarget(ifStatement));
-			block.statements().add(placeholder);
-		}
-
-		String label= CorrectionMessages.LocalCorrectionsSubProcessor_removeelse_description;
-		Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
-		ASTRewriteCorrectionProposal proposal= new ASTRewriteCorrectionProposal(label, context.getCompilationUnit(), rewrite, IProposalRelevance.REMOVE_ELSE, image);
-		proposals.add(proposal);
+		new LocalCorrectionsSubProcessor().getUnnecessaryElseProposalsBase(context, problem, proposals);
 	}
 
 
 	public static void getInterfaceExtendsClassProposals(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
-		CompilationUnit root= context.getASTRoot();
-		ASTNode selectedNode= problem.getCoveringNode(root);
+		new LocalCorrectionsSubProcessor().getInterfaceExtendsClassProposalsBase(context, problem, proposals);
+	}
+
+	public static void createNewTypeAsPermittedSubTypeProposal(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals, int relevance) throws JavaModelException {
+		ASTNode selectedNode= problem.getCoveringNode(context.getASTRoot());
 		if (selectedNode == null) {
 			return;
 		}
-		while (selectedNode.getParent() instanceof Type) {
-			selectedNode= selectedNode.getParent();
-		}
-
-		StructuralPropertyDescriptor locationInParent= selectedNode.getLocationInParent();
-		if (locationInParent != TypeDeclaration.SUPERCLASS_TYPE_PROPERTY) {
+		if (!ASTHelper.isSealedTypeSupportedInAST(selectedNode.getAST())) {
 			return;
 		}
 
-		TypeDeclaration typeDecl= (TypeDeclaration) selectedNode.getParent();
-		{
-			ASTRewrite rewrite= ASTRewrite.create(root.getAST());
-			ASTNode placeHolder= rewrite.createMoveTarget(selectedNode);
-			ListRewrite interfaces= rewrite.getListRewrite(typeDecl, TypeDeclaration.SUPER_INTERFACE_TYPES_PROPERTY);
-			interfaces.insertFirst(placeHolder, null);
-
-			String label= CorrectionMessages.LocalCorrectionsSubProcessor_extendstoimplements_description;
-			Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
-			ASTRewriteCorrectionProposal proposal= new ASTRewriteCorrectionProposal(label, context.getCompilationUnit(), rewrite, IProposalRelevance.CHANGE_EXTENDS_TO_IMPLEMENTS, image);
-			proposals.add(proposal);
+		if (selectedNode.getParent() instanceof TypeDeclaration) {
+			selectedNode= selectedNode.getParent();
 		}
-		{
-			ASTRewrite rewrite= ASTRewrite.create(root.getAST());
-
-			rewrite.set(typeDecl, TypeDeclaration.INTERFACE_PROPERTY, Boolean.TRUE, null);
-
-			String typeName= typeDecl.getName().getIdentifier();
-			String label= Messages.format(CorrectionMessages.LocalCorrectionsSubProcessor_classtointerface_description, BasicElementLabels.getJavaElementName(typeName));
-			Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
-			ASTRewriteCorrectionProposal proposal= new ASTRewriteCorrectionProposal(label, context.getCompilationUnit(), rewrite, IProposalRelevance.CHANGE_CLASS_TO_INTERFACE, image);
-			proposals.add(proposal);
+		if (!(selectedNode instanceof TypeDeclaration)){
+			return;
 		}
+		TypeDeclaration type= (TypeDeclaration) selectedNode;
+		IJavaElement sealedTypeElement= null;
+		ITypeBinding typeBinding= type.resolveBinding();
+		if (typeBinding != null) {
+			sealedTypeElement= typeBinding.getJavaElement();
+		}
+		if (!(sealedTypeElement instanceof IType)) {
+			return;
+		}
+		IType sealedType= (IType) sealedTypeElement;
+		if (sealedType.isBinary() || !sealedType.isSealed()) {
+			return;
+		}
+		ICompilationUnit compilationUnit= sealedType.getCompilationUnit();
+		CompilationUnitRewrite cuRewrite= new CompilationUnitRewrite(compilationUnit);
+		TypeDeclaration declaration= ASTNodeSearchUtil.getTypeDeclarationNode(sealedType, cuRewrite.getRoot());
+		if (declaration == null) {
+			return;
+		}
+		IPackageFragment fragment= sealedType.getPackageFragment();
+
+		if (sealedType.isInterface()) {
+			proposals.add(new NewCUUsingWizardProposal(compilationUnit, null, NewCUUsingWizardProposal.K_INTERFACE, fragment, typeBinding, relevance + 4, true));
+			proposals.add(new NewCUUsingWizardProposal(compilationUnit, null, NewCUUsingWizardProposal.K_INTERFACE, sealedTypeElement,  typeBinding, relevance + 4, false));
+			proposals.add(new NewCUUsingWizardProposal(compilationUnit, null, NewCUUsingWizardProposal.K_RECORD, fragment,  typeBinding, relevance + 5, true));
+			proposals.add(new NewCUUsingWizardProposal(compilationUnit, null, NewCUUsingWizardProposal.K_RECORD, sealedTypeElement,  typeBinding, relevance + 5, false));
+		}
+		proposals.add(new NewCUUsingWizardProposal(compilationUnit, null, NewCUUsingWizardProposal.K_CLASS, fragment,  typeBinding, relevance + 6, true));
+		proposals.add(new NewCUUsingWizardProposal(compilationUnit, null, NewCUUsingWizardProposal.K_CLASS, sealedTypeElement,  typeBinding, relevance + 6, false));
+	}
+
+	public static void addTypeAsPermittedSubTypeProposal(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
+		new LocalCorrectionsSubProcessor().getTypeAsPermittedSubTypeProposal(context, problem, proposals);
+	}
+
+	public static void addSealedAsDirectSuperTypeProposal(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
+		new LocalCorrectionsSubProcessor().getSealedAsDirectSuperTypeProposal(context, problem, proposals);
 	}
 
 	public static void getUnreachableCodeProposals(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
@@ -1077,53 +688,50 @@ public class LocalCorrectionsSubProcessor {
 		if (selectedNode == null) {
 			return;
 		}
-		
+
 		ASTNode parent= selectedNode.getParent();
 		while (parent instanceof ExpressionStatement) {
 			selectedNode= parent;
 			parent= selectedNode.getParent();
 		}
-		
+
 		if (parent instanceof WhileStatement) {
 			addRemoveIncludingConditionProposal(context, parent, null, proposals);
-			
+
 		} else if (selectedNode.getLocationInParent() == IfStatement.THEN_STATEMENT_PROPERTY) {
-			Statement elseStatement= ((IfStatement)parent).getElseStatement();
+			Statement elseStatement= ((IfStatement) parent).getElseStatement();
 			addRemoveIncludingConditionProposal(context, parent, elseStatement, proposals);
-			
+
 		} else if (selectedNode.getLocationInParent() == IfStatement.ELSE_STATEMENT_PROPERTY) {
-			Statement thenStatement= ((IfStatement)parent).getThenStatement();
+			Statement thenStatement= ((IfStatement) parent).getThenStatement();
 			addRemoveIncludingConditionProposal(context, parent, thenStatement, proposals);
-			
+
 		} else if (selectedNode.getLocationInParent() == ForStatement.BODY_PROPERTY) {
-			Statement body= ((ForStatement)parent).getBody();
+			Statement body= ((ForStatement) parent).getBody();
 			addRemoveIncludingConditionProposal(context, parent, body, proposals);
-			
+
 		} else if (selectedNode.getLocationInParent() == ConditionalExpression.THEN_EXPRESSION_PROPERTY) {
-			Expression elseExpression= ((ConditionalExpression)parent).getElseExpression();
+			Expression elseExpression= ((ConditionalExpression) parent).getElseExpression();
 			addRemoveIncludingConditionProposal(context, parent, elseExpression, proposals);
-			
+
 		} else if (selectedNode.getLocationInParent() == ConditionalExpression.ELSE_EXPRESSION_PROPERTY) {
-			Expression thenExpression= ((ConditionalExpression)parent).getThenExpression();
+			Expression thenExpression= ((ConditionalExpression) parent).getThenExpression();
 			addRemoveIncludingConditionProposal(context, parent, thenExpression, proposals);
-			
+
 		} else if (selectedNode.getLocationInParent() == InfixExpression.RIGHT_OPERAND_PROPERTY) {
 			// also offer split && / || condition proposals:
-			InfixExpression infixExpression= (InfixExpression)parent;
+			InfixExpression infixExpression= (InfixExpression) parent;
 			Expression leftOperand= infixExpression.getLeftOperand();
-			
+
 			ASTRewrite rewrite= ASTRewrite.create(parent.getAST());
-			
-			Expression replacement= leftOperand;
-			while (replacement instanceof ParenthesizedExpression) {
-				replacement= ((ParenthesizedExpression) replacement).getExpression();
-			}
-			
+
+			Expression replacement= ASTNodes.getUnparenthesedExpression(leftOperand);
+
 			Expression toReplace= infixExpression;
 			while (toReplace.getLocationInParent() == ParenthesizedExpression.EXPRESSION_PROPERTY) {
 				toReplace= (Expression) toReplace.getParent();
 			}
-			
+
 			if (NecessaryParenthesesChecker.needsParentheses(replacement, toReplace.getParent(), toReplace.getLocationInParent())) {
 				if (leftOperand instanceof ParenthesizedExpression) {
 					replacement= (Expression) replacement.getParent();
@@ -1131,47 +739,63 @@ public class LocalCorrectionsSubProcessor {
 					toReplace= ((ParenthesizedExpression) toReplace).getExpression();
 				}
 			}
-			
+
 			rewrite.replace(toReplace, rewrite.createMoveTarget(replacement), null);
 
 			String label= CorrectionMessages.LocalCorrectionsSubProcessor_removeunreachablecode_description;
 			addRemoveProposal(context, rewrite, label, proposals);
-			
+
 			AssistContext assistContext= new AssistContext(context.getCompilationUnit(), infixExpression.getRightOperand().getStartPosition() - 1, 0);
 			assistContext.setASTRoot(root);
 			AdvancedQuickAssistProcessor.getSplitAndConditionProposals(assistContext, infixExpression, proposals);
 			AdvancedQuickAssistProcessor.getSplitOrConditionProposals(assistContext, infixExpression, proposals);
-			
+
 		} else if (selectedNode instanceof Statement && selectedNode.getLocationInParent().isChildListProperty()) {
 			// remove all statements following the unreachable:
 			List<Statement> statements= ASTNodes.<Statement>getChildListProperty(selectedNode.getParent(), (ChildListPropertyDescriptor) selectedNode.getLocationInParent());
 			int idx= statements.indexOf(selectedNode);
-			
+
 			ASTRewrite rewrite= ASTRewrite.create(selectedNode.getAST());
 			String label= CorrectionMessages.LocalCorrectionsSubProcessor_removeunreachablecode_description;
-			
+
 			if (idx > 0) {
 				Object prevStatement= statements.get(idx - 1);
 				if (prevStatement instanceof IfStatement) {
-					IfStatement ifStatement= (IfStatement)prevStatement;
+					IfStatement ifStatement= (IfStatement) prevStatement;
 					if (ifStatement.getElseStatement() == null) {
 						// remove if (true), see https://bugs.eclipse.org/bugs/show_bug.cgi?id=261519
-						rewrite.replace(ifStatement, rewrite.createMoveTarget(ifStatement.getThenStatement()), null);
+						Statement thenStatement= ifStatement.getThenStatement();
 						label= CorrectionMessages.LocalCorrectionsSubProcessor_removeunreachablecode_including_condition_description;
+						if (thenStatement instanceof Block) {
+							// add all child nodes from Block node
+							List<Statement> thenStatements= ((Block) thenStatement).statements();
+							if (thenStatements.isEmpty()) {
+								return;
+							}
+							ASTNode[] thenStatementsArray= new ASTNode[thenStatements.size()];
+							for (int i= 0; i < thenStatementsArray.length; i++) {
+								thenStatementsArray[i]= thenStatements.get(i);
+							}
+							ASTNode newThenStatement= rewrite.createGroupNode(thenStatementsArray);
+
+							rewrite.replace(ifStatement, newThenStatement, null);
+						} else {
+							rewrite.replace(ifStatement, thenStatement, null);
+						}
 					}
 				}
 			}
-			
+
 			for (int i= idx; i < statements.size(); i++) {
 				ASTNode statement= statements.get(i);
 				if (statement instanceof SwitchCase)
 					break; // stop at case *: and default:
 				rewrite.remove(statement, null);
 			}
-			
+
 			addRemoveProposal(context, rewrite, label, proposals);
-			
-			
+
+
 		} else {
 			// no special case, just remove the node:
 			addRemoveProposal(context, selectedNode, proposals);
@@ -1181,27 +805,27 @@ public class LocalCorrectionsSubProcessor {
 	private static void addRemoveProposal(IInvocationContext context, ASTNode selectedNode, Collection<ICommandAccess> proposals) {
 		ASTRewrite rewrite= ASTRewrite.create(selectedNode.getAST());
 		rewrite.remove(selectedNode, null);
-		
+
 		String label= CorrectionMessages.LocalCorrectionsSubProcessor_removeunreachablecode_description;
 		addRemoveProposal(context, rewrite, label, proposals);
 	}
 
 	private static void addRemoveIncludingConditionProposal(IInvocationContext context, ASTNode toRemove, ASTNode replacement, Collection<ICommandAccess> proposals) {
-		Image image= JavaPlugin.getDefault().getWorkbench().getSharedImages().getImage(ISharedImages.IMG_TOOL_DELETE);
+		Image image= ISharedImages.get().getImage(ISharedImages.IMG_TOOL_DELETE);
 		String label= CorrectionMessages.LocalCorrectionsSubProcessor_removeunreachablecode_including_condition_description;
 		AST ast= toRemove.getAST();
 		ASTRewrite rewrite= ASTRewrite.create(ast);
 		ASTRewriteCorrectionProposal proposal= new ASTRewriteCorrectionProposal(label, context.getCompilationUnit(), rewrite, IProposalRelevance.REMOVE_UNREACHABLE_CODE_INCLUDING_CONDITION, image);
-		
+
 		if (replacement == null
 				|| replacement instanceof EmptyStatement
-				|| replacement instanceof Block && ((Block)replacement).statements().size() == 0) {
+				|| replacement instanceof Block && ((Block) replacement).statements().size() == 0) {
 			if (ASTNodes.isControlStatementBody(toRemove.getLocationInParent())) {
 				rewrite.replace(toRemove, toRemove.getAST().newBlock(), null);
 			} else {
 				rewrite.remove(toRemove, null);
 			}
-			
+
 		} else if (toRemove instanceof Expression && replacement instanceof Expression) {
 			Expression moved= (Expression) rewrite.createMoveTarget(replacement);
 			Expression toRemoveExpression= (Expression) toRemove;
@@ -1217,17 +841,17 @@ public class LocalCorrectionsSubProcessor {
 				cast.setExpression(moved);
 				ImportRewrite imports= proposal.createImportRewrite(context.getASTRoot());
 				ImportRewriteContext importRewriteContext= new ContextSensitiveImportRewriteContext(toRemove, imports);
-				cast.setType(imports.addImport(explicitCast, ast, importRewriteContext));
+				cast.setType(imports.addImport(explicitCast, ast, importRewriteContext, TypeLocation.CAST));
 				moved= cast;
 			}
 			rewrite.replace(toRemove, moved, null);
-			
+
 		} else {
 			ASTNode parent= toRemove.getParent();
 			ASTNode moveTarget;
 			if ((parent instanceof Block || parent instanceof SwitchStatement) && replacement instanceof Block) {
 				ListRewrite listRewrite= rewrite.getListRewrite(replacement, Block.STATEMENTS_PROPERTY);
-				List<Statement> list= ((Block)replacement).statements();
+				List<Statement> list= ((Block) replacement).statements();
 				int lastIndex= list.size() - 1;
 				moveTarget= listRewrite.createMoveTarget(list.get(0), list.get(lastIndex));
 			} else {
@@ -1236,12 +860,12 @@ public class LocalCorrectionsSubProcessor {
 
 			rewrite.replace(toRemove, moveTarget, null);
 		}
-		
+
 		proposals.add(proposal);
 	}
 
 	private static void addRemoveProposal(IInvocationContext context, ASTRewrite rewrite, String label, Collection<ICommandAccess> proposals) {
-		Image image= JavaPlugin.getDefault().getWorkbench().getSharedImages().getImage(ISharedImages.IMG_TOOL_DELETE);
+		Image image= ISharedImages.get().getImage(ISharedImages.IMG_TOOL_DELETE);
 		ASTRewriteCorrectionProposal proposal= new ASTRewriteCorrectionProposal(label, context.getCompilationUnit(), rewrite, 10, image);
 		proposals.add(proposal);
 	}
@@ -1253,19 +877,19 @@ public class LocalCorrectionsSubProcessor {
 		if (selectedNode == null) {
 			return;
 		}
-		
+
 		ASTNode parent= selectedNode.getParent();
-		
+
 		if (parent instanceof ExpressionStatement) {
 			ExpressionStatement expressionStatement= (ExpressionStatement) parent;
 			Expression expr= expressionStatement.getExpression();
 			ITypeBinding exprType= expr.resolveTypeBinding();
-			
+
 			if (exprType != null && Bindings.isSuperType(ast.resolveWellKnownType("java.lang.Throwable"), exprType)) { //$NON-NLS-1$
 				ASTRewrite rewrite= ASTRewrite.create(ast);
 				TightSourceRangeComputer sourceRangeComputer= new TightSourceRangeComputer();
 				rewrite.setTargetSourceRangeComputer(sourceRangeComputer);
-				
+
 				ThrowStatement throwStatement= ast.newThrowStatement();
 				throwStatement.setExpression((Expression) rewrite.createMoveTarget(expr));
 				sourceRangeComputer.addTightSourceNode(expressionStatement);
@@ -1277,13 +901,13 @@ public class LocalCorrectionsSubProcessor {
 				proposal.setEndPosition(rewrite.track(throwStatement));
 				proposals.add(proposal);
 			}
-			
+
 			MethodDeclaration method= ASTResolving.findParentMethodDeclaration(selectedNode);
 			if (method != null && !method.isConstructor()) {
 				ASTRewrite rewrite= ASTRewrite.create(ast);
 				TightSourceRangeComputer sourceRangeComputer= new TightSourceRangeComputer();
 				rewrite.setTargetSourceRangeComputer(sourceRangeComputer);
-				
+
 				ReturnStatement returnStatement= ast.newReturnStatement();
 				returnStatement.setExpression((Expression) rewrite.createMoveTarget(expr));
 				sourceRangeComputer.addTightSourceNode(expressionStatement);
@@ -1296,7 +920,7 @@ public class LocalCorrectionsSubProcessor {
 				if (returnTypeBinding != null && exprType != null && exprType.isAssignmentCompatible(returnTypeBinding)) {
 					relevance= IProposalRelevance.RETURN_ALLOCATED_OBJECT_MATCH;
 				} else if (method.getReturnType2() instanceof PrimitiveType
-						&& ((PrimitiveType)method.getReturnType2()).getPrimitiveTypeCode() == PrimitiveType.VOID) {
+						&& ((PrimitiveType) method.getReturnType2()).getPrimitiveTypeCode() == PrimitiveType.VOID) {
 					relevance= IProposalRelevance.RETURN_ALLOCATED_OBJECT_VOID;
 				} else {
 					relevance= IProposalRelevance.RETURN_ALLOCATED_OBJECT;
@@ -1305,110 +929,40 @@ public class LocalCorrectionsSubProcessor {
 				proposal.setEndPosition(rewrite.track(returnStatement));
 				proposals.add(proposal);
 			}
-			
+
 			{
 				ASTRewrite rewrite= ASTRewrite.create(ast);
 				rewrite.remove(parent, null);
-				
+
 				String label= CorrectionMessages.LocalCorrectionsSubProcessor_remove_allocated_description;
-				Image image= JavaPlugin.getDefault().getWorkbench().getSharedImages().getImage(ISharedImages.IMG_TOOL_DELETE);
+				Image image= ISharedImages.get().getImage(ISharedImages.IMG_TOOL_DELETE);
 				ASTRewriteCorrectionProposal proposal= new ASTRewriteCorrectionProposal(label, context.getCompilationUnit(), rewrite, IProposalRelevance.REMOVE_UNUSED_ALLOCATED_OBJECT, image);
 				proposals.add(proposal);
 			}
-			
+
 		}
-		
+
 		QuickAssistProcessor.getAssignToVariableProposals(context, selectedNode, null, proposals);
 	}
 
 	public static void getAssignmentHasNoEffectProposals(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
-		CompilationUnit root= context.getASTRoot();
-		ASTNode selectedNode= problem.getCoveringNode(root);
-		if (!(selectedNode instanceof Assignment)) {
-			return;
-		}
-		ASTNode assignedNode= ((Assignment) selectedNode).getLeftHandSide();
-		ASTNode assignExpression= ((Assignment) selectedNode).getRightHandSide();
-		if (!(assignedNode instanceof SimpleName) && !(assignExpression instanceof SimpleName)) {
-			return;
-		}
-
-		IBinding binding= (assignedNode instanceof SimpleName) ? ((SimpleName) assignedNode).resolveBinding() : ((SimpleName) assignExpression).resolveBinding();
-		if (!(binding instanceof IVariableBinding)) {
-			return;
-		}
-		ITypeBinding typeBinding= Bindings.getBindingOfParentType(selectedNode);
-		if (typeBinding == null)  {
-			return;
-		}
-		IVariableBinding fieldBinding= Bindings.findFieldInHierarchy(typeBinding, binding.getName());
-		if (fieldBinding == null || fieldBinding.getDeclaringClass() != typeBinding && Modifier.isPrivate(fieldBinding.getModifiers())) {
-			return;
-		}
-
-		if (binding != fieldBinding) {
-			if (assignedNode instanceof SimpleName) {
-				String label= CorrectionMessages.LocalCorrectionsSubProcessor_qualify_left_hand_side_description;
-				proposals.add(createNoSideEffectProposal(context, (SimpleName) assignedNode, fieldBinding, label, IProposalRelevance.QUALIFY_LHS));
-			}
-			if (assignExpression instanceof SimpleName) {
-				String label= CorrectionMessages.LocalCorrectionsSubProcessor_qualify_right_hand_side_description;
-				proposals.add(createNoSideEffectProposal(context, (SimpleName) assignExpression, fieldBinding, label, IProposalRelevance.QUALIFY_RHS));
-			}
-		}
-
-		if (binding == fieldBinding && ASTResolving.findParentBodyDeclaration(selectedNode) instanceof MethodDeclaration) {
-			SimpleName simpleName= (SimpleName) ((assignedNode instanceof SimpleName) ? assignedNode : assignExpression);
-			String label= Messages.format(CorrectionMessages.UnresolvedElementsSubProcessor_createparameter_description, BasicElementLabels.getJavaElementName(simpleName.getIdentifier()));
-			Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_LOCAL);
-			proposals.add(new NewVariableCorrectionProposal(label, context.getCompilationUnit(), NewVariableCorrectionProposal.PARAM, simpleName, null, IProposalRelevance.CREATE_PARAMETER, image));
-		}
-
-
+		new LocalCorrectionsSubProcessor().getAssignmentHasNoEffectProposalsBase(context, problem, proposals);
 	}
 
-	private static ASTRewriteCorrectionProposal createNoSideEffectProposal(IInvocationContext context, SimpleName nodeToQualify, IVariableBinding fieldBinding, String label, int relevance) {
-		AST ast= nodeToQualify.getAST();
-
-		Expression qualifier;
-		if (Modifier.isStatic(fieldBinding.getModifiers())) {
-			ITypeBinding declaringClass= fieldBinding.getDeclaringClass();
-			qualifier= ast.newSimpleName(declaringClass.getTypeDeclaration().getName());
-		} else {
-			qualifier= ast.newThisExpression();
-		}
-
-		ASTRewrite rewrite= ASTRewrite.create(ast);
-		FieldAccess access= ast.newFieldAccess();
-		access.setName((SimpleName) rewrite.createCopyTarget(nodeToQualify));
-		access.setExpression(qualifier);
-		rewrite.replace(nodeToQualify, access, null);
-
-
-		Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
-		return new ASTRewriteCorrectionProposal(label, context.getCompilationUnit(), rewrite, relevance, image);
+	public static void getExpressionShouldBeAVariableProposals(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
+		new LocalCorrectionsSubProcessor().getExpressionShouldBeAVariableProposalsBase(context, problem, proposals);
 	}
 
 	public static void addValueForAnnotationProposals(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
-		ICompilationUnit cu= context.getCompilationUnit();
-		ASTNode selectedNode= problem.getCoveringNode(context.getASTRoot());
-		if (selectedNode instanceof Annotation) {
-			Annotation annotation= (Annotation) selectedNode;
-			if (annotation.resolveTypeBinding() == null) {
-				return;
-			}
-			MissingAnnotationAttributesProposal proposal= new MissingAnnotationAttributesProposal(cu, annotation, 10);
-			proposals.add(proposal);
-		}
+		new LocalCorrectionsSubProcessor().getValueForAnnotationProposals(context, problem, proposals);
 	}
 
 	public static void addTypePrametersToRawTypeReference(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
-		IProposableFix fix= Java50Fix.createRawTypeReferenceFix(context.getASTRoot(), problem);
+		IProposableFix fix= Java50FixCore.createRawTypeReferenceFix(context.getASTRoot(), problem);
 		if (fix != null) {
-			for (Iterator<ICommandAccess> iter= proposals.iterator(); iter.hasNext();) {
-				Object element= iter.next();
+			for (ICommandAccess element : proposals) {
 				if (element instanceof FixCorrectionProposal) {
-					FixCorrectionProposal fixProp= (FixCorrectionProposal)element;
+					FixCorrectionProposal fixProp= (FixCorrectionProposal) element;
 					if (RAW_TYPE_REFERENCE_ID.equals(fixProp.getCommandId())) {
 						return;
 					}
@@ -1424,34 +978,37 @@ public class LocalCorrectionsSubProcessor {
 
 		//Infer Generic Type Arguments... proposal
 		boolean hasInferTypeArgumentsProposal= false;
-		for (Iterator<ICommandAccess> iterator= proposals.iterator(); iterator.hasNext();) {
-			Object completionProposal= iterator.next();
+		for (ICommandAccess completionProposal : proposals) {
 			if (completionProposal instanceof ChangeCorrectionProposal) {
-				if (IJavaEditorActionDefinitionIds.INFER_TYPE_ARGUMENTS_ACTION.equals(((ChangeCorrectionProposal)completionProposal).getCommandId())) {
+				if (IJavaEditorActionDefinitionIds.INFER_TYPE_ARGUMENTS_ACTION.equals(((ChangeCorrectionProposal) completionProposal).getCommandId())) {
 					hasInferTypeArgumentsProposal= true;
 					break;
 				}
 			}
 		}
-		if (! hasInferTypeArgumentsProposal) {
+		if (!hasInferTypeArgumentsProposal) {
 			final ICompilationUnit cu= context.getCompilationUnit();
-			ChangeCorrectionProposal proposal= new ChangeCorrectionProposal(CorrectionMessages.LocalCorrectionsSubProcessor_InferGenericTypeArguments, null, IProposalRelevance.INFER_GENERIC_TYPE_ARGUMENTS, JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE)) {
+			if (referencesVar(problem, context.getASTRoot()))  {
+				return;
+			}
+			ChangeCorrectionProposal proposal= new ChangeCorrectionProposal(CorrectionMessages.LocalCorrectionsSubProcessor_InferGenericTypeArguments, null,
+					IProposalRelevance.INFER_GENERIC_TYPE_ARGUMENTS, JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE)) {
 				@Override
 				public void apply(IDocument document) {
 					IEditorInput input= new FileEditorInput((IFile) cu.getResource());
 					IWorkbenchPage p= JavaPlugin.getActivePage();
 					if (p == null)
 						return;
-	
+
 					IEditorPart part= p.findEditor(input);
 					if (!(part instanceof JavaEditor))
 						return;
-	
-					IEditorSite site= ((JavaEditor)part).getEditorSite();
+
+					IEditorSite site= ((JavaEditor) part).getEditorSite();
 					InferTypeArgumentsAction action= new InferTypeArgumentsAction(site);
 					action.run(new StructuredSelection(cu));
 				}
-	
+
 				@Override
 				public Object getAdditionalProposalInfo(IProgressMonitor monitor) {
 					return CorrectionMessages.LocalCorrectionsSubProcessor_InferGenericTypeArguments_description;
@@ -1460,13 +1017,52 @@ public class LocalCorrectionsSubProcessor {
 			proposal.setCommandId(IJavaEditorActionDefinitionIds.INFER_TYPE_ARGUMENTS_ACTION);
 			proposals.add(proposal);
 		}
-		
+
 		addTypeArgumentsFromContext(context, problem, proposals);
 	}
-	
+
+	private static boolean referencesVar(IProblemLocation problem, CompilationUnit compilationUnit) {
+		ASTNode node= problem.getCoveredNode(compilationUnit);
+		if (node instanceof ClassInstanceCreation) {
+			Type rawReference= (Type)node.getStructuralProperty(ClassInstanceCreation.TYPE_PROPERTY);
+			return rawReference.isVar();
+		} else if (node instanceof SimpleName simpleName) {
+			SimpleType rawReference= Java50FixCore.getRawReference(simpleName, compilationUnit);
+			if (rawReference != null) {
+				return rawReference.isVar();
+			}
+			ASTNode ancestor= ASTNodes.getFirstAncestorOrNull(node, VariableDeclarationStatement.class, FieldDeclaration.class, SingleVariableDeclaration.class, MethodDeclaration.class);
+			if (ancestor != null) {
+				if (ancestor instanceof VariableDeclarationStatement varStmt) {
+					ASTNode result= (ASTNode)varStmt.getStructuralProperty(VariableDeclarationStatement.TYPE_PROPERTY);
+					if (Java50FixCore.isRawTypeReference(result)) {
+						return ((SimpleType) result).isVar();
+					}
+				} else if (ancestor instanceof FieldDeclaration fieldDecl) {
+					ASTNode result= (ASTNode)fieldDecl.getStructuralProperty(FieldDeclaration.TYPE_PROPERTY);
+					if (Java50FixCore.isRawTypeReference(result)) {
+						return ((SimpleType) result).isVar();
+					}
+				} else if (ancestor instanceof SingleVariableDeclaration singleVarDecl) {
+					ASTNode result= (ASTNode)singleVarDecl.getStructuralProperty(SingleVariableDeclaration.TYPE_PROPERTY);
+					if (Java50FixCore.isRawTypeReference(result)) {
+						return ((SimpleType) result).isVar();
+					}
+				}
+			}
+		} else if (node instanceof MethodInvocation) {
+			MethodInvocation invocation= (MethodInvocation)node;
+			SimpleType rawReference= Java50FixCore.getRawReference(invocation, compilationUnit);
+			if (rawReference != null) {
+				return rawReference.isVar();
+			}
+		}
+		return false;
+	}
+
 	private static void addTypeArgumentsFromContext(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
 		// similar to UnresolvedElementsSubProcessor.getTypeProposals(context, problem, proposals);
-		
+
 		ICompilationUnit cu= context.getCompilationUnit();
 
 		CompilationUnit root= context.getASTRoot();
@@ -1511,10 +1107,10 @@ public class LocalCorrectionsSubProcessor {
 				simpleBinding= simpleBinding.getElementType();
 			}
 			simpleBinding= simpleBinding.getTypeDeclaration();
-		
+
 			if (!simpleBinding.isRecovered()) {
 				if (binding.isParameterizedType() && (node.getParent() instanceof SimpleType || node.getParent() instanceof NameQualifiedType) && !(node.getParent().getParent() instanceof Type)) {
-					proposals.add(UnresolvedElementsSubProcessor.createTypeRefChangeFullProposal(cu, binding, node, IProposalRelevance.TYPE_ARGUMENTS_FROM_CONTEXT));
+					proposals.add(UnresolvedElementsSubProcessor.getTypeRefChangeFullProposal(cu, binding, node, IProposalRelevance.TYPE_ARGUMENTS_FROM_CONTEXT, TypeLocation.TYPE_ARGUMENT));
 				}
 			}
 		} else {
@@ -1522,16 +1118,17 @@ public class LocalCorrectionsSubProcessor {
 			if (!(normalizedNode.getParent() instanceof Type) && node.getParent() != normalizedNode) {
 				ITypeBinding normBinding= ASTResolving.guessBindingForTypeReference(normalizedNode);
 				if (normBinding != null && !normBinding.isRecovered()) {
-					proposals.add(UnresolvedElementsSubProcessor.createTypeRefChangeFullProposal(cu, normBinding, normalizedNode, IProposalRelevance.TYPE_ARGUMENTS_FROM_CONTEXT));
+					proposals.add(UnresolvedElementsSubProcessor.getTypeRefChangeFullProposal(cu, normBinding, normalizedNode, IProposalRelevance.TYPE_ARGUMENTS_FROM_CONTEXT,
+							TypeLocation.TYPE_ARGUMENT));
 				}
 			}
 		}
 	}
 
 	public static void addRemoveRedundantTypeArgumentsProposals(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
-		IProposableFix fix= TypeParametersFix.createRemoveRedundantTypeArgumentsFix(context.getASTRoot(), problem);
+		IProposableFix fix= TypeParametersFixCore.createRemoveRedundantTypeArgumentsFix(context.getASTRoot(), problem);
 		if (fix != null) {
-			Image image= JavaPlugin.getDefault().getWorkbench().getSharedImages().getImage(ISharedImages.IMG_TOOL_DELETE);
+			Image image= ISharedImages.get().getImage(ISharedImages.IMG_TOOL_DELETE);
 			Map<String, String> options= new HashMap<>();
 			options.put(CleanUpConstants.REMOVE_REDUNDANT_TYPE_ARGUMENTS, CleanUpOptions.TRUE);
 			FixCorrectionProposal proposal= new FixCorrectionProposal(fix, new TypeParametersCleanUp(options), IProposalRelevance.REMOVE_REDUNDANT_TYPE_ARGUMENTS, image, context);
@@ -1540,281 +1137,66 @@ public class LocalCorrectionsSubProcessor {
 	}
 
 	public static void addFallThroughProposals(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
-		ASTNode selectedNode= problem.getCoveringNode(context.getASTRoot());
-		if (selectedNode instanceof SwitchCase && selectedNode.getLocationInParent() == SwitchStatement.STATEMENTS_PROPERTY) {
-			AST ast= selectedNode.getAST();
-			ASTNode parent= selectedNode.getParent();
-
-			// insert break:
-			ASTRewrite rewrite= ASTRewrite.create(ast);
-			ListRewrite listRewrite= rewrite.getListRewrite(parent, SwitchStatement.STATEMENTS_PROPERTY);
-			listRewrite.insertBefore(ast.newBreakStatement(), selectedNode, null);
-
-			String label= CorrectionMessages.LocalCorrectionsSubProcessor_insert_break_statement;
-			Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
-			ASTRewriteCorrectionProposal proposal= new ASTRewriteCorrectionProposal(label, context.getCompilationUnit(), rewrite, IProposalRelevance.INSERT_BREAK_STATEMENT, image);
-			proposals.add(proposal);
-
-			// insert //$FALL-THROUGH$:
-			rewrite= ASTRewrite.create(ast);
-			rewrite.setTargetSourceRangeComputer(new NoCommentSourceRangeComputer());
-			listRewrite= rewrite.getListRewrite(parent, SwitchStatement.STATEMENTS_PROPERTY);
-			ASTNode fallThroughComment= rewrite.createStringPlaceholder("//$FALL-THROUGH$", ASTNode.EMPTY_STATEMENT); //$NON-NLS-1$
-			listRewrite.insertBefore(fallThroughComment, selectedNode, null);
-
-			label= CorrectionMessages.LocalCorrectionsSubProcessor_insert_fall_through;
-			image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
-			proposal= new ASTRewriteCorrectionProposal(label, context.getCompilationUnit(), rewrite, IProposalRelevance.INSERT_FALL_THROUGH, image);
-			proposals.add(proposal);
-		}
+		new LocalCorrectionsSubProcessor().getFallThroughProposals(context, problem, proposals);
 	}
-	
+
 	public static void addCasesOmittedProposals(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
-		ASTNode selectedNode= problem.getCoveringNode(context.getASTRoot());
-		if (selectedNode instanceof Expression && selectedNode.getLocationInParent() == SwitchStatement.EXPRESSION_PROPERTY) {
-			AST ast= selectedNode.getAST();
-			SwitchStatement parent= (SwitchStatement) selectedNode.getParent();
-			
-			for (Statement statement : (List<Statement>) parent.statements()) {
-				if (statement instanceof SwitchCase && ((SwitchCase) statement).isDefault()) {
-					
-					// insert //$CASES-OMITTED$:
-					ASTRewrite rewrite= ASTRewrite.create(ast);
-					rewrite.setTargetSourceRangeComputer(new NoCommentSourceRangeComputer());
-					ListRewrite listRewrite= rewrite.getListRewrite(parent, SwitchStatement.STATEMENTS_PROPERTY);
-					ASTNode casesOmittedComment= rewrite.createStringPlaceholder("//$CASES-OMITTED$", ASTNode.EMPTY_STATEMENT); //$NON-NLS-1$
-					listRewrite.insertBefore(casesOmittedComment, statement, null);
-					
-					String label= CorrectionMessages.LocalCorrectionsSubProcessor_insert_cases_omitted;
-					Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
-					ASTRewriteCorrectionProposal proposal= new ASTRewriteCorrectionProposal(label, context.getCompilationUnit(), rewrite, IProposalRelevance.INSERT_CASES_OMITTED, image);
-					proposals.add(proposal);
-					break;
-				}
-			}
-		}
+		new LocalCorrectionsSubProcessor().getCasesOmittedProposals(context, problem, proposals);
 	}
 
 	public static void addDeprecatedFieldsToMethodsProposals(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
-		ASTNode selectedNode= problem.getCoveringNode(context.getASTRoot());
-		if (selectedNode instanceof Name) {
-			IBinding binding= ((Name) selectedNode).resolveBinding();
-			if (binding instanceof IVariableBinding) {
-				IVariableBinding variableBinding= (IVariableBinding) binding;
-				if (variableBinding.isField()) {
-					String qualifiedName= variableBinding.getDeclaringClass().getTypeDeclaration().getQualifiedName();
-					String fieldName= variableBinding.getName();
-					String[] methodName= getMethod(JavaModelUtil.concatenateName(qualifiedName, fieldName));
-					if (methodName != null) {
-						AST ast= selectedNode.getAST();
-						ASTRewrite astRewrite= ASTRewrite.create(ast);
-						ImportRewrite importRewrite= StubUtility.createImportRewrite(context.getASTRoot(), true);
-
-						MethodInvocation method= ast.newMethodInvocation();
-						String qfn= importRewrite.addImport(methodName[0]);
-						method.setExpression(ast.newName(qfn));
-						method.setName(ast.newSimpleName(methodName[1]));
-						ASTNode parent= selectedNode.getParent();
-						ICompilationUnit cu= context.getCompilationUnit();
-						// add explicit type arguments if necessary (for 1.8 and later, we're optimistic that inference just works):
-						if (Invocations.isInvocationWithArguments(parent) && !JavaModelUtil.is18OrHigher(cu.getJavaProject())) {
-							IMethodBinding methodBinding= Invocations.resolveBinding(parent);
-							if (methodBinding != null) {
-								ITypeBinding[] parameterTypes= methodBinding.getParameterTypes();
-								int i= Invocations.getArguments(parent).indexOf(selectedNode);
-								if (parameterTypes.length >= i && parameterTypes[i].isParameterizedType()) {
-									ITypeBinding[] typeArguments= parameterTypes[i].getTypeArguments();
-									for (int j= 0; j < typeArguments.length; j++) {
-										ITypeBinding typeArgument= typeArguments[j];
-										typeArgument= Bindings.normalizeForDeclarationUse(typeArgument, ast);
-										if (! TypeRules.isJavaLangObject(typeArgument)) {
-											// add all type arguments if at least one is found to be necessary:
-											List<Type> typeArgumentsList= method.typeArguments();
-											for (int k= 0; k < typeArguments.length; k++) {
-												typeArgument= typeArguments[k];
-												typeArgument= Bindings.normalizeForDeclarationUse(typeArgument, ast);
-												typeArgumentsList.add(importRewrite.addImport(typeArgument, ast));
-											}
-											break;
-										}
-									}
-								}
-							}
-						}
-						
-						astRewrite.replace(selectedNode, method, null);
-
-						String label= Messages.format(CorrectionMessages.LocalCorrectionsSubProcessor_replacefieldaccesswithmethod_description, BasicElementLabels.getJavaElementName(ASTNodes.asString(method)));
-						Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
-						ASTRewriteCorrectionProposal proposal= new ASTRewriteCorrectionProposal(label, cu, astRewrite, IProposalRelevance.REPLACE_FIELD_ACCESS_WITH_METHOD, image);
-						proposal.setImportRewrite(importRewrite);
-						proposals.add(proposal);
-					}
-				}
-			}
-		}
-	}
-
-	private static Map<String, String[]> resolveMap;
-	private static String[] getMethod(String fieldName) {
-		if (resolveMap==null){
-			resolveMap=new HashMap<>();
-			resolveMap.put("java.util.Collections.EMPTY_MAP", new String[]{"java.util.Collections","emptyMap"});   //$NON-NLS-1$//$NON-NLS-2$//$NON-NLS-3$
-			resolveMap.put("java.util.Collections.EMPTY_SET", new String[]{"java.util.Collections","emptySet"});  //$NON-NLS-1$//$NON-NLS-2$//$NON-NLS-3$
-			resolveMap.put("java.util.Collections.EMPTY_LIST", new String[]{"java.util.Collections","emptyList"});//$NON-NLS-1$//$NON-NLS-2$//$NON-NLS-3$
-		}
-		return resolveMap.get(fieldName);
+		new LocalCorrectionsSubProcessor().getDeprecatedFieldsToMethodsProposals(context, problem, proposals);
 	}
 
 	public static void getMissingEnumConstantCaseProposals(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
-		for (Iterator<ICommandAccess> iterator= proposals.iterator(); iterator.hasNext();) {
-			ICommandAccess proposal= iterator.next();
-			if (proposal instanceof ChangeCorrectionProposal) {
-				if (CorrectionMessages.LocalCorrectionsSubProcessor_add_missing_cases_description.equals(((ChangeCorrectionProposal) proposal).getName())) {
-					return;
-				}
-			}
-		}
-		
-		ASTNode selectedNode= problem.getCoveringNode(context.getASTRoot());
-		if (selectedNode instanceof Expression && selectedNode.getLocationInParent() == SwitchStatement.EXPRESSION_PROPERTY) {
-			SwitchStatement statement= (SwitchStatement) selectedNode.getParent();
-			ITypeBinding binding= statement.getExpression().resolveTypeBinding();
-			if (binding == null || !binding.isEnum()) {
-				return;
-			}
-
-			ArrayList<String> missingEnumCases= new ArrayList<>();
-			boolean hasDefault= evaluateMissingSwitchCases(binding, statement.statements(), missingEnumCases);
-			if (missingEnumCases.size() == 0 && hasDefault)
-				return;
-
-			createMissingCaseProposals(context, statement, missingEnumCases, proposals);
-		}
+		new LocalCorrectionsSubProcessor().getMissingEnumConstantCaseProposalsBase(context, problem, proposals);
 	}
 
 	public static boolean evaluateMissingSwitchCases(ITypeBinding enumBindings, List<Statement> switchStatements, ArrayList<String> enumConstNames) {
-		IVariableBinding[] fields= enumBindings.getDeclaredFields();
-		for (int i= 0; i < fields.length; i++) {
-			if (fields[i].isEnumConstant()) {
-				enumConstNames.add(fields[i].getName());
-			}
-		}
-
-		boolean hasDefault=false;
-		List<Statement> statements= switchStatements;
-		for (int i= 0; i < statements.size(); i++) {
-			Statement curr= statements.get(i);
-			if (curr instanceof SwitchCase) {
-				Expression expression= ((SwitchCase) curr).getExpression();
-				if (expression instanceof SimpleName) {
-					enumConstNames.remove(((SimpleName) expression).getFullyQualifiedName());
-				} else if(expression== null){
-					hasDefault=true;
-				}
-			}
-		}
-		return hasDefault;
+		return new LocalCorrectionsSubProcessor().evaluateMissingSwitchCasesBase(enumBindings, switchStatements, enumConstNames);
 	}
 
-	public static void createMissingCaseProposals(IInvocationContext context, SwitchStatement switchStatement, ArrayList<String> enumConstNames, Collection<ICommandAccess> proposals) {
-		List<Statement> statements= switchStatement.statements();
-		int defaultIndex= statements.size();
-		for (int i= 0; i < statements.size(); i++) {
-			Statement curr= statements.get(i);
-			if (curr instanceof SwitchCase && ((SwitchCase) curr).getExpression() == null) {
-				defaultIndex= i;
-				break;
-			}
-		}
-		boolean hasDefault= defaultIndex < statements.size();
-
-		AST ast= switchStatement.getAST();
-		Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
-
-		if (enumConstNames.size() > 0) {
-			ASTRewrite astRewrite= ASTRewrite.create(ast);
-			ListRewrite listRewrite= astRewrite.getListRewrite(switchStatement, SwitchStatement.STATEMENTS_PROPERTY);
-			for (int i= 0; i < enumConstNames.size(); i++) {
-				SwitchCase newSwitchCase= ast.newSwitchCase();
-				newSwitchCase.setExpression(ast.newName(enumConstNames.get(i)));
-				listRewrite.insertAt(newSwitchCase, defaultIndex, null);
-				defaultIndex++;
-				if (!hasDefault) {
-					listRewrite.insertAt(ast.newBreakStatement(), defaultIndex, null);
-					defaultIndex++;
-				}
-			}
-			if (!hasDefault) {
-				SwitchCase newSwitchCase= ast.newSwitchCase();
-				newSwitchCase.setExpression(null);
-				listRewrite.insertAt(newSwitchCase, defaultIndex, null);
-				defaultIndex++;
-				listRewrite.insertAt(ast.newBreakStatement(), defaultIndex, null);
-			}
-			String label= CorrectionMessages.LocalCorrectionsSubProcessor_add_missing_cases_description;
-			proposals.add(new ASTRewriteCorrectionProposal(label, context.getCompilationUnit(), astRewrite, IProposalRelevance.ADD_MISSING_CASE_STATEMENTS, image));
-		}
-		if (!hasDefault) {
-			createMissingDefaultProposal(context, switchStatement, image, proposals);
-		}
+	public static void createMissingCaseProposals(IInvocationContext context, ASTNode parent, ArrayList<String> enumConstNames, Collection<ICommandAccess> proposals) {
+		new LocalCorrectionsSubProcessor().createMissingCaseProposalsBase(context, parent, enumConstNames, proposals);
 	}
-	
+
+	public static void removeDefaultCaseProposal(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
+		new LocalCorrectionsSubProcessor().removeDefaultCaseProposalBase(context, problem, proposals);
+	}
+
+	public static void addPermittedTypesProposal(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
+		new LocalCorrectionsSubProcessor().getPermittedTypesProposal(context, problem, proposals);
+	}
+
 	public static void addMissingDefaultCaseProposal(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
-		ASTNode selectedNode= problem.getCoveringNode(context.getASTRoot());
-		if (selectedNode instanceof Expression && selectedNode.getLocationInParent() == SwitchStatement.EXPRESSION_PROPERTY) {
-			SwitchStatement switchStatement= (SwitchStatement) selectedNode.getParent();
-			for (Statement statement : (List<Statement>) switchStatement.statements()) {
-				if (statement instanceof SwitchCase && ((SwitchCase) statement).isDefault()) {
-					return;
-				}
-			}
-			Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
-			createMissingDefaultProposal(context, switchStatement, image, proposals);
-		}
-	}
-
-	private static void createMissingDefaultProposal(IInvocationContext context, SwitchStatement switchStatement, Image image, Collection<ICommandAccess> proposals) {
-		AST ast= switchStatement.getAST();
-		ASTRewrite astRewrite= ASTRewrite.create(ast);
-		ListRewrite listRewrite= astRewrite.getListRewrite(switchStatement, SwitchStatement.STATEMENTS_PROPERTY);
-
-		SwitchCase newSwitchCase= ast.newSwitchCase();
-		newSwitchCase.setExpression(null);
-		listRewrite.insertLast(newSwitchCase, null);
-		listRewrite.insertLast(ast.newBreakStatement(), null);
-
-		String label= CorrectionMessages.LocalCorrectionsSubProcessor_add_default_case_description;
-		proposals.add(new ASTRewriteCorrectionProposal(label, context.getCompilationUnit(), astRewrite, IProposalRelevance.ADD_MISSING_DEFAULT_CASE, image));
+		new LocalCorrectionsSubProcessor().getMissingDefaultCaseProposal(context, problem, proposals);
 	}
 
 	public static void addMissingHashCodeProposals(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
 		final ICompilationUnit cu= context.getCompilationUnit();
-		
+
 		CompilationUnit astRoot= context.getASTRoot();
 		ASTNode selectedNode= problem.getCoveringNode(astRoot);
 		if (!(selectedNode instanceof Name)) {
 			return;
 		}
-		
-		AbstractTypeDeclaration typeDeclaration= null;
+
 		StructuralPropertyDescriptor locationInParent= selectedNode.getLocationInParent();
 		if (locationInParent != TypeDeclaration.NAME_PROPERTY && locationInParent != EnumDeclaration.NAME_PROPERTY) {
 			return;
 		}
-		
-		typeDeclaration= (AbstractTypeDeclaration) selectedNode.getParent();
+
+		AbstractTypeDeclaration typeDeclaration= (AbstractTypeDeclaration) selectedNode.getParent();
 
 		ITypeBinding binding= typeDeclaration.resolveBinding();
 		if (binding == null || binding.getSuperclass() == null) {
 			return;
 		}
 		final IType type= (IType) binding.getJavaElement();
-		
+
 		boolean hasInstanceFields= false;
-		IVariableBinding[] declaredFields= binding.getDeclaredFields();
-		for (int i= 0; i < declaredFields.length; i++) {
-			if (!Modifier.isStatic(declaredFields[i].getModifiers())) {
+		for (IVariableBinding declaredField : binding.getDeclaredFields()) {
+			if (!Modifier.isStatic(declaredField.getModifiers())) {
 				hasInstanceFields= true;
 				break;
 			}
@@ -1830,16 +1212,16 @@ public class LocalCorrectionsSubProcessor {
 					IWorkbenchPage p= JavaPlugin.getActivePage();
 					if (p == null)
 						return;
-	
+
 					IEditorPart part= p.findEditor(input);
 					if (!(part instanceof JavaEditor))
 						return;
-	
-					IEditorSite site= ((JavaEditor)part).getEditorSite();
+
+					IEditorSite site= ((JavaEditor) part).getEditorSite();
 					GenerateHashCodeEqualsAction action= new GenerateHashCodeEqualsAction(site);
 					action.run(new StructuredSelection(type));
 				}
-	
+
 				@Override
 				public Object getAdditionalProposalInfo(IProgressMonitor monitor) {
 					return CorrectionMessages.LocalCorrectionsSubProcessor_generate_hashCode_equals_additional_info;
@@ -1847,38 +1229,38 @@ public class LocalCorrectionsSubProcessor {
 			};
 			proposals.add(proposal);
 		}
-		
-		
+
+
 		//Override hashCode() proposal
 		IMethodBinding superHashCode= Bindings.findMethodInHierarchy(binding, "hashCode", new ITypeBinding[0]); //$NON-NLS-1$
 		if (superHashCode == null) {
 			return;
 		}
-		
+
 		String label= CorrectionMessages.LocalCorrectionsSubProcessor_override_hashCode_description;
 		Image image= JavaPluginImages.get(JavaPluginImages.IMG_MISC_PUBLIC);
-		
+
 		ASTRewrite rewrite= ASTRewrite.create(astRoot.getAST());
 		LinkedCorrectionProposal proposal2= new LinkedCorrectionProposal(label, cu, rewrite, IProposalRelevance.OVERRIDE_HASHCODE, image);
 		ImportRewrite importRewrite= proposal2.createImportRewrite(astRoot);
-		
-		final CodeGenerationSettings settings= JavaPreferencesSettings.getCodeGenerationSettings(cu.getJavaProject());
-		
+
+		final CodeGenerationSettings settings= JavaPreferencesSettings.getCodeGenerationSettings(cu);
+
 		try {
 			ImportRewriteContext importContext= new ContextSensitiveImportRewriteContext(astRoot, problem.getOffset(), importRewrite);
-			MethodDeclaration hashCode= StubUtility2.createImplementationStub(cu, rewrite, importRewrite, importContext, superHashCode, binding, settings, false, null);
+			MethodDeclaration hashCode= StubUtility2Core.createImplementationStub(cu, rewrite, importRewrite, importContext, superHashCode, binding, settings, false, null);
 			BodyDeclarationRewrite.create(rewrite, typeDeclaration).insert(hashCode, null);
-			
+
 			proposal2.setEndPosition(rewrite.track(hashCode));
-			
+
 		} catch (CoreException e) {
 			JavaPlugin.log(e);
 		}
-		
-		
+
+
 		proposals.add(proposal2);
 	}
-	
+
 	public static void getGenerateForLoopProposals(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
 		ASTNode coveringNode= problem.getCoveringNode(context.getASTRoot());
 		if (coveringNode != null) {
@@ -1886,140 +1268,202 @@ public class LocalCorrectionsSubProcessor {
 		}
 	}
 
-	public static void getConvertLambdaToAnonymousClassCreationsProposals(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
+	public static void getTryWithResourceProposals(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
 		ASTNode coveringNode= problem.getCoveringNode(context.getASTRoot());
 		if (coveringNode != null) {
-			QuickAssistProcessor.getConvertLambdaToAnonymousClassCreationsProposals(context, coveringNode, proposals);
+			try {
+				ArrayList<ASTNode> coveredNodes= AdvancedQuickAssistProcessor.getFullyCoveredNodes(context, coveringNode);
+				QuickAssistProcessor.getTryWithResourceProposals(context, coveringNode, coveredNodes, proposals);
+			} catch (IllegalArgumentException | CoreException e) {
+				// do nothing
+			}
 		}
 	}
 
 	public static void addOverrideDefaultMethodProposal(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) {
-		CompilationUnit astRoot= context.getASTRoot();
+		new LocalCorrectionsSubProcessor().getOverrideDefaultMethodProposal(context, problem, proposals);
+	}
 
-		ASTNode selectedNode= problem.getCoveringNode(astRoot);
-		if (selectedNode == null) {
+	public static void addServiceProviderProposal(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) throws CoreException {
+		ASTNode node= problem.getCoveredNode(context.getASTRoot());
+		if (!(node instanceof Name) || !(node.getParent() instanceof ProvidesDirective)) {
 			return;
 		}
 
-		StructuralPropertyDescriptor locationInParent= selectedNode.getLocationInParent();
-		if (locationInParent != TypeDeclaration.NAME_PROPERTY && locationInParent != EnumDeclaration.NAME_PROPERTY) {
-			return;
-		}
+		Name name= (Name) node;
+		ProvidesDirective prov= (ProvidesDirective) name.getParent();
+		ITypeBinding targetBinding= name.resolveTypeBinding();
+		ITypeBinding serviceBinding= prov.getName().resolveTypeBinding();
+		if (targetBinding != null && serviceBinding != null) {
+			ICompilationUnit targetCU= ASTResolving.findCompilationUnitForBinding(context.getCompilationUnit(), context.getASTRoot(), targetBinding);
 
-		ASTNode typeNode= selectedNode.getParent();
-		if (typeNode == null) {
-			return;
-		}
-
-		ITypeBinding typeBinding= ((AbstractTypeDeclaration) typeNode).resolveBinding();
-		if (typeBinding == null) {
-			return;
-		}
-
-		if (problem.getProblemId() == IProblem.DuplicateInheritedDefaultMethods) {
-			String[] args= problem.getProblemArguments();
-			if (args.length < 5) {
-				return;
-			}
-
-			String methodName= args[0];
-			if (methodName == null) {
-				return;
-			}
-
-			String[] parameters1= {};
-			if (args[1] != null && args[1].length() != 0) {
-				parameters1= args[1].split(", "); //$NON-NLS-1$
-			}
-			String[] parameters2= {};
-			if (args[2] != null && args[2].length() != 0) {
-				parameters2= args[2].split(", "); //$NON-NLS-1$
-			}
-
-			addOverrideProposal(typeNode, typeBinding, methodName, parameters1, args[3], context, proposals);
-			addOverrideProposal(typeNode, typeBinding, methodName, parameters2, args[4], context, proposals);
-
-		} else if (problem.getProblemId() == IProblem.InheritedDefaultMethodConflictsWithOtherInherited) {
-			String[] args= problem.getProblemArguments();
-			if (args.length < 3) {
-				return;
-			}
-
-			String arg0= args[0];
-			if (arg0 == null) {
-				return;
-			}
-			int indexOfLParen= arg0.indexOf('(');
-			if (indexOfLParen == -1) {
-				return;
-			}
-			int indexOfRParen= arg0.indexOf(')');
-			if (indexOfRParen == -1) {
-				return;
-			}
-
-			String methodName= arg0.substring(0, indexOfLParen);
-
-			String paramString= arg0.substring(indexOfLParen + 1, indexOfRParen);
-			String[] parameters= {};
-			if (paramString != null && paramString.length() != 0) {
-				parameters= paramString.split(", "); //$NON-NLS-1$
-			}
-
-			addOverrideProposal(typeNode, typeBinding, methodName, parameters, args[1], context, proposals);
-			addOverrideProposal(typeNode, typeBinding, methodName, parameters, args[2], context, proposals);
-
+			IJavaProject proj= context.getCompilationUnit().getJavaProject();
+			IType type= proj.findType(serviceBinding.getQualifiedName());
+			Image image= JavaPluginImages.get(JavaPluginImages.IMG_MISC_PUBLIC);
+			proposals.add(new NewProviderMethodDeclaration(
+					Messages.format(CorrectionMessages.LocalCorrectionsSubProcessor_add_provider_method_description, type.getElementName()),
+					targetCU, context.getASTRoot(), targetBinding,
+					IProposalRelevance.CREATE_METHOD, image, type));
 		}
 	}
 
-	private static void addOverrideProposal(ASTNode typeNode, ITypeBinding typeBinding, String methodName, String[] parameters, String superType,
-			IInvocationContext context, Collection<ICommandAccess> proposals) {
-		ITypeBinding superTypeBinding= null;
-		if (superType != null) {
-			int i= superType.indexOf('<');
-			if (i > 0) {
-				superType= superType.substring(0, i);
+	public static void addServiceProviderConstructorProposals(IInvocationContext context, IProblemLocation problem, Collection<ICommandAccess> proposals) throws CoreException {
+		new LocalCorrectionsSubProcessor().getServiceProviderConstructorProposals(context, problem, proposals);
+	}
+
+	private LocalCorrectionsSubProcessor() {
+	}
+
+	@Override
+	protected ICommandAccess refactoringCorrectionProposalToT(RefactoringCorrectionProposalCore core, int uid) {
+		Image image= JavaPluginImages.get(JavaPluginImages.IMG_OBJS_EXCEPTION);
+		return new RefactoringCorrectionProposal(core, image);
+	}
+
+	@Override
+	protected ICommandAccess linkedCorrectionProposalToT(LinkedCorrectionProposalCore core, int uid) {
+		Image image= JavaPluginImages.get(JavaPluginImages.IMG_OBJS_EXCEPTION);
+		switch (uid) {
+			case INITIALIZE_VARIABLE, RETURN_ALLOCATED_OBJECT, ADD_MISSING_CASE,
+				CREATE_DEFAULT, ADD_PERMITTED_TYPES -> {
+				image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
 			}
-			superTypeBinding= Bindings.findTypeInHierarchy(typeBinding, superType);
+			case ADD_OVERRIDE -> {
+				image= JavaPluginImages.get(JavaPluginImages.IMG_MISC_PUBLIC);
+			}
 		}
-		if (superTypeBinding == null) {
-			return;
+		return new LinkedCorrectionProposal(core, image);
+	}
+
+	@Override
+	protected ICommandAccess changeMethodSignatureProposalToT(ChangeMethodSignatureProposalCore core, int uid) {
+		Image image= JavaPluginImages.get(JavaPluginImages.IMG_OBJS_EXCEPTION);
+		return new ChangeMethodSignatureProposal(core, image);
+	}
+
+	@Override
+	protected ICommandAccess fixCorrectionProposalToT(FixCorrectionProposalCore core, int uid) {
+		Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
+		switch (uid) {
+			case STATIC_INDIRECT_ACCESS, STATIC_NON_STATIC_ACCESS_USING_TYPE,
+				STATIC_INSTANCE_ACCESS, REMOVE_UNNECESSARY_CAST, UNQUALIFIED_FIELD_ACCESS -> {
+				image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
+			}
+			case UNUSED_CODE -> {
+				image= ISharedImages.get().getImage(ISharedImages.IMG_TOOL_DELETE);
+			}
+			case RENAME_CODE -> {
+				image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_LINKED_RENAME);
+			}
 		}
+		return new FixCorrectionProposal(core, image);
+	}
 
-		IMethodBinding methodToOverride= Bindings.findMethodWithDeclaredParameterTypesInType(superTypeBinding, methodName, parameters);
-		if (methodToOverride == null) {
-			return;
+	@Override
+	protected ICommandAccess constructorFromSuperClassProposalToT(ConstructorFromSuperclassProposalCore constructorFromSuperclassProposalCore, int uid) {
+		return new ConstructorFromSuperclassProposal(constructorFromSuperclassProposalCore);
+	}
+
+	@Override
+	protected ICommandAccess createNewObjectProposalToT(CreateNewObjectProposalCore core, int uid) {
+		return new CreateNewObjectProposal(core);
+	}
+
+	@Override
+	protected ICommandAccess createObjectReferenceProposalToT(CreateObjectReferenceProposalCore core, int uid) {
+		return new CreateObjectReferenceProposal(core);
+	}
+
+	@Override
+	protected ICommandAccess createVariableReferenceProposalToT(CreateVariableReferenceProposalCore core, int uid) {
+		return new CreateVariableReferenceProposal(core);
+	}
+
+	@Override
+	protected ICommandAccess astRewriteCorrectionProposalToT(ASTRewriteCorrectionProposalCore core, int uid) {
+		Image image= ISharedImages.get().getImage(ISharedImages.IMG_TOOL_DELETE);
+		switch (uid) {
+			case REMOVE_REDUNDANT_SUPERINTERFACE, REMOVE_PROPOSAL -> {
+				image= ISharedImages.get().getImage(ISharedImages.IMG_TOOL_DELETE);
+			}
+			case REMOVE_UNNECESSARY_INSTANCEOF, UNQUALIFY_ENUM_CONSTANT,
+				MOVE_ELSE_CLAUSE, CHANGE_EXTENDS_TO_IMPLEMENTS, CHANGE_TO_INTERFACE,
+				CHANGE_CODE, INSERT_BREAK_STATEMENT, INSERT_FALL_THROUGH, INSERT_CASES_OMITTED,
+				REPLACE_FIELD_ACCESS -> {
+				image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
+			}
+			case REMOVE_DEFAULT -> {
+				image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_REMOVE);
+			}
 		}
+		return new ASTRewriteCorrectionProposal(core, image);
+	}
 
-		String label;
-		int modifiers= methodToOverride.getModifiers();
-		if (Modifier.isDefault(modifiers)) {
-			label= Messages.format(CorrectionMessages.LocalCorrectionsSubProcessor_override_default_method_description, superTypeBinding.getName());
-		} else if (Modifier.isAbstract(modifiers)) {
-			label= Messages.format(CorrectionMessages.LocalCorrectionsSubProcessor_implement_method_description, superTypeBinding.getName());
-		} else {
-			label= Messages.format(CorrectionMessages.LocalCorrectionsSubProcessor_override_method_description, superTypeBinding.getName());
+	@Override
+	protected ICommandAccess replaceCorrectionProposalToT(ReplaceCorrectionProposalCore core, int uid) {
+		return new ReplaceCorrectionProposal(core);
+	}
+
+
+	@Override
+	protected ICommandAccess cuCorrectionProposalToT(CUCorrectionProposalCore core, int uid) {
+		Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_ADD);
+		switch (uid) {
+			case ADD_PERMITTED_TYPE, ADD_SEALED_SUPERTYPE -> {
+				image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_ADD);
+			}
 		}
-		Image image= JavaPluginImages.get(JavaPluginImages.IMG_MISC_PUBLIC);
-
-		CompilationUnit astRoot= context.getASTRoot();
-		ASTRewrite rewrite= ASTRewrite.create(astRoot.getAST());
-		ICompilationUnit cu= context.getCompilationUnit();
-		LinkedCorrectionProposal proposal= new LinkedCorrectionProposal(label, cu, rewrite, IProposalRelevance.OVERRIDE_DEFAULT_METHOD, image);
-
-		ImportRewrite importRewrite= proposal.createImportRewrite(astRoot);
-		ImportRewriteContext importRewriteContext= new ContextSensitiveImportRewriteContext(astRoot, typeNode.getStartPosition(), importRewrite);
-		CodeGenerationSettings settings= JavaPreferencesSettings.getCodeGenerationSettings(cu.getJavaProject());
 		try {
-			MethodDeclaration stub= StubUtility2.createImplementationStub(cu, rewrite, importRewrite, importRewriteContext, methodToOverride, typeBinding, settings,
-					typeBinding.isInterface(), typeBinding);
-			BodyDeclarationRewrite.create(rewrite, typeNode).insert(stub, null);
-
-			proposal.setEndPosition(rewrite.track(stub));
+			return new CUCorrectionProposal(core, image);
 		} catch (CoreException e) {
-			JavaPlugin.log(e);
+			return null;
 		}
+	}
 
-		proposals.add(proposal);
+
+	@Override
+	protected ICommandAccess newVariableCorrectionProposalToT(NewVariableCorrectionProposalCore core, int uid) {
+		Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_LOCAL);
+		switch (uid) {
+			case CREATE_PARAMETER -> {
+				image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_LOCAL);
+			}
+		}
+		return new NewVariableCorrectionProposal(core, image);
+	}
+
+	@Override
+	protected ICommandAccess newLocalVariableCorrectionProposalToT(NewLocalVariableCorrectionProposalCore core, int uid) {
+		Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_LOCAL);
+		return new NewLocalVariableCorrectionProposal(core, image);
+	}
+
+	@Override
+	protected ICommandAccess missingAnnotationAttributesProposalToT(MissingAnnotationAttributesProposalCore core, int uid) {
+		return new MissingAnnotationAttributesProposal(core);
+	}
+
+
+	@Override
+	protected ICommandAccess newMethodCorrectionProposalToT(NewMethodCorrectionProposalCore core, int uid) {
+		Image image= JavaElementImageProvider.getDecoratedImage(JavaPluginImages.DESC_MISC_PUBLIC, JavaElementImageDescriptor.CONSTRUCTOR, JavaElementImageProvider.SMALL_SIZE);
+		switch (uid) {
+			case CREATE_CONSTRUCTOR -> {
+				image= JavaElementImageProvider.getDecoratedImage(JavaPluginImages.DESC_MISC_PUBLIC, JavaElementImageDescriptor.CONSTRUCTOR, JavaElementImageProvider.SMALL_SIZE);
+			}
+		}
+		return new NewMethodCorrectionProposal(core, image);
+	}
+
+
+	@Override
+	protected ICommandAccess modifierChangeCorrectionProposalToT(ModifierChangeCorrectionProposalCore core, int uid) {
+		Image image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
+		switch (uid) {
+			case CHANGE_MODIFIER -> {
+				image= JavaPluginImages.get(JavaPluginImages.IMG_CORRECTION_CHANGE);
+			}
+		}
+		return new ModifierChangeCorrectionProposal(core, image);
 	}
 }

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,7 +14,6 @@
 package org.eclipse.jdt.internal.ui.text.java.hover;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 
 import org.eclipse.swt.SWT;
@@ -332,7 +334,7 @@ public class AnnotationExpansionControl implements IInformationControl, IInforma
 	/**
 	 * @since 3.0
 	 */
-	public class LinearLayouter {
+	public static class LinearLayouter {
 
 		private static final int ANNOTATION_SIZE= 14;
 		private static final int BORDER_WIDTH= 2;
@@ -400,16 +402,8 @@ public class AnnotationExpansionControl implements IInformationControl, IInforma
 	 */
 	private final class HoverManager extends AbstractInformationControlManager {
 
-		/**
-		 *
-		 */
 		public HoverManager() {
-			super(new IInformationControlCreator() {
-				@Override
-				public IInformationControl createInformationControl(Shell parent) {
-					return new DefaultInformationControl(parent);
-				}
-			});
+			super(DefaultInformationControl::new);
 
 			setMargins(5, 10);
 			setAnchor(ANCHOR_BOTTOM);
@@ -474,14 +468,7 @@ public class AnnotationExpansionControl implements IInformationControl, IInforma
 		fMouseListener= new MyMouseListener();
 		fMenuDetectListener= new MyMenuDetectListener();
 		fDisposeListener= new MyDisposeListener();
-		fViewportListener= new IViewportListener() {
-
-			@Override
-			public void viewportChanged(int verticalOffset) {
-				dispose();
-			}
-
-		};
+		fViewportListener= verticalOffset -> dispose();
 		fLayouter= new LinearLayouter();
 
 		if (access instanceof IAnnotationAccessExtension)
@@ -507,13 +494,13 @@ public class AnnotationExpansionControl implements IInformationControl, IInforma
 			public void mouseExit(MouseEvent e) {
 				if (fComposite == null)
 						return;
-				Control[] children= fComposite.getChildren();
 				Rectangle bounds= null;
-				for (int i= 0; i < children.length; i++) {
-					if (bounds == null)
-						bounds= children[i].getBounds();
-					else
-						bounds.add(children[i].getBounds());
+				for (Control child : fComposite.getChildren()) {
+					if (bounds == null) {
+						bounds= child.getBounds();
+					} else {
+						bounds.add(child.getBounds());
+					}
 					if (bounds.contains(e.x, e.y))
 						return;
 				}
@@ -798,8 +785,8 @@ public class AnnotationExpansionControl implements IInformationControl, IInforma
 		StyleRange[] ranges= text.getStyleRanges(region.getOffset(), region.getLength());
 
 		List<StyleRange> undoRanges= new ArrayList<>(ranges.length);
-		for (int i= 0; i < ranges.length; i++) {
-			undoRanges.add((StyleRange)ranges[i].clone());
+		for (StyleRange range : ranges) {
+			undoRanges.add((StyleRange) range.clone());
 		}
 
 		int offset= region.getOffset();
@@ -836,15 +823,15 @@ public class AnnotationExpansionControl implements IInformationControl, IInforma
 
 		// create modified styles (with background)
 		List<StyleRange> shadedRanges= new ArrayList<>(undoRanges.size());
-		for (Iterator<StyleRange> it= undoRanges.iterator(); it.hasNext(); ) {
-			StyleRange range= (StyleRange) it.next().clone();
+		for (StyleRange styleRange : undoRanges) {
+			StyleRange range= (StyleRange) styleRange.clone();
 			shadedRanges.add(range);
 			range.background= getHighlightColor(disp);
 		}
 
 		// set the ranges one by one
-		for (Iterator<StyleRange> iter= shadedRanges.iterator(); iter.hasNext(); ) {
-			text.setStyleRange(iter.next());
+		for (StyleRange styleRange : shadedRanges) {
+			text.setStyleRange(styleRange);
 
 		}
 
@@ -864,8 +851,8 @@ public class AnnotationExpansionControl implements IInformationControl, IInforma
 			return;
 
 		// set the ranges one by one
-		for (int i= 0; i < oldRanges.length; i++) {
-			text.setStyleRange(oldRanges[i]);
+		for (StyleRange oldRange : oldRanges) {
+			text.setStyleRange(oldRange);
 		}
 	}
 

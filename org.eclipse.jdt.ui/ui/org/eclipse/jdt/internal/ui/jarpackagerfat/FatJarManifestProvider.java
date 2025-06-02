@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2007, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -15,7 +18,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Enumeration;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.jar.Attributes;
@@ -24,10 +26,13 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 import org.eclipse.core.runtime.CoreException;
+import org.eclipse.core.runtime.IStatus;
+import org.eclipse.core.runtime.Status;
 
 import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.jdt.core.IPackageFragmentRoot;
 
+import org.eclipse.jdt.ui.JavaUI;
 import org.eclipse.jdt.ui.jarpackager.IManifestProvider;
 import org.eclipse.jdt.ui.jarpackager.JarPackageData;
 
@@ -59,39 +64,30 @@ public class FatJarManifestProvider implements IManifestProvider {
 			List<ZipFile> openZips= new ArrayList<>();
 			try {
 				List<Manifest> otherManifests= new ArrayList<>();
-				Object[] elements= jarPackage.getElements();
-				for (int i= 0; i < elements.length; i++) {
-					Object element= elements[i];
+				for (Object element : jarPackage.getElements()) {
 					if (element instanceof IPackageFragmentRoot && ((IPackageFragmentRoot) element).isArchive()) {
-						ZipFile zip= JarPackagerUtil.getArchiveFile(((IPackageFragmentRoot) element).getPath());
-						openZips.add(zip);
-						Enumeration<? extends ZipEntry> entries= zip.entries();
-						while (entries.hasMoreElements()) {
-							ZipEntry entry= entries.nextElement();
-							if (entry.getName().equalsIgnoreCase("META-INF/MANIFEST.MF")) { //$NON-NLS-1$
-								InputStream inputStream= null;
-								try {
-									inputStream= zip.getInputStream(entry);
-									Manifest otherManifest= new Manifest(inputStream);
-									otherManifests.add(otherManifest);
-								} catch (IOException e) {
-									JavaPlugin.log(e);
-								} finally {
-									if (inputStream != null) {
-										try {
-											inputStream.close();
-										} catch(IOException e){
-										}
+						try (ZipFile zip= JarPackagerUtil.createZipFile(((IPackageFragmentRoot) element).getPath())) {
+							openZips.add(zip);
+							Enumeration<? extends ZipEntry> entries= zip.entries();
+							while (entries.hasMoreElements()) {
+								ZipEntry entry= entries.nextElement();
+								if ("META-INF/MANIFEST.MF".equalsIgnoreCase(entry.getName())) { //$NON-NLS-1$
+									try (InputStream inputStream= zip.getInputStream(entry)) {
+										Manifest otherManifest= new Manifest(inputStream);
+										otherManifests.add(otherManifest);
+									} catch (IOException e) {
+										JavaPlugin.log(e);
 									}
 								}
 							}
+						} catch (IOException e) {
+							throw new CoreException(new Status(IStatus.ERROR, JavaUI.ID_PLUGIN, e.getLocalizedMessage(), e));
 						}
 					}
 				}
 				result= merge(ownManifest, otherManifests);
 			} finally {
-				for (Iterator<ZipFile> iter= openZips.iterator(); iter.hasNext(); ) {
-					ZipFile file= iter.next();
+				for (ZipFile file : openZips) {
 					try {
 						file.close();
 					} catch (IOException e) {
@@ -106,7 +102,7 @@ public class FatJarManifestProvider implements IManifestProvider {
 	}
 
 	private void setManifestClasspath(Manifest ownManifest, String manifestClasspath) {
-		if ((manifestClasspath != null) && !manifestClasspath.trim().equals("")) { //$NON-NLS-1$
+		if ((manifestClasspath != null) && !manifestClasspath.trim().isEmpty()) {
 			Attributes mainAttr= ownManifest.getMainAttributes();
 			mainAttr.putValue("Class-Path", manifestClasspath); //$NON-NLS-1$
 		}
@@ -115,15 +111,14 @@ public class FatJarManifestProvider implements IManifestProvider {
 	private Manifest merge(Manifest ownManifest, List<Manifest> otherManifests) {
 		Manifest mergedManifest= new Manifest(ownManifest);
 		Map<String, Attributes> mergedEntries= mergedManifest.getEntries();
-		for (Iterator<Manifest> iter= otherManifests.iterator(); iter.hasNext();) {
-			Manifest otherManifest= iter.next();
+		for (Manifest otherManifest : otherManifests) {
 			Map<String, Attributes> otherEntries= otherManifest.getEntries();
-			for (Iterator<String> iterator= otherEntries.keySet().iterator(); iterator.hasNext();) {
-				String attributeName= iterator.next();
+			for (Map.Entry<String, Attributes> entry : otherEntries.entrySet()) {
+				String attributeName = entry.getKey();
 				if (mergedEntries.containsKey(attributeName)) {
 					// TODO: WARNING
 				} else {
-					mergedEntries.put(attributeName, otherEntries.get(attributeName));
+					mergedEntries.put(attributeName, entry.getValue());
 				}
 			}
 		}
@@ -175,20 +170,20 @@ public class FatJarManifestProvider implements IManifestProvider {
 			manifest.getMainAttributes().put(Attributes.Name.SEALED, SEALED_VALUE);
 			IPackageFragment[] packages= jarPackage.getPackagesToUnseal();
 			if (packages != null) {
-				for (int i= 0; i < packages.length; i++) {
+				for (IPackageFragment p : packages) {
 					Attributes attributes= new Attributes();
 					attributes.put(Attributes.Name.SEALED, UNSEALED_VALUE);
-					manifest.getEntries().put(getInManifestFormat(packages[i]), attributes);
+					manifest.getEntries().put(getInManifestFormat(p), attributes);
 				}
 			}
 		} else {
 			IPackageFragment[] packages= jarPackage.getPackagesToSeal();
 			if (packages != null)
-				for (int i= 0; i < packages.length; i++) {
+				for (IPackageFragment p : packages) {
 					Attributes attributes= new Attributes();
 					attributes.put(Attributes.Name.SEALED, SEALED_VALUE);
-					manifest.getEntries().put(getInManifestFormat(packages[i]), attributes);
-				}
+					manifest.getEntries().put(getInManifestFormat(p), attributes);
+			}
 		}
 	}
 
@@ -203,16 +198,9 @@ public class FatJarManifestProvider implements IManifestProvider {
 	}
 
 	private Manifest createSuppliedManifest(JarPackageData jarPackage) throws CoreException, IOException {
-		Manifest manifest;
-		// No need to use buffer here because Manifest(...) does
-		InputStream stream= jarPackage.getManifestFile().getContents(false);
-		try {
-			manifest= new Manifest(stream);
-		} finally {
-			if (stream != null)
-				stream.close();
+		try (InputStream stream= jarPackage.getManifestFile().getContents(false);) {
+			return new Manifest(stream);
 		}
-		return manifest;
 	}
 
 }

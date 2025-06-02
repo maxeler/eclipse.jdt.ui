@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2005, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2005, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -92,9 +95,8 @@ public final class IndentUtil {
 		JavaHeuristicScanner scanner= new JavaHeuristicScanner(document);
 		JavaIndenter indenter= new JavaIndenter(document, scanner, project);
 		boolean changed= false;
-		int tabSize= CodeFormatterUtil.getTabWidth(project);
 		for (int line= lines.getStartLine(), last= line + numberOfLines, i= 0; line < last; line++) {
-			changed |= indentLine(document, line, indenter, scanner, result.commentLinesAtColumnZero, i++, tabSize);
+			changed |= indentLine(document, line, indenter, scanner, result.commentLinesAtColumnZero, i++);
 		}
 		result.hasChanged= changed;
 
@@ -141,7 +143,7 @@ public final class IndentUtil {
 			return result; // bail out
 
 		int tabSize= CodeFormatterUtil.getTabWidth(project);
-		StringBuffer addition= new StringBuffer();
+		StringBuilder addition= new StringBuilder();
 		int difference= subtractIndent(correct, current, addition, tabSize);
 
 		if (difference == 0)
@@ -174,7 +176,6 @@ public final class IndentUtil {
 	 * @param document the document
 	 * @param line the line
 	 * @param indent the indentation to insert
-	 * @param commentlines
 	 * @throws BadLocationException on concurrent document modification
 	 */
 	private static void addIndent(IDocument document, int line, CharSequence indent, boolean[] commentlines, int relative) throws BadLocationException {
@@ -184,7 +185,7 @@ public final class IndentUtil {
 
 		// go behind line comments
 		if (!commentlines[relative]) {
-			while (insert < endOffset - 2 && document.get(insert, 2).equals(SLASHES))
+			while (insert < endOffset - 2 && SLASHES.equals(document.get(insert, 2)))
 				insert += 2;
 		}
 
@@ -208,7 +209,7 @@ public final class IndentUtil {
 		int endOffset= region.getOffset() + region.getLength();
 
 		// go behind line comments
-		while (from < endOffset - 2 && document.get(from, 2).equals(SLASHES))
+		while (from < endOffset - 2 && SLASHES.equals(document.get(from, 2)))
 			from += 2;
 
 		int to= from;
@@ -223,7 +224,7 @@ public final class IndentUtil {
 				break;
 		}
 
-		if (endOffset > to + 1 && document.get(to, 2).equals(SLASHES))
+		if (endOffset > to + 1 && SLASHES.equals(document.get(to, 2)))
 			commentLines[relative]= true;
 
 		document.replace(from, to - from, null);
@@ -239,7 +240,7 @@ public final class IndentUtil {
 	 * @param difference a string buffer - if the return value is positive, it will be cleared and set to the substring of <code>current</code> of that length
 	 * @return the difference in lenght of <code>correct</code> and <code>current</code>
 	 */
-	private static int subtractIndent(CharSequence correct, CharSequence current, StringBuffer difference, int tabSize) {
+	private static int subtractIndent(CharSequence correct, CharSequence current, StringBuilder difference, int tabSize) {
 		int c1= computeVisualLength(correct, tabSize);
 		int c2= computeVisualLength(current, tabSize);
 		int diff= c1 - c2;
@@ -306,7 +307,7 @@ public final class IndentUtil {
 
 		// go behind line comments
 		int to= from;
-		while (to < endOffset - 2 && document.get(to, 2).equals(SLASHES))
+		while (to < endOffset - 2 && SLASHES.equals(document.get(to, 2)))
 			to += 2;
 
 		while (to < endOffset) {
@@ -317,9 +318,11 @@ public final class IndentUtil {
 		}
 
 		// don't count the space before javadoc like, asterix-style comment lines
-		if (to > from && to < endOffset - 1 && document.get(to - 1, 2).equals(" *")) { //$NON-NLS-1$
+		if (to > from && to < endOffset - 1 && " *".equals(document.get(to - 1, 2))) { //$NON-NLS-1$
 			String type= TextUtilities.getContentType(document, IJavaPartitions.JAVA_PARTITIONING, to, true);
-			if (type.equals(IJavaPartitions.JAVA_DOC) || type.equals(IJavaPartitions.JAVA_MULTI_LINE_COMMENT))
+			if (IJavaPartitions.JAVA_DOC.equals(type)
+					|| IJavaPartitions.JAVA_MARKDOWN_COMMENT.equals(type)
+					|| IJavaPartitions.JAVA_MULTI_LINE_COMMENT.equals(type))
 				to--;
 		}
 
@@ -369,7 +372,7 @@ public final class IndentUtil {
 	 *         <code>false</code> if not
 	 * @throws BadLocationException if the document got changed concurrently
 	 */
-	private static boolean indentLine(IDocument document, int line, JavaIndenter indenter, JavaHeuristicScanner scanner, boolean[] commentLines, int lineIndex, int tabSize) throws BadLocationException {
+	private static boolean indentLine(IDocument document, int line, JavaIndenter indenter, JavaHeuristicScanner scanner, boolean[] commentLines, int lineIndex) throws BadLocationException {
 		IRegion currentLine= document.getLineInformation(line);
 		final int offset= currentLine.getOffset();
 		int wsStart= offset; // where we start searching for non-WS; after the "//" in single line comments
@@ -379,9 +382,11 @@ public final class IndentUtil {
 			ITypedRegion partition= TextUtilities.getPartition(document, IJavaPartitions.JAVA_PARTITIONING, offset, true);
 			ITypedRegion startingPartition= TextUtilities.getPartition(document, IJavaPartitions.JAVA_PARTITIONING, offset, false);
 			String type= partition.getType();
-			if (type.equals(IJavaPartitions.JAVA_DOC) || type.equals(IJavaPartitions.JAVA_MULTI_LINE_COMMENT)) {
+			if (IJavaPartitions.JAVA_DOC.equals(type)
+					|| IJavaPartitions.JAVA_MARKDOWN_COMMENT.equals(type)
+					|| IJavaPartitions.JAVA_MULTI_LINE_COMMENT.equals(type)) {
 				indent= computeJavadocIndent(document, line, scanner, startingPartition);
-			} else if (!commentLines[lineIndex] && startingPartition.getOffset() == offset && startingPartition.getType().equals(IJavaPartitions.JAVA_SINGLE_LINE_COMMENT)) {
+			} else if (!commentLines[lineIndex] && startingPartition.getOffset() == offset && IJavaPartitions.JAVA_SINGLE_LINE_COMMENT.equals(startingPartition.getType())) {
 				return false;
 			}
 		}
@@ -392,7 +397,7 @@ public final class IndentUtil {
 			if (computed != null)
 				indent= computed.toString();
 			else
-				indent= new String();
+				indent= ""; //$NON-NLS-1$
 		}
 
 		// change document:
@@ -408,6 +413,10 @@ public final class IndentUtil {
 		// as opposed to commented out code, which should keep its slashes at column 0
 		if (length > 0) {
 			ITypedRegion partition= TextUtilities.getPartition(document, IJavaPartitions.JAVA_PARTITIONING, end, false);
+			if (IJavaPartitions.JAVA_MULTI_LINE_STRING.equals(partition.getType())) {
+				// don't play with indentation of a Text Block
+				return false;
+			}
 			if (partition.getOffset() == end && IJavaPartitions.JAVA_SINGLE_LINE_COMMENT.equals(partition.getType())) {
 				commentLines[lineIndex]= true;
 			}
@@ -431,7 +440,6 @@ public final class IndentUtil {
 	 * @param scanner the scanner
 	 * @param partition the comment partition
 	 * @return the indent, or <code>null</code> if not computable
-	 * @throws BadLocationException
 	 */
 	private static String computeJavadocIndent(IDocument document, int line, JavaHeuristicScanner scanner, ITypedRegion partition) throws BadLocationException {
 		if (line == 0) // impossible - the first line is never inside a javadoc comment
@@ -456,7 +464,7 @@ public final class IndentUtil {
 		int previousLineLength= previousLine.getLength();
 		int previousLineEnd= previousLineStart + previousLineLength;
 
-		StringBuffer buf= new StringBuffer();
+		StringBuilder buf= new StringBuilder();
 		int previousLineNonWS= scanner.findNonWhitespaceForwardInAnyPartition(previousLineStart, previousLineEnd);
 		if (previousLineNonWS == JavaHeuristicScanner.NOT_FOUND || document.getChar(previousLineNonWS) != '*') {
 			// align with the comment start if the previous line is not an asterix line

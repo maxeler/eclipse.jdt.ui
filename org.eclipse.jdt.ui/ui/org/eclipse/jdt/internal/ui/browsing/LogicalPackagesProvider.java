@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2017 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -20,6 +23,7 @@ import org.eclipse.core.runtime.IAdaptable;
 
 import org.eclipse.jface.util.IPropertyChangeListener;
 import org.eclipse.jface.util.PropertyChangeEvent;
+import org.eclipse.jface.viewers.IContentProvider;
 import org.eclipse.jface.viewers.StructuredViewer;
 import org.eclipse.jface.viewers.TreeViewer;
 import org.eclipse.jface.viewers.Viewer;
@@ -35,7 +39,7 @@ import org.eclipse.jdt.core.JavaModelException;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 
-abstract class LogicalPackagesProvider implements IPropertyChangeListener, IElementChangedListener {
+abstract class LogicalPackagesProvider implements IPropertyChangeListener, IElementChangedListener, IContentProvider {
 
 	protected static final Object[] NO_CHILDREN= new Object[0];
 
@@ -61,8 +65,7 @@ abstract class LogicalPackagesProvider implements IPropertyChangeListener, IElem
 	 * @param packageFragments the package fragments to add
 	 */
 	protected void addFragmentsToMap(IPackageFragment[] packageFragments) {
-		for (int i= 0; i < packageFragments.length; i++) {
-			IPackageFragment fragment= packageFragments[i];
+		for (IPackageFragment fragment : packageFragments) {
 			String key= getKey(fragment);
 			fMapToPackageFragments.put(key, fragment);
 		}
@@ -102,9 +105,7 @@ abstract class LogicalPackagesProvider implements IPropertyChangeListener, IElem
 
 		List<IAdaptable> newChildren= new ArrayList<>();
 
-		for (int i= 0; i < packageFragments.length; i++) {
-			IPackageFragment fragment=  packageFragments[i];
-
+		for (IPackageFragment fragment : packageFragments) {
 			if (fragment == null)
 				continue;
 
@@ -126,7 +127,7 @@ abstract class LogicalPackagesProvider implements IPropertyChangeListener, IElem
 					newChildren.remove(frag);
 					newChildren.add(lp);
 					fMapToLogicalPackage.put(key, lp);
-					fMapToPackageFragments.remove(frag);
+					fMapToPackageFragments.remove(key);
 				} else {
 					fMapToPackageFragments.put(key, fragment);
 					newChildren.add(fragment);
@@ -166,15 +167,14 @@ abstract class LogicalPackagesProvider implements IPropertyChangeListener, IElem
 		return true;
 	}
 
+	@Override
 	public void dispose(){
 		JavaPlugin.getDefault().getPreferenceStore().removePropertyChangeListener(this);
 		fMapToLogicalPackage= null;
 		fMapToPackageFragments= null;
 	}
 
-	/*
-	 * @see org.eclipse.jface.viewers.IContentProvider#inputChanged(org.eclipse.jface.viewers.Viewer, java.lang.Object, java.lang.Object)
-	 */
+	@Override
 	public void inputChanged(Viewer viewer, Object oldInput, Object newInput) {
 		if (newInput != null) {
 			JavaCore.addElementChangedListener(this);

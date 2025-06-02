@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -46,7 +49,9 @@ import org.eclipse.jdt.internal.corext.util.CodeFormatterUtil;
 import org.eclipse.jdt.ui.text.IJavaPartitions;
 
 import org.eclipse.jdt.internal.ui.javaeditor.IndentUtil;
+import org.eclipse.jdt.internal.ui.preferences.formatter.FormatterProfileManager;
 import org.eclipse.jdt.internal.ui.text.FastJavaPartitionScanner;
+import org.eclipse.jdt.internal.ui.text.FastJavaPartitioner;
 
 /**
  * A template editor using the Java formatter to format a template buffer.
@@ -77,16 +82,14 @@ public class JavaFormatter {
 
 		/**
 		 * Creates a new tracker.
-		 * 
+		 *
 		 * @param buffer the buffer to track
-		 * @throws MalformedTreeException
-		 * @throws BadLocationException
 		 */
-		public VariableTracker(TemplateBuffer buffer) throws MalformedTreeException, BadLocationException {
+		public VariableTracker(TemplateBuffer buffer, IJavaProject project) throws MalformedTreeException, BadLocationException {
 			Assert.isLegal(buffer != null);
 			fBuffer= buffer;
 			fDocument= new Document(fBuffer.getString());
-			installJavaStuff(fDocument);
+			installJavaStuff(fDocument, project);
 			fDocument.addPositionCategory(CATEGORY);
 			fDocument.addPositionUpdater(new ExclusivePositionUpdater(CATEGORY));
 			fPositions= createRangeMarkers(fBuffer.getVariables(), fDocument);
@@ -96,17 +99,20 @@ public class JavaFormatter {
 		 * Installs a java partitioner with <code>document</code>.
 		 *
 		 * @param document the document
+		 * @param project the project associated with the document
 		 */
-		private static void installJavaStuff(Document document) {
+		private static void installJavaStuff(Document document, IJavaProject project) {
 			String[] types= new String[] {
 										  IJavaPartitions.JAVA_DOC,
+										  IJavaPartitions.JAVA_MARKDOWN_COMMENT,
 										  IJavaPartitions.JAVA_MULTI_LINE_COMMENT,
 										  IJavaPartitions.JAVA_SINGLE_LINE_COMMENT,
 										  IJavaPartitions.JAVA_STRING,
 										  IJavaPartitions.JAVA_CHARACTER,
+										  IJavaPartitions.JAVA_MULTI_LINE_STRING,
 										  IDocument.DEFAULT_CONTENT_TYPE
 			};
-			FastPartitioner partitioner= new FastPartitioner(new FastJavaPartitionScanner(), types);
+			FastPartitioner partitioner= new FastJavaPartitioner(new FastJavaPartitionScanner(project), types);
 			partitioner.connect(document);
 			document.setDocumentPartitioner(IJavaPartitions.JAVA_PARTITIONING, partitioner);
 		}
@@ -131,8 +137,6 @@ public class JavaFormatter {
 		 * Restores any decorated regions and updates the buffer's variable offsets.
 		 *
 		 * @return the buffer.
-		 * @throws MalformedTreeException
-		 * @throws BadLocationException
 		 */
 		public TemplateBuffer updateBuffer() throws MalformedTreeException, BadLocationException {
 			checkState();
@@ -154,24 +158,23 @@ public class JavaFormatter {
 			MultiTextEdit root= new MultiTextEdit(0, document.getLength());
 			List<TextEdit> edits= new ArrayList<>();
 			boolean hasModifications= false;
-			for (int i= 0; i != variables.length; i++) {
-				final TemplateVariable variable= variables[i];
+			for (final TemplateVariable variable : variables) {
 				int[] offsets= variable.getOffsets();
 
 				String value= variable.getDefaultValue();
 				if (isWhitespaceVariable(value)) {
 					// replace whitespace positions with unformattable comments
 					String placeholder= COMMENT_START + value + COMMENT_END;
-					for (int j= 0; j != offsets.length; j++) {
-						ReplaceEdit replace= new ReplaceEdit(offsets[j], value.length(), placeholder);
+					for (int offset : offsets) {
+						ReplaceEdit replace= new ReplaceEdit(offset, value.length(), placeholder);
 						root.addChild(replace);
 						hasModifications= true;
 						markerToOriginal.put(replace, value);
 						edits.add(replace);
 					}
 				} else {
-					for (int j= 0; j != offsets.length; j++) {
-						RangeMarker marker= new RangeMarker(offsets[j], value.length());
+					for (int offset : offsets) {
+						RangeMarker marker= new RangeMarker(offset, value.length());
 						root.addChild(marker);
 						edits.add(marker);
 					}
@@ -184,8 +187,7 @@ public class JavaFormatter {
 			}
 
 			List<TypedPosition> positions= new ArrayList<>();
-			for (Iterator<TextEdit> it= edits.iterator(); it.hasNext();) {
-				TextEdit edit= it.next();
+			for (TextEdit edit : edits) {
 				try {
 					// abuse TypedPosition to piggy back the original contents of the position
 					final TypedPosition pos= new TypedPosition(edit.getOffset(), edit.getLength(), markerToOriginal.get(edit));
@@ -207,8 +209,7 @@ public class JavaFormatter {
 		private void removeRangeMarkers(List<TypedPosition> positions, IDocument document, TemplateVariable[] variables) throws MalformedTreeException, BadLocationException, BadPositionCategoryException {
 
 			// revert previous changes
-			for (Iterator<TypedPosition> it= positions.iterator(); it.hasNext();) {
-				TypedPosition position= it.next();
+			for (TypedPosition position : positions) {
 				// remove and re-add in order to not confuse ExclusivePositionUpdater
 				document.removePosition(CATEGORY, position);
 				final String original= position.getType();
@@ -220,9 +221,7 @@ public class JavaFormatter {
 			}
 
 			Iterator<TypedPosition> it= positions.iterator();
-			for (int i= 0; i != variables.length; i++) {
-				TemplateVariable variable= variables[i];
-
+			for (TemplateVariable variable : variables) {
 				int[] offsets= new int[variable.getOffsets().length];
 				for (int j= 0; j != offsets.length; j++)
 					offsets[j]= it.next().getOffset();
@@ -250,13 +249,10 @@ public class JavaFormatter {
 
 	/**
 	 * Formats the template buffer.
-	 * @param buffer
-	 * @param context
-	 * @throws BadLocationException
 	 */
 	public void format(TemplateBuffer buffer, TemplateContext context) throws BadLocationException {
 		try {
-			VariableTracker tracker= new VariableTracker(buffer);
+			VariableTracker tracker= new VariableTracker(buffer, fProject);
 			IDocument document= tracker.getDocument();
 
 			internalFormat(document, context);
@@ -270,20 +266,13 @@ public class JavaFormatter {
 		}
 	}
 
-	/**
-	 * @param document
-	 * @param context
-	 * @throws BadLocationException
-	 */
 	private void internalFormat(IDocument document, TemplateContext context) throws BadLocationException {
 		if (fUseCodeFormatter) {
 			// try to format and fall back to indenting
 			try {
 				format(document, (CompilationUnitContext) context);
 				return;
-			} catch (BadLocationException e) {
-				// ignore and indent
-			} catch (MalformedTreeException e) {
+			} catch (BadLocationException | MalformedTreeException e) {
 				// ignore and indent
 			}
 		}
@@ -338,7 +327,7 @@ public class JavaFormatter {
 		Map<String, String> options;
 		IJavaProject project= context.getJavaProject();
 		if (project != null)
-			options= project.getOptions(true);
+			options= FormatterProfileManager.getProjectSettings(project);
 		else
 			options= JavaCore.getOptions();
 

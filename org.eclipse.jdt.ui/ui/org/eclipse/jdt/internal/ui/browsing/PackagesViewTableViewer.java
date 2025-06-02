@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -34,9 +37,7 @@ class PackagesViewTableViewer extends ProblemTableViewer implements IPackagesVie
 	public void mapElement(Object element, Widget item) {
 		if (element instanceof LogicalPackage && item instanceof Item) {
 			LogicalPackage cp= (LogicalPackage) element;
-			IPackageFragment[] fragments= cp.getFragments();
-			for (int i= 0; i < fragments.length; i++) {
-				IPackageFragment fragment= fragments[i];
+			for (IPackageFragment fragment : cp.getFragments()) {
 				fResourceToItemsMapper.addToMap(fragment, (Item)item);
 			}
 		}
@@ -47,9 +48,7 @@ class PackagesViewTableViewer extends ProblemTableViewer implements IPackagesVie
 	public void unmapElement(Object element, Widget item) {
 		if (element instanceof LogicalPackage && item instanceof Item) {
 			LogicalPackage cp= (LogicalPackage) element;
-			IPackageFragment[] fragments= cp.getFragments();
-			for (int i= 0; i < fragments.length; i++) {
-				IPackageFragment fragment= fragments[i];
+			for (IPackageFragment fragment : cp.getFragments()) {
 				fResourceToItemsMapper.removeFromMap(fragment, (Item)item);
 			}
 		}
@@ -67,8 +66,7 @@ class PackagesViewTableViewer extends ProblemTableViewer implements IPackagesVie
 		List<Object> list= new ArrayList<>();
 		if (result != null) {
 			Object[] toBeFiltered= new Object[1];
-			for (int i= 0; i < result.length; i++) {
-				Object object= result[i];
+			for (Object object : result) {
 				if(object instanceof LogicalPackage) {
 					if(selectLogicalPackage((LogicalPackage)object))
 						list.add(object);

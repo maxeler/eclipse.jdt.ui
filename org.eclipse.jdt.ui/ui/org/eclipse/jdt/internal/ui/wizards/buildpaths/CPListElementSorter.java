@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2018 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,6 +14,7 @@
 package org.eclipse.jdt.internal.ui.wizards.buildpaths;
 
 import org.eclipse.jface.viewers.ContentViewer;
+import org.eclipse.jface.viewers.DelegatingStyledCellLabelProvider;
 import org.eclipse.jface.viewers.IBaseLabelProvider;
 import org.eclipse.jface.viewers.ILabelProvider;
 import org.eclipse.jface.viewers.Viewer;
@@ -54,9 +58,8 @@ public class CPListElementSorter extends ViewerComparator {
 			case IClasspathEntry.CPE_CONTAINER:
 				return CONTAINER;
 			}
-		} else if (obj instanceof CPListElementAttribute) {
-			return ATTRIBUTE;
-		} else if (obj instanceof IAccessRule) {
+		} else if (obj instanceof CPListElementAttribute
+				|| obj instanceof IAccessRule) {
 			return ATTRIBUTE;
 		}
 		return OTHER;
@@ -77,10 +80,26 @@ public class CPListElementSorter extends ViewerComparator {
 
 		if (viewer instanceof ContentViewer) {
 			IBaseLabelProvider prov = ((ContentViewer) viewer).getLabelProvider();
+			if (prov instanceof DelegatingStyledCellLabelProvider) {
+				prov = ((DelegatingStyledCellLabelProvider) prov).getStyledStringProvider();
+			}
             if (prov instanceof ILabelProvider) {
                 ILabelProvider lprov = (ILabelProvider) prov;
                 String name1 = lprov.getText(e1);
                 String name2 = lprov.getText(e2);
+                if( e1 instanceof CPListElement && e2 instanceof CPListElement) {
+                	CPListElement cp1 = (CPListElement)e1;
+                	CPListElement cp2 =(CPListElement)e2;
+                	if(cp1.isRootNodeForPath() && cp2.isRootNodeForPath()) {
+                		if(cp1.isClassPathRootNode() && cp2.isModulePathRootNode()) {
+                			return 1;
+                		}
+                		if(cp1.isModulePathRootNode() && cp2.isClassPathRootNode()) {
+                			return -1;
+                		}
+                	}
+
+                }
                 return getComparator().compare(name1, name2);
             }
 		}

@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -43,8 +46,8 @@ public class SearchParticipantsExtensionPoint {
 			return fActiveParticipants;
 		IConfigurationElement[] allParticipants= Platform.getExtensionRegistry().getConfigurationElementsFor(JavaSearchPage.PARTICIPANT_EXTENSION_POINT);
 		fActiveParticipants= new HashSet<>(allParticipants.length);
-		for (int i= 0; i < allParticipants.length; i++) {
-			SearchParticipantDescriptor descriptor= new SearchParticipantDescriptor(allParticipants[i]);
+		for (IConfigurationElement participant : allParticipants) {
+			SearchParticipantDescriptor descriptor= new SearchParticipantDescriptor(participant);
 			IStatus status= descriptor.checkSyntax();
 			if (status.isOK()) {
 				fActiveParticipants.add(descriptor);
@@ -62,9 +65,9 @@ public class SearchParticipantsExtensionPoint {
 			SearchParticipantDescriptor participant= activeParticipants.next();
 			String id= participant.getID();
 			if (participant.isEnabled() && !seenParticipants.contains(id)) {
-				for (int i= 0; i < projects.length; i++) {
+				for (IProject project : projects) {
 					try {
-						if (projects[i].hasNature(participant.getNature())) {
+						if (project.hasNature(participant.getNature())) {
 							participants.add(new SearchParticipantRecord(participant, participant.create()));
 							seenParticipants.add(id);
 							break;

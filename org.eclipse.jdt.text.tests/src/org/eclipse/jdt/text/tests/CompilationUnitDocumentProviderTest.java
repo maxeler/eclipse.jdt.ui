@@ -1,16 +1,25 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.text.tests;
 
-import junit.framework.TestCase;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 
@@ -41,14 +50,11 @@ import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.javaeditor.ICompilationUnitDocumentProvider;
 
 
-public class CompilationUnitDocumentProviderTest extends TestCase {
+@SuppressWarnings("restriction") // org.eclipse.core.filebuffers.tests.ResourceHelper
+public class CompilationUnitDocumentProviderTest {
 
 	private IJavaProject fJavaProject;
 	private IProject fLinkedProject;
-
-	public CompilationUnitDocumentProviderTest(String name) {
-		super(name);
-	}
 
 	private void setupProject() throws CoreException, JavaModelException {
 		fJavaProject= JavaProjectHelper.createJavaProject("P", "bin");
@@ -67,8 +73,8 @@ public class CompilationUnitDocumentProviderTest extends TestCase {
 	 *
 	 * @throws CoreException if deletion fails
 	 */
-	@Override
-	protected void tearDown() throws CoreException {
+	@AfterEach
+	public void tearDown() throws CoreException {
 		if (fJavaProject != null)
 			JavaProjectHelper.delete(fJavaProject);
 
@@ -76,12 +82,14 @@ public class CompilationUnitDocumentProviderTest extends TestCase {
 			ResourceHelper.delete(fLinkedProject, false);
 	}
 
+	@Test
 	public void test1() throws Exception {
 		setupProject();
 		IFile file= ResourcesPlugin.getWorkspace().getRoot().getFile(new Path("/P/src/testA/testB/A.java"));
 		checkFile(file);
 	}
 
+	@Test
 	public void test2() throws Exception {
 		setupProject();
 		IProject project= (IProject) fJavaProject.getUnderlyingResource();
@@ -94,6 +102,7 @@ public class CompilationUnitDocumentProviderTest extends TestCase {
 		checkFile(file);
 	}
 
+	@Test
 	public void test3() throws Exception {
 		fLinkedProject= ResourceHelper.createLinkedProject("P2", JdtTextTestPlugin.getDefault(), new Path("testResources/folderLinkTarget1"));
 		assertNotNull(fLinkedProject);
@@ -104,6 +113,7 @@ public class CompilationUnitDocumentProviderTest extends TestCase {
 		checkFile(file);
 	}
 
+	@Test
 	public void testNewFile() throws Exception {
 		setupProject();
 		String source= "// some source";

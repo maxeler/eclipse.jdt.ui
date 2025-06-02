@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2014, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  * IBM Corporation - initial API and implementation
@@ -23,7 +26,7 @@ import org.eclipse.jdt.core.compiler.IProblem;
 import org.eclipse.jdt.core.dom.CompilationUnit;
 
 import org.eclipse.jdt.internal.corext.fix.CleanUpConstants;
-import org.eclipse.jdt.internal.corext.fix.TypeParametersFix;
+import org.eclipse.jdt.internal.corext.fix.TypeParametersFixCore;
 
 import org.eclipse.jdt.ui.cleanup.CleanUpRequirements;
 import org.eclipse.jdt.ui.cleanup.ICleanUpFix;
@@ -63,7 +66,7 @@ public class TypeParametersCleanUp extends AbstractMultiFix {
 		if (compilationUnit == null)
 			return null;
 
-		return TypeParametersFix.createCleanUp(compilationUnit,
+		return TypeParametersFixCore.createCleanUp(compilationUnit,
 				isEnabled(CleanUpConstants.INSERT_INFERRED_TYPE_ARGUMENTS),
 				isEnabled(CleanUpConstants.REMOVE_REDUNDANT_TYPE_ARGUMENTS));
 	}
@@ -73,7 +76,7 @@ public class TypeParametersCleanUp extends AbstractMultiFix {
 		if (compilationUnit == null)
 			return null;
 
-		return TypeParametersFix.createCleanUp(compilationUnit, problems,
+		return TypeParametersFixCore.createCleanUp(compilationUnit, problems,
 				isEnabled(CleanUpConstants.INSERT_INFERRED_TYPE_ARGUMENTS),
 				isEnabled(CleanUpConstants.REMOVE_REDUNDANT_TYPE_ARGUMENTS));
 	}
@@ -119,14 +122,10 @@ public class TypeParametersCleanUp extends AbstractMultiFix {
 
 	@Override
 	public String getPreview() {
-		StringBuffer buf= new StringBuffer();
-
 		if (isEnabled(CleanUpConstants.REMOVE_REDUNDANT_TYPE_ARGUMENTS)) {
-			buf.append("\nMap<Integer, String> map= new HashMap<>();"); //$NON-NLS-1$
-		} else {
-			buf.append("\nMap<Integer, String> map= new HashMap<Integer, String>();"); //$NON-NLS-1$
+			return "Map<Integer, String> map= new HashMap<>();\n"; //$NON-NLS-1$
 		}
 
-		return buf.toString();
+		return "Map<Integer, String> map= new HashMap<Integer, String>();\n"; //$NON-NLS-1$
 	}
 }

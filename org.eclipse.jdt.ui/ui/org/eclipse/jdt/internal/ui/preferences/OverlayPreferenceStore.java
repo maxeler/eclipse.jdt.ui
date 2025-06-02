@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2008 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -77,9 +80,10 @@ public class OverlayPreferenceStore  implements IPreferenceStore {
 	}
 
 	private OverlayKey findOverlayKey(String key) {
-		for (int i= 0; i < fOverlayKeys.length; i++) {
-			if (fOverlayKeys[i].fKey.equals(key))
-				return fOverlayKeys[i];
+		for (OverlayKey fOverlayKey : fOverlayKeys) {
+			if (fOverlayKey.fKey.equals(key)) {
+				return fOverlayKey;
+			}
 		}
 		return null;
 	}
@@ -143,8 +147,9 @@ public class OverlayPreferenceStore  implements IPreferenceStore {
 	}
 
 	public void propagate() {
-		for (int i= 0; i < fOverlayKeys.length; i++)
-			propagateProperty(fStore, fOverlayKeys[i], fParent);
+		for (OverlayKey fOverlayKey : fOverlayKeys) {
+			propagateProperty(fStore, fOverlayKey, fParent);
+		}
 	}
 
 	private void loadProperty(IPreferenceStore orgin, OverlayKey key, IPreferenceStore target, boolean forceInitialization) {
@@ -195,16 +200,18 @@ public class OverlayPreferenceStore  implements IPreferenceStore {
 	}
 
 	public void load() {
-		for (int i= 0; i < fOverlayKeys.length; i++)
-			loadProperty(fParent, fOverlayKeys[i], fStore, true);
+		for (OverlayKey fOverlayKey : fOverlayKeys) {
+			loadProperty(fParent, fOverlayKey, fStore, true);
+		}
 
 		fLoaded= true;
 
 	}
 
 	public void loadDefaults() {
-		for (int i= 0; i < fOverlayKeys.length; i++)
-			setToDefault(fOverlayKeys[i].fKey);
+		for (OverlayKey fOverlayKey : fOverlayKeys) {
+			setToDefault(fOverlayKey.fKey);
+		}
 	}
 
 	public void start() {
@@ -496,7 +503,6 @@ public class OverlayPreferenceStore  implements IPreferenceStore {
 	 * Note: This method must be called before {@link #load()} is called.
 	 * </p>
 	 *
-	 * @param keys
 	 * @since 3.0
 	 */
 	public void addKeys(OverlayKey[] keys) {

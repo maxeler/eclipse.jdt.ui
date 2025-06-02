@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2019 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -14,22 +17,25 @@ package org.eclipse.jdt.internal.ui.wizards.buildpaths;
 import java.io.File;
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.dnd.DND;
+import org.eclipse.swt.dnd.DragSourceEvent;
+import org.eclipse.swt.dnd.DragSourceListener;
+import org.eclipse.swt.dnd.FileTransfer;
+import org.eclipse.swt.dnd.Transfer;
+import org.eclipse.swt.dnd.TransferData;
 import org.eclipse.swt.events.KeyEvent;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Display;
-import org.eclipse.swt.widgets.Shell;
 
-import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IPath;
-import org.eclipse.core.runtime.IProgressMonitor;
 
 import org.eclipse.core.resources.IContainer;
 import org.eclipse.core.resources.IFile;
@@ -39,15 +45,17 @@ import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.IWorkspaceRoot;
 import org.eclipse.core.resources.IWorkspaceRunnable;
 
-import org.eclipse.jface.dialogs.IDialogConstants;
 import org.eclipse.jface.dialogs.MessageDialog;
 import org.eclipse.jface.layout.PixelConverter;
+import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.jface.viewers.StructuredSelection;
+import org.eclipse.jface.viewers.ViewerDropAdapter;
 import org.eclipse.jface.window.Window;
 import org.eclipse.jface.wizard.WizardDialog;
 
 import org.eclipse.ui.IImportWizard;
 import org.eclipse.ui.PlatformUI;
+import org.eclipse.ui.part.ResourceTransfer;
 import org.eclipse.ui.preferences.IWorkbenchPreferenceContainer;
 
 import org.eclipse.jdt.core.IAccessRule;
@@ -58,8 +66,12 @@ import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
 
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
+import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
+import org.eclipse.jdt.launching.AbstractVMInstall;
+import org.eclipse.jdt.launching.IVMInstall;
 import org.eclipse.jdt.launching.JavaRuntime;
 
 import org.eclipse.jdt.ui.wizards.BuildPathDialogAccess;
@@ -70,12 +82,10 @@ import org.eclipse.jdt.internal.ui.actions.JarImportWizardAction;
 import org.eclipse.jdt.internal.ui.actions.WorkbenchRunnableAdapter;
 import org.eclipse.jdt.internal.ui.jarimport.JarImportWizard;
 import org.eclipse.jdt.internal.ui.util.ExceptionHandler;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
 import org.eclipse.jdt.internal.ui.wizards.NewWizardMessages;
+import org.eclipse.jdt.internal.ui.wizards.buildpaths.RootCPListElement.RootNodeChange;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.CheckedListDialogField;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.DialogField;
-import org.eclipse.jdt.internal.ui.wizards.dialogfields.IDialogFieldListener;
-import org.eclipse.jdt.internal.ui.wizards.dialogfields.ITreeListAdapter;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.LayoutUtil;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.ListDialogField;
 import org.eclipse.jdt.internal.ui.wizards.dialogfields.TreeListDialogField;
@@ -88,20 +98,29 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 
 	private final TreeListDialogField<CPListElement> fLibrariesList;
 
-	private Control fSWTControl;
 	private final IWorkbenchPreferenceContainer fPageContainer;
 
-	private final int IDX_ADDJAR= 0;
-	private final int IDX_ADDEXT= 1;
-	private final int IDX_ADDVAR= 2;
-	private final int IDX_ADDLIB= 3;
-	private final int IDX_ADDFOL= 4;
-	private final int IDX_ADDEXTFOL= 5;
+	private static final int IDX_ADDJAR= 0;
+	protected static final int IDX_ADDEXT= 1;
+	private static final int IDX_ADDVAR= 2;
+	private static final int IDX_ADDLIB= 3;
+	private static final int IDX_ADDFOL= 4;
+	private static final int IDX_ADDEXTFOL= 5;
 
-	private final int IDX_EDIT= 7;
-	private final int IDX_REMOVE= 8;
+	private static final int IDX_EDIT= 7;
+	private static final int IDX_REMOVE= 8;
 
-	private final int IDX_REPLACE= 10;
+	private static final int IDX_REPLACE= 10;
+
+	private boolean dragDropEnabled;
+	private Object draggedItemsLibrary;
+	private boolean fromModularLibrary;
+
+	private LibrariesAdapter librariesAdapter;
+
+	protected LibrariesAdapter getLibrariesAdapter() {
+		return librariesAdapter;
+	}
 
 	public LibrariesWorkbookPage(CheckedListDialogField<CPListElement> classPathList, IWorkbenchPreferenceContainer pageContainer) {
 		fClassPathList= classPathList;
@@ -122,10 +141,10 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 			NewWizardMessages.LibrariesWorkbookPage_libraries_replace_button
 		};
 
-		LibrariesAdapter adapter= new LibrariesAdapter();
+		librariesAdapter= new LibrariesAdapter();
 
-		fLibrariesList= new TreeListDialogField<>(adapter, buttonLabels, new CPListLabelProvider());
-		fLibrariesList.setDialogFieldListener(adapter);
+		fLibrariesList= new TreeListDialogField<>(librariesAdapter, buttonLabels, new CPListLabelProvider());
+		fLibrariesList.setDialogFieldListener(librariesAdapter);
 		fLibrariesList.setLabelText(NewWizardMessages.LibrariesWorkbookPage_libraries_label);
 
 		fLibrariesList.enableButton(IDX_REMOVE, false);
@@ -142,27 +161,226 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 		if (Display.getCurrent() != null) {
 			updateLibrariesList();
 		} else {
-			Display.getDefault().asyncExec(new Runnable() {
-				@Override
-				public void run() {
-					updateLibrariesList();
-				}
-			});
+			Display.getDefault().asyncExec(this::updateLibrariesList);
 		}
 	}
 
 	private void updateLibrariesList() {
+		if(JavaModelUtil.is9OrHigher(fCurrJProject)) {
+			updateLibrariesListWithRootNode();
+			return;
+		}
 		List<CPListElement> cpelements= fClassPathList.getElements();
 		List<CPListElement> libelements= new ArrayList<>(cpelements.size());
 
-		int nElements= cpelements.size();
-		for (int i= 0; i < nElements; i++) {
-			CPListElement cpe= cpelements.get(i);
+		for (CPListElement cpe : cpelements) {
 			if (isEntryKind(cpe.getEntryKind())) {
 				libelements.add(cpe);
 			}
 		}
 		fLibrariesList.setElements(libelements);
+	}
+	private void updateLibrariesListWithRootNode() {
+		RootCPListElement rootClasspath= new RootCPListElement(fCurrJProject, NewWizardMessages.PathRootWorkbookPage_classpath,false);
+		RootCPListElement rootModulepath= new RootCPListElement(fCurrJProject,NewWizardMessages.PathRootWorkbookPage_modulepath,true);
+
+		List<CPListElement> cpelements= fClassPathList.getElements();
+		List<CPListElement> libelements= new ArrayList<>(cpelements.size());
+
+		int size= fLibrariesList.getElements().size();
+		for (CPListElement cpe : cpelements) {
+			if (isEntryKind(cpe.getEntryKind())) {
+				if (size > 0) {
+					// only for update
+					cpe= checkAndUpdateIfModularJRE(cpe);
+				}
+				if (cpe.getEntryKind() == IClasspathEntry.CPE_CONTAINER) {
+					if (cpe.getAttribute(CPListElement.MODULE) == null && !isJREContainer(cpe.getPath())) {
+						cpe.updateExtraAttributeOfClasspathEntry();
+						cpe.setAttribute(CPListElement.MODULE, null);
+					}
+				}
+				Object mod= cpe.getAttribute(CPListElement.MODULE);
+				if(mod == null) {
+					rootClasspath.addCPListElement(cpe);
+				} else {
+					rootModulepath.addCPListElement(cpe);
+				}
+
+			}
+		}
+		libelements.add(rootModulepath);
+		libelements.add(rootClasspath);
+		fLibrariesList.setTreeExpansionLevel(2);
+		fLibrariesList.setElements(libelements);
+
+		fLibrariesList.enableButton(IDX_ADDEXT, false);
+		fLibrariesList.enableButton(IDX_ADDFOL, false);
+		fLibrariesList.enableButton(IDX_ADDEXTFOL, false);
+		fLibrariesList.enableButton(IDX_ADDJAR, false);
+		fLibrariesList.enableButton(IDX_ADDLIB, false);
+		fLibrariesList.enableButton(IDX_ADDVAR, false);
+
+		if (!dragDropEnabled) {
+			enableDragDropSupport();
+		}
+
+	}
+
+	private CPListElement checkAndUpdateIfModularJRE(CPListElement cpe) {
+		boolean modularJava= false;
+		IVMInstall vmInstall= JavaRuntime.getVMInstall(cpe.getPath());
+		if (vmInstall != null) {
+			modularJava= JavaRuntime.isModularJava(vmInstall);
+		}
+		if (modularJava) {
+			// If JRE is updated to modular JRE, then cpe element has to be recreated
+			// so as to have the modular structure
+			cpe= CPListElement.create(cpe.getClasspathEntry(), true, fCurrJProject);
+		}
+		return cpe;
+	}
+
+	private void enableDragDropSupport() {
+		if (fLibrariesList.getTreeViewer() == null) {
+			return;
+		}
+		dragDropEnabled= true;
+		int ops= DND.DROP_MOVE;
+		Transfer[] transfers= new Transfer[] { ResourceTransfer.getInstance(), FileTransfer.getInstance() };
+		fLibrariesList.getTreeViewer().addDragSupport(ops, transfers, new DragSourceListener() {
+			@Override
+			public void dragStart(DragSourceEvent event) {
+				IStructuredSelection ssel= (IStructuredSelection) fLibrariesList.getTreeViewer().getSelection();
+				if (ssel == null || ssel.isEmpty()) {
+					event.doit= false;
+				}
+				if (ssel != null) {
+					Object[] ele= ssel.toArray();
+					for (Object element : ele) {
+						// dont start drag on root nodes
+						if (element instanceof RootCPListElement) {
+							event.doit= false;
+							break;
+						}
+						if (element instanceof CPListElement) {
+							CPListElement cpe= (CPListElement) element;
+							List<CPListElement> elements= fLibrariesList.getElements();
+							for (CPListElement cpListElement : elements) {
+								if (cpListElement instanceof RootCPListElement) {
+									RootCPListElement root= (RootCPListElement) cpListElement;
+									if (root.getChildren().contains(cpe)) {
+										fromModularLibrary= root.isModulePathRootNode();
+										break;
+									}
+								}
+							}
+							if (cpe.getEntryKind() == IClasspathEntry.CPE_CONTAINER) {
+								IPath path= cpe.getPath();
+								if (path != null) {
+									IVMInstall vmInstall= JavaRuntime.getVMInstall(path);
+									if (vmInstall != null) {
+										boolean isJRE= isJREContainer(path);
+										if (isJRE == true) {
+											event.doit= false;
+											break;
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+
+			@Override
+			public void dragSetData(DragSourceEvent event) {
+				IStructuredSelection ssel= (IStructuredSelection) fLibrariesList.getTreeViewer().getSelection();
+				event.data= ssel.toArray();
+				draggedItemsLibrary= ssel.toArray();
+			}
+
+			@Override
+			public void dragFinished(DragSourceEvent event) {
+				draggedItemsLibrary= null;
+			}
+		});
+
+		fLibrariesList.getTreeViewer().addDropSupport(ops, transfers, new ViewerDropAdapter(fLibrariesList.getTreeViewer()) {
+			@Override
+			public boolean performDrop(Object data) {
+				Object[] objects= (data == null) ? (Object[]) draggedItemsLibrary : (Object[]) data;
+				if (objects == null)
+					return false;
+				Object target= getCurrentTarget();
+				if (target instanceof RootCPListElement) {
+					for (Object object : objects) {
+						if (!(object instanceof CPListElement))
+							return false;
+						if(object instanceof RootCPListElement)
+							return false;
+						boolean contains= ((RootCPListElement) target).getChildren().contains(object);
+						if (contains == true)
+							return false;
+						RootCPListElement rootNode= (RootCPListElement) target;
+						boolean isModular= rootNode.isModulePathRootNode();
+						RootNodeChange direction= RootNodeChange.fromOldAndNew(!isModular, isModular);
+						if (direction != RootNodeChange.NoChange) {
+							// pre-process container items while moving to modulepath
+							CPListElement cpe= (CPListElement) object;
+							if (cpe.getEntryKind() == IClasspathEntry.CPE_CONTAINER && isModular) {
+								IClasspathEntry entry= cpe.getClasspathEntry();
+								IClasspathAttribute[] extraAttributes= entry.getExtraAttributes();
+								boolean hasModAttr= false;
+								for (IClasspathAttribute attr : extraAttributes) {
+									if (IClasspathAttribute.MODULE.equals(attr.getName())) {
+										hasModAttr= true;
+										break;
+									}
+								}
+								if (!hasModAttr) {
+									cpe.updateExtraAttributeOfClasspathEntry();
+								}
+							}
+
+							moveCPElementAcrossNode(fLibrariesList, (CPListElement) object, direction);
+						}
+						((CPListElement) object).setAttribute(IClasspathAttribute.MODULE, isModular ? new ModuleEncapsulationDetail[0] : null);
+					}
+					return true;
+
+				}
+				return false;
+			}
+
+			@Override
+			public boolean validateDrop(Object target, int operation, TransferData transferType) {
+				if (!(target instanceof RootCPListElement))
+					return false;
+				RootCPListElement root= (RootCPListElement) target;
+				return fromModularLibrary ? root.isClassPathRootNode() : root.isModulePathRootNode();
+			}
+
+		});
+
+
+	}
+
+	public static boolean isJREContainer(IPath path) {
+		if (path == null)
+			return false;
+		String[] segments= path.segments();
+		return Arrays.asList(segments).contains(JavaRuntime.JRE_CONTAINER);
+	}
+
+	boolean hasRootNodes(){
+		if (fLibrariesList == null)
+			return false;
+		if(fLibrariesList.getSize()==0)
+			return false;
+		if(fLibrariesList.getElement(0).isRootNodeForPath())
+			return true;
+		return false;
 	}
 
 	// -------- UI creation
@@ -186,17 +404,7 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 		return composite;
 	}
 
-	private Shell getShell() {
-		if (fSWTControl != null) {
-			return fSWTControl.getShell();
-		}
-		return JavaPlugin.getActiveWorkbenchShell();
-	}
-
-
-	private class LibrariesAdapter implements IDialogFieldListener, ITreeListAdapter<CPListElement> {
-
-		private final Object[] EMPTY_ARR= new Object[0];
+	protected class LibrariesAdapter extends CPListAdapter {
 
 		// -------- IListAdapter --------
 		@Override
@@ -221,28 +429,13 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 
 		@Override
 		public Object[] getChildren(TreeListDialogField<CPListElement> field, Object element) {
-			if (element instanceof CPListElement) {
-				return ((CPListElement) element).getChildren(false);
-			} else if (element instanceof CPListElementAttribute) {
+			if (element instanceof CPListElementAttribute) {
 				CPListElementAttribute attribute= (CPListElementAttribute) element;
 				if (CPListElement.ACCESSRULES.equals(attribute.getKey())) {
 					return (IAccessRule[]) attribute.getValue();
 				}
 			}
-			return EMPTY_ARR;
-		}
-
-		@Override
-		public Object getParent(TreeListDialogField<CPListElement> field, Object element) {
-			if (element instanceof CPListElementAttribute) {
-				return ((CPListElementAttribute) element).getParent();
-			}
-			return null;
-		}
-
-		@Override
-		public boolean hasChildren(TreeListDialogField<CPListElement> field, Object element) {
-			return getChildren(field, element).length > 0;
+			return super.getChildren(field, element);
 		}
 
 		// ---------- IDialogFieldListener --------
@@ -293,12 +486,15 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 		if (libentries != null) {
 			int nElementsChosen= libentries.length;
 			// remove duplicates
-			List<?> cplist= fLibrariesList.getElements();
+			List<CPListElement> cplist= fLibrariesList.getElements();
 			List<CPListElement> elementsToAdd= new ArrayList<>(nElementsChosen);
 
-			for (int i= 0; i < nElementsChosen; i++) {
-				CPListElement curr= libentries[i];
-				if (!cplist.contains(curr) && !elementsToAdd.contains(curr)) {
+			for (CPListElement curr : libentries) {
+				boolean contains= cplist.contains(curr);
+				if(hasRootNodes()) {
+					contains= hasCurrentElement(cplist,curr);
+				}
+				if (!contains && !elementsToAdd.contains(curr)) {
 					elementsToAdd.add(curr);
 					curr.setAttribute(CPListElement.SOURCEATTACHMENT, BuildPathSupport.guessSourceAttachment(curr));
 					curr.setAttribute(CPListElement.JAVADOC, BuildPathSupport.guessJavadocLocation(curr));
@@ -308,12 +504,70 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 				askForAddingExclusionPatternsDialog(elementsToAdd);
 			}
 
-			fLibrariesList.addElements(elementsToAdd);
+			if(!hasRootNodes()) {
+				fLibrariesList.addElements(elementsToAdd);
+			} else {
+				// on root nodes, only additions allowed, rest disabled
+				List<Object> selectedElements= getSelectedLibraryElements();
+				List<CPListElement> elements= fLibrariesList.getElements();
+				// sanity check, button should only be enabled if exactly one root node is selected
+				if(selectedElements.size() != 1) {
+					return;
+				}
+				boolean isClassRootExpanded= getRootExpansionState(fLibrariesList, true);
+				boolean isModuleRootExpanded= getRootExpansionState(fLibrariesList, false);
+				RootCPListElement selectedCPElement= (RootCPListElement) selectedElements.get(0);
+				if(selectedCPElement.isClassPathRootNode()) {
+					for (CPListElement cpListElement : elementsToAdd) {
+						cpListElement.setAttribute(IClasspathAttribute.MODULE, null);
+					}
+					isClassRootExpanded= true;
+				} else if (selectedCPElement.isModulePathRootNode()) {
+					for (CPListElement cpListElement : elementsToAdd) {
+						Object attribute= cpListElement.getAttribute(IClasspathAttribute.MODULE);
+						if (attribute == null) {
+							cpListElement.setAttribute(IClasspathAttribute.MODULE, new ModuleEncapsulationDetail[0]);
+						}
+					}
+					isModuleRootExpanded= true;
+				}
+				selectedCPElement.addCPListElement(elementsToAdd);
+
+				fLibrariesList.setElements(elements);
+				if(fLibrariesList.getTreeViewer() != null) {
+					fLibrariesList.getTreeViewer().expandToLevel(2);
+				}
+				setRootExpansionState(fLibrariesList, isClassRootExpanded, true);
+				setRootExpansionState(fLibrariesList, isModuleRootExpanded, false);
+			}
+
 			if (index == IDX_ADDLIB || index == IDX_ADDVAR) {
 				fLibrariesList.refresh();
 			}
 			fLibrariesList.postSetSelection(new StructuredSelection(libentries));
 		}
+	}
+
+	protected List<Object> getSelectedLibraryElements() {
+		return fLibrariesList.getSelectedElements();
+	}
+
+	protected List<CPListElement> getLibraryElements() {
+		return fLibrariesList.getElements();
+	}
+
+
+	private boolean hasCurrentElement(List<CPListElement> cplist, CPListElement curr) {
+		//note that the same cpelement with different attribute can be added
+		for (CPListElement cpListElement : cplist) {
+			if(cpListElement.isRootNodeForPath()) {
+				boolean cont= ( (RootCPListElement)cpListElement).getChildren().contains(curr);
+				if(cont == true) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	@Override
@@ -375,10 +629,10 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 					final IJavaProject project= element.getJavaProject();
 					if (project != null) {
 						try {
-							final IPackageFragmentRoot[] roots= project.getPackageFragmentRoots();
-							for (int index= 0; index < roots.length; index++) {
-								if (entry.equals(roots[index].getRawClasspathEntry()))
-									return roots[index];
+							for (IPackageFragmentRoot root : project.getPackageFragmentRoots()) {
+								if (entry.equals(root.getRawClasspathEntry())) {
+									return root;
+								}
 							}
 						} catch (JavaModelException exception) {
 							JavaPlugin.log(exception);
@@ -400,7 +654,7 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 				String key= attrib.getKey();
 				if (attrib.isBuiltIn()) {
 					Object value= null;
-					if (key.equals(CPListElement.ACCESSRULES)) {
+					if (CPListElement.ACCESSRULES.equals(key)) {
 						value= new IAccessRule[0];
 					}
 					attrib.setValue(value);
@@ -417,16 +671,29 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 					}
 					changedAttributes.add(key); // collect the changed attributes
 				}
+			} else if (elem instanceof ModuleEncapsulationDetail) {
+				removeEncapsulationDetail((ModuleEncapsulationDetail) elem);
 			}
 		}
 		if (selElements.isEmpty()) {
 			fLibrariesList.refresh();
 			fClassPathList.dialogFieldChanged(); // validate
 		} else {
-			fLibrariesList.removeElements(selElements);
+			if(hasRootNodes()) {
+				List<CPListElement> elements= fLibrariesList.getElements();
+				for (CPListElement cpListElement : elements) {
+					((RootCPListElement)cpListElement).getChildren().removeAll(selElements);
+				}
+				fLibrariesList.getTreeViewer().remove(selElements.toArray());
+				fLibrariesList.dialogFieldChanged();
+
+			}
+			else {
+				fLibrariesList.removeElements(selElements);
+			}
+
 		}
-		for (Iterator<Map.Entry<CPListElement, HashSet<String>>> iter= containerEntriesToUpdate.entrySet().iterator(); iter.hasNext();) {
-			Map.Entry<CPListElement, HashSet<String>> entry= iter.next();
+		for (Map.Entry<CPListElement, HashSet<String>> entry : containerEntriesToUpdate.entrySet()) {
 			CPListElement curr= entry.getKey();
 			HashSet<String> attribs= entry.getValue();
 			String[] changedAttributes= attribs.toArray(new String[attribs.size()]);
@@ -436,13 +703,17 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 	}
 
 	private boolean canRemove(List<?> selElements) {
-		if (selElements.size() == 0) {
+		if (selElements.isEmpty()) {
 			return false;
 		}
-		for (int i= 0; i < selElements.size(); i++) {
-			Object elem= selElements.get(i);
+		for (Object elem : selElements) {
 			if (elem instanceof CPListElementAttribute) {
 				CPListElementAttribute attrib= (CPListElementAttribute) elem;
+
+				if (IClasspathAttribute.MODULE.equals(attrib.getKey())) {
+					return false;
+				}
+
 				if (attrib.isNonModifiable()) {
 					return false;
 				}
@@ -450,7 +721,7 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 					if (attrib.getParent().isInContainer(JavaRuntime.JRE_CONTAINER) && CPListElement.ACCESSRULES.equals(attrib.getKey())) {
 						return false; // workaround for 166519 until we have full story
 					}
-					if (attrib.getKey().equals(CPListElement.ACCESSRULES)) {
+					if (CPListElement.ACCESSRULES.equals(attrib.getKey())) {
 						return ((IAccessRule[]) attrib.getValue()).length > 0;
 					}
 					if (attrib.getValue() == null) {
@@ -463,9 +734,14 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 				}
 			} else if (elem instanceof CPListElement) {
 				CPListElement curr= (CPListElement) elem;
+				if(curr.isRootNodeForPath()) {
+					return false;
+				}
 				if (curr.getParentContainer() != null) {
 					return false;
 				}
+			} else if (elem instanceof ModuleEncapsulationDetail) {
+				return true;
 			} else { // unknown element
 				return false;
 			}
@@ -482,7 +758,14 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 			return;
 		}
 		Object elem= selElements.get(0);
-		if (fLibrariesList.getIndexOfElement(elem) != -1) {
+
+		boolean canEdit= false;
+		if(hasRootNodes()) {
+			canEdit= ((RootCPListElement)fLibrariesList.getElement(0)).getChildren().indexOf(elem) != -1 ||
+					((RootCPListElement)fLibrariesList.getElement(1)).getChildren().indexOf(elem) != -1 ;
+
+		}
+		if (canEdit || fLibrariesList.getIndexOfElement(elem) != -1 ) {
 			editElementEntry((CPListElement) elem);
 		} else if (elem instanceof CPListElementAttribute) {
 			editAttributeEntry((CPListElementAttribute) elem);
@@ -493,60 +776,77 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 		String key= elem.getKey();
 		CPListElement selElement= elem.getParent();
 
-		CPListElementAttribute[] allAttributes= selElement.getAllAttributes();
 		boolean canEditEncoding= false;
-		for (int i= 0; i < allAttributes.length; i++) {
-			if (CPListElement.SOURCE_ATTACHMENT_ENCODING.equals(allAttributes[i].getKey())) {
-				canEditEncoding= !(allAttributes[i].isNonModifiable() || allAttributes[i].isNotSupported());
+		for (CPListElementAttribute attribute : selElement.getAllAttributes()) {
+			if (CPListElement.SOURCE_ATTACHMENT_ENCODING.equals(attribute.getKey())) {
+				canEditEncoding= !attribute.isNonModifiable() && !attribute.isNotSupported();
 			}
 		}
-		if (key.equals(CPListElement.SOURCEATTACHMENT)) {
-			IClasspathEntry result= BuildPathDialogAccess.configureSourceAttachment(getShell(), selElement.getClasspathEntry(), canEditEncoding);
-			if (result != null) {
-				selElement.setAttribute(CPListElement.SOURCEATTACHMENT, result.getSourceAttachmentPath());
-				selElement.setAttribute(CPListElement.SOURCE_ATTACHMENT_ENCODING, SourceAttachmentBlock.getSourceAttachmentEncoding(result));
-				String[] changedAttributes= { CPListElement.SOURCEATTACHMENT, CPListElement.SOURCE_ATTACHMENT_ENCODING };
-				attributeUpdated(selElement, changedAttributes);
-				fLibrariesList.refresh(elem);
-				fLibrariesList.update(selElement); // image
-				fClassPathList.refresh(); // images
-				updateEnabledState();
-			}
-		} else if (key.equals(CPListElement.ACCESSRULES)) {
-			AccessRulesDialog dialog= new AccessRulesDialog(getShell(), selElement, fCurrJProject, fPageContainer != null);
-			int res= dialog.open();
-			if (res == Window.OK || res == AccessRulesDialog.SWITCH_PAGE) {
-				selElement.setAttribute(CPListElement.ACCESSRULES, dialog.getAccessRules());
-				String[] changedAttributes= { CPListElement.ACCESSRULES };
-				attributeUpdated(selElement, changedAttributes);
-
-				fLibrariesList.refresh(elem);
-				fClassPathList.dialogFieldChanged(); // validate
-				updateEnabledState();
-
-				if (res == AccessRulesDialog.SWITCH_PAGE) { // switch after updates and validation
-					dialog.performPageSwitch(fPageContainer);
+		switch (key) {
+			case CPListElement.SOURCEATTACHMENT: {
+				IClasspathEntry result= BuildPathDialogAccess.configureSourceAttachment(getShell(), selElement.getClasspathEntry(), canEditEncoding);
+				if (result != null) {
+					selElement.setAttribute(CPListElement.SOURCEATTACHMENT, result.getSourceAttachmentPath());
+					selElement.setAttribute(CPListElement.SOURCE_ATTACHMENT_ENCODING, SourceAttachmentBlock.getSourceAttachmentEncoding(result));
+					String[] changedAttributes= { CPListElement.SOURCEATTACHMENT, CPListElement.SOURCE_ATTACHMENT_ENCODING };
+					attributeUpdated(selElement, changedAttributes);
+					fLibrariesList.refresh(elem);
+					fLibrariesList.update(selElement); // image
+					fClassPathList.refresh(); // images
+					updateEnabledState();
 				}
+				break;
 			}
-		} else {
-			if (editCustomAttribute(getShell(), elem)) {
-				String[] changedAttributes= { key };
-				attributeUpdated(selElement, changedAttributes);
-				fLibrariesList.refresh(elem);
-				fClassPathList.dialogFieldChanged(); // validate
-				updateEnabledState();
-				if (key.equals(IClasspathAttribute.EXTERNAL_ANNOTATION_PATH)) {
-					if (fCurrJProject.getOption(JavaCore.COMPILER_ANNOTATION_NULL_ANALYSIS, true).equals(JavaCore.DISABLED)) {
-						MessageDialog messageDialog= new MessageDialog(getShell(),
-								NewWizardMessages.LibrariesWorkbookPage_externalAnnotationNeedsNullAnnotationEnabled_title,
-								null,
-								NewWizardMessages.LibrariesWorkbookPage_externalAnnotationNeedsNullAnnotationEnabled_message,
-								MessageDialog.INFORMATION, new String[] { IDialogConstants.OK_LABEL },
-								0);
-						messageDialog.open();
+			case CPListElement.ACCESSRULES: {
+				AccessRulesDialog dialog= new AccessRulesDialog(getShell(), selElement, fCurrJProject, fPageContainer != null);
+				int res= dialog.open();
+				if (res == Window.OK || res == AccessRulesDialog.SWITCH_PAGE) {
+					selElement.setAttribute(CPListElement.ACCESSRULES, dialog.getAccessRules());
+					String[] changedAttributes= { CPListElement.ACCESSRULES };
+					attributeUpdated(selElement, changedAttributes);
+
+					fLibrariesList.refresh(elem);
+					fClassPathList.dialogFieldChanged(); // validate
+					updateEnabledState();
+
+					if (res == AccessRulesDialog.SWITCH_PAGE) { // switch after updates and validation
+						dialog.performPageSwitch(fPageContainer);
 					}
 				}
+				break;
 			}
+			case CPListElement.MODULE: {
+				boolean wasModular= selElement.getAttribute(CPListElement.MODULE) != null;
+				if (showModuleDialog(getShell(), elem)) {
+					String[] changedAttributes= { CPListElement.MODULE };
+					attributeUpdated(selElement, changedAttributes);
+					if (hasRootNodes()) {
+						boolean isModular= selElement.getAttribute(CPListElement.MODULE) != null;
+						RootNodeChange direction= RootNodeChange.fromOldAndNew(wasModular, isModular);
+						if (direction != RootNodeChange.NoChange) {
+							moveCPElementAcrossNode(fLibrariesList, selElement, direction);
+						}
+					}
+					fLibrariesList.refresh(elem);
+					fClassPathList.dialogFieldChanged(); // validate
+					updateEnabledState();
+				}
+				break;
+			}
+			default:
+				if (editCustomAttribute(getShell(), elem)) {
+					String[] changedAttributes= { key };
+					attributeUpdated(selElement, changedAttributes);
+					if(CPListElement.TEST.equals(key) || CPListElement.WITHOUT_TEST_CODE.equals(key)) {
+						fLibrariesList.refresh(elem.getParent());
+					} else {
+						fLibrariesList.refresh(elem);
+					}
+					fClassPathList.dialogFieldChanged(); // validate
+					updateEnabledState();
+					checkAttributeEffect(key, fCurrJProject);
+				}
+				break;
 		}
 	}
 
@@ -560,12 +860,7 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 
 	private void updateContainerEntry(final IClasspathEntry newEntry, final String[] changedAttributes, final IJavaProject jproject, final IPath containerPath) {
 		try {
-			IWorkspaceRunnable runnable= new IWorkspaceRunnable() {
-				@Override
-				public void run(IProgressMonitor monitor) throws CoreException {
-					BuildPathSupport.modifyClasspathEntry(null, newEntry, changedAttributes, jproject, containerPath, false, monitor);
-				}
-			};
+			IWorkspaceRunnable runnable= monitor -> BuildPathSupport.modifyClasspathEntry(null, newEntry, changedAttributes, jproject, containerPath, false, monitor);
 			PlatformUI.getWorkbench().getProgressService().run(true, true, new WorkbenchRunnableAdapter(runnable));
 
 		} catch (InvocationTargetException e) {
@@ -609,9 +904,45 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 		}
 		if (res != null && res.length > 0) {
 			CPListElement curr= res[0];
+			Object attrib= curr.getAttribute(CPListElement.MODULE);
 			curr.setExported(elem.isExported());
 			curr.setAttributesFromExisting(elem);
-			fLibrariesList.replaceElement(elem, curr);
+			// the module attribute may be changed in curr with respect to elem
+			if (attrib != null) {
+				curr.setAttribute(IClasspathAttribute.MODULE, attrib);
+			}
+			if (hasRootNodes()) {
+				for (int i= 0; i < fLibrariesList.getElements().size(); i++) {
+					CPListElement cpe= fLibrariesList.getElement(i);
+					if (cpe.isRootNodeForPath()) {
+						if ((((RootCPListElement)cpe).getChildren().contains(elem))) {
+							for (int j= 0; j < ((RootCPListElement)cpe).getChildren().size(); j++) {
+								// find index
+								Object obj= ((RootCPListElement) cpe).getChildren().get(j);
+								if (obj.equals(elem)) {
+									((RootCPListElement) cpe).getChildren().set(j, curr);
+									RootNodeChange changeNodeDirection= doesElementNeedNodeChange(elem, curr);
+									if (changeNodeDirection != RootNodeChange.NoChange) {
+										moveCPElementAcrossNode(fLibrariesList, curr, changeNodeDirection);
+										CPListElementAttribute moduleAttr= curr.findAttributeElement(CPListElement.MODULE);
+										Object value=  (changeNodeDirection == RootNodeChange.ToModulepath) ? new ModuleEncapsulationDetail[0] : null;
+										if (moduleAttr != null) {
+											moduleAttr.setValue(value);
+										} else {
+											curr.setAttribute(CPListElement.MODULE, value);
+										}
+									}
+									fLibrariesList.dialogFieldChanged();
+									fLibrariesList.refresh();
+									break;
+								}
+							}
+						}
+					}
+				}
+			} else {
+				fLibrariesList.replaceElement(elem, curr);
+			}
 			if (elem.getEntryKind() == IClasspathEntry.CPE_VARIABLE) {
 				fLibrariesList.refresh();
 			}
@@ -620,9 +951,63 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 	}
 
 	/**
+	 * @param elem is former cpelement
+	 * @param curr is new cpelement
+	 * @return 0 is no change is required, -1 if modular element is removed, +1 if non-modular element
+	 *         is removed.
+	 */
+	private RootNodeChange doesElementNeedNodeChange(CPListElement elem, CPListElement curr) {
+		if (elem.getClasspathEntry().getEntryKind() != IClasspathEntry.CPE_CONTAINER)
+			return RootNodeChange.NoChange;
+		if (curr.getClasspathEntry().getEntryKind() != IClasspathEntry.CPE_CONTAINER)
+			return RootNodeChange.NoChange;
+		String v1= null;
+		String v2= null;
+		IVMInstall vm1= JavaRuntime.getVMInstall(elem.getPath());
+		if (vm1 instanceof AbstractVMInstall) {
+			v1= ((AbstractVMInstall) vm1).getJavaVersion();
+		}
+		IVMInstall vm2= JavaRuntime.getVMInstall(curr.getPath());
+		if (vm2 instanceof AbstractVMInstall) {
+			v2= ((AbstractVMInstall) vm2).getJavaVersion();
+		}
+		if (v1 != null && v2 != null) {
+			boolean mod1= JavaModelUtil.is9OrHigher(v1);
+			boolean mod2= JavaModelUtil.is9OrHigher(v2);
+			if (mod1 == true && mod2 == true)
+				return RootNodeChange.NoChange;
+			if (mod1 == false && mod2 == false)
+				return RootNodeChange.NoChange;
+			if (mod1 == true && mod2 == false) {
+				// removed module
+				return RootNodeChange.ToClasspath;
+			}
+			if (mod1 == false && mod2 == true) {
+				//added module
+				return RootNodeChange.ToModulepath;
+			}
+		}
+		return RootNodeChange.NoChange;
+	}
+
+	/**
 	 * @param field  the dilaog field
 	 */
 	private void libaryPageSelectionChanged(DialogField field) {
+		List<Object> selected= fLibrariesList.getSelectedElements();
+		String text;
+		if (selected.size() == 1
+				&& selected.get(0) instanceof CPListElementAttribute) {
+			String key= ((CPListElementAttribute) selected.get(0)).getKey();
+			if (CPListElement.TEST.equals(key) || CPListElement.WITHOUT_TEST_CODE.equals(key)) {
+				text= NewWizardMessages.LibrariesWorkbookPage_libraries_toggle_button;
+			} else {
+				text= NewWizardMessages.LibrariesWorkbookPage_libraries_edit_button;
+			}
+		} else {
+			text= NewWizardMessages.LibrariesWorkbookPage_libraries_edit_button;
+		}
+		fLibrariesList.getButton(IDX_EDIT).setText(text);
 		updateEnabledState();
 	}
 
@@ -632,13 +1017,33 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 		fLibrariesList.enableButton(IDX_REMOVE, canRemove(selElements));
 		fLibrariesList.enableButton(IDX_REPLACE, getSelectedPackageFragmentRoot() != null);
 
-		boolean noAttributes= containsOnlyTopLevelEntries(selElements);
-		fLibrariesList.enableButton(IDX_ADDEXT, noAttributes);
-		fLibrariesList.enableButton(IDX_ADDFOL, noAttributes);
-		fLibrariesList.enableButton(IDX_ADDEXTFOL, noAttributes);
-		fLibrariesList.enableButton(IDX_ADDJAR, noAttributes);
-		fLibrariesList.enableButton(IDX_ADDLIB, noAttributes);
-		fLibrariesList.enableButton(IDX_ADDVAR, noAttributes);
+		boolean addEnabled= containsOnlyTopLevelEntries(selElements);
+
+		fLibrariesList.enableButton(IDX_ADDEXT, addEnabled);
+		fLibrariesList.enableButton(IDX_ADDFOL, addEnabled);
+		fLibrariesList.enableButton(IDX_ADDEXTFOL, addEnabled);
+		fLibrariesList.enableButton(IDX_ADDJAR, addEnabled);
+		fLibrariesList.enableButton(IDX_ADDLIB, addEnabled);
+		fLibrariesList.enableButton(IDX_ADDVAR, addEnabled);
+	}
+	@Override
+	protected boolean containsOnlyTopLevelEntries(List<?> selElements) {
+		if(hasRootNodes()==false) {
+			return super.containsOnlyTopLevelEntries(selElements);
+		}
+		if (selElements.isEmpty() || selElements.size() > 1) {
+			return false;
+		}
+		for (Object elem : selElements) {
+			if (elem instanceof CPListElement) {
+				if (!((CPListElement) elem).isRootNodeForPath()) {
+					return false;
+				}
+			} else {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	private boolean canEdit(List<?> selElements) {
@@ -648,6 +1053,9 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 		Object elem= selElements.get(0);
 		if (elem instanceof CPListElement) {
 			CPListElement curr= (CPListElement) elem;
+			if(((CPListElement) elem).isRootNodeForPath()) {
+				return false;
+			}
 			return !(curr.getResource() instanceof IFolder) && curr.getParentContainer() == null;
 		}
 		if (elem instanceof CPListElementAttribute) {
@@ -658,6 +1066,11 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 			if (!attrib.isBuiltIn()) {
 				return canEditCustomAttribute(attrib);
 			}
+			if (hasRootNodes() && IClasspathAttribute.MODULE.equals(attrib.getKey())) {
+				//module attribute should always be enabled
+				return true;
+			}
+
 			return true;
 		}
 		return false;
@@ -674,7 +1087,21 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 	}
 
 	private void updateClasspathList() {
-		List<CPListElement> projelements= fLibrariesList.getElements();
+		 List<CPListElement> projelements= fLibrariesList.getElements();
+		 List<CPListElement> flattenedProjElements= new ArrayList<>();
+		 for (CPListElement ele : projelements) {
+		 	// if root node, collect the CPList elements
+		 	if(ele.isRootNodeForPath()) {
+		 		for (Object object : ((RootCPListElement)ele).getChildren()) {
+		 			if(object instanceof CPListElement) {
+		 				flattenedProjElements.add((CPListElement) object);
+		 			}
+		 		}
+		 	}
+		 	else {
+		 		flattenedProjElements.add(ele);
+		 	}
+		 }
 
 		List<CPListElement> cpelements= fClassPathList.getElements();
 		int nEntries= cpelements.size();
@@ -684,16 +1111,16 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 			CPListElement cpe= cpelements.get(i);
 			int kind= cpe.getEntryKind();
 			if (isEntryKind(kind)) {
-				if (!projelements.remove(cpe)) {
+				if (!flattenedProjElements.remove(cpe)) {
 					cpelements.remove(i);
 					lastRemovePos= i;
 				}
 			}
 		}
 
-		cpelements.addAll(lastRemovePos, projelements);
+		cpelements.addAll(lastRemovePos, flattenedProjElements);
 
-		if (lastRemovePos != nEntries || !projelements.isEmpty()) {
+		if (lastRemovePos != nEntries || !flattenedProjElements.isEmpty()) {
 			fClassPathList.setElements(cpelements);
 		}
 	}
@@ -716,15 +1143,16 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 
 	private CPListElement[] openClassFolderDialog(CPListElement existing) {
 		if (existing == null) {
-			IPath[] selected= BuildPathDialogAccess.chooseClassFolderEntries(getShell(), fCurrJProject.getPath(), getUsedContainers(existing));
+			IPath[] selected= BuildPathDialogAccess.chooseClassFolderEntries(getShell(), fCurrJProject.getPath(), getUsedContainers(null));
 			if (selected != null) {
 				IWorkspaceRoot root= fCurrJProject.getProject().getWorkspace().getRoot();
 				ArrayList<CPListElement> res= new ArrayList<>();
-				for (int i= 0; i < selected.length; i++) {
-					IPath curr= selected[i];
+				for (IPath curr : selected) {
 					IResource resource= root.findMember(curr);
 					if (resource instanceof IContainer) {
-						res.add(newCPLibraryElement(resource));
+						CPListElement newCPLibraryElement= newCPLibraryElement(resource);
+						newCPLibraryElement.setModuleAttributeIf9OrHigher(fCurrJProject);
+						res.add(newCPLibraryElement);
 					}
 				}
 				return res.toArray(new CPListElement[res.size()]);
@@ -739,15 +1167,16 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 		IWorkspaceRoot root= fCurrJProject.getProject().getWorkspace().getRoot();
 
 		if (existing == null) {
-			IPath[] selected= BuildPathDialogAccess.chooseJAREntries(getShell(), fCurrJProject.getPath(), getUsedJARFiles(existing));
+			IPath[] selected= BuildPathDialogAccess.chooseJAREntries(getShell(), fCurrJProject.getPath(), getUsedJARFiles(null));
 			if (selected != null) {
 				ArrayList<CPListElement> res= new ArrayList<>();
 
-				for (int i= 0; i < selected.length; i++) {
-					IPath curr= selected[i];
+				for (IPath curr : selected) {
 					IResource resource= root.findMember(curr);
 					if (resource instanceof IFile) {
-						res.add(newCPLibraryElement(resource));
+						CPListElement newCPLibraryElement= newCPLibraryElement(resource);
+						newCPLibraryElement.setModuleAttributeIf9OrHigher(fCurrJProject);
+						res.add(newCPLibraryElement);
 					}
 				}
 				return res.toArray(new CPListElement[res.size()]);
@@ -779,11 +1208,10 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 		}
 
 		List<CPListElement> cplist= fLibrariesList.getElements();
-		for (int i= 0; i < cplist.size(); i++) {
-			CPListElement elem= cplist.get(i);
+		for (CPListElement elem : cplist) {
 			if (elem.getEntryKind() == IClasspathEntry.CPE_LIBRARY && (elem != existing)) {
 				IResource resource= elem.getResource();
-				if (resource instanceof IContainer && !resource.equals(existing)) {
+				if (resource instanceof IContainer) {
 					res.add(resource.getFullPath());
 				}
 			}
@@ -794,8 +1222,7 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 	private IPath[] getUsedJARFiles(CPListElement existing) {
 		List<IPath> res= new ArrayList<>();
 		List<CPListElement> cplist= fLibrariesList.getElements();
-		for (int i= 0; i < cplist.size(); i++) {
-			CPListElement elem= cplist.get(i);
+		for (CPListElement elem : cplist) {
 			if (elem.getEntryKind() == IClasspathEntry.CPE_LIBRARY && (elem != existing)) {
 				IResource resource= elem.getResource();
 				if (resource instanceof IFile) {
@@ -810,13 +1237,15 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 		return new CPListElement(fCurrJProject, IClasspathEntry.CPE_LIBRARY, res.getFullPath(), res);
 	}
 
-	private CPListElement[] openExtJarFileDialog(CPListElement existing) {
+	protected CPListElement[] openExtJarFileDialog(CPListElement existing) {
 		if (existing == null) {
 			IPath[] selected= BuildPathDialogAccess.chooseExternalJAREntries(getShell());
 			if (selected != null) {
 				ArrayList<CPListElement> res= new ArrayList<>();
-				for (int i= 0; i < selected.length; i++) {
-					res.add(new CPListElement(fCurrJProject, IClasspathEntry.CPE_LIBRARY, selected[i], null));
+				for (IPath p : selected) {
+					CPListElement cpListElement= new CPListElement(fCurrJProject, IClasspathEntry.CPE_LIBRARY, p, null);
+					cpListElement.setModuleAttributeIf9OrHigher(fCurrJProject);
+					res.add(cpListElement);
 				}
 				return res.toArray(new CPListElement[res.size()]);
 			}
@@ -840,8 +1269,10 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 			IPath[] selected= BuildPathDialogAccess.chooseExternalClassFolderEntries(getShell());
 			if (selected != null) {
 				ArrayList<CPListElement> res= new ArrayList<>();
-				for (int i= 0; i < selected.length; i++) {
-					res.add(new CPListElement(fCurrJProject, IClasspathEntry.CPE_LIBRARY, selected[i], null));
+				for (IPath p : selected) {
+					CPListElement cpListElement= new CPListElement(fCurrJProject, IClasspathEntry.CPE_LIBRARY, p, null);
+					cpListElement.setModuleAttributeIf9OrHigher(fCurrJProject);
+					res.add(cpListElement);
 				}
 				return res.toArray(new CPListElement[res.size()]);
 			}
@@ -857,8 +1288,7 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 	private CPListElement[] openVariableSelectionDialog(CPListElement existing) {
 		List<CPListElement> existingElements= fLibrariesList.getElements();
 		ArrayList<IPath> existingPaths= new ArrayList<>(existingElements.size());
-		for (int i= 0; i < existingElements.size(); i++) {
-			CPListElement elem= existingElements.get(i);
+		for (CPListElement elem : existingElements) {
 			if (elem.getEntryKind() == IClasspathEntry.CPE_VARIABLE) {
 				existingPaths.add(elem.getPath());
 			}
@@ -869,10 +1299,10 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 			IPath[] paths= BuildPathDialogAccess.chooseVariableEntries(getShell(), existingPathsArray);
 			if (paths != null) {
 				ArrayList<CPListElement> result= new ArrayList<>();
-				for (int i = 0; i < paths.length; i++) {
-					IPath path= paths[i];
+				for (IPath path : paths) {
 					CPListElement elem= createCPVariableElement(path);
 					if (!existingElements.contains(elem)) {
+						elem.setModuleAttributeIf9OrHigher(fCurrJProject);
 						result.add(elem);
 					}
 				}
@@ -895,12 +1325,27 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 	}
 
 	private CPListElement[] openContainerSelectionDialog(CPListElement existing) {
+		boolean shouldAddModule= false;
+		if (this.getSelection().size() == 1) {
+			Object obj= this.getSelection().get(0);
+			if (obj instanceof RootCPListElement) {
+				shouldAddModule= ((RootCPListElement) obj).isModulePathRootNode();
+			}
+		}
 		if (existing == null) {
 			IClasspathEntry[] created= BuildPathDialogAccess.chooseContainerEntries(getShell(), fCurrJProject, getRawClasspath());
 			if (created != null) {
 				CPListElement[] res= new CPListElement[created.length];
 				for (int i= 0; i < res.length; i++) {
 					res[i]= CPListElement.create(created[i], true, fCurrJProject);
+					if (res[i].getClasspathEntry().getEntryKind() == IClasspathEntry.CPE_CONTAINER) {
+						if (!isJREContainer(res[i].getPath())) {
+							res[i].updateExtraAttributeOfClasspathEntry();
+						}
+						if (!shouldAddModule) {
+							res[i].setAttribute(CPListElement.MODULE, null);
+						}
+					}
 				}
 				return res;
 			}
@@ -908,7 +1353,13 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 			IClasspathEntry existingEntry= existing.getClasspathEntry();
 			IClasspathEntry created= BuildPathDialogAccess.configureContainerEntry(getShell(), existingEntry, fCurrJProject, getRawClasspath());
 			if (created != null) {
-				CPListElement elem= new CPListElement(null, fCurrJProject, IClasspathEntry.CPE_CONTAINER, created.getPath(), ! created.equals(existingEntry), null, null);
+				CPListElement elem= new CPListElement(null, fCurrJProject, created, IClasspathEntry.CPE_CONTAINER, created.getPath(), null, ! created.equals(existingEntry), null, null);
+				IVMInstall vmInstall= JavaRuntime.getVMInstall(created.getPath());
+				if (vmInstall != null) {
+					if(JavaRuntime.isModularJava(vmInstall)) {
+						elem.updateExtraAttributeOfClasspathEntry();
+					}
+				}
 				return new CPListElement[] { elem };
 			}
 		}
@@ -944,15 +1395,18 @@ public class LibrariesWorkbookPage extends BuildPathBasePage {
 	public void setSelection(List<?> selElements, boolean expand) {
 		fLibrariesList.selectElements(new StructuredSelection(selElements));
 		if (expand) {
-			for (int i= 0; i < selElements.size(); i++) {
-				fLibrariesList.expandElement(selElements.get(i), 1);
+			for (Object selElement : selElements) {
+				fLibrariesList.expandElement(selElement, 1);
 			}
 		}
 	}
 
-    @Override
+	@Override
 	public void setFocus() {
-    	fLibrariesList.setFocus();
-    }
+		fLibrariesList.setFocus();
+	}
 
+	public void selectRootNode(boolean modulePath) {
+		selectRootNode(fLibrariesList, modulePath);
+	}
 }

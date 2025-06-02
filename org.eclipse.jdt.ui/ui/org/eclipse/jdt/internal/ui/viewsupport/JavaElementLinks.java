@@ -1,13 +1,17 @@
 /*******************************************************************************
- * Copyright (c) 2008, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2008, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *     Stephan Herrmann - Contribution for Bug 403917 - [1.8] Render TYPE_USE annotations in Javadoc hover/view
+ *     Jozef Tomek - add styling enhancements (issue 1073)
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.viewsupport;
 
@@ -15,39 +19,46 @@ import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.BiFunction;
 
 import org.eclipse.swt.browser.Browser;
 import org.eclipse.swt.browser.LocationAdapter;
 import org.eclipse.swt.browser.LocationEvent;
 import org.eclipse.swt.browser.LocationListener;
+import org.eclipse.swt.graphics.RGB;
 import org.eclipse.swt.widgets.Display;
 
-import org.eclipse.core.runtime.IProgressMonitor;
+import org.eclipse.core.runtime.ListenerList;
 
+import org.eclipse.jface.preference.IPreferenceStore;
+import org.eclipse.jface.preference.PreferenceConverter;
+import org.eclipse.jface.util.IPropertyChangeListener;
+import org.eclipse.jface.util.PropertyChangeEvent;
+
+import org.eclipse.jdt.core.BindingKey;
 import org.eclipse.jdt.core.IAnnotation;
-import org.eclipse.jdt.core.IField;
 import org.eclipse.jdt.core.IJavaElement;
-import org.eclipse.jdt.core.IJavaProject;
-import org.eclipse.jdt.core.ILocalVariable;
-import org.eclipse.jdt.core.IMember;
 import org.eclipse.jdt.core.IMethod;
 import org.eclipse.jdt.core.IPackageDeclaration;
 import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.jdt.core.IPackageFragmentRoot;
-import org.eclipse.jdt.core.IType;
-import org.eclipse.jdt.core.ITypeHierarchy;
 import org.eclipse.jdt.core.ITypeParameter;
-import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
 import org.eclipse.jdt.core.Signature;
 import org.eclipse.jdt.core.dom.IBinding;
 
-import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
+import org.eclipse.jdt.internal.core.manipulation.util.Strings;
 import org.eclipse.jdt.internal.corext.util.Messages;
-import org.eclipse.jdt.internal.corext.util.Strings;
-import org.eclipse.jdt.internal.corext.util.SuperTypeHierarchyCache;
 
 import org.eclipse.jdt.ui.JavaElementLabels;
+import org.eclipse.jdt.ui.PreferenceConstants;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.JavaUIMessages;
@@ -59,6 +70,41 @@ import org.eclipse.jdt.internal.ui.JavaUIMessages;
  * @since 3.4
  */
 public class JavaElementLinks {
+
+	private static final String CHECKBOX_FORMATTING_ID = "formattingSwitch"; //$NON-NLS-1$
+	// browser on windows changes single quotes to double quotes (other platforms don't do that) thus we use / primarily search for this one
+	private static final String CHECKBOX_FORMATTING_ID_ATTR_DQUOTES= "id=\"" + CHECKBOX_FORMATTING_ID + "\""; //$NON-NLS-1$ //$NON-NLS-2$
+	private static final String CHECKBOX_FORMATTING_ID_ATTR_SQUOTES= "id='" + CHECKBOX_FORMATTING_ID + "'"; //$NON-NLS-1$ //$NON-NLS-2$
+
+	private static final String PREFERENCE_KEY_POSTFIX_TYPE_PARAMETERS_REFERENCES_COLORING= "javadocElementsStyling.typeParamsReferencesColoring"; //$NON-NLS-1$
+
+	private static final String PREFERENCE_KEY_ENABLED= "javadocElementsStyling.enabled"; //$NON-NLS-1$
+	private static final String PREFERENCE_KEY_DARK_MODE_DEFAULT_COLORS= "javadocElementsStyling.darkModeDefaultColors"; //$NON-NLS-1$
+	// uses 1-based indexing
+	private static final String PREFERENCE_KEY_PREFIX_TYPE_PARAMETERS_REFERENCE_COLOR= "javadocElementsStyling.typesParamsReferenceColor_"; //$NON-NLS-1$
+	/**
+	 * Maximum number of type parameters references for which we support setting custom color
+	 */
+	private static final int MAX_COLOR_INDEX= 16;
+
+
+	private static final String CSS_CLASS_SWITCH_PARENT= "styleSwitchParent"; //$NON-NLS-1$
+	// both use 1-based indexing
+	private static final String CSS_CLASS_TYPE_PARAMETERS_REFERENCE_PREFIX= "typeParamsReference typeParamsReferenceNo"; //$NON-NLS-1$
+
+	private static final String CSS_SECTION_START_TYPE_PARAMETERS_REFERENCES= "/* Start of dynamic type parameters references styling section (do not edit this line) */"; //$NON-NLS-1$
+	private static final String CSS_SECTION_END_TYPE_PARAMETERS_REFERENCES= "/* End of dynamic type parameters references styling section (do not edit this line) */"; //$NON-NLS-1$
+	private static final String CSS_PLACEHOLDER_INDEX= "-INDEX-"; //$NON-NLS-1$
+	private static final String CSS_PLACEHOLDER_COLOR= "-COLOR-"; //$NON-NLS-1$
+
+
+	private static String[] CSS_FRAGMENTS_CACHE_TYPE_PARAMETERS_REFERENCES= new String[4];
+	private static final ReentrantLock CSS_FRAGMENTS_CACHE_LOCK= new ReentrantLock();
+	private static final IPropertyChangeListener ENHANCEMENTS_PROPERTIES_CHANGE_LISTENER= JavaElementLinks::enhancementsSettingsChangeListener;
+	private static final IPropertyChangeListener COLOR_PROPERTIES_CHANGE_LISTENER= JavaElementLinks::cssFragmentsCacheResetListener;
+	private static final ListenerList<IStylingConfigurationListener> CONFIG_LISTENERS = new ListenerList<>();
+
+//	private static boolean
 
 	/**
 	 * A handler is asked to handle links to targets.
@@ -90,7 +136,7 @@ public class JavaElementLinks {
 
 		/**
 		 * Handle link to given URL to open in browser.
-		 * 
+		 *
 		 * @param url the url to show
 		 * @param display the current display
 		 * @return <code>true</code> if the handler could open the link <code>false</code> if the
@@ -106,13 +152,37 @@ public class JavaElementLinks {
 
 	static class JavaElementLinkedLabelComposer extends JavaElementLabelComposer {
 		private final IJavaElement fElement;
+		private final boolean noEnhancements;
+		private final boolean enableFormatting;
+		private final boolean enableTypeParamsColoring;
+
+		private boolean appendHoverParent= true;
+		private int nextNestingLevel= 1;
+		private Map<String, Integer> typesIds= new TreeMap<>();
+		private int nextTypeNo= 1;
+		private int nextParamNo= 1;
+		private boolean appendingMethodQualification= false;
+		private boolean typeStyleClassApplied= false;
+		private boolean inBoundedTypeParam= false;
 
 		public JavaElementLinkedLabelComposer(IJavaElement member, StringBuffer buf) {
+			this(member, buf, false);
+		}
+
+		public JavaElementLinkedLabelComposer(IJavaElement member, StringBuffer buf, boolean useEnhancements) {
 			super(buf);
 			if (member instanceof IPackageDeclaration) {
 				fElement= member.getAncestor(IJavaElement.PACKAGE_FRAGMENT);
 			} else {
 				fElement= member;
+			}
+			if (getStylingEnabledPreference() && useEnhancements) {
+				noEnhancements= false;
+				enableFormatting= true;
+				enableTypeParamsColoring= getPreferenceForTypeParamsColoring();
+			} else {
+				noEnhancements= true;
+				enableFormatting= enableTypeParamsColoring= false;
 			}
 		}
 
@@ -145,12 +215,10 @@ public class JavaElementLinks {
 		private String getPackageFragmentElementName(IJavaElement javaElement) {
 			IPackageFragmentRoot root= (IPackageFragmentRoot) javaElement.getAncestor(IJavaElement.PACKAGE_FRAGMENT_ROOT);
 			String javaElementName= javaElement.getElementName();
-			String[] individualSegmentNames= javaElementName.split("\\."); //$NON-NLS-1$
 			String packageName= null;
-			StringBuffer strBuffer= new StringBuffer();
+			StringBuilder strBuffer= new StringBuilder();
 
-			for (int i= 0; i < individualSegmentNames.length; i++) {
-				String lastSegmentName= individualSegmentNames[i];
+			for (String lastSegmentName : javaElementName.split("\\.")) { //$NON-NLS-1$
 				if (packageName != null) {
 					strBuffer.append('.');
 					packageName= packageName + '.' + lastSegmentName;
@@ -165,19 +233,32 @@ public class JavaElementLinks {
 		}
 
 		@Override
-		protected String getGT() {
-			return "&gt;"; //$NON-NLS-1$
+		protected void appendGT() {
+			if (noEnhancements) {
+				fBuffer.append("&gt;"); //$NON-NLS-1$
+			} else {
+				fBuffer.append("</span>"); // close 'typeParams' span //$NON-NLS-1$
+				fBuffer.append("<span class='typeBrackets typeBracketsEnd'>&gt;</span>"); //$NON-NLS-1$
+				nextNestingLevel--;
+			}
+
 		}
 
 		@Override
-		protected String getLT() {
-			return "&lt;"; //$NON-NLS-1$
+		protected void appendLT() {
+			if (noEnhancements) {
+				fBuffer.append("&lt;"); //$NON-NLS-1$
+			} else {
+				fBuffer.append("<span class='typeBrackets typeBracketsStart'>&lt;</span>"); //$NON-NLS-1$
+				fBuffer.append("<span class='typeParams'>"); //$NON-NLS-1$
+				nextNestingLevel++;
+			}
 		}
 
 		@Override
 		protected String getSimpleTypeName(IJavaElement enclosingElement, String typeSig) {
 			String typeName= super.getSimpleTypeName(enclosingElement, typeSig);
-			
+
 			String title= ""; //$NON-NLS-1$
 			String qualifiedName= Signature.toString(Signature.getTypeErasure(typeSig));
 			int qualifierLength= qualifiedName.length() - typeName.length() - 1;
@@ -189,16 +270,42 @@ public class JavaElementLinks {
 					title= qualifiedName; // Not expected. Just show the whole qualifiedName.
 				}
 			}
-			
+
+			String retVal= typeName;
 			try {
 				String uri= createURI(JAVADOC_SCHEME, enclosingElement, qualifiedName, null, null);
-				return createHeaderLink(uri, typeName, title);
+				retVal= createHeaderLink(uri, typeName, title);
 			} catch (URISyntaxException e) {
 				JavaPlugin.log(e);
-				return typeName;
+			}
+
+			if (!noEnhancements && !inBoundedTypeParam) {
+				if ((Signature.getTypeSignatureKind(typeSig) == Signature.TYPE_VARIABLE_SIGNATURE && !typeStyleClassApplied)
+						|| (Signature.getTypeSignatureKind(typeSig) == Signature.CLASS_TYPE_SIGNATURE && nextNestingLevel > 1)) {
+					return wrapWithTypeClass(typeName, retVal);
+				} else {
+					return retVal;
+				}
+			} else {
+				return retVal;
 			}
 		}
-		
+
+		private String wrapWithTypeClass(String typeName, String value) {
+			return "<span class='" //$NON-NLS-1$
+					+ getTypeStylingClass(typeName) + "'>" //$NON-NLS-1$
+					+ value
+					+ "</span>"; //$NON-NLS-1$
+		}
+
+		private String getTypeStylingClass(String typeName) {
+			Integer typeId;
+			if ((typeId= typesIds.putIfAbsent(typeName, nextTypeNo)) == null) {
+				typeId= nextTypeNo++;
+			}
+			return CSS_CLASS_TYPE_PARAMETERS_REFERENCE_PREFIX + typeId;
+		}
+
 		@Override
 		protected String getMemberName(IJavaElement enclosingElement, String typeName, String memberName) {
 			try {
@@ -209,30 +316,266 @@ public class JavaElementLinks {
 				return memberName;
 			}
 		}
-		
+
 		@Override
 		protected void appendAnnotationLabels(IAnnotation[] annotations, long flags) throws JavaModelException {
 			fBuffer.append("<span style='font-weight:normal;'>"); //$NON-NLS-1$
 			super.appendAnnotationLabels(annotations, flags);
 			fBuffer.append("</span>"); //$NON-NLS-1$
 		}
+
+		@Override
+		public void appendElementLabel(IJavaElement element, long flags) {
+			if (noEnhancements) {
+				super.appendElementLabel(element, flags);
+				return;
+			}
+			if (appendingMethodQualification) {
+				// method label contains nested method label (eg. lambdas), we need to end method qualification <span> if started
+				fBuffer.append("</span>"); //$NON-NLS-1$
+				appendingMethodQualification= false;
+			}
+			if (appendHoverParent) {
+				appendHoverParent= false;
+
+				// formatting checkbox
+				fBuffer.append("<input type='checkbox' " + CHECKBOX_FORMATTING_ID_ATTR_DQUOTES + " "); //$NON-NLS-1$ //$NON-NLS-2$
+				if (enableFormatting) {
+					fBuffer.append("checked=true "); //$NON-NLS-1$
+				}
+				fBuffer.append("style='position: absolute; top: 18px; left: -23px;'/>"); //$NON-NLS-1$
+
+				// typeParametersColoring checkbox
+				fBuffer.append("<input type='checkbox' id='typeParamsRefsColoringSwitch' "); //$NON-NLS-1$
+				if (enableTypeParamsColoring) {
+					fBuffer.append("checked=true "); //$NON-NLS-1$
+				}
+				fBuffer.append("style='position: absolute; top: 32px; left: -23px;'/>"); //$NON-NLS-1$
+
+				// encompassing <span> for everything styled based on checkboxes checked state
+				fBuffer.append("<span class='" + CSS_CLASS_SWITCH_PARENT + "'>"); //$NON-NLS-1$ //$NON-NLS-2$
+
+				// actual signature content
+				super.appendElementLabel(element, flags);
+
+				fBuffer.append("</span>"); //$NON-NLS-1$
+				appendHoverParent= true;
+			} else {
+				super.appendElementLabel(element, flags);
+			}
+		}
+
+		@Override
+		protected void appendMethodPrependedTypeParams(IMethod method, long flags, BindingKey resolvedKey, String resolvedSignature) throws JavaModelException {
+			if (noEnhancements) {
+				super.appendMethodPrependedTypeParams(method, flags, resolvedKey, resolvedSignature);
+			} else {
+				fBuffer.append("<span class='methodPrependTypeParams'>"); //$NON-NLS-1$
+				super.appendMethodPrependedTypeParams(method, flags, resolvedKey, resolvedSignature);
+				fBuffer.append("</span>"); //$NON-NLS-1$
+			}
+		}
+
+		@Override
+		protected void appendMethodPrependedReturnType(IMethod method, long flags, String resolvedSignature) throws JavaModelException {
+			if (noEnhancements) {
+				super.appendMethodPrependedReturnType(method, flags, resolvedSignature);
+			} else {
+				fBuffer.append("<span class='methodReturn'>"); //$NON-NLS-1$
+				super.appendMethodPrependedReturnType(method, flags, resolvedSignature);
+				fBuffer.append("</span>"); //$NON-NLS-1$
+			}
+		}
+
+		@Override
+		protected void appendMethodQualification(IMethod method, long flags) {
+			if (noEnhancements) {
+				super.appendMethodQualification(method, flags);
+			} else {
+				appendingMethodQualification= true;
+				fBuffer.append("<span class='methodQualifier'>"); //$NON-NLS-1$
+				super.appendMethodQualification(method, flags);
+				if (appendingMethodQualification) {
+					fBuffer.append("</span>"); //$NON-NLS-1$
+					appendingMethodQualification= false;
+				}
+			}
+		}
+
+		@Override
+		protected void appendMethodName(IMethod method) {
+			if (noEnhancements) {
+				super.appendMethodName(method);
+			} else {
+				fBuffer.append("<span class='methodName'>"); //$NON-NLS-1$
+				super.appendMethodName(method);
+				fBuffer.append("</span>"); //$NON-NLS-1$
+			}
+		}
+
+		@Override
+		protected void appendMethodParams(IMethod method, long flags, String resolvedSignature) throws JavaModelException {
+			if (noEnhancements) {
+				super.appendMethodParams(method, flags, resolvedSignature);
+			} else {
+				fBuffer.append("<span class='methodParams'>"); //$NON-NLS-1$
+				super.appendMethodParams(method, flags, resolvedSignature);
+				fBuffer.append("</span>"); //$NON-NLS-1$
+				nextParamNo= 1;
+			}
+		}
+
+		@Override
+		protected void appendMethodParam(IMethod method, long flags, IAnnotation[] annotations, String paramSignature, String name, boolean renderVarargs, boolean isLast) throws JavaModelException {
+			if (noEnhancements) {
+				super.appendMethodParam(method, flags, annotations, paramSignature, name, renderVarargs, isLast);
+			} else {
+				fBuffer.append("<span class='methodParam'>"); //$NON-NLS-1$
+				super.appendMethodParam(method, flags, annotations, paramSignature, name, renderVarargs, isLast);
+				fBuffer.append("</span>"); //$NON-NLS-1$
+			}
+		}
+
+		@Override
+		protected void appendMethodParamName(String name) {
+			if (noEnhancements) {
+				super.appendMethodParamName(name);
+			} else {
+				fBuffer.append("<span class='methodParamName methodParamNo"); //$NON-NLS-1$
+				fBuffer.append(String.valueOf(nextParamNo++));
+				fBuffer.append("'>"); //$NON-NLS-1$
+				super.appendMethodParamName(name);
+				fBuffer.append("</span>"); //$NON-NLS-1$
+			}
+		}
+
+		@Override
+		protected void appendTypeParameterWithBounds(ITypeParameter typeParameter, long flags) throws JavaModelException {
+			if (noEnhancements || nextNestingLevel == 1) {
+				super.appendTypeParameterWithBounds(typeParameter, flags);
+			} else {
+				fBuffer.append("<span class='"); //$NON-NLS-1$
+				fBuffer.append(getTypeStylingClass(typeParameter.getElementName()));
+				fBuffer.append("'>"); //$NON-NLS-1$
+				inBoundedTypeParam= true;
+				super.appendTypeParameterWithBounds(typeParameter, flags);
+				inBoundedTypeParam= false;
+				fBuffer.append("</span>"); //$NON-NLS-1$
+			}
+		}
+
+		@Override
+		protected void appendWildcardTypeSignature(String prefix, IJavaElement enclosingElement, String typeSignature, long flags) {
+			if (noEnhancements) {
+				super.appendWildcardTypeSignature(prefix, enclosingElement, typeSignature, flags);
+			} else {
+				int sigKind= Signature.getTypeSignatureKind(typeSignature);
+				if (sigKind == Signature.TYPE_VARIABLE_SIGNATURE || sigKind == Signature.CLASS_TYPE_SIGNATURE) {
+					typeStyleClassApplied= true;
+					String typeName= super.getSimpleTypeName(enclosingElement, typeSignature);
+					fBuffer.append("<span class='"); //$NON-NLS-1$
+					fBuffer.append(getTypeStylingClass(typeName));
+					fBuffer.append("'>"); //$NON-NLS-1$
+				}
+				super.appendWildcardTypeSignature(prefix, enclosingElement, typeSignature, flags);
+				if (typeStyleClassApplied) {
+					fBuffer.append("</span>"); //$NON-NLS-1$
+					typeStyleClassApplied= false;
+				}
+			}
+		}
+
+		@Override
+		protected void appendTypeArgumentSignaturesLabel(IJavaElement enclosingElement, String[] typeArgsSig, long flags) {
+			if (noEnhancements || !inBoundedTypeParam) {
+				super.appendTypeArgumentSignaturesLabel(enclosingElement, typeArgsSig, flags);
+			} else {
+				inBoundedTypeParam= false;
+				super.appendTypeArgumentSignaturesLabel(enclosingElement, typeArgsSig, flags);
+				inBoundedTypeParam= true;
+			}
+		}
+
+		@Override
+		protected void appendTypeParameterSignatureLabel(String typeVariableName) {
+			if (noEnhancements) {
+				super.appendTypeParameterSignatureLabel(typeVariableName);
+			} else {
+				super.appendTypeParameterSignatureLabel(wrapWithTypeClass(typeVariableName, typeVariableName));
+			}
+		}
 	}
 
-	public static final String OPEN_LINK_SCHEME= "eclipse-open"; //$NON-NLS-1$
-	public static final String JAVADOC_SCHEME= "eclipse-javadoc"; //$NON-NLS-1$
-	public static final String JAVADOC_VIEW_SCHEME= "eclipse-javadoc-view"; //$NON-NLS-1$
-	private static final char LINK_BRACKET_REPLACEMENT= '\u2603';
+	public static final String OPEN_LINK_SCHEME= CoreJavaElementLinks.OPEN_LINK_SCHEME;
+	public static final String JAVADOC_SCHEME= CoreJavaElementLinks.JAVADOC_SCHEME;
+	public static final String JAVADOC_VIEW_SCHEME= CoreJavaElementLinks.JAVADOC_VIEW_SCHEME;
 
-	/**
-	 * The link is composed of a number of segments, separated by LINK_SEPARATOR:
-	 * <p>
-	 * segments[0]: ""<br>
-	 * segments[1]: baseElementHandle<br>
-	 * segments[2]: typeName<br>
-	 * segments[3]: memberName<br>
-	 * segments[4...]: parameterTypeName (optional)
-	 */
-	private static final char LINK_SEPARATOR= '\u2602';
+	public static void initDefaultPreferences(IPreferenceStore store) {
+		initDefaultColors(store);
+		store.setDefault(PREFERENCE_KEY_ENABLED, true);
+		store.setDefault(PREFERENCE_KEY_POSTFIX_TYPE_PARAMETERS_REFERENCES_COLORING, true);
+		store.addPropertyChangeListener(COLOR_PROPERTIES_CHANGE_LISTENER);
+		store.addPropertyChangeListener(ENHANCEMENTS_PROPERTIES_CHANGE_LISTENER);
+	}
+
+	public static void initDefaultColors(IPreferenceStore store) {
+		if (store.getBoolean(PREFERENCE_KEY_DARK_MODE_DEFAULT_COLORS)) {
+			var color= new RGB(177, 102, 218); // semanticHighlighting.typeArgument.color in css\e4-dark_jdt_syntaxhighlighting.css
+			PreferenceConverter.setDefault(store, getColorPreferenceKey(PREFERENCE_KEY_PREFIX_TYPE_PARAMETERS_REFERENCE_COLOR, 1), color);
+
+			color= new RGB(255, 140, 0); // CSS 'DarkOrange'
+			PreferenceConverter.setDefault(store, getColorPreferenceKey(PREFERENCE_KEY_PREFIX_TYPE_PARAMETERS_REFERENCE_COLOR, 2), color);
+
+			color= new RGB(144, 238, 144); // CSS 'LightGreen'
+			PreferenceConverter.setDefault(store, getColorPreferenceKey(PREFERENCE_KEY_PREFIX_TYPE_PARAMETERS_REFERENCE_COLOR, 3), color);
+
+			color= new RGB(0, 191, 255); // CSS 'DeepSkyBlue'
+			PreferenceConverter.setDefault(store, getColorPreferenceKey(PREFERENCE_KEY_PREFIX_TYPE_PARAMETERS_REFERENCE_COLOR, 4), color);
+		} else {
+			// slightly brighter than SemanticHighlightings.TypeArgumentHighlighting's default color to work better on yellow-ish background
+			var color= new RGB(60, 179, 113); // CSS 'MediumSeaGreen'
+			PreferenceConverter.setDefault(store, getColorPreferenceKey(PREFERENCE_KEY_PREFIX_TYPE_PARAMETERS_REFERENCE_COLOR, 1), color);
+
+			color= new RGB(255, 140, 0); // CSS 'DarkOrange'
+			PreferenceConverter.setDefault(store, getColorPreferenceKey(PREFERENCE_KEY_PREFIX_TYPE_PARAMETERS_REFERENCE_COLOR, 2), color);
+
+			color= new RGB(153, 50, 204); // CSS 'DarkOrchid'
+			PreferenceConverter.setDefault(store, getColorPreferenceKey(PREFERENCE_KEY_PREFIX_TYPE_PARAMETERS_REFERENCE_COLOR, 3), color);
+
+			color= new RGB(65, 105, 225); // CSS 'RoyalBlue'
+			PreferenceConverter.setDefault(store, getColorPreferenceKey(PREFERENCE_KEY_PREFIX_TYPE_PARAMETERS_REFERENCE_COLOR, 4), color);
+		}
+	}
+
+	private static void enhancementsSettingsChangeListener(PropertyChangeEvent event) {
+		if (PREFERENCE_KEY_DARK_MODE_DEFAULT_COLORS.equals(event.getProperty())) {
+			// taking advantage of PREFERENCE_KEY_DARK_MODE_DEFAULT_COLORS change instead of more complicated OSGi event listener
+			initDefaultColors(preferenceStore());
+			cssFragmentsCacheResetListener(null);
+		} else if (PREFERENCE_KEY_ENABLED.equals(event.getProperty())) {
+			CONFIG_LISTENERS.forEach(l -> l.stylingStateChanged((Boolean) event.getNewValue()));
+		} else if (event.getProperty().startsWith(PREFERENCE_KEY_POSTFIX_TYPE_PARAMETERS_REFERENCES_COLORING)) {
+			CONFIG_LISTENERS.forEach(l -> l.parametersColoringStateChanged((Boolean) event.getNewValue()));
+		} else if (event.getProperty().startsWith(PREFERENCE_KEY_PREFIX_TYPE_PARAMETERS_REFERENCE_COLOR)) {
+			CONFIG_LISTENERS.forEach(IStylingConfigurationListener::parametersColorChanged);
+		}
+	}
+
+	private static void cssFragmentsCacheResetListener(PropertyChangeEvent event) {
+		if (event == null || event.getProperty().startsWith(PREFERENCE_KEY_PREFIX_TYPE_PARAMETERS_REFERENCE_COLOR)) {
+			try {
+				if (CSS_FRAGMENTS_CACHE_LOCK.tryLock(500, TimeUnit.MILLISECONDS)) {
+					try {
+						CSS_FRAGMENTS_CACHE_TYPE_PARAMETERS_REFERENCES= new String[4];
+					} finally {
+						CSS_FRAGMENTS_CACHE_LOCK.unlock();
+					}
+				}
+			} catch (InterruptedException e) {
+				JavaPlugin.log(new RuntimeException("Interrupted while waiting for CSS fragments cache lock, cache reset unsuccessful", e)); //$NON-NLS-1$
+			}
+		}
+	}
 
 	private JavaElementLinks() {
 		// static only
@@ -253,11 +596,15 @@ public class JavaElementLinks {
 			public void changing(LocationEvent event) {
 				String loc= event.location;
 
-				if ("about:blank".equals(loc)) { //$NON-NLS-1$
+				if ("about:blank".equals(loc) || loc.startsWith("data:")) { //$NON-NLS-1$ //$NON-NLS-2$
 					/*
 					 * Using the Browser.setText API triggers a location change to "about:blank".
 					 * XXX: remove this code once https://bugs.eclipse.org/bugs/show_bug.cgi?id=130314 is fixed
 					 */
+					// The check for "data:" is due to Edge browser issuing a location change with a URL using the data: protocol
+					// that contains the Base64 encoded version of the text whenever setText is called on the browser.
+					// See issue: https://github.com/eclipse-jdt/eclipse.jdt.ui/issues/248
+
 					//input set with setText
 					handler.handleTextSet();
 					return;
@@ -275,33 +622,44 @@ public class JavaElementLinks {
 				try {
 					uri= new URI(loc);
 				} catch (URISyntaxException e) {
-					JavaPlugin.log(e); // log bad URL, but proceed in the hope that handleExternalLink(..) can deal with it 
+					JavaPlugin.log(e); // log bad URL, but proceed in the hope that handleExternalLink(..) can deal with it
 				}
 
 				String scheme= uri == null ? null : uri.getScheme();
-				if (JavaElementLinks.JAVADOC_VIEW_SCHEME.equals(scheme)) {
-					IJavaElement linkTarget= JavaElementLinks.parseURI(uri);
-					if (linkTarget == null)
-						return;
-
-					handler.handleJavadocViewLink(linkTarget);
-				} else if (JavaElementLinks.JAVADOC_SCHEME.equals(scheme)) {
-					IJavaElement linkTarget= JavaElementLinks.parseURI(uri);
-					if (linkTarget == null)
-						return;
-
-					handler.handleInlineJavadocLink(linkTarget);
-				} else if (JavaElementLinks.OPEN_LINK_SCHEME.equals(scheme)) {
-					IJavaElement linkTarget= JavaElementLinks.parseURI(uri);
-					if (linkTarget == null)
-						return;
-
-					handler.handleDeclarationLink(linkTarget);
-				} else {
-					try {
-						if (handler.handleExternalLink(new URL(loc), event.display))
+				boolean nomatch= false;
+				if (scheme != null) switch (scheme) {
+				case JavaElementLinks.JAVADOC_VIEW_SCHEME:
+					{
+						IJavaElement linkTarget= JavaElementLinks.parseURI(uri);
+						if (linkTarget == null)
 							return;
-
+						handler.handleJavadocViewLink(linkTarget);
+						break;
+					}
+				case JavaElementLinks.JAVADOC_SCHEME:
+					{
+						IJavaElement linkTarget= JavaElementLinks.parseURI(uri);
+						if (linkTarget == null)
+							return;
+						handler.handleInlineJavadocLink(linkTarget);
+						break;
+					}
+				case JavaElementLinks.OPEN_LINK_SCHEME:
+					{
+						IJavaElement linkTarget= JavaElementLinks.parseURI(uri);
+						if (linkTarget == null)
+							return;
+						handler.handleDeclarationLink(linkTarget);
+						break;
+					}
+				default:
+					nomatch= true;
+					break;
+				}
+				if (nomatch) {
+					try {
+						if (!(loc.startsWith("data:")) && handler.handleExternalLink(new URL(loc), event.display)) //$NON-NLS-1$
+							return;
 						event.doit= true;
 					} catch (MalformedURLException e) {
 						JavaPlugin.log(e);
@@ -321,7 +679,7 @@ public class JavaElementLinks {
 	 * @throws URISyntaxException if the arguments were invalid
 	 */
 	public static String createURI(String scheme, IJavaElement element) throws URISyntaxException {
-		return createURI(scheme, element, null, null, null);
+		return CoreJavaElementLinks.createURI(scheme, element);
 	}
 
 	/**
@@ -339,328 +697,40 @@ public class JavaElementLinks {
 	 * @throws URISyntaxException if the arguments were invalid
 	 */
 	public static String createURI(String scheme, IJavaElement element, String refTypeName, String refMemberName, String[] refParameterTypes) throws URISyntaxException {
-		/*
-		 * We use an opaque URI, not ssp and fragments (to work around Safari bug https://bugs.eclipse.org/bugs/show_bug.cgi?id=212527 (wrongly encodes #)).
-		 */
-
-		StringBuffer ssp= new StringBuffer(60);
-		ssp.append(LINK_SEPARATOR); // make sure first character is not a / (would be hierarchical URI)
-
-		// replace '[' manually, since URI confuses it for an IPv6 address as per RFC 2732:
-		ssp.append(element.getHandleIdentifier().replace('[', LINK_BRACKET_REPLACEMENT)); // segments[1]
-
-		if (refTypeName != null) {
-			ssp.append(LINK_SEPARATOR);
-			ssp.append(refTypeName); // segments[2]
-
-			if (refMemberName != null) {
-				ssp.append(LINK_SEPARATOR);
-				ssp.append(refMemberName); // segments[3]
-
-				if (refParameterTypes != null) {
-					ssp.append(LINK_SEPARATOR);
-					for (int i= 0; i < refParameterTypes.length; i++) {
-						ssp.append(refParameterTypes[i]); // segments[4|5|..]
-						if (i != refParameterTypes.length - 1) {
-							ssp.append(LINK_SEPARATOR);
-						}
-					}
-				}
-			}
-		}
-		return new URI(scheme, ssp.toString(), null).toASCIIString();
+		return CoreJavaElementLinks.createURI(scheme, element, refTypeName, refMemberName, refParameterTypes);
 	}
 
 	public static IJavaElement parseURI(URI uri) {
-		String ssp= uri.getSchemeSpecificPart();
-		String[] segments= ssp.split(String.valueOf(LINK_SEPARATOR), -1);
-
-		// replace '[' manually, since URI confuses it for an IPv6 address as per RFC 2732:
-		IJavaElement element= JavaCore.create(segments[1].replace(LINK_BRACKET_REPLACEMENT, '['));
-
-		if (segments.length > 2) {
-			String refTypeName= segments[2];
-			if (refTypeName.indexOf('.') == -1) {
-				try {
-					ITypeParameter resolvedTypeVariable= resolveTypeVariable(element, refTypeName);
-					if (resolvedTypeVariable != null)
-						return resolvedTypeVariable;
-				} catch (JavaModelException e) {
-					JavaPlugin.log(e);
-				}
-			}
-			if (element instanceof IAnnotation) {
-				element= element.getParent();
-			}
-			
-			if (element instanceof ILocalVariable) {
-				element= ((ILocalVariable) element).getDeclaringMember();
-			} else if (element instanceof ITypeParameter) {
-				element= ((ITypeParameter) element).getDeclaringMember();
-			}
-			if (element instanceof IMember && !(element instanceof IType)) {
-				element= ((IMember) element).getDeclaringType();
-			}
-			
-			if (element instanceof IPackageFragment) {
-				try {
-					IPackageFragment root= (IPackageFragment) element;
-					element= resolvePackageInfoType(root, refTypeName);
-					if (element == null) {
-						// find it as package
-						IJavaProject javaProject= root.getJavaProject();
-						return JavaModelUtil.findTypeContainer(javaProject, refTypeName);
-					}
-				} catch (JavaModelException e) {
-					JavaPlugin.log(e);
-				}
-			}
-			
-			if (element instanceof IType) {
-				try {
-					IType type= (IType) element;
-					if (refTypeName.length() > 0) {
-						type= resolveType(type, refTypeName);
-						if (type == null) {
-							IPackageFragment pack= JavaModelUtil.getPackageFragmentRoot(element).getPackageFragment(refTypeName);
-							if (pack.exists())
-								return pack;
-						}
-					}
-					if (type != null) {
-						element= type;
-						if (segments.length > 3) {
-							String refMemberName= segments[3];
-							if (segments.length > 4) {
-								String[] paramSignatures= new String[segments[4].length() == 0 ? 0 : segments.length - 4];
-								for (int i= 0; i < paramSignatures.length; i++) {
-									paramSignatures[i]= Signature.createTypeSignature(segments[i + 4], false);
-								}
-								IMethod method= type.getMethod(refMemberName, paramSignatures);
-								IMethod[] methods= type.findMethods(method);
-								if (methods != null) {
-									return methods[0];
-								} else {
-									//TODO: methods whose signature contains type parameters can not be found
-									// easily, since the Javadoc references are erasures
-
-									//Shortcut: only check name and parameter count:
-									methods= type.getMethods();
-									for (int i= 0; i < methods.length; i++) {
-										method= methods[i];
-										if (method.getElementName().equals(refMemberName) && method.getNumberOfParameters() == paramSignatures.length)
-											return method;
-									}
-									
-									// reference can also point to method from supertype:
-									ITypeHierarchy hierarchy= SuperTypeHierarchyCache.getTypeHierarchy(type);
-									method= JavaModelUtil.findMethodInHierarchy(hierarchy, type, refMemberName, paramSignatures, false);
-									if (method != null)
-										return method;
-								}
-							} else {
-								IField field= type.getField(refMemberName);
-								if (field.exists()) {
-									return field;
-								} else {
-									IMethod[] methods= type.getMethods();
-									for (int i= 0; i < methods.length; i++) {
-										IMethod method= methods[i];
-										if (method.getElementName().equals(refMemberName))
-											return method;
-									}
-								}
-							}
-
-						}
-					} else {
-						// FIXME: either remove or show dialog
-//						JavaPlugin.logErrorMessage("JavaElementLinks could not resolve " + uri); //$NON-NLS-1$
-					}
-					return type;
-				} catch (JavaModelException e) {
-					JavaPlugin.log(e);
-				}
-			}
-		}
-		return element;
-	}
-
-	private static IType resolvePackageInfoType(IPackageFragment pack, String refTypeName) throws JavaModelException {
-		// Note: The scoping rules of JLS7 6.3 are broken for package-info.java, see https://bugs.eclipse.org/216451#c4
-		// We follow the javadoc tool's implementation and only support fully-qualified type references:
-		IJavaProject javaProject= pack.getJavaProject();
-		return javaProject.findType(refTypeName, (IProgressMonitor) null);
-		
-		// This implementation would make sense, but the javadoc tool doesn't support it:
-//		IClassFile classFile= pack.getClassFile(JavaModelUtil.PACKAGE_INFO_CLASS);
-//		if (classFile.exists()) {
-//			return resolveType(classFile.getType(), refTypeName);
-//		}
-//		
-//		// check if refTypeName is a qualified name
-//		int firstDot= refTypeName.indexOf('.');
-//		if (firstDot != -1) {
-//			String typeNameRest= refTypeName.substring(firstDot + 1);
-//			String simpleTypeName= refTypeName.substring(0, firstDot);
-//			IType simpleType= resolvePackageInfoType(pack, simpleTypeName);
-//			if (simpleType != null) {
-//				// a type-qualified name
-//				return resolveType(simpleType, typeNameRest);
-//			} else {
-//				// a fully-qualified name
-//				return javaProject.findType(refTypeName, (IProgressMonitor) null);
-//			}
-//		}
-//		
-//		ICompilationUnit cu= pack.getCompilationUnit(JavaModelUtil.PACKAGE_INFO_JAVA);
-//		if (! cu.exists()) {
-//			// refTypeName is a simple name in the package-info.java from the source attachment. Sorry, we give up here...
-//			return null;
-//		}
-//		
-//		// refTypeName is a simple name in a CU. Let's play the shadowing rules of JLS7 6.4.1:
-//		// 1) single-type import
-//		// 2) enclosing package
-//		// 3) java.lang.* (JLS7 7.3)
-//		// 4) on-demand import
-//		IImportDeclaration[] imports= cu.getImports();
-//		for (int i= 0; i < imports.length; i++) {
-//			IImportDeclaration importDecl= imports[i];
-//			String name= importDecl.getElementName();
-//			if (Flags.isStatic(importDecl.getFlags())) {
-//				imports[i]= null;
-//			} else 	if (! importDecl.isOnDemand()) {
-//				if (name.endsWith('.' + refTypeName)) {
-//					// 1) single-type import
-//					IType type= javaProject.findType(name, (IProgressMonitor) null);
-//					if (type != null)
-//						return type;
-//				}
-//				imports[i]= null;
-//			}
-//		}
-//		
-//		// 2) enclosing package
-//		IType type= javaProject.findType(pack.getElementName() + '.' + refTypeName, (IProgressMonitor) null);
-//		if (type != null)
-//			return type;
-//		
-//		// 3) java.lang.* (JLS7 7.3)
-//		type= javaProject.findType("java.lang." + refTypeName, (IProgressMonitor) null); //$NON-NLS-1$
-//		if (type != null)
-//			return type;
-//		
-//		// 4) on-demand import
-//		for (int i= 0; i < imports.length; i++) {
-//			IImportDeclaration importDecl= imports[i];
-//			if (importDecl != null) {
-//				String name= importDecl.getElementName();
-//				name= name.substring(0, name.length() - 1); //remove the *
-//				type= javaProject.findType(name + refTypeName, (IProgressMonitor) null);
-//				if (type != null)
-//					return type;
-//			}
-//		}
-//		return null;
-	}
-
-	private static ITypeParameter resolveTypeVariable(IJavaElement baseElement, String typeVariableName) throws JavaModelException {
-		while (baseElement != null) {
-			switch (baseElement.getElementType()) {
-				case IJavaElement.METHOD:
-					IMethod method= (IMethod)baseElement;
-					ITypeParameter[] typeParameters= method.getTypeParameters();
-					for (int i= 0; i < typeParameters.length; i++) {
-						ITypeParameter typeParameter= typeParameters[i];
-						if (typeParameter.getElementName().equals(typeVariableName)) {
-							return typeParameter;
-						}
-					}
-					break;
-
-				case IJavaElement.TYPE:
-					IType type= (IType)baseElement;
-					typeParameters= type.getTypeParameters();
-					for (int i= 0; i < typeParameters.length; i++) {
-						ITypeParameter typeParameter= typeParameters[i];
-						if (typeParameter.getElementName().equals(typeVariableName)) {
-							return typeParameter;
-						}
-					}
-					break;
-
-				case IJavaElement.JAVA_MODEL:
-				case IJavaElement.JAVA_PROJECT:
-				case IJavaElement.PACKAGE_FRAGMENT:
-				case IJavaElement.PACKAGE_FRAGMENT_ROOT:
-
-				case IJavaElement.CLASS_FILE:
-				case IJavaElement.COMPILATION_UNIT:
-
-				case IJavaElement.PACKAGE_DECLARATION:
-				case IJavaElement.IMPORT_CONTAINER:
-				case IJavaElement.IMPORT_DECLARATION:
-					return null;
-
-				default:
-					break;
-			}
-			// look for type parameters in enclosing members:
-			baseElement= baseElement.getParent();
-		}
-		return null;
-	}
-
-	private static IType resolveType(IType baseType, String refTypeName) throws JavaModelException {
-		if (refTypeName.length() == 0)
-			return baseType;
-
-		String[][] resolvedNames= baseType.resolveType(refTypeName);
-		if (resolvedNames != null && resolvedNames.length > 0) {
-			return baseType.getJavaProject().findType(resolvedNames[0][0], resolvedNames[0][1].replace('$', '.'), (IProgressMonitor) null);
-
-		} else if (baseType.isBinary()) {
-			// workaround for https://bugs.eclipse.org/bugs/show_bug.cgi?id=206597
-			IType type= baseType.getJavaProject().findType(refTypeName, (IProgressMonitor) null);
-			if (type == null) {
-				// could be unqualified reference:
-				type= baseType.getJavaProject().findType(baseType.getPackageFragment().getElementName() + '.' + refTypeName, (IProgressMonitor) null);
-			}
-			return type;
-
-		} else {
-			return null;
-		}
+		return CoreJavaElementLinks.parseURI(uri);
 	}
 
 	/**
 	 * Creates a link with the given URI and label text.
-	 * 
+	 *
 	 * @param uri the URI
 	 * @param label the label
 	 * @return the HTML link
 	 * @since 3.6
 	 */
 	public static String createLink(String uri, String label) {
-		return "<a href='" + uri + "'>" + label + "</a>"; //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+		return CoreJavaElementLinks.createLink(uri, label);
 	}
-	
+
 	/**
 	 * Creates a header link with the given URI and label text.
-	 * 
+	 *
 	 * @param uri the URI
 	 * @param label the label
 	 * @return the HTML link
 	 * @since 3.6
 	 */
 	public static String createHeaderLink(String uri, String label) {
-		return createHeaderLink(uri, label, ""); //$NON-NLS-1$
+		return CoreJavaElementLinks.createHeaderLink(uri, label);
 	}
-	
+
 	/**
 	 * Creates a link with the given URI, label and title text.
-	 * 
+	 *
 	 * @param uri the URI
 	 * @param label the label
 	 * @param title the title to be displayed while hovering over the link (can be empty)
@@ -668,15 +738,12 @@ public class JavaElementLinks {
 	 * @since 3.10
 	 */
 	public static String createHeaderLink(String uri, String label, String title) {
-		if (title.length() > 0) {
-			title= " title='" + title + "'";  //$NON-NLS-1$ //$NON-NLS-2$
-		}
-		return "<a class='header' href='" + uri + "'" + title + ">" + label + "</a>"; //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$ 
+		return CoreJavaElementLinks.createHeaderLink(uri, label, title);
 	}
-	
+
 	/**
 	 * Returns the label for a Java element with the flags as defined by {@link JavaElementLabels}.
-	 * Referenced element names in the label (except the given element's name) are rendered as 
+	 * Referenced element names in the label (except the given element's name) are rendered as
 	 * header links.
 	 *
 	 * @param element the element to render
@@ -700,14 +767,30 @@ public class JavaElementLinks {
 	 * @since 3.6
 	 */
 	public static String getElementLabel(IJavaElement element, long flags, boolean linkAllNames) {
+		return getElementLabel(element, flags, linkAllNames, false);
+	}
+
+	/**
+	 * Returns the label for a Java element with the flags as defined by {@link JavaElementLabels}.
+	 * Referenced element names in the label are rendered as header links.
+	 * If <code>linkAllNames</code> is <code>false</code>, don't link the name of the given element
+	 *
+	 * @param element the element to render
+	 * @param flags the rendering flags
+	 * @param linkAllNames if <code>true</code>, link all names; if <code>false</code>, link all names except original element's name
+	 * <code>null</code> means no enhanced styling
+	 * @return the label of the Java element
+	 * @since 3.6
+	 */
+	public static String getElementLabel(IJavaElement element, long flags, boolean linkAllNames, boolean useEnhancements) {
 		StringBuffer buf= new StringBuffer();
 
 		if (!Strings.USE_TEXT_PROCESSOR) {
-			new JavaElementLinkedLabelComposer(linkAllNames ? null : element, buf).appendElementLabel(element, flags);
+			new JavaElementLinkedLabelComposer(linkAllNames ? null : element, buf, useEnhancements).appendElementLabel(element, flags);
 			return Strings.markJavaElementLabelLTR(buf.toString());
 		} else {
 			String label= JavaElementLabels.getElementLabel(element, flags);
-			return label.replaceAll("<", "&lt;").replaceAll(">", "&gt;"); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$
+			return label.replace("<", "&lt;").replace(">", "&gt;"); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$
 		}
 	}
 
@@ -723,14 +806,215 @@ public class JavaElementLinks {
 	 * @since 3.11
 	 */
 	public static String getBindingLabel(IBinding binding, IJavaElement element, long flags, boolean haveSource) {
+		return getBindingLabel(binding, element, flags, haveSource, false);
+	}
+
+	/**
+	 * Returns the label for a binding with the flags as defined by {@link JavaElementLabels}.
+	 * Referenced element names in the label are rendered as header links.
+	 *
+	 * @param binding the binding to render
+	 * @param element the corresponding Java element, used for javadoc hyperlinks
+	 * @param flags the rendering flags
+	 * @param haveSource true when looking at an ICompilationUnit which enables the use of short type names
+	 * @param useEnhancements whether to use enhanced styling of HTML content for element labels
+	 * @return the label of the binding
+	 * @since 3.11
+	 */
+	public static String getBindingLabel(IBinding binding, IJavaElement element, long flags, boolean haveSource, boolean useEnhancements) {
 		StringBuffer buf= new StringBuffer();
 
 		if (!Strings.USE_TEXT_PROCESSOR) {
-			new BindingLinkedLabelComposer(element, buf, haveSource).appendBindingLabel(binding, flags);
+			new BindingLinkedLabelComposer(element, buf, haveSource, useEnhancements).appendBindingLabel(binding, flags);
 			return Strings.markJavaElementLabelLTR(buf.toString());
 		} else {
 			String label= JavaElementLabels.getElementLabel(element, flags);
-			return label.replaceAll("<", "&lt;").replaceAll(">", "&gt;"); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$
+			return label.replace("<", "&lt;").replace(">", "&gt;"); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$
 		}
 	}
+
+	public static boolean getStylingEnabledPreference() {
+		return preferenceStore().getBoolean(PREFERENCE_KEY_ENABLED);
+	}
+
+	public static boolean getPreferenceForTypeParamsColoring() {
+		return preferenceStore().getBoolean(PREFERENCE_KEY_POSTFIX_TYPE_PARAMETERS_REFERENCES_COLORING);
+	}
+
+	public static void setStylingEnabledPreference(boolean value) {
+		preferenceStore().setValue(PREFERENCE_KEY_ENABLED, value);
+	}
+
+	public static void setPreferenceForTypeParamsColoring(boolean value) {
+		preferenceStore().setValue(PREFERENCE_KEY_POSTFIX_TYPE_PARAMETERS_REFERENCES_COLORING, value);
+	}
+
+	public static RGB getColorPreferenceForTypeParamsReference(int referenceIndex) {
+		var color= PreferenceConverter.getColor(preferenceStore(), getColorPreferenceKey(PREFERENCE_KEY_PREFIX_TYPE_PARAMETERS_REFERENCE_COLOR, referenceIndex));
+		if (PreferenceConverter.COLOR_DEFAULT_DEFAULT == color) {
+			// for unconfigured color indexes alternate between first 4 colors
+			return PreferenceConverter.getColor(preferenceStore(), getColorPreferenceKey(PREFERENCE_KEY_PREFIX_TYPE_PARAMETERS_REFERENCE_COLOR, 1 + ((referenceIndex + 3) % 4)));
+		}
+		return color;
+	}
+
+	public static void setColorPreferenceForTypeParamsReference(int referenceIndex, RGB color) {
+		PreferenceConverter.setValue(preferenceStore(), getColorPreferenceKey(PREFERENCE_KEY_PREFIX_TYPE_PARAMETERS_REFERENCE_COLOR, referenceIndex), color);
+	}
+
+	public static boolean isStylingPresent(String browserContent) {
+		return browserContent.contains(CHECKBOX_FORMATTING_ID_ATTR_DQUOTES) || browserContent.contains(CHECKBOX_FORMATTING_ID_ATTR_SQUOTES);
+	}
+
+	public static String modifyCssStyleSheet(String css, StringBuilder buffer) {
+		int startPos= buffer.indexOf(CSS_CLASS_SWITCH_PARENT);
+		if (startPos < 0) {
+			return css;
+		}
+		StringBuilder cssContent= new StringBuilder();
+
+		int maxTypeParamNo= getMaxIndexOfStyle(buffer, StringBuilder::indexOf, CSS_CLASS_TYPE_PARAMETERS_REFERENCE_PREFIX);
+
+		var locked= false;
+		try {
+			locked= CSS_FRAGMENTS_CACHE_LOCK.tryLock(100, TimeUnit.MILLISECONDS);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			return css;
+		}
+		try {
+			if (locked) {
+				if (CSS_FRAGMENTS_CACHE_TYPE_PARAMETERS_REFERENCES.length < maxTypeParamNo) {
+					CSS_FRAGMENTS_CACHE_TYPE_PARAMETERS_REFERENCES= Arrays.copyOf(CSS_FRAGMENTS_CACHE_TYPE_PARAMETERS_REFERENCES, maxTypeParamNo);
+				}
+			}
+			var processedUntil= processColoringSection(css, cssContent, maxTypeParamNo, locked);
+			cssContent.append(css, processedUntil, css.length());
+			return cssContent.toString();
+		} catch (Exception e) {
+			JavaPlugin.log(e);
+			return css;
+		} finally {
+			if (locked) {
+				CSS_FRAGMENTS_CACHE_LOCK.unlock();
+			}
+		}
+	}
+
+	private static int processColoringSection(String cssTemplate, StringBuilder outputCss, int iterations, boolean fragmentsCacheLock) {
+		var sectionStart= cssTemplate.indexOf(CSS_SECTION_START_TYPE_PARAMETERS_REFERENCES);
+		outputCss.append(cssTemplate, 0, sectionStart);
+
+		sectionStart += CSS_SECTION_START_TYPE_PARAMETERS_REFERENCES.length();
+		var sectionEnd= cssTemplate.indexOf(CSS_SECTION_END_TYPE_PARAMETERS_REFERENCES, sectionStart);
+		for (int i= iterations - 1; i >= 0 ;  i--) {
+			if (fragmentsCacheLock && CSS_FRAGMENTS_CACHE_TYPE_PARAMETERS_REFERENCES.length > i && CSS_FRAGMENTS_CACHE_TYPE_PARAMETERS_REFERENCES[i] != null) {
+				// re-use cached fragment
+				outputCss.append(CSS_FRAGMENTS_CACHE_TYPE_PARAMETERS_REFERENCES[i]);
+			} else {
+				var section= cssTemplate.substring(sectionStart, sectionEnd);
+				var sectionBuf= new StringBuilder(section);
+				int pos;
+				int index = i + 1; // color styles in CSS and preference keys are 1-based
+				while ((pos= sectionBuf.indexOf(CSS_PLACEHOLDER_INDEX)) != -1) {
+					sectionBuf.replace(pos, pos + CSS_PLACEHOLDER_INDEX.length(), String.valueOf(index));
+				}
+				pos= sectionBuf.indexOf(CSS_PLACEHOLDER_COLOR);
+				sectionBuf.replace(pos, pos + CSS_PLACEHOLDER_COLOR.length(), getCssColor(getColorPreferenceForTypeParamsReference(index)));
+				if (fragmentsCacheLock && CSS_FRAGMENTS_CACHE_TYPE_PARAMETERS_REFERENCES.length > i) { // cache fragment if possible
+					CSS_FRAGMENTS_CACHE_TYPE_PARAMETERS_REFERENCES[i]= sectionBuf.toString();
+				}
+				outputCss.append(sectionBuf);
+			}
+		}
+		return sectionEnd + CSS_SECTION_END_TYPE_PARAMETERS_REFERENCES.length();
+	}
+
+	private static String getCssColor(RGB color) {
+		return "rgb(" + color.red + ", " + color.green + ", " + color.blue + ")"; //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$
+	}
+
+	public static int getNumberOfTypeParamsReferences(String content) {
+		return getMaxIndexOfStyle(content, String::indexOf, CSS_CLASS_TYPE_PARAMETERS_REFERENCE_PREFIX);
+	}
+
+	private static <T extends CharSequence> int getMaxIndexOfStyle(T content, BiFunction<T, String, Integer> indexOfGetter, String stylePrefix) {
+		int i= 0;
+		while (indexOfGetter.apply(content, stylePrefix + ++i) != -1) { /* no-op */ }
+		return i - 1;
+	}
+
+	public static Integer[] getColorPreferencesIndicesForTypeParamsReference() {
+		List<Integer> retVal= new ArrayList<>(MAX_COLOR_INDEX);
+		for (int i= 1; i <= MAX_COLOR_INDEX; i++) {
+			if (i <= 4) {
+				// pretend first 4 colors are always set (since we have defaults for them)
+				retVal.add(i);
+			} else {
+				String key= getColorPreferenceKey(PREFERENCE_KEY_PREFIX_TYPE_PARAMETERS_REFERENCE_COLOR, i);
+				if (preferenceStore().contains(key)) {
+					retVal.add(i);
+				}
+			}
+		}
+		return retVal.toArray(Integer[]::new);
+	}
+
+	public static void resetAllColorPreferencesToDefaults() {
+		var store= preferenceStore();
+		store.removePropertyChangeListener(COLOR_PROPERTIES_CHANGE_LISTENER);
+		store.removePropertyChangeListener(ENHANCEMENTS_PROPERTIES_CHANGE_LISTENER);
+		try {
+			for (int i= 1; i <= MAX_COLOR_INDEX; i++) {
+				String key= getColorPreferenceKey(PREFERENCE_KEY_PREFIX_TYPE_PARAMETERS_REFERENCE_COLOR, i);
+				if (!store.isDefault(key)) {
+					store.setToDefault(key);
+				}
+			}
+			cssFragmentsCacheResetListener(null); // clear CSS fragments cache
+		} finally {
+			store.addPropertyChangeListener(COLOR_PROPERTIES_CHANGE_LISTENER);
+			store.addPropertyChangeListener(ENHANCEMENTS_PROPERTIES_CHANGE_LISTENER);
+			CONFIG_LISTENERS.forEach(IStylingConfigurationListener::parametersColorChanged);
+		}
+	}
+
+	private static String getColorPreferenceKey(String prefix, int index) {
+		return prefix + index;
+	}
+
+	private static IPreferenceStore preferenceStore() {
+		return PreferenceConstants.getPreferenceStore();
+	}
+
+	public static void addStylingConfigurationListener(IStylingConfigurationListener listener) {
+		CONFIG_LISTENERS.add(listener);
+	}
+
+	public static void removeStylingConfigurationListener(IStylingConfigurationListener listener) {
+		CONFIG_LISTENERS.remove(listener);
+	}
+
+	/**
+	 * Styling configuration listener is notified when Javadoc styling enhancements are switched on or off via preference.
+	 */
+	public static interface IStylingConfigurationListener {
+		/**
+		 * Called when all Javadoc styling enhancements have been toggled.
+		 * @param isEnabled whether all styling enhancements were turned on or off
+		 */
+		void stylingStateChanged(boolean isEnabled);
+
+		/**
+		 * Called when parameters coloring styling enhancement for Javadoc have been toggled.
+		 * @param isEnabled whether parameters coloring styling enhancement was turned on or off
+		 */
+		void parametersColoringStateChanged(boolean isEnabled);
+
+		/**
+		 * Called when some color used for parameters coloring styling enhancement for Javadoc has been changed.
+		 */
+		void parametersColorChanged();
+	}
+
 }

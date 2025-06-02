@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2022 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -27,26 +30,35 @@ import org.eclipse.ui.IEditorInput;
 import org.eclipse.ui.texteditor.IDocumentProvider;
 import org.eclipse.ui.texteditor.ITextEditor;
 
-import org.eclipse.jdt.core.ICodeAssist;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.ITypeRoot;
+import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
 import org.eclipse.jdt.core.dom.ASTNode;
 import org.eclipse.jdt.core.dom.BreakStatement;
 import org.eclipse.jdt.core.dom.CompilationUnit;
 import org.eclipse.jdt.core.dom.ContinueStatement;
+import org.eclipse.jdt.core.dom.EnumConstantDeclaration;
 import org.eclipse.jdt.core.dom.NodeFinder;
 import org.eclipse.jdt.core.dom.SimpleName;
 import org.eclipse.jdt.core.dom.StructuralPropertyDescriptor;
+import org.eclipse.jdt.core.dom.SwitchCase;
+import org.eclipse.jdt.core.dom.SwitchExpression;
+import org.eclipse.jdt.core.dom.SwitchStatement;
+import org.eclipse.jdt.core.manipulation.SharedASTProviderCore;
 
+import org.eclipse.jdt.internal.core.manipulation.search.BreakContinueTargetFinder;
+import org.eclipse.jdt.internal.core.manipulation.search.IOccurrencesFinder.OccurrenceLocation;
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
+import org.eclipse.jdt.internal.corext.dom.ASTNodes;
 import org.eclipse.jdt.internal.corext.util.CollectionsUtil;
+import org.eclipse.jdt.internal.corext.util.Messages;
 
-import org.eclipse.jdt.ui.SharedASTProvider;
 import org.eclipse.jdt.ui.actions.SelectionDispatchAction;
 
-import org.eclipse.jdt.internal.ui.search.BreakContinueTargetFinder;
-import org.eclipse.jdt.internal.ui.search.IOccurrencesFinder.OccurrenceLocation;
+import org.eclipse.jdt.internal.ui.search.SearchMessages;
 import org.eclipse.jdt.internal.ui.text.JavaWordFinder;
+import org.eclipse.jdt.internal.ui.util.SelectionUtil;
 
 
 /**
@@ -58,15 +70,21 @@ public class JavaElementHyperlinkDetector extends AbstractHyperlinkDetector {
 
 	/* cache for the last result from codeSelect(..) */
 	private static ITypeRoot fLastInput;
-	private static long fLastModStamp;
-	private static IRegion fLastWordRegion;
-	private static IJavaElement[] fLastElements;
 
+	private static long fLastModStamp;
+
+	private static IRegion fLastWordRegion;
+
+	private static IJavaElement[] fLastElements;
 	/*
 	 * @see org.eclipse.jface.text.hyperlink.IHyperlinkDetector#detectHyperlinks(org.eclipse.jface.text.ITextViewer, org.eclipse.jface.text.IRegion, boolean)
 	 */
 	@Override
 	public IHyperlink[] detectHyperlinks(ITextViewer textViewer, IRegion region, boolean canShowMultipleHyperlinks) {
+		return JavaCore.callReadOnly(() -> detectHyperlinksCached(region));
+	}
+
+	private IHyperlink[] detectHyperlinksCached(IRegion region) {
 		ITextEditor textEditor= getAdapter(ITextEditor.class);
 		if (region == null || !(textEditor instanceof JavaEditor))
 			return null;
@@ -81,26 +99,32 @@ public class JavaElementHyperlinkDetector extends AbstractHyperlinkDetector {
 		if (input == null)
 			return null;
 
+		IDocumentProvider documentProvider= textEditor.getDocumentProvider();
+		IEditorInput editorInput= textEditor.getEditorInput();
+		IDocument document= documentProvider.getDocument(editorInput);
+		IRegion wordRegion= JavaWordFinder.findWord(document, offset);
+		if (wordRegion == null || wordRegion.getLength() == 0)
+			return null;
 		try {
-			IDocumentProvider documentProvider= textEditor.getDocumentProvider();
-			IEditorInput editorInput= textEditor.getEditorInput();
-			IDocument document= documentProvider.getDocument(editorInput);
-			IRegion wordRegion= JavaWordFinder.findWord(document, offset);
-			if (wordRegion == null || wordRegion.getLength() == 0)
-				return null;
-
 			if (isInheritDoc(document, wordRegion) && getClass() != JavaElementHyperlinkDetector.class)
 				return null;
 
 			if (JavaElementHyperlinkDetector.class == getClass() && findBreakOrContinueTarget(input, region) != null)
-				return new IHyperlink[] { new JavaElementHyperlink(wordRegion, (SelectionDispatchAction)openAction, null, false) };
-			
+				return new IHyperlink[] { new JavaElementHyperlink(wordRegion, (SelectionDispatchAction) openAction, null, false) };
+
+			if (JavaElementHyperlinkDetector.class == getClass() && findSwitchCaseTarget(input, region) != null)
+				return new IHyperlink[] { new JavaElementHyperlink(wordRegion, (SelectionDispatchAction) openAction, null, false) };
+
+			if (JavaElementHyperlinkDetector.class == getClass() && findEnumConstructorTarget(input, region) != null) {
+				return new IHyperlink[] { new JavaElementHyperlink(wordRegion, (SelectionDispatchAction) openAction, null, false) };
+			}
+
 			IJavaElement[] elements;
 			long modStamp= documentProvider.getModificationStamp(editorInput);
 			if (input.equals(fLastInput) && modStamp == fLastModStamp && wordRegion.equals(fLastWordRegion)) {
 				elements= fLastElements;
 			} else {
-				elements= ((ICodeAssist) input).codeSelect(wordRegion.getOffset(), wordRegion.getLength());
+				elements= input.codeSelect(wordRegion.getOffset(), wordRegion.getLength());
 				elements= selectOpenableElements(elements);
 				fLastInput= input;
 				fLastModStamp= modStamp;
@@ -109,21 +133,23 @@ public class JavaElementHyperlinkDetector extends AbstractHyperlinkDetector {
 			}
 			if (elements.length == 0)
 				return null;
-			
-			ArrayList<IHyperlink> links= new ArrayList<>(elements.length);
-			for (int i= 0; i < elements.length; i++) {
-				addHyperlinks(links, wordRegion, (SelectionDispatchAction)openAction, elements[i], elements.length > 1, (JavaEditor)textEditor);
-			}
-			if (links.size() == 0)
-				return null;
-			
-			return CollectionsUtil.toArray(links, IHyperlink.class);
 
+			ArrayList<IHyperlink> links= new ArrayList<>(elements.length);
+			for (IJavaElement element : elements) {
+				addHyperlinks(links, wordRegion, (SelectionDispatchAction) openAction, element, elements.length > 1, (JavaEditor) textEditor);
+			}
+			if (links.isEmpty())
+				return null;
+
+			return CollectionsUtil.toArray(links, IHyperlink.class);
+		} catch (RuntimeException e) {
+			SelectionUtil.logException("computing hyperlink", e, textEditor.getTitle(), document, offset); //$NON-NLS-1$
+			return null;
 		} catch (JavaModelException e) {
 			return null;
 		}
 	}
-	
+
 	@Override
 	public void dispose() {
 		super.dispose();
@@ -134,7 +160,7 @@ public class JavaElementHyperlinkDetector extends AbstractHyperlinkDetector {
 
 	/**
 	 * Returns whether the word is "inheritDoc".
-	 * 
+	 *
 	 * @param document the document
 	 * @param wordRegion the word region
 	 * @return <code>true</code> iff the word is "inheritDoc"
@@ -151,7 +177,7 @@ public class JavaElementHyperlinkDetector extends AbstractHyperlinkDetector {
 
 	/**
 	 * Creates and adds Java element hyperlinks.
-	 * 
+	 *
 	 * @param hyperlinksCollector the list to which hyperlinks should be added
 	 * @param wordRegion the region of the link
 	 * @param openAction the action to use to open the Java elements
@@ -159,7 +185,7 @@ public class JavaElementHyperlinkDetector extends AbstractHyperlinkDetector {
 	 * @param qualify <code>true</code> if the hyperlink text should show a qualified name for
 	 *            element
 	 * @param editor the active Java editor
-	 * 
+	 *
 	 * @since 3.5
 	 */
 	protected void addHyperlinks(List<IHyperlink> hyperlinksCollector, IRegion wordRegion, SelectionDispatchAction openAction, IJavaElement element, boolean qualify, JavaEditor editor) {
@@ -176,8 +202,7 @@ public class JavaElementHyperlinkDetector extends AbstractHyperlinkDetector {
 	 */
 	private IJavaElement[] selectOpenableElements(IJavaElement[] elements) {
 		List<IJavaElement> result= new ArrayList<>(elements.length);
-		for (int i= 0; i < elements.length; i++) {
-			IJavaElement element= elements[i];
+		for (IJavaElement element : elements) {
 			switch (element.getElementType()) {
 				case IJavaElement.PACKAGE_DECLARATION:
 				case IJavaElement.PACKAGE_FRAGMENT:
@@ -195,14 +220,14 @@ public class JavaElementHyperlinkDetector extends AbstractHyperlinkDetector {
 
 	/**
 	 * Finds the target for break or continue node.
-	 * 
+	 *
 	 * @param input the editor input
 	 * @param region the region
 	 * @return the break or continue target location or <code>null</code> if none
 	 * @since 3.7
 	 */
 	public static OccurrenceLocation findBreakOrContinueTarget(ITypeRoot input, IRegion region) {
-		CompilationUnit astRoot= SharedASTProvider.getAST(input, SharedASTProvider.WAIT_NO, null);
+		CompilationUnit astRoot= SharedASTProviderCore.getAST(input, SharedASTProviderCore.WAIT_NO, null);
 		if (astRoot == null)
 			return null;
 
@@ -232,5 +257,74 @@ public class JavaElementHyperlinkDetector extends AbstractHyperlinkDetector {
 			}
 		}
 		return null;
-	}	
+	}
+
+	/**
+	 * Finds the target for switch-case node.
+	 *
+	 * @param input the editor input
+	 * @param region the region
+	 * @return the switch-case target location or <code>null</code> if none
+	 * @since 3.14
+	 */
+	public static OccurrenceLocation findSwitchCaseTarget(ITypeRoot input, IRegion region) {
+		CompilationUnit astRoot= SharedASTProviderCore.getAST(input, SharedASTProviderCore.WAIT_NO, null);
+		if (astRoot == null) {
+			return null;
+		}
+
+		ASTNode node= NodeFinder.perform(astRoot, region.getOffset(), region.getLength());
+		if (!(node instanceof SwitchCase)) {
+			return null;
+		}
+		SwitchCase caseNode= (SwitchCase) node;
+
+		ASTNode parent= caseNode.getParent();
+		ASTNode switchNode;
+		if (parent instanceof SwitchStatement
+				|| parent instanceof SwitchExpression) {
+			switchNode= parent;
+		} else {
+			return null;
+		}
+
+		String description= Messages.format(org.eclipse.jdt.internal.core.manipulation.search.SearchMessages.BreakContinueTargetFinder_occurrence_description, BasicElementLabels.getJavaElementName(ASTNodes.asString(caseNode)));
+		return new OccurrenceLocation(switchNode.getStartPosition(), 6, 0, description); // '6' is the length of 'switch'
+	}
+
+	/**
+	 * Finds the optional enum constructor target for ENUM_CONSTANT_DECLARATION node.
+	 *
+	 * @param input the editor input
+	 * @param region the region
+	 * @return the ENUM_CONSTANT_DECLARATION target location or <code>null</code> if none
+	 * @since 3.22
+	 */
+	public static OccurrenceLocation findEnumConstructorTarget(ITypeRoot input, IRegion region) {
+		CompilationUnit astRoot= SharedASTProviderCore.getAST(input, SharedASTProviderCore.WAIT_NO, null);
+		return findEnumConstructorTarget(astRoot, region);
+	}
+
+	public static OccurrenceLocation findEnumConstructorTarget(CompilationUnit astRoot, IRegion region) {
+		if (astRoot == null) {
+			return null;
+		}
+
+		ASTNode node= NodeFinder.perform(astRoot, region.getOffset(), region.getLength());
+		if (node == null
+				|| node.getParent() == null
+				|| node.getParent().getNodeType() != ASTNode.ENUM_CONSTANT_DECLARATION) {
+			return null;
+		}
+		EnumConstantDeclaration enumNode= (EnumConstantDeclaration) node.getParent();
+		EnumConstructorTargetFinder finder= new EnumConstructorTargetFinder();
+		if (finder.initialize(astRoot, enumNode)) {
+			OccurrenceLocation location= finder.getOccurrence();
+			if (location != null) {
+				return location;
+			}
+		}
+		String description= Messages.format(SearchMessages.EnumConstructorTargetFinder_description, BasicElementLabels.getJavaElementName(ASTNodes.asString(node)));
+		return new OccurrenceLocation(enumNode.getStartPosition(), node.getLength(), 0, description);
+	}
 }

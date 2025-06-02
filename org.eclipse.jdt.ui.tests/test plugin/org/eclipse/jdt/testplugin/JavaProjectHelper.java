@@ -1,15 +1,21 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2025 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *     Ferenc Hechler, ferenc_hechler@users.sourceforge.net - 83258 [jar exporter] Deploy java application as executable jar
  *******************************************************************************/
 package org.eclipse.jdt.testplugin;
+
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -47,6 +53,7 @@ import org.eclipse.ui.dialogs.IOverwriteQuery;
 import org.eclipse.ui.wizards.datatransfer.ImportOperation;
 import org.eclipse.ui.wizards.datatransfer.ZipFileStructureProvider;
 
+import org.eclipse.jdt.core.IClasspathAttribute;
 import org.eclipse.jdt.core.IClasspathEntry;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IJavaProject;
@@ -63,14 +70,10 @@ import org.eclipse.jdt.core.search.TypeNameRequestor;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.util.CoreUtility;
 
-import junit.framework.TestCase;
-
-
 /**
  * Helper methods to set up a IJavaProject.
  */
 public class JavaProjectHelper {
-
 	/**
 	 * XXX: Flag to enable/disable dummy search to synchronize with indexer. See https://bugs.eclipse.org/391927 .
 	 * <p>
@@ -79,7 +82,7 @@ public class JavaProjectHelper {
 	 * If external code increases this counter, then it MUST decrease it again (e.g. in TestSetup's setUp/tearDown).
 	 */
 	public static int PERFORM_DUMMY_SEARCH= 0;
-	
+
 	/**
 	 * @deprecated use {@link #RT_STUBS_15}
 	 */
@@ -95,6 +98,17 @@ public class JavaProjectHelper {
 	public static final IPath RT_STUBS_16= new Path("testresources/rtstubs16.jar");
 	public static final IPath RT_STUBS_17= new Path("testresources/rtstubs17.jar");
 	public static final IPath RT_STUBS_18= new Path("testresources/rtstubs18.jar");
+	public static final IPath RT_STUBS_9= new Path("testresources/rtstubs9.jar");
+	public static final IPath RT_STUBS_10= new Path("testresources/rtstubs10.jar");
+	public static final IPath RT_STUBS_12= new Path("testresources/rtstubs12.jar");
+	public static final IPath RT_STUBS13= new Path("testresources/rtstubs13.jar");
+	public static final IPath RT_STUBS14= new Path("testresources/rtstubs14.jar");
+	public static final IPath RT_STUBS15= new Path("testresources/rtstubs_15.jar");
+	public static final IPath RT_STUBS16= new Path("testresources/rtstubs_16.jar");
+	public static final IPath RT_STUBS17= new Path("testresources/rtstubs_17.jar");
+	public static final IPath RT_STUBS21= new Path("testresources/rtstubs_21.jar");
+	public static final IPath RT_STUBS22= new Path("testresources/rtstubs_22.jar");
+	public static final IPath RT_STUBS23= new Path("testresources/rtstubs_23.jar");
 	public static final IPath JUNIT_SRC_381= new Path("testresources/junit381-noUI-src.zip");
 	public static final String JUNIT_SRC_ENCODING= "ISO-8859-1";
 
@@ -176,19 +190,17 @@ public class JavaProjectHelper {
 	 * @param srcContainerName the source container name
 	 * @param outputFolderName the output folder name
 	 * @return the IJavaProject
-	 * @throws CoreException
-	 * @throws IOException
-	 * @throws InvocationTargetException
 	 * @since 3.1
 	 */
 	public static IJavaProject createJavaProjectWithJUnitSource(String projectName, String srcContainerName, String outputFolderName) throws CoreException, IOException, InvocationTargetException {
 		IJavaProject project= createJavaProject(projectName, outputFolderName);
 
 		IPackageFragmentRoot jdk= JavaProjectHelper.addVariableRTJar(project, "JRE_LIB_TEST", null, null);//$NON-NLS-1$
-		TestCase.assertNotNull(jdk);
+		assertNotNull(jdk);
 
 		File junitSrcArchive= JavaTestPlugin.getDefault().getFileInPlugin(JUNIT_SRC_381);
-		TestCase.assertTrue(junitSrcArchive != null && junitSrcArchive.exists());
+		assertNotNull(junitSrcArchive);
+		assertTrue(junitSrcArchive.exists());
 
 		JavaProjectHelper.addSourceContainerWithImport(project, srcContainerName, junitSrcArchive, JUNIT_SRC_ENCODING);
 
@@ -196,8 +208,148 @@ public class JavaProjectHelper {
 	}
 
 	/**
+	 * Sets the compiler options to 9 for the given project.
+	 *
+	 * @param project the java project
+	 * @since 3.14
+	 */
+	public static void set9CompilerOptions(IJavaProject project) {
+		Map<String, String> options= project.getOptions(false);
+		set9CompilerOptions(options);
+		project.setOptions(options);
+	}
+
+	/**
+	 * Sets the compiler options to 10 for the given project.
+	 *
+	 * @param project the java project
+	 * @since 3.14
+	 */
+	public static void set10CompilerOptions(IJavaProject project) {
+		Map<String, String> options= project.getOptions(false);
+		set10CompilerOptions(options);
+		project.setOptions(options);
+	}
+
+	/**
+	 * Sets the compiler options to 11 for the given project.
+	 *
+	 * @param project the java project
+	 * @since 4.18
+	 */
+	public static void set11CompilerOptions(IJavaProject project) {
+		Map<String, String> options= project.getOptions(false);
+		set11CompilerOptions(options);
+		project.setOptions(options);
+	}
+
+	/**
+	 * Sets the compiler options to 12 for the given project.
+	 *
+	 * @param project the java project
+	 * @param enable_preview_feature sets enable-preview compliance project option based on the value specified.
+	 * @since 3.18
+	 */
+	public static void set12CompilerOptions(IJavaProject project, boolean enable_preview_feature) {
+		Map<String, String> options= project.getOptions(false);
+		set12CompilerOptions(options);
+		if (enable_preview_feature) {
+			options.put(JavaCore.COMPILER_PB_ENABLE_PREVIEW_FEATURES, JavaCore.ENABLED);
+			options.put(JavaCore.COMPILER_PB_REPORT_PREVIEW_FEATURES, JavaCore.IGNORE);
+		}
+		project.setOptions(options);
+	}
+
+	/**
+	 * Sets the compiler options to 13 for the given project.
+	 *
+	 * @param project the java project
+	 * @param enable_preview_feature sets enable-preview compliance project option based on the value specified.
+	 * @since 3.19
+	 */
+	public static void set13CompilerOptions(IJavaProject project, boolean enable_preview_feature) {
+		Map<String, String> options= project.getOptions(false);
+		set13_CompilerOptions(options);
+		if (enable_preview_feature) {
+			options.put(JavaCore.COMPILER_PB_ENABLE_PREVIEW_FEATURES, JavaCore.ENABLED);
+			options.put(JavaCore.COMPILER_PB_REPORT_PREVIEW_FEATURES, JavaCore.IGNORE);
+		}
+		project.setOptions(options);
+	}
+
+	/**
+	 * Sets the compiler options to 14 for the given project.
+	 *
+	 * @param project the java project
+	 * @param enable_preview_feature sets enable-preview compliance project option based on the
+	 *            value specified.
+	 * @since 3.20
+	 */
+	public static void set14CompilerOptions(IJavaProject project, boolean enable_preview_feature) {
+		Map<String, String> options= project.getOptions(false);
+		set14_CompilerOptions(options);
+		if (enable_preview_feature) {
+			options.put(JavaCore.COMPILER_PB_ENABLE_PREVIEW_FEATURES, JavaCore.ENABLED);
+			options.put(JavaCore.COMPILER_PB_REPORT_PREVIEW_FEATURES, JavaCore.IGNORE);
+		}
+		project.setOptions(options);
+	}
+
+	/**
+	 * Sets the compiler options to 15 for the given project.
+	 *
+	 * @param project the java project
+	 * @param enable_preview_feature sets enable-preview compliance project option based on the
+	 *            value specified.
+	 * @since 3.20
+	 */
+	public static void set15CompilerOptions(IJavaProject project, boolean enable_preview_feature) {
+		Map<String, String> options= project.getOptions(false);
+		set15_CompilerOptions(options);
+		if (enable_preview_feature) {
+			options.put(JavaCore.COMPILER_PB_ENABLE_PREVIEW_FEATURES, JavaCore.ENABLED);
+			options.put(JavaCore.COMPILER_PB_REPORT_PREVIEW_FEATURES, JavaCore.IGNORE);
+		}
+		project.setOptions(options);
+	}
+
+	/**
+	 * Sets the compiler options to 16 for the given project.
+	 *
+	 * @param project the java project
+	 * @param enable_preview_feature sets enable-preview compliance project option based on the
+	 *            value specified.
+	 */
+	public static void set16CompilerOptions(IJavaProject project, boolean enable_preview_feature) {
+		Map<String, String> options= project.getOptions(false);
+		set16_CompilerOptions(options);
+		if (enable_preview_feature) {
+			options.put(JavaCore.COMPILER_PB_ENABLE_PREVIEW_FEATURES, JavaCore.ENABLED);
+			options.put(JavaCore.COMPILER_PB_REPORT_PREVIEW_FEATURES, JavaCore.IGNORE);
+		}
+		project.setOptions(options);
+	}
+
+	/**
+	 * Sets the compiler options to 17 for the given project.
+	 *
+	 * @param project the java project
+	 * @param enable_preview_feature sets enable-preview compliance project option based on the
+	 *            value specified.
+	 */
+	public static void set17CompilerOptions(IJavaProject project, boolean enable_preview_feature) {
+		Map<String, String> options= project.getOptions(false);
+		set17_CompilerOptions(options);
+		if (enable_preview_feature) {
+			options.put(JavaCore.COMPILER_PB_ENABLE_PREVIEW_FEATURES, JavaCore.ENABLED);
+			options.put(JavaCore.COMPILER_PB_REPORT_PREVIEW_FEATURES, JavaCore.IGNORE);
+		}
+		project.setOptions(options);
+	}
+
+	/**
 	 * Sets the compiler options to 1.8 for the given project.
-	 * 
+	 *
 	 * @param project the java project
 	 * @since 3.10
 	 */
@@ -208,48 +360,157 @@ public class JavaProjectHelper {
 	}
 
 	/**
-	 * Sets the compiler options to 1.7 for the given project.
+	 * Sets the compiler options to 21 for the given project.
+	 *
 	 * @param project the java project
+	 * @since 3.16
 	 */
-	public static void set17CompilerOptions(IJavaProject project) {
+	public static void set21CompilerOptions(IJavaProject project) {
 		Map<String, String> options= project.getOptions(false);
-		JavaProjectHelper.set17CompilerOptions(options);
-		project.setOptions(options);
-	}
-	
-	/**
-	 * Sets the compiler options to 1.6 for the given project.
-	 * @param project the java project
-	 */
-	public static void set16CompilerOptions(IJavaProject project) {
-		Map<String, String> options= project.getOptions(false);
-		JavaProjectHelper.set16CompilerOptions(options);
-		project.setOptions(options);
-	}
-	
-	/**
-	 * Sets the compiler options to 1.5 for the given project.
-	 * @param project the java project
-	 */
-	public static void set15CompilerOptions(IJavaProject project) {
-		Map<String, String> options= project.getOptions(false);
-		JavaProjectHelper.set15CompilerOptions(options);
+		set21_CompilerOptions(options);
 		project.setOptions(options);
 	}
 
 	/**
-	 * Sets the compiler options to 1.4 for the given project.
+	 * Sets the compiler options to 22 for the given project.
+	 *
 	 * @param project the java project
+	 * @since 3.15
 	 */
-	public static void set14CompilerOptions(IJavaProject project) {
+	public static void set22CompilerOptions(IJavaProject project) {
 		Map<String, String> options= project.getOptions(false);
-		JavaProjectHelper.set14CompilerOptions(options);
+		set22_CompilerOptions(options);
 		project.setOptions(options);
+	}
+
+	/**
+	 * Sets the compiler options to 23 for the given project.
+	 *
+	 * @param project the java project
+	 * @param enable_preview_feature sets enable-preview compliance project option based on the
+	 *            value specified.
+	 */
+	public static void set23CompilerOptions(IJavaProject project, boolean enable_preview_feature) {
+		Map<String, String> options= project.getOptions(false);
+		set23_CompilerOptions(options);
+		if (enable_preview_feature) {
+			options.put(JavaCore.COMPILER_PB_ENABLE_PREVIEW_FEATURES, JavaCore.ENABLED);
+			options.put(JavaCore.COMPILER_PB_REPORT_PREVIEW_FEATURES, JavaCore.IGNORE);
+		}
+		project.setOptions(options);
+	}
+
+	/**
+	 * Sets the compiler options to 9.
+	 *
+	 * @param options the compiler options to configure
+	 */
+	public static void set9CompilerOptions(Map<String, String> options) {
+		JavaCore.setComplianceOptions(JavaCore.VERSION_9, options);
+	}
+
+	/**
+	 * Sets the compiler options to 10.
+	 *
+	 * @param options the compiler options to configure
+	 */
+	public static void set10CompilerOptions(Map<String, String> options) {
+		JavaCore.setComplianceOptions(JavaCore.VERSION_10, options);
+	}
+
+	/**
+	 * Sets the compiler options to 11.
+	 *
+	 * @param options the compiler options to configure
+	 */
+	public static void set11CompilerOptions(Map<String, String> options) {
+		JavaCore.setComplianceOptions(JavaCore.VERSION_11, options);
+	}
+
+	/**
+	 * Sets the compiler options to 12.
+	 *
+	 * @param options the compiler options to configure
+	 */
+	public static void set12CompilerOptions(Map<String, String> options) {
+		JavaCore.setComplianceOptions(JavaCore.VERSION_12, options);
+	}
+
+	/**
+	 * Sets the compiler options to 13.
+	 *
+	 * @param options the compiler options to configure
+	 */
+	public static void set13_CompilerOptions(Map<String, String> options) {
+		JavaCore.setComplianceOptions(JavaCore.VERSION_13, options);
+	}
+
+	/**
+	 * Sets the compiler options to 14.
+	 *
+	 * @param options the compiler options to configure
+	 */
+	public static void set14_CompilerOptions(Map<String, String> options) {
+		JavaCore.setComplianceOptions(JavaCore.VERSION_14, options);
+	}
+
+	/**
+	 * Sets the compiler options to 15.
+	 *
+	 * @param options the compiler options to configure
+	 */
+	public static void set15_CompilerOptions(Map<String, String> options) {
+		JavaCore.setComplianceOptions(JavaCore.VERSION_15, options);
+	}
+
+	/**
+	 * Sets the compiler options to 16.
+	 *
+	 * @param options the compiler options to configure
+	 */
+	public static void set16_CompilerOptions(Map<String, String> options) {
+		JavaCore.setComplianceOptions(JavaCore.VERSION_16, options);
+	}
+
+	/**
+	 * Sets the compiler options to 17.
+	 *
+	 * @param options the compiler options to configure
+	 */
+	public static void set17_CompilerOptions(Map<String, String> options) {
+		JavaCore.setComplianceOptions(JavaCore.VERSION_17, options);
+	}
+
+	/**
+	 * Sets the compiler options to 21.
+	 *
+	 * @param options the compiler options to configure
+	 */
+	public static void set21_CompilerOptions(Map<String, String> options) {
+		JavaCore.setComplianceOptions(JavaCore.VERSION_21, options);
+	}
+
+	/**
+	 * Sets the compiler options to 22.
+	 *
+	 * @param options the compiler options to configure
+	 */
+	public static void set22_CompilerOptions(Map<String, String> options) {
+		JavaCore.setComplianceOptions(JavaCore.VERSION_22, options);
+	}
+
+	/**
+	 * Sets the compiler options to 23.
+	 *
+	 * @param options the compiler options to configure
+	 */
+	public static void set23_CompilerOptions(Map<String, String> options) {
+		JavaCore.setComplianceOptions(JavaCore.VERSION_23, options);
 	}
 
 	/**
 	 * Sets the compiler options to 1.8
-	 * 
+	 *
 	 * @param options the compiler options to configure
 	 * @since 3.10
 	 */
@@ -258,43 +519,23 @@ public class JavaProjectHelper {
 	}
 
 	/**
-	 * Sets the compiler options to 1.7
-	 * @param options The compiler options to configure
+	 * Sets the compiler options to {@link JavaCore#latestSupportedJavaVersion()}
+	 *
+	 * @param options the compiler options to configure
 	 */
-	public static void set17CompilerOptions(Map<String, String> options) {
-		JavaCore.setComplianceOptions(JavaCore.VERSION_1_7, options);
-	}
-	
-	/**
-	 * Sets the compiler options to 1.6
-	 * @param options The compiler options to configure
-	 */
-	public static void set16CompilerOptions(Map<String, String> options) {
-		JavaCore.setComplianceOptions(JavaCore.VERSION_1_6, options);
+	public static void setLatestCompilerOptions(Map<String, String> options) {
+		JavaCore.setComplianceOptions(JavaCore.latestSupportedJavaVersion(), options);
 	}
 
 	/**
-	 * Sets the compiler options to 1.5
-	 * @param options The compiler options to configure
+	 * Sets the compiler options to {@link JavaCore#latestSupportedJavaVersion()}
+	 *
+	 * @param project the project to configure
 	 */
-	public static void set15CompilerOptions(Map<String, String> options) {
-		JavaCore.setComplianceOptions(JavaCore.VERSION_1_5, options);
-	}
-
-	/**
-	 * Sets the compiler options to 1.4
-	 * @param options The compiler options to configure
-	 */
-	public static void set14CompilerOptions(Map<String, String> options) {
-		JavaCore.setComplianceOptions(JavaCore.VERSION_1_4, options);
-	}
-
-	/**
-	 * Sets the compiler options to 1.3
-	 * @param options The compiler options to configure
-	 */
-	public static void set13CompilerOptions(Map<String, String> options) {
-		JavaCore.setComplianceOptions(JavaCore.VERSION_1_3, options);
+	public static void setLatestCompilerOptions(IJavaProject project) {
+		Map<String, String> options= project.getOptions(false);
+		setLatestCompilerOptions(options);
+		project.setOptions(options);
 	}
 
 	/**
@@ -309,16 +550,13 @@ public class JavaProjectHelper {
 		if (ASSERT_NO_MIXED_LINE_DELIMIERS)
 			MixedLineDelimiterDetector.assertNoMixedLineDelimiters(elem);
 
-		IWorkspaceRunnable runnable= new IWorkspaceRunnable() {
-			@Override
-			public void run(IProgressMonitor monitor) throws CoreException {
-				performDummySearch();
-				if (elem instanceof IJavaProject) {
-					IJavaProject jproject= (IJavaProject) elem;
-					jproject.setRawClasspath(new IClasspathEntry[0], jproject.getProject().getFullPath(), null);
-				}
-				delete(elem.getResource());
+		IWorkspaceRunnable runnable= monitor -> {
+			performDummySearch();
+			if (elem instanceof IJavaProject) {
+				IJavaProject jproject= (IJavaProject) elem;
+				jproject.setRawClasspath(new IClasspathEntry[0], jproject.getProject().getFullPath(), null);
 			}
+			delete(elem.getResource());
 		};
 		ResourcesPlugin.getWorkspace().run(runnable, null);
 		emptyDisplayLoop();
@@ -327,7 +565,7 @@ public class JavaProjectHelper {
 	/**
 	 * Removes a resource. Retries if deletion failed (e.g. because the indexer
 	 * still locks the file).
-	 * 
+	 *
 	 * @param resource the resource to delete
 	 * @throws CoreException if operation failed
 	 */
@@ -349,11 +587,11 @@ public class JavaProjectHelper {
 			}
 		}
 	}
-	
+
 	/**
 	 * Removes a package fragment. Retries if deletion failed (e.g. because the indexer
 	 * still locks a file).
-	 * 
+	 *
 	 * @param pack the package to delete
 	 * @throws CoreException if operation failed
 	 */
@@ -384,16 +622,12 @@ public class JavaProjectHelper {
 	 */
 	public static void clear(final IJavaProject jproject, final IClasspathEntry[] entries) throws Exception {
 		performDummySearch();
-		IWorkspaceRunnable runnable= new IWorkspaceRunnable() {
-			@Override
-			public void run(IProgressMonitor monitor) throws CoreException {
-				jproject.setRawClasspath(entries, null);
+		IWorkspaceRunnable runnable= monitor -> {
+			jproject.setRawClasspath(entries, null);
 
-				IResource[] resources= jproject.getProject().members();
-				for (int i= 0; i < resources.length; i++) {
-					if (!resources[i].getName().startsWith(".")) {
-						delete(resources[i]);
-					}
+			for (IResource resource : jproject.getProject().members()) {
+				if (!resource.getName().startsWith(".")) {
+					delete(resource);
 				}
 			}
 		};
@@ -410,7 +644,7 @@ public class JavaProjectHelper {
 	public static void mustPerformDummySearch(IJavaElement element) throws JavaModelException {
 		performDummySearch(SearchEngine.createJavaSearchScope(new IJavaElement[] { element }), true);
 	}
-	
+
 	public static void performDummySearch() throws JavaModelException {
 		performDummySearch(SearchEngine.createWorkspaceScope(), PERFORM_DUMMY_SEARCH > 0);
 	}
@@ -424,18 +658,18 @@ public class JavaProjectHelper {
 		 * Workaround for intermittent test failures. The problem is that the Java indexer
 		 * may still be reading a file that has just been created, but a test already tries to delete
 		 * the file again.
-		 * 
+		 *
 		 * This can theoretically also happen in real life, but it's expected to be very rare,
 		 * and there's no good solution for the problem, since the Java indexer should not
 		 * take a workspace lock for these files.
-		 * 
+		 *
 		 * performDummySearch() was found to be a performance bottleneck, so we've disabled it in most situations.
 		 * Use a mustPerformDummySearch() method if you really need it and you can't
 		 * use a delete(..) method that retries a few times before failing.
 		 */
 		if (!doIt)
 			return;
-		
+
 		new SearchEngine().searchAllTypeNames(
 				null,
 				SearchPattern.R_EXACT_MATCH,
@@ -495,6 +729,21 @@ public class JavaProjectHelper {
 	 * @throws CoreException Creation failed
 	 */
 	public static IPackageFragmentRoot addSourceContainer(IJavaProject jproject, String containerName, IPath[] inclusionFilters, IPath[] exclusionFilters, String outputLocation) throws CoreException {
+		return addSourceContainer(jproject, containerName, inclusionFilters, exclusionFilters, outputLocation,
+				new IClasspathAttribute[0]);
+	}
+	/**
+	 * Adds a source container to a IJavaProject.
+	 * @param jproject The parent project
+	 * @param containerName The name of the new source container
+	 * @param inclusionFilters Inclusion filters to set
+	 * @param exclusionFilters Exclusion filters to set
+	 * @param outputLocation The location where class files are written to, <b>null</b> for project output folder
+	 * @param attributes The classpath attributes to set
+	 * @return The handle to the new source container
+	 * @throws CoreException Creation failed
+	 */
+	public static IPackageFragmentRoot addSourceContainer(IJavaProject jproject, String containerName, IPath[] inclusionFilters, IPath[] exclusionFilters, String outputLocation, IClasspathAttribute[] attributes) throws CoreException {
 		IProject project= jproject.getProject();
 		IContainer container= null;
 		if (containerName == null || containerName.length() == 0) {
@@ -516,7 +765,7 @@ public class JavaProjectHelper {
 			}
 			outputPath= folder.getFullPath();
 		}
-		IClasspathEntry cpe= JavaCore.newSourceEntry(root.getPath(), inclusionFilters, exclusionFilters, outputPath);
+		IClasspathEntry cpe= JavaCore.newSourceEntry(root.getPath(), inclusionFilters, exclusionFilters, outputPath, attributes);
 		addToClasspath(jproject, cpe);
 		return root;
 	}
@@ -551,14 +800,11 @@ public class JavaProjectHelper {
 	 * @throws IOException Creation failed
 	 */
 	public static IPackageFragmentRoot addSourceContainerWithImport(IJavaProject jproject, String containerName, File zipFile, String containerEncoding, IPath[] exclusionFilters) throws InvocationTargetException, CoreException, IOException {
-		ZipFile file= new ZipFile(zipFile);
-		try {
+		try (ZipFile file= new ZipFile(zipFile)) {
 			IPackageFragmentRoot root= addSourceContainer(jproject, containerName, exclusionFilters);
 			((IContainer) root.getCorrespondingResource()).setDefaultCharset(containerEncoding, null);
 			importFilesFromZip(file, root.getPath(), null);
 			return root;
-		} finally {
-			file.close();
 		}
 	}
 
@@ -579,7 +825,6 @@ public class JavaProjectHelper {
 	 * @param jproject The parent project
 	 * @param path The path of the library to add
 	 * @return The handle of the created root
-	 * @throws JavaModelException
 	 */
 	public static IPackageFragmentRoot addLibrary(IJavaProject jproject, IPath path) throws JavaModelException {
 		return addLibrary(jproject, path, null, null);
@@ -592,7 +837,6 @@ public class JavaProjectHelper {
 	 * @param sourceAttachPath The source attachment path
 	 * @param sourceAttachRoot The source attachment root path
 	 * @return The handle of the created root
-	 * @throws JavaModelException
 	 */
 	public static IPackageFragmentRoot addLibrary(IJavaProject jproject, IPath path, IPath sourceAttachPath, IPath sourceAttachRoot) throws JavaModelException {
 		IClasspathEntry cpe= JavaCore.newLibraryEntry(path, sourceAttachPath, sourceAttachRoot);
@@ -608,24 +852,15 @@ public class JavaProjectHelper {
 	/**
 	 * Copies the library into the project and adds it as library entry.
 	 * @param jproject The parent project
-	 * @param jarPath
 	 * @param sourceAttachPath The source attachment path
 	 * @param sourceAttachRoot The source attachment root path
 	 * @return The handle of the created root
-	 * @throws IOException
-	 * @throws CoreException
 	 */
 	public static IPackageFragmentRoot addLibraryWithImport(IJavaProject jproject, IPath jarPath, IPath sourceAttachPath, IPath sourceAttachRoot) throws IOException, CoreException {
 		IProject project= jproject.getProject();
 		IFile newFile= project.getFile(jarPath.lastSegment());
-		InputStream inputStream= null;
-		try {
-			inputStream= new FileInputStream(jarPath.toFile());
+		try (InputStream inputStream= new FileInputStream(jarPath.toFile())) {
 			newFile.create(inputStream, true, null);
-		} finally {
-			if (inputStream != null) {
-				try { inputStream.close(); } catch (IOException e) { }
-			}
 		}
 		return addLibrary(jproject, newFile.getFullPath(), sourceAttachPath, sourceAttachRoot);
 	}
@@ -633,11 +868,9 @@ public class JavaProjectHelper {
 	/**
 	 * Creates and adds a class folder to the class path.
 	 * @param jproject The parent project
-	 * @param containerName
 	 * @param sourceAttachPath The source attachment path
 	 * @param sourceAttachRoot The source attachment root path
 	 * @return The handle of the created root
-	 * @throws CoreException
 	 */
 	public static IPackageFragmentRoot addClassFolder(IJavaProject jproject, String containerName, IPath sourceAttachPath, IPath sourceAttachRoot) throws CoreException {
 		IProject project= jproject.getProject();
@@ -660,23 +893,15 @@ public class JavaProjectHelper {
 	 * Creates and adds a class folder to the class path and imports all files
 	 * contained in the given ZIP file.
 	 * @param jproject The parent project
-	 * @param containerName
 	 * @param sourceAttachPath The source attachment path
 	 * @param sourceAttachRoot The source attachment root path
-	 * @param zipFile
 	 * @return The handle of the created root
-	 * @throws IOException
-	 * @throws CoreException
-	 * @throws InvocationTargetException
 	 */
 	public static IPackageFragmentRoot addClassFolderWithImport(IJavaProject jproject, String containerName, IPath sourceAttachPath, IPath sourceAttachRoot, File zipFile) throws IOException, CoreException, InvocationTargetException {
-		ZipFile file= new ZipFile(zipFile);
-		try {
+		try (ZipFile file= new ZipFile(zipFile)) {
 			IPackageFragmentRoot root= addClassFolder(jproject, containerName, sourceAttachPath, sourceAttachRoot);
 			importFilesFromZip(file, root.getPath(), null);
 			return root;
-		} finally {
-			file.close();
 		}
 	}
 
@@ -687,7 +912,6 @@ public class JavaProjectHelper {
 	 *
 	 * @param jproject target
 	 * @return the new package fragment root
-	 * @throws CoreException
 	 */
 	public static IPackageFragmentRoot addRTJar(IJavaProject jproject) throws CoreException {
 		return addRTJar15(jproject);
@@ -697,7 +921,7 @@ public class JavaProjectHelper {
 		IPath[] rtJarPath= findRtJar(RT_STUBS_13);
 
 		Map<String, String> options= jproject.getOptions(false);
-		JavaProjectHelper.set13CompilerOptions(options);
+		JavaProjectHelper.set18CompilerOptions(options);
 		jproject.setOptions(options);
 
 		return addLibrary(jproject, rtJarPath[0], rtJarPath[1], rtJarPath[2]);
@@ -705,25 +929,73 @@ public class JavaProjectHelper {
 
 	public static IPackageFragmentRoot addRTJar15(IJavaProject jproject) throws CoreException, JavaModelException {
 		IPath[] rtJarPath= findRtJar(RT_STUBS_15);
-		set15CompilerOptions(jproject);
+		set18CompilerOptions(jproject);
 		return addLibrary(jproject, rtJarPath[0], rtJarPath[1], rtJarPath[2]);
 	}
 
 	public static IPackageFragmentRoot addRTJar16(IJavaProject jproject) throws CoreException {
 		IPath[] rtJarPath= findRtJar(RT_STUBS_16);
-		set16CompilerOptions(jproject);
+		set18CompilerOptions(jproject);
 		return addLibrary(jproject, rtJarPath[0], rtJarPath[1], rtJarPath[2]);
 	}
 
 	public static IPackageFragmentRoot addRTJar17(IJavaProject jproject) throws CoreException {
 		IPath[] rtJarPath= findRtJar(RT_STUBS_17);
-		set17CompilerOptions(jproject);
+		set18CompilerOptions(jproject);
 		return addLibrary(jproject, rtJarPath[0], rtJarPath[1], rtJarPath[2]);
 	}
 
 	public static IPackageFragmentRoot addRTJar18(IJavaProject jproject) throws CoreException {
 		IPath[] rtJarPath= findRtJar(RT_STUBS_18);
 		set18CompilerOptions(jproject);
+		return addLibrary(jproject, rtJarPath[0], rtJarPath[1], rtJarPath[2]);
+	}
+
+	public static IPackageFragmentRoot addRTJar9(IJavaProject jproject) throws CoreException {
+		IPath[] rtJarPath= findRtJar(RT_STUBS_9);
+		set9CompilerOptions(jproject);
+		return addLibrary(jproject, rtJarPath[0], rtJarPath[1], rtJarPath[2]);
+	}
+
+	public static IPackageFragmentRoot addRTJar10(IJavaProject jproject) throws CoreException {
+		IPath[] rtJarPath= findRtJar(RT_STUBS_10);
+		set10CompilerOptions(jproject);
+		return addLibrary(jproject, rtJarPath[0], rtJarPath[1], rtJarPath[2]);
+	}
+
+	public static IPackageFragmentRoot addRTJar12(IJavaProject jproject, boolean enable_preview_feature) throws CoreException {
+		IPath[] rtJarPath= findRtJar(RT_STUBS_12);
+		set12CompilerOptions(jproject, enable_preview_feature);
+		return addLibrary(jproject, rtJarPath[0], rtJarPath[1], rtJarPath[2]);
+	}
+
+	public static IPackageFragmentRoot addRTJar_13(IJavaProject jproject, boolean enable_preview_feature) throws CoreException {
+		IPath[] rtJarPath= findRtJar(RT_STUBS13);
+		set13CompilerOptions(jproject, enable_preview_feature);
+		return addLibrary(jproject, rtJarPath[0], rtJarPath[1], rtJarPath[2]);
+	}
+
+	public static IPackageFragmentRoot addRTJar_14(IJavaProject jproject, boolean enable_preview_feature) throws CoreException {
+		IPath[] rtJarPath= findRtJar(RT_STUBS14);
+		set14CompilerOptions(jproject, enable_preview_feature);
+		return addLibrary(jproject, rtJarPath[0], rtJarPath[1], rtJarPath[2]);
+	}
+
+	public static IPackageFragmentRoot addRTJar_15(IJavaProject jproject, boolean enable_preview_feature) throws CoreException {
+		IPath[] rtJarPath= findRtJar(RT_STUBS15);
+		set15CompilerOptions(jproject, enable_preview_feature);
+		return addLibrary(jproject, rtJarPath[0], rtJarPath[1], rtJarPath[2]);
+	}
+
+	public static IPackageFragmentRoot addRTJar_16(IJavaProject jproject, boolean enable_preview_feature) throws CoreException {
+		IPath[] rtJarPath= findRtJar(RT_STUBS16);
+		set16CompilerOptions(jproject, enable_preview_feature);
+		return addLibrary(jproject, rtJarPath[0], rtJarPath[1], rtJarPath[2]);
+	}
+
+	public static IPackageFragmentRoot addRTJar_17(IJavaProject jproject, boolean enable_preview_feature) throws CoreException {
+		IPath[] rtJarPath= findRtJar(RT_STUBS17);
+		set17CompilerOptions(jproject, enable_preview_feature);
 		return addLibrary(jproject, rtJarPath[0], rtJarPath[1], rtJarPath[2]);
 	}
 
@@ -735,7 +1007,6 @@ public class JavaProjectHelper {
 	 * @param sourceAttachPath The source attachment path (variable path)
 	 * @param sourceAttachRoot The source attachment root path (variable path)
 	 * @return The added package fragment root
-	 * @throws JavaModelException
 	 */
 	public static IPackageFragmentRoot addVariableEntry(IJavaProject jproject, IPath path, IPath sourceAttachPath, IPath sourceAttachRoot) throws JavaModelException {
 		IClasspathEntry cpe= JavaCore.newVariableEntry(path, sourceAttachPath, sourceAttachRoot);
@@ -811,6 +1082,18 @@ public class JavaProjectHelper {
 		addToClasspath(jproject, cpe);
 	}
 
+	/**
+	 * Adds a required project entry to the module path.
+	 * @param jproject Parent project
+	 * @param required Project to add to the build path with attribute "module" set to "true"
+	 * @throws JavaModelException Creation failed
+	 */
+	public static void addRequiredModularProject(IJavaProject jproject, IJavaProject required) throws JavaModelException {
+		IClasspathAttribute[] attrs= new IClasspathAttribute[] { JavaCore.newClasspathAttribute(IClasspathAttribute.MODULE, "true") };
+		IClasspathEntry cpe= JavaCore.newProjectEntry(required.getProject().getFullPath(), null, true, attrs, false);
+		addToClasspath(jproject, cpe);
+	}
+
 	public static void removeFromClasspath(IJavaProject jproject, IPath path) throws JavaModelException {
 		IClasspathEntry[] oldEntries= jproject.getRawClasspath();
 		int nEntries= oldEntries.length;
@@ -827,8 +1110,8 @@ public class JavaProjectHelper {
 
 	public static void addToClasspath(IJavaProject jproject, IClasspathEntry cpe) throws JavaModelException {
 		IClasspathEntry[] oldEntries= jproject.getRawClasspath();
-		for (int i= 0; i < oldEntries.length; i++) {
-			if (oldEntries[i].equals(cpe)) {
+		for (IClasspathEntry oldEntry : oldEntries) {
+			if (oldEntry.equals(cpe)) {
 				return;
 			}
 		}
@@ -842,12 +1125,11 @@ public class JavaProjectHelper {
 	/**
 	 * @param rtStubsPath the path to the RT stubs
 	 * @return a rt.jar (stubs only)
-	 * @throws CoreException
 	 */
 	public static IPath[] findRtJar(IPath rtStubsPath) throws CoreException {
 		File rtStubs= JavaTestPlugin.getDefault().getFileInPlugin(rtStubsPath);
-		TestCase.assertNotNull(rtStubs);
-		TestCase.assertTrue(rtStubs.exists());
+		assertNotNull(rtStubs);
+		assertTrue(rtStubs.exists());
 		return new IPath[] {
 			Path.fromOSString(rtStubs.getPath()),
 			null,
@@ -897,7 +1179,9 @@ public class JavaProjectHelper {
 			} else {
 				URL url= bundle.getEntry(path);
 				IFile file= importTarget.getFile(name);
-				file.create(url.openStream(), true, null);
+				try (InputStream openStream= url.openStream()) {
+					file.create(openStream, true, null);
+				}
 			}
 		}
 	}
@@ -930,6 +1214,9 @@ public class JavaProjectHelper {
 			}
 			while (display.readAndDispatch()) { /*loop*/ }
 		}
+	}
+
+	private JavaProjectHelper() {
 	}
 }
 

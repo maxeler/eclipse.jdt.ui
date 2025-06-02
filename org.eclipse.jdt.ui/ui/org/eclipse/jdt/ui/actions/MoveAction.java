@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -12,7 +15,6 @@ package org.eclipse.jdt.ui.actions;
 
 import java.util.Arrays;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.Set;
 
 import org.eclipse.jface.dialogs.MessageDialog;
@@ -186,8 +188,8 @@ public class MoveAction extends SelectionDispatchAction{
 		if (selection.isEmpty())
 			return null;
 
-		for  (Iterator<?> iter= selection.iterator(); iter.hasNext(); ) {
-			if (! (iter.next() instanceof IMember))
+		for (Object name : selection) {
+			if (! (name instanceof IMember))
 				return null;
 		}
 		return convertToMemberArray(selection.toArray());
@@ -196,8 +198,7 @@ public class MoveAction extends SelectionDispatchAction{
 	private static IMember[] convertToMemberArray(Object[] obj) {
 		if (obj == null)
 			return null;
-		Set<Object> memberSet= new HashSet<>();
-		memberSet.addAll(Arrays.asList(obj));
+		Set<Object> memberSet= new HashSet<>(Arrays.asList(obj));
 		return memberSet.toArray(new IMember[memberSet.size()]);
 	}
 

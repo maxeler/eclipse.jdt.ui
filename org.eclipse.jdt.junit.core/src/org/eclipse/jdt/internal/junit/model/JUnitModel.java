@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -30,7 +33,6 @@ import javax.xml.transform.OutputKeys;
 import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerConfigurationException;
 import javax.xml.transform.TransformerException;
-import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.TransformerFactoryConfigurationError;
 import javax.xml.transform.sax.SAXSource;
 import javax.xml.transform.stream.StreamResult;
@@ -38,6 +40,7 @@ import javax.xml.transform.stream.StreamResult;
 import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
 
+import org.eclipse.jdt.junit.ITestRunListener;
 import org.eclipse.jdt.junit.TestRunListener;
 
 import org.eclipse.core.runtime.Assert;
@@ -62,6 +65,7 @@ import org.eclipse.jdt.internal.junit.JUnitPreferencesConstants;
 import org.eclipse.jdt.internal.junit.Messages;
 import org.eclipse.jdt.internal.junit.launcher.JUnitLaunchConfigurationConstants;
 import org.eclipse.jdt.internal.junit.model.TestElement.Status;
+import org.eclipse.jdt.internal.junit.util.XmlProcessorFactoryJdtJunit;
 
 /**
  * Central registry for JUnit test runs.
@@ -133,7 +137,7 @@ public final class JUnitModel {
 		private void connectTestRunner(ILaunch launch, IJavaProject javaProject, int port) {
 			TestRunSession testRunSession= new TestRunSession(launch, javaProject, port);
 			addTestRunSession(testRunSession);
-			
+
 			for (TestRunListener listener : JUnitCorePlugin.getDefault().getNewTestRunListeners()) {
 				listener.sessionLaunched(testRunSession);
 			}
@@ -164,31 +168,31 @@ public final class JUnitModel {
 				@Override
 				public void sessionStarted() {
 					org.eclipse.jdt.junit.ITestRunListener[] testRunListeners= JUnitCorePlugin.getDefault().getTestRunListeners();
-					for (int i= 0; i < testRunListeners.length; i++) {
-						testRunListeners[i].testRunStarted(fActiveTestRunSession.getTotalCount());
+					for (ITestRunListener testRunListener : testRunListeners) {
+						testRunListener.testRunStarted(fActiveTestRunSession.getTotalCount());
 					}
 				}
 				@Override
 				public void sessionTerminated() {
 					org.eclipse.jdt.junit.ITestRunListener[] testRunListeners= JUnitCorePlugin.getDefault().getTestRunListeners();
-					for (int i= 0; i < testRunListeners.length; i++) {
-						testRunListeners[i].testRunTerminated();
+					for (ITestRunListener testRunListener : testRunListeners) {
+						testRunListener.testRunTerminated();
 					}
 					sessionRemoved(fActiveTestRunSession);
 				}
 				@Override
 				public void sessionStopped(long elapsedTime) {
 					org.eclipse.jdt.junit.ITestRunListener[] testRunListeners= JUnitCorePlugin.getDefault().getTestRunListeners();
-					for (int i= 0; i < testRunListeners.length; i++) {
-						testRunListeners[i].testRunStopped(elapsedTime);
+					for (ITestRunListener testRunListener : testRunListeners) {
+						testRunListener.testRunStopped(elapsedTime);
 					}
 					sessionRemoved(fActiveTestRunSession);
 				}
 				@Override
 				public void sessionEnded(long elapsedTime) {
 					org.eclipse.jdt.junit.ITestRunListener[] testRunListeners= JUnitCorePlugin.getDefault().getTestRunListeners();
-					for (int i= 0; i < testRunListeners.length; i++) {
-						testRunListeners[i].testRunEnded(elapsedTime);
+					for (ITestRunListener testRunListener : testRunListeners) {
+						testRunListener.testRunEnded(elapsedTime);
 					}
 					sessionRemoved(fActiveTestRunSession);
 				}
@@ -199,32 +203,32 @@ public final class JUnitModel {
 				@Override
 				public void testStarted(TestCaseElement testCaseElement) {
 					org.eclipse.jdt.junit.ITestRunListener[] testRunListeners= JUnitCorePlugin.getDefault().getTestRunListeners();
-					for (int i= 0; i < testRunListeners.length; i++) {
-						testRunListeners[i].testStarted(testCaseElement.getId(), testCaseElement.getTestName());
+					for (ITestRunListener testRunListener : testRunListeners) {
+						testRunListener.testStarted(testCaseElement.getId(), testCaseElement.getTestName());
 					}
 				}
 
 				@Override
 				public void testFailed(TestElement testElement, Status status, String trace, String expected, String actual) {
 					org.eclipse.jdt.junit.ITestRunListener[] testRunListeners= JUnitCorePlugin.getDefault().getTestRunListeners();
-					for (int i= 0; i < testRunListeners.length; i++) {
-						testRunListeners[i].testFailed(status.getOldCode(), testElement.getId(), testElement.getTestName(), trace);
+					for (ITestRunListener testRunListener : testRunListeners) {
+						testRunListener.testFailed(status.getOldCode(), testElement.getId(), testElement.getTestName(), trace);
 					}
 				}
 
 				@Override
 				public void testEnded(TestCaseElement testCaseElement) {
 					org.eclipse.jdt.junit.ITestRunListener[] testRunListeners= JUnitCorePlugin.getDefault().getTestRunListeners();
-					for (int i= 0; i < testRunListeners.length; i++) {
-						testRunListeners[i].testEnded(testCaseElement.getId(), testCaseElement.getTestName());
+					for (ITestRunListener testRunListener : testRunListeners) {
+						testRunListener.testEnded(testCaseElement.getId(), testCaseElement.getTestName());
 					}
 				}
 
 				@Override
 				public void testReran(TestCaseElement testCaseElement, Status status, String trace, String expectedResult, String actualResult) {
 					org.eclipse.jdt.junit.ITestRunListener[] testRunListeners= JUnitCorePlugin.getDefault().getTestRunListeners();
-					for (int i= 0; i < testRunListeners.length; i++) {
-						testRunListeners[i].testReran(testCaseElement.getId(), testCaseElement.getClassName(), testCaseElement.getTestMethodName(), status.getOldCode(), trace);
+					for (ITestRunListener testRunListener : testRunListeners) {
+						testRunListener.testReran(testCaseElement.getId(), testCaseElement.getClassName(), testCaseElement.getTestMethodName(), status.getOldCode(), trace);
 					}
 				}
 
@@ -301,8 +305,8 @@ public final class JUnitModel {
 		File historyDirectory= JUnitCorePlugin.getHistoryDirectory();
 		File[] swapFiles= historyDirectory.listFiles();
 		if (swapFiles != null) {
-			for (int i= 0; i < swapFiles.length; i++) {
-				swapFiles[i].delete();
+			for (File swapFile : swapFiles) {
+				swapFile.delete();
 			}
 		}
 
@@ -347,27 +351,26 @@ public final class JUnitModel {
 	public void addTestRunSession(TestRunSession testRunSession) {
 		Assert.isNotNull(testRunSession);
 		ArrayList<TestRunSession> toRemove= new ArrayList<>();
-		
+
 		synchronized (this) {
 			Assert.isLegal(! fTestRunSessions.contains(testRunSession));
 			fTestRunSessions.addFirst(testRunSession);
-			
+
 			int maxCount = Platform.getPreferencesService().getInt(JUnitCorePlugin.CORE_PLUGIN_ID, JUnitPreferencesConstants.MAX_TEST_RUNS, 10, null);
 			int size= fTestRunSessions.size();
 			if (size > maxCount) {
 				List<TestRunSession> excess= fTestRunSessions.subList(maxCount, size);
 				for (Iterator<TestRunSession> iter= excess.iterator(); iter.hasNext();) {
 					TestRunSession oldSession= iter.next();
-					if (!(oldSession.isStarting() || oldSession.isRunning() || oldSession.isKeptAlive())) {
+					if (!oldSession.isStarting() && !oldSession.isRunning() && !oldSession.isKeptAlive()) {
 						toRemove.add(oldSession);
 						iter.remove();
 					}
 				}
 			}
 		}
-		
-		for (int i= 0; i < toRemove.size(); i++) {
-			TestRunSession oldSession= toRemove.get(i);
+
+		for (TestRunSession oldSession : toRemove) {
 			notifyTestRunSessionRemoved(oldSession);
 		}
 		notifyTestRunSessionAdded(testRunSession);
@@ -382,7 +385,7 @@ public final class JUnitModel {
 	 */
 	public static TestRunSession importTestRunSession(File file) throws CoreException {
 		try {
-			SAXParserFactory parserFactory= SAXParserFactory.newInstance();
+			SAXParserFactory parserFactory= XmlProcessorFactoryJdtJunit.createSAXFactoryWithErrorOnDOCTYPE();
 //			parserFactory.setValidating(true); // TODO: add DTD and debug flag
 			SAXParser parser= parserFactory.newSAXParser();
 			TestRunHandler handler= new TestRunHandler();
@@ -390,9 +393,7 @@ public final class JUnitModel {
 			TestRunSession session= handler.getTestRunSession();
 			JUnitCorePlugin.getModel().addTestRunSession(session);
 			return session;
-		} catch (ParserConfigurationException e) {
-			throwImportError(file, e);
-		} catch (SAXException e) {
+		} catch (ParserConfigurationException | SAXException e) {
 			throwImportError(file, e);
 		} catch (IOException e) {
 			throwImportError(file, e);
@@ -417,24 +418,22 @@ public final class JUnitModel {
 		monitor.beginTask(ModelMessages.JUnitModel_importing_from_url, IProgressMonitor.UNKNOWN);
 		final String trimmedUrl= url.trim().replaceAll("\r\n?|\n", ""); //$NON-NLS-1$ //$NON-NLS-2$
 		final TestRunHandler handler= new TestRunHandler(monitor);
-		
+
 		final CoreException[] exception= { null };
 		final TestRunSession[] session= { null };
-		
+
 		Thread importThread= new Thread("JUnit URL importer") { //$NON-NLS-1$
 			@Override
 			public void run() {
 				try {
-					SAXParserFactory parserFactory= SAXParserFactory.newInstance();
+					SAXParserFactory parserFactory= XmlProcessorFactoryJdtJunit.createSAXFactoryWithErrorOnDOCTYPE();
 //					parserFactory.setValidating(true); // TODO: add DTD and debug flag
 					SAXParser parser= parserFactory.newSAXParser();
 					parser.parse(trimmedUrl, handler);
 					session[0]= handler.getTestRunSession();
 				} catch (OperationCanceledException e) {
 					// canceled
-				} catch (ParserConfigurationException e) {
-					storeImportError(e);
-				} catch (SAXException e) {
+				} catch (ParserConfigurationException | SAXException e) {
 					storeImportError(e);
 				} catch (IOException e) {
 					storeImportError(e);
@@ -449,7 +448,7 @@ public final class JUnitModel {
 			}
 		};
 		importThread.start();
-		
+
 		while (session[0] == null && exception[0] == null && !monitor.isCanceled()) {
 			try {
 				Thread.sleep(100);
@@ -465,7 +464,7 @@ public final class JUnitModel {
 				throw new InterruptedException();
 			}
 		}
-		
+
 		JUnitCorePlugin.getModel().addTestRunSession(session[0]);
 		monitor.done();
 		return session[0];
@@ -473,14 +472,12 @@ public final class JUnitModel {
 
 	public static void importIntoTestRunSession(File swapFile, TestRunSession testRunSession) throws CoreException {
 		try {
-			SAXParserFactory parserFactory= SAXParserFactory.newInstance();
+			SAXParserFactory parserFactory= XmlProcessorFactoryJdtJunit.createSAXFactoryWithErrorOnDOCTYPE();
 //			parserFactory.setValidating(true); // TODO: add DTD and debug flag
 			SAXParser parser= parserFactory.newSAXParser();
 			TestRunHandler handler= new TestRunHandler(testRunSession);
 			parser.parse(swapFile, handler);
-		} catch (ParserConfigurationException e) {
-			throwImportError(swapFile, e);
-		} catch (SAXException e) {
+		} catch (ParserConfigurationException | SAXException e) {
 			throwImportError(swapFile, e);
 		} catch (IOException e) {
 			throwImportError(swapFile, e);
@@ -498,32 +495,19 @@ public final class JUnitModel {
 	 * @throws CoreException if an error occurred
 	 */
 	public static void exportTestRunSession(TestRunSession testRunSession, File file) throws CoreException {
-		FileOutputStream out= null;
-		try {
-			out= new FileOutputStream(file);
-            exportTestRunSession(testRunSession, out);
-
-		} catch (IOException e) {
-			throwExportError(file, e);
-		} catch (TransformerConfigurationException e) {
+		try (FileOutputStream out= new FileOutputStream(file)) {
+			exportTestRunSession(testRunSession, out);
+		} catch (IOException | TransformerConfigurationException e) {
 			throwExportError(file, e);
 		} catch (TransformerException e) {
 			throwExportError(file, e);
-		} finally {
-			if (out != null) {
-				try {
-					out.close();
-				} catch (IOException e2) {
-					JUnitCorePlugin.log(e2);
-				}
-			}
 		}
 	}
 
 	public static void exportTestRunSession(TestRunSession testRunSession, OutputStream out)
 			throws TransformerFactoryConfigurationError, TransformerException {
 
-		Transformer transformer= TransformerFactory.newInstance().newTransformer();
+		Transformer transformer= XmlProcessorFactoryJdtJunit.createTransformerFactoryWithErrorOnDOCTYPE().newTransformer();
 		InputSource inputSource= new InputSource();
 		SAXSource source= new SAXSource(new TestRunSessionSerializer(testRunSession), inputSource);
 		StreamResult result= new StreamResult(out);

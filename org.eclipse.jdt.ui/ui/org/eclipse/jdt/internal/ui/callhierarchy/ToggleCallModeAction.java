@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *   Jesper Kamstrup Linnet (eclipse@kamstrup-linnet.dk) - initial API and implementation
@@ -30,19 +33,23 @@ class ToggleCallModeAction extends Action {
 
     public ToggleCallModeAction(CallHierarchyViewPart v, int mode) {
         super("", AS_RADIO_BUTTON); //$NON-NLS-1$
-        if (mode == CallHierarchyViewPart.CALL_MODE_CALLERS) {
-            setText(CallHierarchyMessages.ToggleCallModeAction_callers_label);
-            setDescription(CallHierarchyMessages.ToggleCallModeAction_callers_description);
-            setToolTipText(CallHierarchyMessages.ToggleCallModeAction_callers_tooltip);
-            JavaPluginImages.setLocalImageDescriptors(this, "ch_callers.png"); //$NON-NLS-1$
-        } else if (mode == CallHierarchyViewPart.CALL_MODE_CALLEES) {
-            setText(CallHierarchyMessages.ToggleCallModeAction_callees_label);
-            setDescription(CallHierarchyMessages.ToggleCallModeAction_callees_description);
-            setToolTipText(CallHierarchyMessages.ToggleCallModeAction_callees_tooltip);
-            JavaPluginImages.setLocalImageDescriptors(this, "ch_callees.png"); //$NON-NLS-1$
-        } else {
-            Assert.isTrue(false);
-        }
+		switch (mode) {
+		case CallHierarchyViewPart.CALL_MODE_CALLERS:
+			setText(CallHierarchyMessages.ToggleCallModeAction_callers_label);
+			setDescription(CallHierarchyMessages.ToggleCallModeAction_callers_description);
+			setToolTipText(CallHierarchyMessages.ToggleCallModeAction_callers_tooltip);
+			JavaPluginImages.setLocalImageDescriptors(this, "ch_callers.svg"); //$NON-NLS-1$
+			break;
+		case CallHierarchyViewPart.CALL_MODE_CALLEES:
+			setText(CallHierarchyMessages.ToggleCallModeAction_callees_label);
+			setDescription(CallHierarchyMessages.ToggleCallModeAction_callees_description);
+			setToolTipText(CallHierarchyMessages.ToggleCallModeAction_callees_tooltip);
+			JavaPluginImages.setLocalImageDescriptors(this, "ch_callees.svg"); //$NON-NLS-1$
+			break;
+		default:
+			Assert.isTrue(false);
+			break;
+		}
         fView= v;
         fMode= mode;
         PlatformUI.getWorkbench().getHelpSystem().setHelp(this, IJavaHelpContextIds.CALL_HIERARCHY_TOGGLE_CALL_MODE_ACTION);

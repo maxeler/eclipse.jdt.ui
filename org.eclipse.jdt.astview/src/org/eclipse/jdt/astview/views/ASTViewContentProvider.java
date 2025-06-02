@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials 
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2017 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -43,6 +46,7 @@ import org.eclipse.jdt.core.dom.MethodDeclaration;
 import org.eclipse.jdt.core.dom.MethodInvocation;
 import org.eclipse.jdt.core.dom.MethodRef;
 import org.eclipse.jdt.core.dom.MethodReference;
+import org.eclipse.jdt.core.dom.ModuleDeclaration;
 import org.eclipse.jdt.core.dom.Name;
 import org.eclipse.jdt.core.dom.PackageDeclaration;
 import org.eclipse.jdt.core.dom.StructuralPropertyDescriptor;
@@ -58,16 +62,16 @@ public class ASTViewContentProvider implements ITreeContentProvider {
 	@Override
 	public void inputChanged(Viewer v, Object oldInput, Object newInput) {
 	}
-	
+
 	@Override
 	public void dispose() {
 	}
-	
+
 	@Override
 	public Object[] getElements(Object parent) {
 		return getChildren(parent);
 	}
-	
+
 	@Override
 	public Object getParent(Object child) {
 		if (child instanceof ASTNode) {
@@ -92,7 +96,7 @@ public class ASTViewContentProvider implements ITreeContentProvider {
 		}
 		return new Object[0];
 	}
-	
+
 	private Object[] getNodeChildren(ASTNode node) {
 		ArrayList<Object> res= new ArrayList<>();
 
@@ -100,7 +104,7 @@ public class ASTViewContentProvider implements ITreeContentProvider {
 			Expression expression= (Expression) node;
 			ITypeBinding expressionTypeBinding= expression.resolveTypeBinding();
 			res.add(createExpressionTypeBinding(node, expressionTypeBinding));
-			
+
 			// expressions:
 			if (expression instanceof Name) {
 				IBinding binding= ((Name) expression).resolveBinding();
@@ -150,7 +154,7 @@ public class ASTViewContentProvider implements ITreeContentProvider {
 			// Expression attributes:
 			res.add(new GeneralAttribute(expression, "Boxing: " + expression.resolveBoxing() + "; Unboxing: " + expression.resolveUnboxing())); //$NON-NLS-1$ //$NON-NLS-2$
 			res.add(new GeneralAttribute(expression, "ConstantExpressionValue", expression.resolveConstantExpressionValue())); //$NON-NLS-1$
-		
+
 		// references:
 		} else if (node instanceof ConstructorInvocation) {
 			IMethodBinding binding= ((ConstructorInvocation) node).resolveConstructorBinding();
@@ -167,7 +171,7 @@ public class ASTViewContentProvider implements ITreeContentProvider {
 		} else if (node instanceof Type) {
 			IBinding binding= ((Type) node).resolveBinding();
 			res.add(createBinding(node, binding));
-			
+
 		// declarations:
 		} else if (node instanceof AbstractTypeDeclaration) {
 			IBinding binding= ((AbstractTypeDeclaration) node).resolveBinding();
@@ -201,16 +205,18 @@ public class ASTViewContentProvider implements ITreeContentProvider {
 		} else if (node instanceof MemberValuePair) {
 			IBinding binding= ((MemberValuePair) node).resolveMemberValuePairBinding();
 			res.add(createBinding(node, binding));
+		} else if (node instanceof ModuleDeclaration) {
+			IBinding binding= ((ModuleDeclaration) node).resolveBinding();
+			res.add(createBinding(node, binding));
 		}
- 		
-		
-		
+
+
+
 		List<StructuralPropertyDescriptor> list= node.structuralPropertiesForType();
-		for (int i= 0; i < list.size(); i++) {
-			StructuralPropertyDescriptor curr= list.get(i);
+		for (StructuralPropertyDescriptor curr : list) {
 			res.add(new NodeProperty(node, curr));
 		}
-		
+
 		if (node instanceof CompilationUnit) {
 			CompilationUnit root= (CompilationUnit) node;
 			res.add(new JavaElement(root, root.getJavaElement()));
@@ -219,10 +225,10 @@ public class ASTViewContentProvider implements ITreeContentProvider {
 			res.add(new SettingsProperty(root));
 			res.add(new WellKnownTypesProperty(root));
 		}
-		
+
 		return res.toArray();
 	}
-	
+
 	private Binding createBinding(ASTNode parent, IBinding binding) {
 		String label= Binding.getBindingLabel(binding);
 		return new Binding(parent, label, binding, true);
@@ -232,7 +238,7 @@ public class ASTViewContentProvider implements ITreeContentProvider {
 		String label= "> (Expression) type binding"; //$NON-NLS-1$
 		return new Binding(parent, label, binding, true);
 	}
-	
+
 	@Override
 	public boolean hasChildren(Object parent) {
 		return getChildren(parent).length > 0;

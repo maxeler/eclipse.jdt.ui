@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -35,7 +38,6 @@ import javax.xml.parsers.SAXParserFactory;
 import javax.xml.transform.OutputKeys;
 import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerException;
-import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
 
@@ -59,6 +61,7 @@ import org.eclipse.jdt.internal.ui.JavaUIException;
 import org.eclipse.jdt.internal.ui.JavaUIStatus;
 import org.eclipse.jdt.internal.ui.preferences.formatter.ProfileManager.CustomProfile;
 import org.eclipse.jdt.internal.ui.preferences.formatter.ProfileManager.Profile;
+import org.eclipse.jdt.internal.ui.util.XmlProcessorFactoryJdtUi;
 
 
 /**
@@ -86,37 +89,35 @@ public class ProfileStore {
 		@Override
 		public void startElement(String uri, String localName, String qName, Attributes attributes) throws SAXException {
 
-			if (qName.equals(XML_NODE_SETTING)) {
-
+			switch (qName) {
+			case XML_NODE_SETTING:
 				final String key= attributes.getValue(XML_ATTRIBUTE_ID);
 				final String value= attributes.getValue(XML_ATTRIBUTE_VALUE);
 				fSettings.put(key, value);
-
-			} else if (qName.equals(XML_NODE_PROFILE)) {
-
+				break;
+			case XML_NODE_PROFILE:
 				fName= attributes.getValue(XML_ATTRIBUTE_NAME);
 				fKind= attributes.getValue(XML_ATTRIBUTE_PROFILE_KIND);
 				if (fKind == null) //Can only be an CodeFormatterProfile created pre 3.3M2
 					fKind= ProfileVersioner.CODE_FORMATTER_PROFILE_KIND;
-
 				fSettings= new HashMap<>(200);
-
-			}
-			else if (qName.equals(XML_NODE_ROOT)) {
-
+				break;
+			case XML_NODE_ROOT:
 				fProfiles= new ArrayList<>();
 				try {
 					fVersion= Integer.parseInt(attributes.getValue(XML_ATTRIBUTE_VERSION));
 				} catch (NumberFormatException ex) {
 					throw new SAXException(ex);
 				}
-
+				break;
+			default:
+				break;
 			}
 		}
 
 		@Override
 		public void endElement(String uri, String localName, String qName) {
-			if (qName.equals(XML_NODE_PROFILE)) {
+			if (XML_NODE_PROFILE.equals(qName)) {
 				fProfiles.add(new CustomProfile(fName, fSettings, fVersion, fKind));
 				fName= null;
 				fSettings= null;
@@ -158,7 +159,6 @@ public class ProfileStore {
 	 * @return Returns the collection of profiles currently stored in the preference store or
 	 * <code>null</code> if the loading failed. The elements are of type {@link ProfileManager.CustomProfile}
 	 * and are all updated to the latest version.
-	 * @throws CoreException
 	 */
 	public List<Profile> readProfiles(IScopeContext scope) throws CoreException {
 		return readProfilesFromString(scope.getNode(JavaUI.ID_PLUGIN).get(fProfilesKey, null));
@@ -166,20 +166,16 @@ public class ProfileStore {
 
 	public void writeProfiles(Collection<Profile> profiles, IScopeContext instanceScope) throws CoreException {
 		ByteArrayOutputStream stream= new ByteArrayOutputStream(2000);
+		writeProfilesToStream(profiles, stream, ENCODING, fProfileVersioner);
+		String val;
 		try {
-			writeProfilesToStream(profiles, stream, ENCODING, fProfileVersioner);
-			String val;
-			try {
-				val= stream.toString(ENCODING);
-			} catch (UnsupportedEncodingException e) {
-				val= stream.toString();
-			}
-			IEclipsePreferences uiPreferences = instanceScope.getNode(JavaUI.ID_PLUGIN);
-			uiPreferences.put(fProfilesKey, val);
-			uiPreferences.putInt(fProfilesVersionKey, fProfileVersioner.getCurrentVersion());
-		} finally {
-			try { stream.close(); } catch (IOException e) { /* ignore */ }
+			val= stream.toString(ENCODING);
+		} catch (UnsupportedEncodingException e) {
+			val= stream.toString();
 		}
+		IEclipsePreferences uiPreferences = instanceScope.getNode(JavaUI.ID_PLUGIN);
+		uiPreferences.put(fProfilesKey, val);
+		uiPreferences.putInt(fProfilesVersionKey, fProfileVersioner.getCurrentVersion());
 	}
 
 	public List<Profile> readProfilesFromString(String profiles) throws CoreException {
@@ -191,17 +187,13 @@ public class ProfileStore {
 				bytes= profiles.getBytes();
 			}
 			InputStream is= new ByteArrayInputStream(bytes);
-			try {
-				List<Profile> res= readProfilesFromStream(new InputSource(is));
-				if (res != null) {
-					for (int i= 0; i < res.size(); i++) {
-						fProfileVersioner.update((CustomProfile) res.get(i));
-					}
+			List<Profile> res= readProfilesFromStream(new InputSource(is));
+			if (res != null) {
+				for (Profile re : res) {
+					fProfileVersioner.update((CustomProfile) re);
 				}
-				return res;
-			} finally {
-				try { is.close(); } catch (IOException e) { /* ignore */ }
 			}
+			return res;
 		}
 		return null;
     }
@@ -212,16 +204,10 @@ public class ProfileStore {
 	 * as collection or <code>null</code> if the file is not a profile file.
 	 * @param file The file to read from
 	 * @return returns a list of <code>CustomProfile</code> or <code>null</code>
-	 * @throws CoreException
 	 */
 	public List<Profile> readProfilesFromFile(File file) throws CoreException {
-		try {
-			final FileInputStream reader= new FileInputStream(file);
-			try {
-				return readProfilesFromStream(new InputSource(reader));
-			} finally {
-				try { reader.close(); } catch (IOException e) { /* ignore */ }
-			}
+		try (FileInputStream reader= new FileInputStream(file)) {
+			return readProfilesFromStream(new InputSource(reader));
 		} catch (IOException e) {
 			throw createException(e, FormatterMessages.CodingStyleConfigurationBlock_error_reading_xml_message);
 		}
@@ -231,20 +217,15 @@ public class ProfileStore {
 	 * Load profiles from a XML stream and add them to a map or <code>null</code> if the source is not a profile store.
 	 * @param inputSource The input stream
 	 * @return returns a list of <code>CustomProfile</code> or <code>null</code>
-	 * @throws CoreException
 	 */
 	public static List<Profile> readProfilesFromStream(InputSource inputSource) throws CoreException {
 
 		final ProfileDefaultHandler handler= new ProfileDefaultHandler();
 		try {
-		    final SAXParserFactory factory= SAXParserFactory.newInstance();
+		    final SAXParserFactory factory= XmlProcessorFactoryJdtUi.createSAXFactoryWithErrorOnDOCTYPE();
 			final SAXParser parser= factory.newSAXParser();
 			parser.parse(inputSource, handler);
-		} catch (SAXException e) {
-			throw createException(e, FormatterMessages.CodingStyleConfigurationBlock_error_reading_xml_message);
-		} catch (IOException e) {
-			throw createException(e, FormatterMessages.CodingStyleConfigurationBlock_error_reading_xml_message);
-		} catch (ParserConfigurationException e) {
+		} catch (SAXException | IOException | ParserConfigurationException e) {
 			throw createException(e, FormatterMessages.CodingStyleConfigurationBlock_error_reading_xml_message);
 		}
 		return handler.getProfiles();
@@ -255,17 +236,10 @@ public class ProfileStore {
 	 * @param profiles List of <code>CustomProfile</code>
 	 * @param file File to write
 	 * @param encoding the encoding to use
-	 * @throws CoreException
 	 */
 	public void writeProfilesToFile(Collection<Profile> profiles, File file, String encoding) throws CoreException {
-		final OutputStream stream;
-		try {
-			stream= new FileOutputStream(file);
-			try {
-				writeProfilesToStream(profiles, stream, encoding, fProfileVersioner);
-			} finally {
-				try { stream.close(); } catch (IOException e) { /* ignore */ }
-			}
+		try (OutputStream stream= new FileOutputStream(file)) {
+			writeProfilesToStream(profiles, stream, encoding, fProfileVersioner);
 		} catch (IOException e) {
 			throw createException(e, FormatterMessages.CodingStyleConfigurationBlock_error_serializing_xml_message);
 		}
@@ -276,12 +250,11 @@ public class ProfileStore {
 	 * @param profiles the list of <code>CustomProfile</code>
 	 * @param stream the stream to write to
 	 * @param encoding the encoding to use
-	 * @throws CoreException
 	 */
 	public static void writeProfilesToStream(Collection<Profile> profiles, OutputStream stream, String encoding, IProfileVersioner profileVersioner) throws CoreException {
 
 		try {
-			final DocumentBuilderFactory factory= DocumentBuilderFactory.newInstance();
+			final DocumentBuilderFactory factory= XmlProcessorFactoryJdtUi.createDocumentBuilderFactoryWithErrorOnDOCTYPE();
 			final DocumentBuilder builder= factory.newDocumentBuilder();
 			final Document document= builder.newDocument();
 
@@ -290,22 +263,19 @@ public class ProfileStore {
 
 			document.appendChild(rootElement);
 
-			for(final Iterator<Profile> iter= profiles.iterator(); iter.hasNext();) {
-				final Profile profile= iter.next();
+			for (Profile profile : profiles) {
 				if (profile.isProfileToSave()) {
 					final Element profileElement= createProfileElement(profile, document, profileVersioner);
 					rootElement.appendChild(profileElement);
 				}
 			}
 
-			Transformer transformer=TransformerFactory.newInstance().newTransformer();
+			Transformer transformer= XmlProcessorFactoryJdtUi.createTransformerFactoryWithErrorOnDOCTYPE().newTransformer();
 			transformer.setOutputProperty(OutputKeys.METHOD, "xml"); //$NON-NLS-1$
 			transformer.setOutputProperty(OutputKeys.ENCODING, encoding);
 			transformer.setOutputProperty(OutputKeys.INDENT, "yes"); //$NON-NLS-1$
 			transformer.transform(new DOMSource(document), new StreamResult(stream));
-		} catch (TransformerException e) {
-			throw createException(e, FormatterMessages.CodingStyleConfigurationBlock_error_serializing_xml_message);
-		} catch (ParserConfigurationException e) {
+		} catch (TransformerException | ParserConfigurationException e) {
 			throw createException(e, FormatterMessages.CodingStyleConfigurationBlock_error_serializing_xml_message);
 		}
 	}

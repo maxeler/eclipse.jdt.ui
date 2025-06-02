@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -59,7 +62,7 @@ public abstract class MoveLineTest extends TextPerformanceTestCase {
 
 	/**
 	 * Measures the time to move a line within a large file.
-	 * 
+	 *
 	 * @throws Exception if something goes wrong while moving a line
 	 */
 	public void test() throws Exception {
@@ -94,7 +97,7 @@ public abstract class MoveLineTest extends TextPerformanceTestCase {
 			for (int j= 0; j < DISTANCE; j++) {
 				event.type= SWT.KeyDown;
 				display.post(event);
-				
+
 				event.type= SWT.KeyUp;
 				display.post(event);
 			}

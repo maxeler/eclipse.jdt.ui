@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2013 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2023 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     Renaud Waldura &lt;renaud+eclipse@waldura.com&gt;
@@ -30,6 +33,8 @@ import org.eclipse.jface.wizard.WizardDialog;
 
 import org.eclipse.jface.text.IDocument;
 
+import org.eclipse.ui.PlatformUI;
+
 import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IPackageFragment;
@@ -37,40 +42,49 @@ import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.core.dom.AST;
 import org.eclipse.jdt.core.dom.ASTNode;
 import org.eclipse.jdt.core.dom.CatchClause;
+import org.eclipse.jdt.core.dom.IBinding;
 import org.eclipse.jdt.core.dom.ITypeBinding;
 import org.eclipse.jdt.core.dom.MethodDeclaration;
+import org.eclipse.jdt.core.dom.Modifier;
 import org.eclipse.jdt.core.dom.Name;
 import org.eclipse.jdt.core.dom.ParameterizedType;
+import org.eclipse.jdt.core.dom.ProvidesDirective;
+import org.eclipse.jdt.core.dom.TypeDeclaration;
 import org.eclipse.jdt.core.dom.rewrite.ImportRewrite;
 
-import org.eclipse.jdt.internal.corext.codemanipulation.StubUtility;
+import org.eclipse.jdt.internal.core.manipulation.StubUtility;
+import org.eclipse.jdt.internal.core.manipulation.dom.ASTResolving;
+import org.eclipse.jdt.internal.core.manipulation.util.BasicElementLabels;
 import org.eclipse.jdt.internal.corext.dom.ASTNodes;
 import org.eclipse.jdt.internal.corext.dom.Bindings;
 import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 import org.eclipse.jdt.internal.corext.util.Messages;
 
 import org.eclipse.jdt.ui.JavaElementLabels;
-import org.eclipse.jdt.ui.text.java.IInvocationContext;
-import org.eclipse.jdt.ui.text.java.IProblemLocation;
 import org.eclipse.jdt.ui.text.java.correction.ChangeCorrectionProposal;
 import org.eclipse.jdt.ui.wizards.NewAnnotationWizardPage;
 import org.eclipse.jdt.ui.wizards.NewClassWizardPage;
 import org.eclipse.jdt.ui.wizards.NewEnumWizardPage;
 import org.eclipse.jdt.ui.wizards.NewInterfaceWizardPage;
+import org.eclipse.jdt.ui.wizards.NewRecordWizardPage;
 import org.eclipse.jdt.ui.wizards.NewTypeWizardPage;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 import org.eclipse.jdt.internal.ui.JavaPluginImages;
-import org.eclipse.jdt.internal.ui.text.correction.ASTResolving;
+import org.eclipse.jdt.internal.ui.javaeditor.EditorUtility;
+import org.eclipse.jdt.internal.ui.javaeditor.JavaEditor;
 import org.eclipse.jdt.internal.ui.text.correction.CorrectionMessages;
+import org.eclipse.jdt.ui.text.java.IInvocationContext;
+import org.eclipse.jdt.ui.text.java.IProblemLocation;
 import org.eclipse.jdt.internal.ui.text.correction.UnresolvedElementsSubProcessor;
-import org.eclipse.jdt.internal.ui.viewsupport.BasicElementLabels;
+import org.eclipse.jdt.internal.ui.util.ASTHelper;
 import org.eclipse.jdt.internal.ui.viewsupport.BindingLabelProvider;
 import org.eclipse.jdt.internal.ui.wizards.NewAnnotationCreationWizard;
 import org.eclipse.jdt.internal.ui.wizards.NewClassCreationWizard;
 import org.eclipse.jdt.internal.ui.wizards.NewElementWizard;
 import org.eclipse.jdt.internal.ui.wizards.NewEnumCreationWizard;
 import org.eclipse.jdt.internal.ui.wizards.NewInterfaceCreationWizard;
+import org.eclipse.jdt.internal.ui.wizards.NewRecordCreationWizard;
 
 
 /**
@@ -87,6 +101,7 @@ public class NewCUUsingWizardProposal extends ChangeCorrectionProposal {
 	public static final int K_INTERFACE= 2;
 	public static final int K_ENUM= 3;
 	public static final int K_ANNOTATION= 4;
+	public static final int K_RECORD= 5;
 
 	private Name fNode;
 	private ICompilationUnit fCompilationUnit;
@@ -94,21 +109,39 @@ public class NewCUUsingWizardProposal extends ChangeCorrectionProposal {
 	private IJavaElement fTypeContainer; // IType or IPackageFragment
 	private String fTypeNameWithParameters;
 	private IType fCreatedType;
+	private ITypeBinding fSuperType;
 
 	private boolean fShowDialog;
+	private boolean fCallSemanticHighlightingReconciler;
 
 	public NewCUUsingWizardProposal(ICompilationUnit cu, Name node, int typeKind, IJavaElement typeContainer, int severity) {
+		this(cu, node, typeKind, typeContainer, null, severity, false);
+	}
+
+	public NewCUUsingWizardProposal(ICompilationUnit cu, Name node, int typeKind, IJavaElement typeContainer, ITypeBinding superType, int severity, boolean callSemanticHighlightingReconciler) {
 		super("", null, severity, null); //$NON-NLS-1$
 
 		fCompilationUnit= cu;
 		fNode= node;
 		fTypeKind= typeKind;
 		fTypeContainer= typeContainer;
-		fTypeNameWithParameters= getTypeName(typeKind, node);
-
+		if (fNode != null) {
+			fTypeNameWithParameters= getTypeName(typeKind, node);
+		}
+		fSuperType = superType;
 		fCreatedType= null;
+		fCallSemanticHighlightingReconciler= callSemanticHighlightingReconciler;
 
-		String containerName= ASTNodes.getQualifier(node);
+		String containerName;
+		if (fNode != null) {
+			containerName= ASTNodes.getQualifier(node);
+		} else {
+			if (typeContainer instanceof IPackageFragment) {
+				containerName= ((IPackageFragment) typeContainer).getElementName();
+			} else {
+				containerName= ""; //$NON-NLS-1$
+			}
+		}
 		String typeName= fTypeNameWithParameters;
 		String containerLabel= BasicElementLabels.getJavaElementName(containerName);
 		String typeLabel= BasicElementLabels.getJavaElementName(typeName);
@@ -116,65 +149,113 @@ public class NewCUUsingWizardProposal extends ChangeCorrectionProposal {
 		switch (typeKind) {
 			case K_CLASS:
 				setImage(JavaPluginImages.get(JavaPluginImages.IMG_OBJS_CLASS));
-				if (isInnerType) {
-					if (containerName.length() == 0) {
-						setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createinnerclass_description, typeLabel));
+				if (fNode != null) {
+					if (isInnerType) {
+						if (containerName.length() == 0) {
+							setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createinnerclass_description, typeLabel));
+						} else {
+							setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createinnerclass_intype_description, new String[] { typeLabel, containerLabel }));
+						}
 					} else {
-						setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createinnerclass_intype_description, new String[] { typeLabel, containerLabel }));
+						if (containerName.length() == 0) {
+							setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createclass_description, typeLabel));
+						} else {
+							setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createclass_inpackage_description, new String[] { typeLabel, containerLabel }));
+						}
 					}
 				} else {
-					if (containerName.length() == 0) {
-						setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createclass_description, typeLabel));
+					if (isInnerType) {
+						setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createnewinnerclass_description, containerLabel));
 					} else {
-						setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createclass_inpackage_description, new String[] { typeLabel, containerLabel }));
+						setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createnewclass_inpackage_description, containerLabel));
 					}
 				}
 				break;
 			case K_INTERFACE:
 				setImage(JavaPluginImages.get(JavaPluginImages.IMG_OBJS_INTERFACE));
-				if (isInnerType) {
-					if (containerName.length() == 0) {
-						setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createinnerinterface_description, typeLabel));
+				if (fNode != null) {
+					if (isInnerType) {
+						if (containerName.length() == 0) {
+							setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createinnerinterface_description, typeLabel));
+						} else {
+							setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createinnerinterface_intype_description, new String[] { typeLabel, containerLabel }));
+						}
 					} else {
-						setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createinnerinterface_intype_description, new String[] { typeLabel, containerLabel }));
+						if (containerName.length() == 0) {
+							setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createinterface_description, typeLabel));
+						} else {
+							setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createinterface_inpackage_description, new String[] { typeLabel, containerLabel }));
+						}
 					}
 				} else {
-					if (containerName.length() == 0) {
-						setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createinterface_description, typeLabel));
+					if (isInnerType) {
+						setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createnewinnerinterface_description, containerLabel));
 					} else {
-						setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createinterface_inpackage_description, new String[] { typeLabel, containerLabel }));
+						setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createnewinterface_inpackage_description, containerLabel));
 					}
 				}
 				break;
 			case K_ENUM:
 				setImage(JavaPluginImages.get(JavaPluginImages.IMG_OBJS_ENUM));
-				if (isInnerType) {
-					if (containerName.length() == 0) {
-						setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createinnerenum_description, typeLabel));
+				if (fNode != null) {
+					if (isInnerType) {
+						if (containerName.length() == 0) {
+							setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createinnerenum_description, typeLabel));
+						} else {
+							setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createinnerenum_intype_description, new String[] { typeLabel, containerLabel }));
+						}
 					} else {
-						setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createinnerenum_intype_description, new String[] { typeLabel, containerLabel }));
+						if (containerName.length() == 0) {
+							setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createenum_description, typeLabel));
+						} else {
+							setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createenum_inpackage_description, new String[] { typeLabel, containerLabel }));
+						}
 					}
 				} else {
-					if (containerName.length() == 0) {
-						setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createenum_description, typeLabel));
-					} else {
-						setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createenum_inpackage_description, new String[] { typeLabel, containerLabel }));
-					}
+					setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createnewenum_inpackage_description, containerLabel));
 				}
 				break;
 			case K_ANNOTATION:
 				setImage(JavaPluginImages.get(JavaPluginImages.IMG_OBJS_ANNOTATION));
-				if (isInnerType) {
-					if (containerName.length() == 0) {
-						setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createinnerannotation_description, typeLabel));
+				if (fNode != null) {
+					if (isInnerType) {
+						if (containerName.length() == 0) {
+							setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createinnerannotation_description, typeLabel));
+						} else {
+							setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createinnerannotation_intype_description, new String[] { typeLabel, containerLabel }));
+						}
 					} else {
-						setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createinnerannotation_intype_description, new String[] { typeLabel, containerLabel }));
+						if (containerName.length() == 0) {
+							setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createannotation_description, typeLabel));
+						} else {
+							setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createannotation_inpackage_description, new String[] { typeLabel, containerLabel }));
+						}
 					}
 				} else {
-					if (containerName.length() == 0) {
-						setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createannotation_description, typeLabel));
+					setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createnewannotation_inpackage_description, containerLabel));
+				}
+				break;
+			case K_RECORD:
+				setImage(JavaPluginImages.get(JavaPluginImages.IMG_OBJS_RECORD));
+				if (fNode != null) {
+					if (isInnerType) {
+						if (containerName.length() == 0) {
+							setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createinnerrecord_description, typeLabel));
+						} else {
+							setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createinnerrecord_intype_description, new String[] { typeLabel, containerLabel }));
+						}
 					} else {
-						setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createannotation_inpackage_description, new String[] { typeLabel, containerLabel }));
+						if (containerName.length() == 0) {
+							setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createrecord_description, typeLabel));
+						} else {
+							setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createrecord_inpackage_description, new String[] { typeLabel, containerLabel }));
+						}
+					}
+				} else {
+					if (isInnerType) {
+						setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createnewinnerrecord_description, containerLabel));
+					} else {
+						setDisplayName(Messages.format(CorrectionMessages.NewCUCompletionUsingWizardProposal_createnewrecord_inpackage_description, containerLabel));
 					}
 				}
 				break;
@@ -193,7 +274,7 @@ public class NewCUUsingWizardProposal extends ChangeCorrectionProposal {
 				String typeArgBaseName= name.startsWith(String.valueOf('T')) ? String.valueOf('S') : String.valueOf('T'); // use 'S' or 'T'
 
 				int nTypeArgs= ((ParameterizedType) parent.getParent()).typeArguments().size();
-				StringBuffer buf= new StringBuffer(name);
+				StringBuilder buf= new StringBuilder(name);
 				buf.append('<');
 				if (nTypeArgs == 1) {
 					buf.append(typeArgBaseName);
@@ -216,7 +297,7 @@ public class NewCUUsingWizardProposal extends ChangeCorrectionProposal {
 	public void apply(IDocument document) {
 		StructuredSelection selection= new StructuredSelection(fCompilationUnit);
 		NewElementWizard wizard= createWizard(selection);
-		wizard.init(JavaPlugin.getDefault().getWorkbench(), selection);
+		wizard.init(PlatformUI.getWorkbench(), selection);
 
 		IType createdType= null;
 
@@ -259,6 +340,12 @@ public class NewCUUsingWizardProposal extends ChangeCorrectionProposal {
 				}
 			}
 			fCreatedType= createdType;
+			if (fCallSemanticHighlightingReconciler) {
+				JavaEditor javaEditor= EditorUtility.getActiveJavaEditor();
+				if (javaEditor != null) {
+					javaEditor.refreshSemanticHighlighting();
+				}
+			}
 		}
 
 	}
@@ -295,6 +382,12 @@ public class NewCUUsingWizardProposal extends ChangeCorrectionProposal {
 				configureWizardPage(page);
 				return new NewAnnotationCreationWizard(page, true);
 			}
+			case K_RECORD: {
+				NewRecordWizardPage page= new NewRecordWizardPage();
+				page.init(selection);
+				configureWizardPage(page);
+				return new NewRecordCreationWizard(page, true);
+			}
 		}
 		throw new IllegalArgumentException();
 	}
@@ -310,7 +403,9 @@ public class NewCUUsingWizardProposal extends ChangeCorrectionProposal {
 	 */
 	private void fillInWizardPageName(NewTypeWizardPage page) {
 		// allow to edit when there are type parameters
-		page.setTypeName(fTypeNameWithParameters, fTypeNameWithParameters.indexOf('<') != -1);
+		if (fTypeNameWithParameters != null) {
+			page.setTypeName(fTypeNameWithParameters, fTypeNameWithParameters.indexOf('<') != -1);
+		}
 
 		boolean isInEnclosingType= fTypeContainer instanceof IType;
 		if (isInEnclosingType) {
@@ -326,25 +421,44 @@ public class NewCUUsingWizardProposal extends ChangeCorrectionProposal {
 	 * @param page the wizard page.
 	 */
 	private void fillInWizardPageSuperTypes(NewTypeWizardPage page) {
-		ITypeBinding type= getPossibleSuperTypeBinding(fNode);
-		type= Bindings.normalizeTypeBinding(type);
-		if (type != null) {
-			if (type.isArray()) {
-				type= type.getElementType();
+		if (fSuperType != null) {
+			if (fSuperType.isArray()) {
+				fSuperType= fSuperType.getElementType();
 			}
-			if (type.isTopLevel() || type.isMember()) {
-				if (type.isClass() && (fTypeKind == K_CLASS)) {
-					page.setSuperClass(type.getQualifiedName(), true);
-				} else if (type.isInterface()) {
-					List<String> superInterfaces= new ArrayList<>();
-					superInterfaces.add(type.getQualifiedName());
-					page.setSuperInterfaces(superInterfaces, true);
+			if (fSuperType.isTopLevel() || fSuperType.isMember()) {
+				if (fSuperType.isClass() && (fTypeKind == K_CLASS)) {
+					page.setSuperClass(fSuperType, true);
+				} else if (fSuperType.isInterface()) {
+					List<ITypeBinding> superInterfaces= new ArrayList<>();
+					superInterfaces.add(fSuperType);
+					page.setSuperInterfacesList(superInterfaces, true);
+				}
+			}
+		} else if (fNode != null) {
+			ITypeBinding type= getPossibleSuperTypeBinding(fNode);
+			type= Bindings.normalizeTypeBinding(type);
+			if (type != null) {
+				if (type.isArray()) {
+					type= type.getElementType();
+				}
+				if (type.isTopLevel() || type.isMember()) {
+					if (type.isClass() && (fTypeKind == K_CLASS)) {
+						page.setSuperClass(type, true);
+					} else if (type.isInterface()) {
+						List<ITypeBinding> superInterfaces= new ArrayList<>();
+						superInterfaces.add(type);
+						page.setSuperInterfacesList(superInterfaces, true);
+					}
 				}
 			}
 		}
 	}
 
 	private ITypeBinding getPossibleSuperTypeBinding(ASTNode node) {
+		if (node == null) {
+			return null;
+		}
+
 		if (fTypeKind == K_ANNOTATION) {
 			return null;
 		}
@@ -367,12 +481,25 @@ public class NewCUUsingWizardProposal extends ChangeCorrectionProposal {
 				break;
 			case ASTNode.VARIABLE_DECLARATION_STATEMENT:
 			case ASTNode.FIELD_DECLARATION:
+			case ASTNode.PARAMETERIZED_TYPE: // Inheritance doesn't help: A<X> z= new A<String>(); ->
 				return null; // no guessing for LHS types, cannot be a supertype of a known type
-			case ASTNode.PARAMETERIZED_TYPE:
-				return null; // Inheritance doesn't help: A<X> z= new A<String>(); ->
+			case ASTNode.PROVIDES_DIRECTIVE:
+				if (node.getLocationInParent() == ProvidesDirective.IMPLEMENTATIONS_PROPERTY) {
+					Name serviceName= ((ProvidesDirective) parent).getName();
+					IBinding binding= serviceName.resolveBinding();
+					if (binding instanceof ITypeBinding) {
+						return (ITypeBinding) binding;
+					}
+				}
+				break;
+			case ASTNode.TYPE_DECLARATION:
+				if (ASTHelper.isSealedTypeSupportedInAST(ast) && node.getLocationInParent() == TypeDeclaration.PERMITS_TYPES_PROPERTY) {
+					return ((TypeDeclaration) parent).resolveBinding();
+				}
+				break;
 		}
 		ITypeBinding binding= ASTResolving.guessBindingForTypeReference(node);
-		if (binding != null && !binding.isRecovered()) {
+		if (binding != null && !binding.isRecovered() && !Modifier.isFinal(binding.getModifiers())) {
 			return binding;
 		}
 		return null;
@@ -384,7 +511,8 @@ public class NewCUUsingWizardProposal extends ChangeCorrectionProposal {
 	 */
 	@Override
 	public Object getAdditionalProposalInfo(IProgressMonitor monitor) {
-		StringBuffer buf= new StringBuffer();
+		StringBuilder buf= new StringBuilder();
+		boolean noSpacingNeeded = false;
 		switch (fTypeKind) {
 			case K_CLASS:
 				buf.append(CorrectionMessages.NewCUCompletionUsingWizardProposal_createclass_info);
@@ -398,9 +526,14 @@ public class NewCUUsingWizardProposal extends ChangeCorrectionProposal {
 			case K_ANNOTATION:
 				buf.append(CorrectionMessages.NewCUCompletionUsingWizardProposal_createannotation_info);
 				break;
+			default:
+				noSpacingNeeded = true;
 		}
-		buf.append("<br>"); //$NON-NLS-1$
-		buf.append("<br>"); //$NON-NLS-1$
+		// #2183: newlines at the start of the preview String mess with the formatting
+		if (!noSpacingNeeded) {
+			buf.append("<br>"); //$NON-NLS-1$
+			buf.append("<br>"); //$NON-NLS-1$
+		}
 		if (fTypeContainer instanceof IType) {
 			buf.append(CorrectionMessages.NewCUCompletionUsingWizardProposal_tooltip_enclosingtype);
 		} else {
@@ -425,10 +558,21 @@ public class NewCUUsingWizardProposal extends ChangeCorrectionProposal {
 			case K_ANNOTATION:
 				buf.append("@interface <b>"); //$NON-NLS-1$
 				break;
+			case K_RECORD:
+				buf.append("record <b>"); //$NON-NLS-1$
+				break;
 		}
-		nameToHTML(fTypeNameWithParameters, buf);
+		if (fTypeNameWithParameters != null) {
+			nameToHTML(fTypeNameWithParameters, buf);
+		}
 
-		ITypeBinding superclass= getPossibleSuperTypeBinding(fNode);
+		ITypeBinding superclass= null;
+		if (fSuperType == null) {
+			superclass= getPossibleSuperTypeBinding(fNode);
+		} else {
+			superclass= fSuperType;
+		}
+
 		if (superclass != null) {
 			if (superclass.isClass()) {
 				if (fTypeKind == K_CLASS) {
@@ -448,15 +592,19 @@ public class NewCUUsingWizardProposal extends ChangeCorrectionProposal {
 		return buf.toString();
 	}
 
-	private void nameToHTML(String name, StringBuffer buf) {
+	private void nameToHTML(String name, StringBuilder buf) {
 		for (int i= 0; i < name.length(); i++) {
 			char ch= name.charAt(i);
-			if (ch == '>') {
+			switch (ch) {
+			case '>':
 				buf.append("&gt;"); //$NON-NLS-1$
-			} else if (ch == '<') {
+				break;
+			case '<':
 				buf.append("&lt;"); //$NON-NLS-1$
-			} else {
+				break;
+			default:
 				buf.append(ch);
+				break;
 			}
 		}
 	}

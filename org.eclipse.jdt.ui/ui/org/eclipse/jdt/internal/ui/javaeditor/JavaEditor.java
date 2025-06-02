@@ -1,20 +1,27 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2016 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2025 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *     Tom Eicher <eclipse@tom.eicher.name> - [formatting] 'Format Element' in JavaDoc does also format method body - https://bugs.eclipse.org/bugs/show_bug.cgi?id=238746
  *     Tom Eicher (Avaloq Evolution AG) - block selection mode
- *     Stefan Xenos (sxenos@gmail.com) - bug 306646, make editor margins follow the java formatter preference 
+ *     Stefan Xenos (sxenos@gmail.com) - bug 306646, make editor margins follow the java formatter preference
+ *     Angelo Zerr <angelo.zerr@gmail.com> - [CodeMining] Update CodeMinings with IJavaReconcilingListener - Bug 530825
+ *     Red Hat Inc. - Add raw paste functionality - Bug 522218
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.javaeditor;
 
+import java.lang.StackWalker.StackFrame;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.text.BreakIterator;
 import java.text.CharacterIterator;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -22,8 +29,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
-
-import com.ibm.icu.text.BreakIterator;
+import java.util.function.Predicate;
 
 import org.osgi.service.prefs.BackingStoreException;
 
@@ -39,7 +45,6 @@ import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Display;
-import org.eclipse.swt.widgets.Shell;
 
 import org.eclipse.core.commands.operations.IOperationApprover;
 import org.eclipse.core.commands.operations.IUndoContext;
@@ -83,8 +88,6 @@ import org.eclipse.jface.text.DocumentEvent;
 import org.eclipse.jface.text.IDocument;
 import org.eclipse.jface.text.IDocumentExtension4;
 import org.eclipse.jface.text.IDocumentListener;
-import org.eclipse.jface.text.IInformationControl;
-import org.eclipse.jface.text.IInformationControlCreator;
 import org.eclipse.jface.text.IRegion;
 import org.eclipse.jface.text.ISelectionValidator;
 import org.eclipse.jface.text.ISynchronizable;
@@ -100,6 +103,7 @@ import org.eclipse.jface.text.Position;
 import org.eclipse.jface.text.Region;
 import org.eclipse.jface.text.TextSelection;
 import org.eclipse.jface.text.TextUtilities;
+import org.eclipse.jface.text.codemining.ICodeMiningProvider;
 import org.eclipse.jface.text.link.LinkedModeModel;
 import org.eclipse.jface.text.link.LinkedPosition;
 import org.eclipse.jface.text.reconciler.IReconciler;
@@ -113,6 +117,7 @@ import org.eclipse.jface.text.source.ICharacterPairMatcher;
 import org.eclipse.jface.text.source.IOverviewRuler;
 import org.eclipse.jface.text.source.ISourceViewer;
 import org.eclipse.jface.text.source.ISourceViewerExtension2;
+import org.eclipse.jface.text.source.ISourceViewerExtension5;
 import org.eclipse.jface.text.source.IVerticalRuler;
 import org.eclipse.jface.text.source.IVerticalRulerColumn;
 import org.eclipse.jface.text.source.LineChangeHover;
@@ -121,7 +126,6 @@ import org.eclipse.jface.text.source.projection.ProjectionSupport;
 import org.eclipse.jface.text.source.projection.ProjectionViewer;
 
 import org.eclipse.ui.IEditorInput;
-import org.eclipse.ui.IEditorPart;
 import org.eclipse.ui.IPageLayout;
 import org.eclipse.ui.IPartListener2;
 import org.eclipse.ui.IPartService;
@@ -183,18 +187,26 @@ import org.eclipse.jdt.core.dom.IVariableBinding;
 import org.eclipse.jdt.core.dom.Name;
 import org.eclipse.jdt.core.dom.NodeFinder;
 import org.eclipse.jdt.core.formatter.DefaultCodeFormatterConstants;
+import org.eclipse.jdt.core.manipulation.SharedASTProviderCore;
 import org.eclipse.jdt.core.util.IModifierConstants;
 
+import org.eclipse.jdt.internal.core.manipulation.search.BreakContinueTargetFinder;
+import org.eclipse.jdt.internal.core.manipulation.search.ExceptionOccurrencesFinder;
+import org.eclipse.jdt.internal.core.manipulation.search.IOccurrencesFinder;
+import org.eclipse.jdt.internal.core.manipulation.search.IOccurrencesFinder.OccurrenceLocation;
+import org.eclipse.jdt.internal.core.manipulation.search.ImplementOccurrencesFinder;
+import org.eclipse.jdt.internal.core.manipulation.search.MethodExitsFinder;
+import org.eclipse.jdt.internal.core.manipulation.search.OccurrencesFinder;
 import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 
 import org.eclipse.jdt.ui.IContextMenuConstants;
 import org.eclipse.jdt.ui.JavaUI;
 import org.eclipse.jdt.ui.PreferenceConstants;
-import org.eclipse.jdt.ui.SharedASTProvider;
 import org.eclipse.jdt.ui.actions.IJavaEditorActionDefinitionIds;
 import org.eclipse.jdt.ui.actions.JavaSearchActionGroup;
 import org.eclipse.jdt.ui.actions.OpenEditorActionGroup;
 import org.eclipse.jdt.ui.actions.OpenViewActionGroup;
+import org.eclipse.jdt.ui.text.IJavaPartitionerManager;
 import org.eclipse.jdt.ui.text.IJavaPartitions;
 import org.eclipse.jdt.ui.text.JavaSourceViewerConfiguration;
 import org.eclipse.jdt.ui.text.JavaTextTools;
@@ -203,6 +215,7 @@ import org.eclipse.jdt.ui.text.folding.IJavaFoldingStructureProviderExtension;
 
 import org.eclipse.jdt.internal.ui.IJavaHelpContextIds;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
+import org.eclipse.jdt.internal.ui.JavaPluginImages;
 import org.eclipse.jdt.internal.ui.actions.CompositeActionGroup;
 import org.eclipse.jdt.internal.ui.actions.CopyQualifiedNameAction;
 import org.eclipse.jdt.internal.ui.actions.FoldingActionGroup;
@@ -216,16 +229,11 @@ import org.eclipse.jdt.internal.ui.javaeditor.selectionactions.StructureSelectHi
 import org.eclipse.jdt.internal.ui.javaeditor.selectionactions.StructureSelectNextAction;
 import org.eclipse.jdt.internal.ui.javaeditor.selectionactions.StructureSelectPreviousAction;
 import org.eclipse.jdt.internal.ui.javaeditor.selectionactions.StructureSelectionAction;
-import org.eclipse.jdt.internal.ui.search.BreakContinueTargetFinder;
-import org.eclipse.jdt.internal.ui.search.ExceptionOccurrencesFinder;
-import org.eclipse.jdt.internal.ui.search.IOccurrencesFinder;
-import org.eclipse.jdt.internal.ui.search.IOccurrencesFinder.OccurrenceLocation;
-import org.eclipse.jdt.internal.ui.search.ImplementOccurrencesFinder;
-import org.eclipse.jdt.internal.ui.search.MethodExitsFinder;
-import org.eclipse.jdt.internal.ui.search.OccurrencesFinder;
+import org.eclipse.jdt.internal.ui.preferences.FoldingPreferencePage;
 import org.eclipse.jdt.internal.ui.text.DocumentCharacterIterator;
 import org.eclipse.jdt.internal.ui.text.JavaChangeHover;
 import org.eclipse.jdt.internal.ui.text.JavaPairMatcher;
+import org.eclipse.jdt.internal.ui.text.JavaPartitionerManager;
 import org.eclipse.jdt.internal.ui.text.JavaWordFinder;
 import org.eclipse.jdt.internal.ui.text.JavaWordIterator;
 import org.eclipse.jdt.internal.ui.text.PreferencesAdapter;
@@ -248,7 +256,7 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 	 * Internal implementation class for a change listener.
 	 * @since 3.0
 	 */
-	protected abstract class AbstractSelectionChangedListener implements ISelectionChangedListener  {
+	protected abstract static class AbstractSelectionChangedListener implements ISelectionChangedListener  {
 
 		/**
 		 * Installs this selection changed listener with the given selection provider. If
@@ -327,12 +335,7 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 			@Override
 			public void preferenceChange(final IEclipsePreferences.PreferenceChangeEvent event) {
 				if (Display.getCurrent() == null) {
-					Display.getDefault().asyncExec(new Runnable() {
-						@Override
-						public void run() {
-							firePropertyChangeEvent(event.getKey(), event.getOldValue(), event.getNewValue());
-						}
-					});
+					Display.getDefault().asyncExec(() -> firePropertyChangeEvent(event.getKey(), event.getOldValue(), event.getNewValue()));
 				} else {
 					firePropertyChangeEvent(event.getKey(), event.getOldValue(), event.getNewValue());
 				}
@@ -652,7 +655,7 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 			}
 
 			int index= super.getLineStartPosition(document, line, length, offset);
-			if (type.equals(IJavaPartitions.JAVA_DOC) || type.equals(IJavaPartitions.JAVA_MULTI_LINE_COMMENT)) {
+			if (IJavaPartitions.JAVA_DOC.equals(type) || IJavaPartitions.JAVA_MULTI_LINE_COMMENT.equals(type)) {
 				if (index < length - 1 && line.charAt(index) == '*' && line.charAt(index + 1) != '/') {
 					do {
 						++index;
@@ -1117,7 +1120,7 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 	 * not its enclosing Java element.</li>
 	 * <li>If the selection spans one or more partitions of the document, then all
 	 * partitions covered by the selection are entirely formatted.</li>
-	 * <p>
+	 * </ul>
 	 * Partitions at the end of the selection are not completed, except for comments.
 	 *
 	 * @since 3.0
@@ -1150,7 +1153,10 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 					if (emptySelection) {
 						final ITypedRegion partition= TextUtilities.getPartition(viewer.getDocument(), IJavaPartitions.JAVA_PARTITIONING, selection.x, true);
 						String type= partition.getType();
-						if (IJavaPartitions.JAVA_DOC.equals(type) || IJavaPartitions.JAVA_MULTI_LINE_COMMENT.equals(type) || IJavaPartitions.JAVA_SINGLE_LINE_COMMENT.equals(type)) {
+						if (IJavaPartitions.JAVA_DOC.equals(type)
+								|| IJavaPartitions.JAVA_MARKDOWN_COMMENT.equals(type)
+								|| IJavaPartitions.JAVA_MULTI_LINE_COMMENT.equals(type)
+								|| IJavaPartitions.JAVA_SINGLE_LINE_COMMENT.equals(type)) {
 							viewer.setSelectedRange(partition.getOffset(), partition.getLength());
 							viewer.doOperation(ISourceViewer.FORMAT);
 							return;
@@ -1208,15 +1214,19 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 		@Override
 		public void windowActivated(IWorkbenchWindow window) {
 			if (window == getEditorSite().getWorkbenchWindow() && fMarkOccurrenceAnnotations && isActivePart()) {
-				fForcedMarkOccurrencesSelection= getSelectionProvider().getSelection();
-				ITypeRoot inputJavaElement= getInputJavaElement();
-				if (inputJavaElement != null) {
-					IProgressMonitor monitor = getProgressMonitor();
-					try {
-						updateOccurrenceAnnotations((ITextSelection)fForcedMarkOccurrencesSelection, SharedASTProvider.getAST(inputJavaElement, SharedASTProvider.WAIT_NO, monitor));
-					} finally {
-						monitor.done();
-					}
+				JavaCore.runReadOnly(this::windowActivatedCached);
+			}
+		}
+
+		private void windowActivatedCached() {
+			fForcedMarkOccurrencesSelection= getSelectionProvider().getSelection();
+			ITypeRoot inputJavaElement= getInputJavaElement();
+			if (inputJavaElement != null) {
+				IProgressMonitor monitor = getProgressMonitor();
+				try {
+					updateOccurrenceAnnotations((ITextSelection)fForcedMarkOccurrencesSelection, SharedASTProviderCore.getAST(inputJavaElement, SharedASTProviderCore.WAIT_NO, monitor));
+				} finally {
+					monitor.done();
 				}
 			}
 		}
@@ -1495,14 +1505,14 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 
 	/**
 	 * Preference key for highlighting bracket at caret location.
-	 * 
+	 *
 	 * @since 3.8
 	 */
 	protected final static String HIGHLIGHT_BRACKET_AT_CARET_LOCATION= PreferenceConstants.EDITOR_HIGHLIGHT_BRACKET_AT_CARET_LOCATION;
-	
+
 	/**
 	 * Preference key for enclosing brackets.
-	 * 
+	 *
 	 * @since 3.8
 	 */
 	protected final static String ENCLOSING_BRACKETS= PreferenceConstants.EDITOR_ENCLOSING_BRACKETS;
@@ -1737,24 +1747,31 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 
 	/**
 	 * Time when last error message got set.
-	 * 
+	 *
 	 * @since 3.5
 	 */
 	private long fErrorMessageTime;
 
 	/**
 	 * Timeout for the error message.
-	 * 
+	 *
 	 * @since 3.5
 	 */
 	private static final long ERROR_MESSAGE_TIMEOUT= 1000;
 
 	/**
 	 * Previous location history for goto matching bracket action.
-	 * 
+	 *
 	 * @since 3.8
 	 */
 	private List<IRegion> fPreviousSelections;
+
+	/**
+	 * Java code mining manager
+	 *
+	 * @since 3.14
+	 */
+	private JavaCodeMiningManager fJavaCodeMiningManager;
 
 	/**
 	 * Returns the most narrow java element including the given offset.
@@ -1877,18 +1894,8 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 				fProjectionSupport.addSummarizableAnnotationType("org.eclipse.ui.workbench.texteditor.error"); //$NON-NLS-1$
 				fProjectionSupport.addSummarizableAnnotationType("org.eclipse.ui.workbench.texteditor.warning"); //$NON-NLS-1$
 			}
-			fProjectionSupport.setHoverControlCreator(new IInformationControlCreator() {
-				@Override
-				public IInformationControl createInformationControl(Shell shell) {
-					return new SourceViewerInformationControl(shell, false, getOrientation(), EditorsUI.getTooltipAffordanceString());
-				}
-			});
-			fProjectionSupport.setInformationPresenterControlCreator(new IInformationControlCreator() {
-				@Override
-				public IInformationControl createInformationControl(Shell shell) {
-					return new SourceViewerInformationControl(shell, true, getOrientation(), null);
-				}
-			});
+			fProjectionSupport.setHoverControlCreator(shell -> new SourceViewerInformationControl(shell, false, getOrientation(), EditorsUI.getTooltipAffordanceString()));
+			fProjectionSupport.setInformationPresenterControlCreator(shell -> new SourceViewerInformationControl(shell, true, getOrientation(), null));
 			fProjectionSupport.install();
 
 			fProjectionModelUpdater= JavaPlugin.getDefault().getFoldingStructureProviderRegistry().getCurrentFoldingProvider();
@@ -2050,6 +2057,7 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 
 		IJavaProject project= EditorUtility.getJavaProject(input);
 		if (project != null) {
+			stores.add(new EclipsePreferencesAdapter(new ProjectScope(project.getProject()), JavaUI.ID_PLUGIN));
 			stores.add(new EclipsePreferencesAdapter(new ProjectScope(project.getProject()), JavaCore.PLUGIN_ID));
 		}
 
@@ -2109,10 +2117,19 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 
 		// Copy qualified name
 		action= getAction(IJavaEditorActionConstants.COPY_QUALIFIED_NAME);
+		action.setImageDescriptor(JavaPluginImages.DESC_ELCL_COPY_QUALIFIED_NAME);
 		if (menu.find(ITextEditorActionConstants.COPY) != null)
 			menu.insertAfter(ITextEditorActionConstants.COPY, action);
 		else
 			addAction(menu, ITextEditorActionConstants.GROUP_COPY, IJavaEditorActionConstants.COPY_QUALIFIED_NAME);
+
+		// Raw Paste
+		action= getAction(IJavaEditorActionConstants.RAW_PASTE);
+		action.setImageDescriptor(JavaPluginImages.DESC_ELCL_COPY_QUALIFIED_NAME);
+		if (menu.find(ITextEditorActionConstants.PASTE) != null)
+			menu.insertAfter(ITextEditorActionConstants.PASTE, action);
+		else
+			addAction(menu, ITextEditorActionConstants.GROUP_COPY, IJavaEditorActionConstants.RAW_PASTE);
 
 	}
 
@@ -2155,7 +2172,7 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 	 * @param checkIfOutlinePageActive <code>true</code> if check for active outline page needs to be done
 	 */
 	protected void synchronizeOutlinePage(ISourceReference element, boolean checkIfOutlinePageActive) {
-		if (fOutlinePage != null && element != null && !(checkIfOutlinePageActive && isJavaOutlinePageActive())) {
+		if (fOutlinePage != null && element != null && (!checkIfOutlinePageActive || !isJavaOutlinePageActive())) {
 			fOutlinePage.select(element);
 		}
 	}
@@ -2168,9 +2185,13 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 		synchronizeOutlinePage(computeHighlightRangeSourceReference());
 	}
 
-	@SuppressWarnings("unchecked")
 	@Override
 	public <T> T getAdapter(Class<T> required) {
+		return JavaCore.callReadOnly(() -> getAdapterCached(required));
+	}
+
+	@SuppressWarnings("unchecked")
+	private <T> T getAdapterCached(Class<T> required) {
 
 		if (IContentOutlinePage.class.equals(required)) {
 			if (fOutlinePage == null && getSourceViewer() != null && isCalledByOutline())
@@ -2182,13 +2203,7 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 			return (T) fEncodingSupport;
 
 		if (required == IShowInTargetList.class) {
-			return (T) new IShowInTargetList() {
-				@Override
-				public String[] getShowInTargetIds() {
-					return new String[] { JavaUI.ID_PACKAGES, IPageLayout.ID_OUTLINE, JavaPlugin.ID_RES_NAV };
-				}
-
-			};
+			return (T) (IShowInTargetList) () -> new String[] { JavaUI.ID_PACKAGES, IPageLayout.ID_OUTLINE };
 		}
 
 		if (required == IShowInSource.class) {
@@ -2196,41 +2211,36 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 			if (inputJE instanceof ICompilationUnit && !JavaModelUtil.isPrimary((ICompilationUnit) inputJE))
 				return null;
 
-			return (T) new IShowInSource() {
+			return (T) (IShowInSource) () -> new ShowInContext(null, null) {
+				/*
+				 * @see org.eclipse.ui.part.ShowInContext#getInput()
+				 * @since 3.4
+				 */
 				@Override
-				public ShowInContext getShowInContext() {
-					return new ShowInContext(null, null) {
-						/*
-						 * @see org.eclipse.ui.part.ShowInContext#getInput()
-						 * @since 3.4
-						 */
-						@Override
-						public Object getInput() {
-							if (isBreadcrumbActive())
-								return null;
+				public Object getInput() {
+					if (isBreadcrumbActive())
+						return null;
 
-							return getEditorInput();
-						}
+					return getEditorInput();
+				}
 
-						/*
-						 * @see org.eclipse.ui.part.ShowInContext#getSelection()
-						 * @since 3.3
-						 */
-						@Override
-						public ISelection getSelection() {
-							if (isBreadcrumbActive())
-								return getBreadcrumb().getSelectionProvider().getSelection();
+				/*
+				 * @see org.eclipse.ui.part.ShowInContext#getSelection()
+				 * @since 3.3
+				 */
+				@Override
+				public ISelection getSelection() {
+					if (isBreadcrumbActive())
+						return getBreadcrumb().getSelectionProvider().getSelection();
 
-							try {
-								IJavaElement je= SelectionConverter.getElementAtOffset(JavaEditor.this);
-								if (je != null)
-									return new StructuredSelection(je);
-								return null;
-							} catch (JavaModelException ex) {
-								return null;
-							}
-						}
-					};
+					try {
+						IJavaElement je= SelectionConverter.getElementAtOffset(JavaEditor.this);
+						if (je != null)
+							return new StructuredSelection(je);
+						return null;
+					} catch (JavaModelException ex) {
+						return null;
+					}
 				}
 			};
 		}
@@ -2287,14 +2297,15 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 
 		if (reference != null) {
 
-			StyledText  textWidget= null;
-
 			ISourceViewer sourceViewer= getSourceViewer();
-			if (sourceViewer != null)
-				textWidget= sourceViewer.getTextWidget();
-
-			if (textWidget == null)
+			if (sourceViewer == null) {
 				return;
+			}
+			StyledText textWidget= sourceViewer.getTextWidget();
+
+			if (textWidget == null) {
+				return;
+			}
 
 			try {
 				ISourceRange range= null;
@@ -2341,8 +2352,7 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 					markInNavigationHistory();
 				}
 
-			} catch (JavaModelException x) {
-			} catch (IllegalArgumentException x) {
+			} catch (JavaModelException | IllegalArgumentException x) {
 			}
 
 		} else if (moveCursor) {
@@ -2415,7 +2425,7 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 		IProgressMonitor monitor = getProgressMonitor();
 		CompilationUnit ast;
 		try {
-			ast= SharedASTProvider.getAST(inputJavaElement, SharedASTProvider.WAIT_NO /* DO NOT USE WAIT_ACTIVE_ONLY */ , monitor);
+			ast= SharedASTProviderCore.getAST(inputJavaElement, SharedASTProviderCore.WAIT_NO /* DO NOT USE WAIT_ACTIVE_ONLY */ , monitor);
 		} finally {
 			monitor.done();
 		}
@@ -2470,7 +2480,7 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 
 	protected boolean isActivePart() {
 		IWorkbenchPart part= getActivePart();
-		return part != null && part.equals(this);
+		return part != null && this.equals(part);
 	}
 
 	private boolean isJavaOutlinePageActive() {
@@ -2588,6 +2598,7 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 		SourceViewerConfiguration sourceViewerConfiguration= getSourceViewerConfiguration();
 		if (sourceViewerConfiguration == null || sourceViewerConfiguration instanceof JavaSourceViewerConfiguration) {
 			JavaTextTools textTools= JavaPlugin.getDefault().getJavaTextTools();
+			setEditorInfoInPartitionerManager(this);
 			setSourceViewerConfiguration(new JavaSourceViewerConfiguration(textTools.getColorManager(), store, this, IJavaPartitions.JAVA_PARTITIONING));
 		}
 
@@ -2635,7 +2646,7 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 			PlatformUI.getWorkbench().removeWindowListener(fActivationListener);
 			fActivationListener= null;
 		}
-		
+
 		if (fEncodingSupport != null) {
 			fEncodingSupport.dispose();
 			fEncodingSupport= null;
@@ -2665,6 +2676,10 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 			fBreadcrumb.dispose();
 			fBreadcrumb= null;
 		}
+
+		clearEditorInfoInPartitionerManager(this);
+
+		uninstallJavaCodeMining();
 
 		super.dispose();
 		fSelectionProvider= null;
@@ -2762,6 +2777,10 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 		action= new ClipboardOperationAction(JavaEditorMessages.getBundleForConstructedKeys(), "Editor.Paste.", this, ITextOperationTarget.PASTE); //$NON-NLS-1$
 		setAction(ITextEditorActionConstants.PASTE, action);
 
+		action= new ClipboardOperationAction(JavaEditorMessages.getBundleForConstructedKeys(), "Editor.RawPaste.", this, ClipboardOperationAction.RAW_PASTE); //$NON-NLS-1$
+		setAction(IJavaEditorActionConstants.RAW_PASTE, action);
+		action.setEnabled(true);
+
 		action= new CopyQualifiedNameAction(this);
 		action.setActionDefinitionId(CopyQualifiedNameAction.ACTION_DEFINITION_ID);
 		action.setImageDescriptor(null);
@@ -2785,28 +2804,22 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 	 * don't want to make this risky method API at this point, since Java editor breadcrumb might
 	 * become a Platform UI feature during 3.5 and hence we can then delete this workaround.
 	 * </p>
-	 * 
+	 *
 	 * @param state <code>true</code> if activated
 	 * @since 3.4
 	 */
 	protected void setActionsActivated(boolean state) {
 		Method method= null;
 		try {
-			method= AbstractTextEditor.class.getDeclaredMethod("setActionActivation", new Class[] { boolean.class }); //$NON-NLS-1$
-		} catch (SecurityException ex) {
-			JavaPlugin.log(ex);
-		} catch (NoSuchMethodException ex) {
+			method= AbstractTextEditor.class.getDeclaredMethod("setActionActivation", boolean.class); //$NON-NLS-1$
+		} catch (SecurityException | NoSuchMethodException ex) {
 			JavaPlugin.log(ex);
 		}
 		Assert.isNotNull(method);
 		method.setAccessible(true);
 		try {
-			method.invoke(this, new Object[] { Boolean.valueOf(state) });
-		} catch (IllegalArgumentException ex) {
-			JavaPlugin.log(ex);
-		} catch (InvocationTargetException ex) {
-			JavaPlugin.log(ex);
-		} catch (IllegalAccessException ex) {
+			method.invoke(this, Boolean.valueOf(state));
+		} catch (IllegalArgumentException | InvocationTargetException | IllegalAccessException ex) {
 			JavaPlugin.log(ex);
 		}
 	}
@@ -2858,7 +2871,7 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 			boolean newBooleanValue= false;
 			Object newValue= event.getNewValue();
 			if (newValue != null)
-				newBooleanValue= Boolean.valueOf(newValue.toString()).booleanValue();
+				newBooleanValue= Boolean.parseBoolean(newValue.toString());
 
 			if (PreferenceConstants.EDITOR_SYNC_OUTLINE_ON_CURSOR_MOVE.equals(property)) {
 				if (newBooleanValue)
@@ -2886,45 +2899,39 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 				}
 				return;
 			}
-			if (PreferenceConstants.EDITOR_MARK_TYPE_OCCURRENCES.equals(property)) {
-				fMarkTypeOccurrences= newBooleanValue;
-				return;
-			}
-			if (PreferenceConstants.EDITOR_MARK_METHOD_OCCURRENCES.equals(property)) {
-				fMarkMethodOccurrences= newBooleanValue;
-				return;
-			}
-			if (PreferenceConstants.EDITOR_MARK_CONSTANT_OCCURRENCES.equals(property)) {
-				fMarkConstantOccurrences= newBooleanValue;
-				return;
-			}
-			if (PreferenceConstants.EDITOR_MARK_FIELD_OCCURRENCES.equals(property)) {
-				fMarkFieldOccurrences= newBooleanValue;
-				return;
-			}
-			if (PreferenceConstants.EDITOR_MARK_LOCAL_VARIABLE_OCCURRENCES.equals(property)) {
-				fMarkLocalVariableypeOccurrences= newBooleanValue;
-				return;
-			}
-			if (PreferenceConstants.EDITOR_MARK_EXCEPTION_OCCURRENCES.equals(property)) {
-				fMarkExceptions= newBooleanValue;
-				return;
-			}
-			if (PreferenceConstants.EDITOR_MARK_METHOD_EXIT_POINTS.equals(property)) {
-				fMarkMethodExitPoints= newBooleanValue;
-				return;
-			}
-			if (PreferenceConstants.EDITOR_MARK_BREAK_CONTINUE_TARGETS.equals(property)) {
-				fMarkBreakContinueTargets= newBooleanValue;
-				return;
-			}
-			if (PreferenceConstants.EDITOR_MARK_IMPLEMENTORS.equals(property)) {
-				fMarkImplementors= newBooleanValue;
-				return;
-			}
-			if (PreferenceConstants.EDITOR_STICKY_OCCURRENCES.equals(property)) {
-				fStickyOccurrenceAnnotations= newBooleanValue;
-				return;
+			switch (property) {
+				case PreferenceConstants.EDITOR_MARK_TYPE_OCCURRENCES:
+					fMarkTypeOccurrences= newBooleanValue;
+					return;
+				case PreferenceConstants.EDITOR_MARK_METHOD_OCCURRENCES:
+					fMarkMethodOccurrences= newBooleanValue;
+					return;
+				case PreferenceConstants.EDITOR_MARK_CONSTANT_OCCURRENCES:
+					fMarkConstantOccurrences= newBooleanValue;
+					return;
+				case PreferenceConstants.EDITOR_MARK_FIELD_OCCURRENCES:
+					fMarkFieldOccurrences= newBooleanValue;
+					return;
+				case PreferenceConstants.EDITOR_MARK_LOCAL_VARIABLE_OCCURRENCES:
+					fMarkLocalVariableypeOccurrences= newBooleanValue;
+					return;
+				case PreferenceConstants.EDITOR_MARK_EXCEPTION_OCCURRENCES:
+					fMarkExceptions= newBooleanValue;
+					return;
+				case PreferenceConstants.EDITOR_MARK_METHOD_EXIT_POINTS:
+					fMarkMethodExitPoints= newBooleanValue;
+					return;
+				case PreferenceConstants.EDITOR_MARK_BREAK_CONTINUE_TARGETS:
+					fMarkBreakContinueTargets= newBooleanValue;
+					return;
+				case PreferenceConstants.EDITOR_MARK_IMPLEMENTORS:
+					fMarkImplementors= newBooleanValue;
+					return;
+				case PreferenceConstants.EDITOR_STICKY_OCCURRENCES:
+					fStickyOccurrenceAnnotations= newBooleanValue;
+					return;
+				default:
+					break;
 			}
 			if (SemanticHighlightings.affectsEnablement(getPreferenceStore(), event)) {
 				if (isSemanticHighlightingEnabled())
@@ -2934,10 +2941,15 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 				return;
 			}
 
-			if (JavaCore.COMPILER_SOURCE.equals(property)) {
-				if (event.getNewValue() instanceof String)
-					fBracketMatcher.setSourceVersion((String) event.getNewValue());
-				// fall through as others are interested in source change as well.
+			if (affectsJavaCodeMining(event)) {
+				// It's a code mining preference, recompute the list of code mining providers.
+				installCodeMiningProviders();
+				if (isJavaCodeMiningEnabled()) {
+					installJavaCodeMining();
+				} else {
+					uninstallJavaCodeMining();
+				}
+				return;
 			}
 
 			((JavaSourceViewerConfiguration)getSourceViewerConfiguration()).handlePropertyChangeEvent(event);
@@ -2953,35 +2965,34 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 				return;
 			}
 
-			if (PreferenceConstants.EDITOR_FOLDING_PROVIDER.equals(property)) {
-				if (sourceViewer instanceof ProjectionViewer) {
-					ProjectionViewer projectionViewer= (ProjectionViewer) sourceViewer;
-					if (fProjectionModelUpdater != null)
-						fProjectionModelUpdater.uninstall();
-					// either freshly enabled or provider changed
-					fProjectionModelUpdater= JavaPlugin.getDefault().getFoldingStructureProviderRegistry().getCurrentFoldingProvider();
-					if (fProjectionModelUpdater != null) {
-						fProjectionModelUpdater.install(this, projectionViewer);
+			switch (property) {
+				case PreferenceConstants.EDITOR_FOLDING_PROVIDER:
+					if (sourceViewer instanceof ProjectionViewer) {
+						ProjectionViewer projectionViewer= (ProjectionViewer) sourceViewer;
+						if (fProjectionModelUpdater != null)
+							fProjectionModelUpdater.uninstall();
+						// either freshly enabled or provider changed
+						fProjectionModelUpdater= JavaPlugin.getDefault().getFoldingStructureProviderRegistry().getCurrentFoldingProvider();
+						if (fProjectionModelUpdater != null) {
+							fProjectionModelUpdater.install(this, projectionViewer);
+						}
 					}
-				}
-				return;
-			}
-
-			if (DefaultCodeFormatterConstants.FORMATTER_TAB_SIZE.equals(property)
-					|| DefaultCodeFormatterConstants.FORMATTER_INDENTATION_SIZE.equals(property)
-					|| DefaultCodeFormatterConstants.FORMATTER_TAB_CHAR.equals(property)) {
-				StyledText textWidget= sourceViewer.getTextWidget();
-				int tabWidth= getSourceViewerConfiguration().getTabWidth(sourceViewer);
-				if (textWidget.getTabs() != tabWidth)
-					textWidget.setTabs(tabWidth);
-				return;
-			}
-
-			if (PreferenceConstants.EDITOR_FOLDING_ENABLED.equals(property)) {
-				if (sourceViewer instanceof ProjectionViewer) {
-					new ToggleFoldingRunner().runWhenNextVisible();
-				}
-				return;
+					return;
+				case DefaultCodeFormatterConstants.FORMATTER_TAB_SIZE:
+				case DefaultCodeFormatterConstants.FORMATTER_INDENTATION_SIZE:
+				case DefaultCodeFormatterConstants.FORMATTER_TAB_CHAR:
+					StyledText textWidget= sourceViewer.getTextWidget();
+					int tabWidth= getSourceViewerConfiguration().getTabWidth(sourceViewer);
+					if (textWidget.getTabs() != tabWidth)
+						textWidget.setTabs(tabWidth);
+					return;
+				case PreferenceConstants.EDITOR_FOLDING_ENABLED:
+					if (sourceViewer instanceof ProjectionViewer) {
+						new ToggleFoldingRunner().runWhenNextVisible();
+					}
+					return;
+				default:
+					break;
 			}
 
 		} finally {
@@ -2993,7 +3004,7 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 			Object newValue= event.getNewValue();
 			ISourceViewer viewer= getSourceViewer();
 			if (newValue != null && viewer != null) {
-				if (Boolean.valueOf(newValue.toString()).booleanValue()) {
+				if (Boolean.parseBoolean(newValue.toString())) {
 					// adjust the highlightrange in order to get the magnet right after changing the selection
 					Point selection= viewer.getSelectedRange();
 					adjustHighlightRange(selection.x, selection.y);
@@ -3033,12 +3044,8 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 	 */
 	private void updateHoverBehavior() {
 		SourceViewerConfiguration configuration= getSourceViewerConfiguration();
-		String[] types= configuration.getConfiguredContentTypes(getSourceViewer());
 
-		for (int i= 0; i < types.length; i++) {
-
-			String t= types[i];
-
+		for (String t : configuration.getConfiguredContentTypes(getSourceViewer())) {
 			ISourceViewer sourceViewer= getSourceViewer();
 			if (sourceViewer instanceof ITextViewerExtension2) {
 				// Remove existing hovers
@@ -3047,8 +3054,7 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 				int[] stateMasks= configuration.getConfiguredTextHoverStateMasks(getSourceViewer(), t);
 
 				if (stateMasks != null) {
-					for (int j= 0; j < stateMasks.length; j++)	{
-						int stateMask= stateMasks[j];
+					for (int stateMask : stateMasks) {
 						ITextHover textHover= configuration.getTextHover(sourceViewer, t, stateMask);
 						((ITextViewerExtension2)sourceViewer).setTextHover(textHover, t, stateMask);
 					}
@@ -3074,12 +3080,14 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 	 */
 	@Override
 	protected void doSetSelection(ISelection selection) {
-		super.doSetSelection(selection);
-		synchronizeOutlinePageSelection();
+		JavaCore.runReadOnly(() -> {
+			super.doSetSelection(selection);
+			synchronizeOutlinePageSelection();
+		});
 	}
 
 	boolean isFoldingEnabled() {
-		return JavaPlugin.getDefault().getPreferenceStore().getBoolean(PreferenceConstants.EDITOR_FOLDING_ENABLED);
+		return FoldingPreferencePage.getFoldingPreferenceStore(this).getBoolean(PreferenceConstants.EDITOR_FOLDING_ENABLED);
 	}
 
 	/*
@@ -3109,13 +3117,16 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 		if (fIsBreadcrumbVisible)
 			showBreadcrumb();
 
+		if (isJavaCodeMiningEnabled()) {
+			installJavaCodeMining();
+		}
+
 		PlatformUI.getWorkbench().addWindowListener(fActivationListener);
 	}
 
 	@Override
 	protected void configureSourceViewerDecorationSupport(SourceViewerDecorationSupport support) {
 
-		fBracketMatcher.setSourceVersion(getPreferenceStore().getString(JavaCore.COMPILER_SOURCE));
 		support.setCharacterPairMatcher(fBracketMatcher);
 		support.setMatchingCharacterPainterPreferenceKeys(MATCHING_BRACKETS, MATCHING_BRACKETS_COLOR, HIGHLIGHT_BRACKET_AT_CARET_LOCATION, ENCLOSING_BRACKETS);
 
@@ -3201,7 +3212,7 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 
 		private boolean isCanceled(IProgressMonitor progressMonitor) {
 			return fCanceled || progressMonitor.isCanceled()
-				||  fPostSelectionValidator != null && !(fPostSelectionValidator.isValid(fSelection) || fForcedMarkOccurrencesSelection == fSelection)
+				||  fPostSelectionValidator != null && (!fPostSelectionValidator.isValid(fSelection) && (fForcedMarkOccurrencesSelection != fSelection))
 				|| LinkedModeModel.hasInstalledModel(fDocument);
 		}
 
@@ -3232,12 +3243,11 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 			// Add occurrence annotations
 			int length= fLocations.length;
 			Map<Annotation, Position> annotationMap= new HashMap<>(length);
-			for (int i= 0; i < length; i++) {
+			for (OccurrenceLocation location : fLocations) {
 
 				if (isCanceled(progressMonitor))
 					return Status.CANCEL_STATUS;
 
-				OccurrenceLocation location= fLocations[i];
 				Position position= new Position(location.getOffset(), location.getLength());
 
 				String description= location.getDescription();
@@ -3260,7 +3270,7 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 						annotationModel.addAnnotation(mapEntry.getKey(), mapEntry.getValue());
 					}
 				}
-				fOccurrenceAnnotations= annotationMap.keySet().toArray(new Annotation[annotationMap.keySet().size()]);
+				fOccurrenceAnnotations= annotationMap.keySet().toArray(new Annotation[annotationMap.size()]);
 			}
 
 			return Status.OK_STATUS;
@@ -3346,10 +3356,10 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 		}
 
 		if (locations == null) {
-			if (!fStickyOccurrenceAnnotations)
+			if (!fStickyOccurrenceAnnotations
+					|| hasChanged) { // check consistency of current annotations
 				removeOccurrenceAnnotations();
-			else if (hasChanged) // check consistency of current annotations
-				removeOccurrenceAnnotations();
+			}
 			return;
 		}
 
@@ -3363,12 +3373,7 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 	protected void installOccurrencesFinder(boolean forceUpdate) {
 		fMarkOccurrenceAnnotations= true;
 
-		fPostSelectionListenerWithAST= new ISelectionListenerWithAST() {
-			@Override
-			public void selectionChanged(IEditorPart part, ITextSelection selection, CompilationUnit astRoot) {
-				updateOccurrenceAnnotations(selection, astRoot);
-			}
-		};
+		fPostSelectionListenerWithAST= (part, selection, astRoot) -> updateOccurrenceAnnotations(selection, astRoot);
 		SelectionListenerWithASTManager.getDefault().addListener(this, fPostSelectionListenerWithAST);
 		if (forceUpdate && getSelectionProvider() != null) {
 			fForcedMarkOccurrencesSelection= getSelectionProvider().getSelection();
@@ -3376,7 +3381,7 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 			if (inputJavaElement != null) {
 				IProgressMonitor monitor = getProgressMonitor();
 				try {
-					updateOccurrenceAnnotations((ITextSelection)fForcedMarkOccurrencesSelection, SharedASTProvider.getAST(inputJavaElement, SharedASTProvider.WAIT_NO, monitor));
+					updateOccurrenceAnnotations((ITextSelection)fForcedMarkOccurrencesSelection, SharedASTProviderCore.getAST(inputJavaElement, SharedASTProviderCore.WAIT_NO, monitor));
 				} finally {
 					monitor.done();
 				}
@@ -3438,6 +3443,9 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 		if (fMarkMethodOccurrences && kind == IBinding.METHOD)
 			return true;
 
+		if (fMarkMethodOccurrences && kind == IBinding.MODULE)
+			return true;
+
 		if (kind == IBinding.VARIABLE) {
 			IVariableBinding variableBinding= (IVariableBinding)binding;
 			if (variableBinding.isField()) {
@@ -3471,8 +3479,8 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 			if (annotationModel instanceof IAnnotationModelExtension) {
 				((IAnnotationModelExtension)annotationModel).replaceAnnotations(fOccurrenceAnnotations, null);
 			} else {
-				for (int i= 0, length= fOccurrenceAnnotations.length; i < length; i++)
-					annotationModel.removeAnnotation(fOccurrenceAnnotations[i]);
+				for (Annotation fOccurrenceAnnotation : fOccurrenceAnnotations)
+					annotationModel.removeAnnotation(fOccurrenceAnnotation);
 			}
 			fOccurrenceAnnotations= null;
 		}
@@ -3499,7 +3507,7 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 			IProgressMonitor monitor = getProgressMonitor();
 			try {
 				SubMonitor subMonitor= SubMonitor.convert(monitor, 2);
-				CompilationUnit ast= SharedASTProvider.getAST(inputElement, SharedASTProvider.WAIT_ACTIVE_ONLY, 
+				CompilationUnit ast= SharedASTProviderCore.getAST(inputElement, SharedASTProviderCore.WAIT_ACTIVE_ONLY,
 						subMonitor.newChild(1, SubMonitor.SUPPRESS_NONE));
 				fOverrideIndicatorManager.reconciled(ast, true, subMonitor.newChild(1, SubMonitor.SUPPRESS_NONE));
 			} finally {
@@ -3585,6 +3593,21 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 		if (fSemanticManager != null) {
 			fSemanticManager.uninstall();
 			fSemanticManager= null;
+		}
+	}
+
+	/**
+	 * Calls the SemanticHighlightingReconciler refresh function which does the semantic
+	 * highlighting of the editor content
+	 *
+	 * @since 3.26
+	 */
+	public void refreshSemanticHighlighting() {
+		if (fSemanticManager != null) {
+			SemanticHighlightingReconciler reconciler= fSemanticManager.getReconciler();
+			if (reconciler != null) {
+				reconciler.refresh();
+			}
 		}
 	}
 
@@ -3800,7 +3823,7 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 	 * Returns the cached selected range, which allows
 	 * to query it from a non-UI thread.
 	 * <p>
-	 * The result might be outdated if queried from a non-UI thread.</em></p>
+	 * The result might be outdated if queried from a non-UI thread.
 	 *
 	 * @return the caret offset in the master document
 	 * @see ITextViewer#getSelectedRange()
@@ -3861,7 +3884,9 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 				continue;
 
 			if (forward && p.offset == offset || !forward && p.offset + p.getLength() == offset + length) {// || p.includes(offset)) {
-				if (containingAnnotation == null || (forward && p.length >= containingAnnotationPosition.length || !forward && p.length >= containingAnnotationPosition.length)) {
+				if (containingAnnotation == null
+						|| (forward && containingAnnotationPosition != null && p.length >= containingAnnotationPosition.length
+							|| !forward && containingAnnotationPosition != null && p.length >= containingAnnotationPosition.length)) {
 					containingAnnotation= a;
 					containingAnnotationPosition= p;
 					currentAnnotation= p.length == length;
@@ -3874,7 +3899,7 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 					if (currentDistance < 0)
 						currentDistance= endOfDocument + currentDistance;
 
-					if (currentDistance < distance || currentDistance == distance && p.length < nextAnnotationPosition.length) {
+					if (currentDistance < distance || currentDistance == distance && nextAnnotationPosition != null && p.length < nextAnnotationPosition.length) {
 						distance= currentDistance;
 						nextAnnotation= a;
 						nextAnnotationPosition= p;
@@ -3884,7 +3909,7 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 					if (currentDistance < 0)
 						currentDistance= endOfDocument + currentDistance;
 
-					if (currentDistance < distance || currentDistance == distance && p.length < nextAnnotationPosition.length) {
+					if (currentDistance < distance || currentDistance == distance && nextAnnotationPosition != null && p.length < nextAnnotationPosition.length) {
 						distance= currentDistance;
 						nextAnnotation= a;
 						nextAnnotationPosition= p;
@@ -4224,7 +4249,7 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 
 	/**
 	 * Returns the bracket matcher.
-	 * 
+	 *
 	 * @return the bracket matcher
 	 * @since 3.8
 	 */
@@ -4234,24 +4259,117 @@ public abstract class JavaEditor extends AbstractDecoratedTextEditor implements 
 
 	/**
 	 * Checks whether called from Outline view.
-	 * 
+	 *
 	 * @return <code>true</code> if called by Outline view
 	 * @since 3.9
 	 */
 	private static boolean isCalledByOutline() {
-		Class<?>[] elements= new AccessChecker().getClassContext();
-		for (int i= 0; i < elements.length && i < 10; i++) {
-			if (elements[i].equals(ContentOutline.class)) {
-				return true;
-			}
+		return OutlineAccessChecker.isCalledByOutline();
+	}
+
+	private static final class OutlineAccessChecker  {
+		private static final StackWalker STACK_WALKER = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
+		private static final String OUTLINE_NAME = ContentOutline.class.getCanonicalName();
+		private static final Predicate<? super StackFrame> CHECK_OUTLINE = frame -> OUTLINE_NAME.equals(frame.getClassName());
+
+		static boolean isCalledByOutline() {
+			Boolean wasCalled = STACK_WALKER.walk(fs -> Boolean.valueOf(fs.anyMatch(CHECK_OUTLINE)));
+			return wasCalled.booleanValue();
+		}
+	}
+
+	@Override
+	protected void installCodeMiningProviders() {
+		if (JavaPlugin.getDefault().getPreferenceStore().getBoolean(PreferenceConstants.EDITOR_CODEMINING_ENABLED)) {
+			super.installCodeMiningProviders();
+		} else {
+			((JavaSourceViewer) getSourceViewer()).resetCodeMinings();
+		}
+	}
+
+	/**
+	 * Install Java code mining.
+	 *
+	 * @since 3.14
+	 */
+	private void installJavaCodeMining() {
+		if (fJavaCodeMiningManager == null) {
+			fJavaCodeMiningManager= new JavaCodeMiningManager();
+			fJavaCodeMiningManager.install(this, (JavaSourceViewer) getSourceViewer(), getPreferenceStore());
+		}
+	}
+
+	/**
+	 * Uninstall Java code mining.
+	 *
+	 * @since 3.14
+	 */
+	private void uninstallJavaCodeMining() {
+		if (fJavaCodeMiningManager != null) {
+			fJavaCodeMiningManager.uninstall();
+			fJavaCodeMiningManager= null;
+		}
+	}
+
+	/**
+	 * @return <code>true</code> if Java code mining is enabled.
+	 *
+	 * @since 3.14
+	 */
+	boolean isJavaCodeMiningEnabled() {
+		if (!JavaPlugin.getDefault().getPreferenceStore().getBoolean(PreferenceConstants.EDITOR_CODEMINING_ENABLED)) {
+			return false;
+		}
+		// check if there is a registered Java code mining.
+		ISourceViewer viewer= getViewer();
+		if (viewer instanceof ISourceViewerExtension5) {
+			return ((ISourceViewerExtension5) viewer).hasCodeMiningProviders();
 		}
 		return false;
 	}
 
-	private static final class AccessChecker extends SecurityManager {
-		@Override
-		public Class<?>[] getClassContext() {
-			return super.getClassContext();
+	/**
+	 * Determines whether the preference change encoded by the given event changes the Java code mining.
+	 *
+	 * @param event the event to be investigated
+	 * @return <code>true</code> if event causes a change
+	 * @since 3.14
+	 */
+	protected boolean affectsJavaCodeMining(PropertyChangeEvent event) {
+		return isJavaCodeMiningPreference(event.getProperty());
+	}
+
+	/**
+	 * Note that by convention, a Java code mining preference starts with
+	 * {@link PreferenceConstants#EDITOR_JAVA_CODEMINING_PREFIX}. It provides the capability for
+	 * external plug-ins to contribute with a custom {@link ICodeMiningProvider} and refresh the Java
+	 * Editor mining when preferences changed.
+	 *
+	 * @param property the name of the preference property that changed
+	 *
+	 * @return <code>true</code> if the given property is a Java code mining preference.
+	 *
+	 * @since 3.14
+	 */
+	private boolean isJavaCodeMiningPreference(String property) {
+		return PreferenceConstants.EDITOR_CODEMINING_ENABLED.equals(property) || property.startsWith(PreferenceConstants.EDITOR_JAVA_CODEMINING_PREFIX);
+	}
+
+	private void clearEditorInfoInPartitionerManager(JavaEditor editor) {
+		JavaTextTools textTools= JavaPlugin.getDefault().getJavaTextTools();
+		IJavaPartitionerManager pManager= textTools.getJavaPartitionerManager();
+		if (pManager instanceof JavaPartitionerManager) {
+			JavaPartitionerManager jpManager= (JavaPartitionerManager) pManager;
+			jpManager.clearEditorInfo(editor);
+		}
+	}
+
+	private void setEditorInfoInPartitionerManager(JavaEditor editor) {
+		JavaTextTools textTools= JavaPlugin.getDefault().getJavaTextTools();
+		IJavaPartitionerManager pManager= textTools.getJavaPartitionerManager();
+		if (pManager instanceof JavaPartitionerManager) {
+			JavaPartitionerManager jpManager= (JavaPartitionerManager) pManager;
+			jpManager.setEditorInfo(editor);
 		}
 	}
 

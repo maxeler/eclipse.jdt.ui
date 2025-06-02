@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2012 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -67,8 +70,8 @@ public class TypedElementSelectionValidator implements ISelectionStatusValidator
 	}
 
 	private boolean isOfAcceptedType(Object o) {
-		for (int i= 0; i < fAcceptedTypes.length; i++) {
-			if (fAcceptedTypes[i].isInstance(o)) {
+		for (Class<?> type : fAcceptedTypes) {
+			if (type.isInstance(o)) {
 				return true;
 			}
 		}
@@ -96,8 +99,7 @@ public class TypedElementSelectionValidator implements ISelectionStatusValidator
 			return false;
 		}
 
-		for (int i= 0; i < selection.length; i++) {
-			Object o= selection[i];
+		for (Object o : selection) {
 			if (!isOfAcceptedType(o) || isRejectedElement(o) || !isSelectedValid(o)) {
 				return false;
 			}

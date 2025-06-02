@@ -1,9 +1,12 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2024 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -11,7 +14,14 @@
 
 package org.eclipse.jdt.ui.tests.quickfix;
 
+import static org.junit.Assert.assertEquals;
+
 import java.util.Hashtable;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
 
 import org.eclipse.jdt.testplugin.JavaProjectHelper;
 import org.eclipse.jdt.testplugin.TestOptions;
@@ -31,41 +41,25 @@ import org.eclipse.jdt.core.dom.MethodDeclaration;
 import org.eclipse.jdt.core.dom.NodeFinder;
 import org.eclipse.jdt.core.dom.TypeDeclaration;
 import org.eclipse.jdt.core.formatter.DefaultCodeFormatterConstants;
+import org.eclipse.jdt.core.manipulation.TypeKinds;
+
+import org.eclipse.jdt.internal.core.manipulation.dom.ASTResolving;
 
 import org.eclipse.jdt.ui.PreferenceConstants;
-import org.eclipse.jdt.ui.tests.core.ProjectTestSetup;
+import org.eclipse.jdt.ui.tests.core.rules.ProjectTestSetup;
 
 import org.eclipse.jdt.internal.ui.JavaPlugin;
-import org.eclipse.jdt.internal.ui.text.correction.ASTResolving;
-import org.eclipse.jdt.internal.ui.text.correction.SimilarElementsRequestor;
 
-import junit.framework.Test;
-import junit.framework.TestSuite;
-
-/**
- *
- */
 public class UtilitiesTest extends QuickFixTest {
 
-	private static final Class<UtilitiesTest> THIS= UtilitiesTest.class;
+	@Rule
+    public ProjectTestSetup projectSetup = new ProjectTestSetup();
 
 	private IJavaProject fJProject1;
 	private IPackageFragmentRoot fSourceFolder;
 
-	public UtilitiesTest(String name) {
-		super(name);
-	}
-
-	public static Test suite() {
-		return setUpTest(new TestSuite(THIS));
-	}
-
-	public static Test setUpTest(Test test) {
-		return new ProjectTestSetup(test);
-	}
-
-	@Override
-	protected void setUp() throws Exception {
+	@Before
+	public void setUp() throws Exception {
 		Hashtable<String, String> options= TestOptions.getDefaultOptions();
 		options.put(DefaultCodeFormatterConstants.FORMATTER_TAB_CHAR, JavaCore.SPACE);
 		options.put(DefaultCodeFormatterConstants.FORMATTER_TAB_SIZE, "4");
@@ -75,20 +69,20 @@ public class UtilitiesTest extends QuickFixTest {
 		IPreferenceStore store= JavaPlugin.getDefault().getPreferenceStore();
 		store.setValue(PreferenceConstants.CODEGEN_ADD_COMMENTS, false);
 
-		fJProject1= ProjectTestSetup.getProject();
+		fJProject1= projectSetup.getProject();
 
 		fSourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
 	}
 
-
-	@Override
-	protected void tearDown() throws Exception {
-		JavaProjectHelper.clear(fJProject1, ProjectTestSetup.getDefaultClasspath());
+	@After
+	public void tearDown() throws Exception {
+		JavaProjectHelper.clear(fJProject1, projectSetup.getDefaultClasspath());
 	}
 
+	@Test
 	public void testGuessBindingForTypeReference() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
+		StringBuilder buf= new StringBuilder();
 		buf.append("package test1;\n");
 		buf.append("import java.util.ArrayList;\n");
 		buf.append("import java.util.HashMap;\n");
@@ -131,9 +125,10 @@ public class UtilitiesTest extends QuickFixTest {
 		}
 	}
 
+	@Test
 	public void testGuessBindingForTypeReference2() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
+		StringBuilder buf= new StringBuilder();
 		buf.append("package test1;\n");
 		buf.append("import java.util.List;\n");
 		buf.append("public class E {\n");
@@ -168,9 +163,10 @@ public class UtilitiesTest extends QuickFixTest {
 
 	}
 
+	@Test
 	public void testGetPossibleTypeKinds() throws Exception {
 		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
-		StringBuffer buf= new StringBuffer();
+		StringBuilder buf= new StringBuilder();
 		buf.append("package test1;\n");
 		buf.append("import java.util.ArrayList;\n");
 		buf.append("import java.util.HashMap;\n");
@@ -193,30 +189,56 @@ public class UtilitiesTest extends QuickFixTest {
 		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
 
 		int[] expected= {
-				SimilarElementsRequestor.ALL_TYPES,
-				SimilarElementsRequestor.ALL_TYPES,
-				SimilarElementsRequestor.CLASSES | SimilarElementsRequestor.INTERFACES, // X<String>
-				SimilarElementsRequestor.REF_TYPES_AND_VAR,
-				SimilarElementsRequestor.REF_TYPES_AND_VAR,
+				TypeKinds.ALL_TYPES,
+				TypeKinds.ALL_TYPES,
+				TypeKinds.CLASSES | TypeKinds.INTERFACES, // X<String>
+				TypeKinds.REF_TYPES_AND_VAR,
+				TypeKinds.REF_TYPES_AND_VAR,
 
-				SimilarElementsRequestor.REF_TYPES, // E<String>.X
-				SimilarElementsRequestor.CLASSES | SimilarElementsRequestor.INTERFACES, //X<String>.A
-				SimilarElementsRequestor.CLASSES, //new X();
-				SimilarElementsRequestor.CLASSES | SimilarElementsRequestor.INTERFACES, //new X() { };
-				SimilarElementsRequestor.ALL_TYPES,
+				TypeKinds.REF_TYPES, // E<String>.X
+				TypeKinds.CLASSES | TypeKinds.INTERFACES, //X<String>.A
+				TypeKinds.CLASSES, //new X();
+				TypeKinds.CLASSES | TypeKinds.INTERFACES, //new X() { };
+				TypeKinds.ALL_TYPES,
 
-				SimilarElementsRequestor.REF_TYPES,
-				SimilarElementsRequestor.REF_TYPES,
+				TypeKinds.REF_TYPES,
+				TypeKinds.REF_TYPES,
 		};
 
 		CompilationUnit astRoot= getASTRoot(cu);
 		FieldDeclaration[] fields= ((TypeDeclaration) astRoot.types().get(0)).getFields();
 		for (int i= 0; i < fields.length; i++) {
 			ASTNode node= NodeFinder.perform(astRoot, buf.indexOf("X", fields[i].getStartPosition()), 1);
-			int kinds= ASTResolving.getPossibleTypeKinds(node, true);
+			int kinds= ASTResolving.getPossibleTypeKinds(node);
 			if (kinds != expected[i]) {
 				assertEquals("Guessing failed for " + fields[i].toString(), expected[i], kinds);
 			}
+		}
+	}
+
+	@Test
+	public void testGetPossibleTypeKindsForTypes() throws Exception {
+		JavaProjectHelper.set17CompilerOptions(fJProject1, true);
+
+		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
+		StringBuilder buf= new StringBuilder();
+		buf.append("package test1;\n");
+		buf.append("public sealed interface E permits X {}\n");
+		buf.append("public sealed class F permits X {}\n");
+		buf.append("}\n");
+		ICompilationUnit cu= pack1.createCompilationUnit("E.java", buf.toString(), false, null);
+
+		int[] expected= {
+				TypeKinds.CLASSES | TypeKinds.INTERFACES,
+				TypeKinds.CLASSES
+		};
+
+		CompilationUnit astRoot= getASTRoot(cu);
+		for (int i = 0; i < astRoot.types().size(); i++) {
+			TypeDeclaration typeDecl = (TypeDeclaration) astRoot.types().get(i);
+			ASTNode node= NodeFinder.perform(astRoot, buf.indexOf("X", typeDecl.getStartPosition()), 1);
+			int kinds= ASTResolving.getPossibleTypeKinds(node);
+			assertEquals("Guessing failed for " + node.toString(), expected[i], kinds);
 		}
 	}
 }

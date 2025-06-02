@@ -1,14 +1,19 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2011 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * Copyright (c) 2000, 2019 IBM Corporation and others.
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
  *******************************************************************************/
 package org.eclipse.jdt.internal.ui.preferences;
+
+import java.util.Map;
 
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
@@ -22,6 +27,8 @@ import org.eclipse.ui.preferences.IWorkbenchPreferenceContainer;
 
 import org.eclipse.jdt.launching.JavaRuntime;
 
+import org.eclipse.jdt.ui.JavaUI;
+
 import org.eclipse.jdt.internal.ui.IJavaHelpContextIds;
 import org.eclipse.jdt.internal.ui.JavaPlugin;
 
@@ -31,7 +38,15 @@ import org.eclipse.jdt.internal.ui.JavaPlugin;
 public class CompliancePreferencePage extends PropertyAndPreferencePage {
 
 	public static final String PREF_ID= "org.eclipse.jdt.ui.preferences.CompliancePreferencePage"; //$NON-NLS-1$
-	public static final String PROP_ID= "org.eclipse.jdt.ui.propertyPages.CompliancePreferencePage"; //$NON-NLS-1$
+	public static final String PROP_ID= JavaUI.ID_COMPILER_COMPLIANCE_PROPERTY_PAGE;
+
+	public static final String DATA_SELECT_OPTION_KEY= "select_option_key"; //$NON-NLS-1$
+	public static final String DATA_SELECT_OPTION_QUALIFIER= "select_option_qualifier"; //$NON-NLS-1$
+
+	/**
+	 * Key for a Boolean value defining if 'use project specific settings' should be enabled or not.
+	 */
+	public static final String USE_PROJECT_SPECIFIC_OPTIONS= "use_project_specific_key"; //$NON-NLS-1$
 
 	private ComplianceConfigurationBlock fConfigurationBlock;
 
@@ -103,7 +118,7 @@ public class CompliancePreferencePage extends PropertyAndPreferencePage {
 			fConfigurationBlock.enablePreferenceContent(enable);
 		}
 	}
-	
+
 	/*
 	 * @see org.eclipse.jface.dialogs.DialogPage#setVisible(boolean)
 	 * @since 3.5
@@ -154,4 +169,24 @@ public class CompliancePreferencePage extends PropertyAndPreferencePage {
 		setDescription(null); // no description for property page
 	}
 
+	@Override
+	public void applyData(Object data) {
+		super.applyData(data);
+		if (data instanceof Map && fConfigurationBlock != null) {
+			@SuppressWarnings("unchecked")
+			Map<String, Object> map= (Map<String, Object>) data;
+			if (isProjectPreferencePage()) {
+				Boolean useProjectOptions= (Boolean) map.get(USE_PROJECT_SPECIFIC_OPTIONS);
+				if (useProjectOptions != null) {
+					enableProjectSpecificSettings(useProjectOptions);
+				}
+			}
+
+			Object key= map.get(DATA_SELECT_OPTION_KEY);
+			Object qualifier= map.get(DATA_SELECT_OPTION_QUALIFIER);
+			if (key instanceof String && qualifier instanceof String) {
+				fConfigurationBlock.selectOption((String) key, (String) qualifier);
+			}
+		}
+	}
 }

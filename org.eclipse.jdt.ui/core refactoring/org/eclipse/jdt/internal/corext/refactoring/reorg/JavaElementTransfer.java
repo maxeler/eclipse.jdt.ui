@@ -1,9 +1,12 @@
 /*******************************************************************************
  * Copyright (c) 2000, 2015 IBM Corporation and others.
- * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ *
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License 2.0
  * which accompanies this distribution, and is available at
- * http://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
  *
  * Contributors:
  *     IBM Corporation - initial API and implementation
@@ -70,21 +73,18 @@ public class JavaElementTransfer extends ByteArrayTransfer {
 		 *  (String) handle identifier
 		 */
 
-		try {
-			ByteArrayOutputStream out= new ByteArrayOutputStream();
-			DataOutputStream dataOut= new DataOutputStream(out);
+		try (ByteArrayOutputStream out= new ByteArrayOutputStream();
+				DataOutputStream dataOut= new DataOutputStream(out)) {
 
 			//write the number of elements
 			dataOut.writeInt(javaElements.length);
 
 			//write each element
-			for (int i= 0; i < javaElements.length; i++) {
-				writeJavaElement(dataOut, javaElements[i]);
+			for (IJavaElement javaElement : javaElements) {
+				writeJavaElement(dataOut, javaElement);
 			}
 
 			//cleanup
-			dataOut.close();
-			out.close();
 			byte[] bytes= out.toByteArray();
 			super.javaToNative(bytes, transferData);
 		} catch (IOException e) {
