@@ -33,11 +33,7 @@ import org.eclipse.jface.text.rules.SingleLineRule;
 import org.eclipse.jface.text.rules.Token;
 import org.eclipse.jface.text.rules.WhitespaceRule;
 
-import org.eclipse.ui.texteditor.ChainedPreferenceStore;
-
 import org.eclipse.jdt.core.JavaCore;
-
-import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 
 import org.eclipse.jdt.ui.PreferenceConstants;
 import org.eclipse.jdt.ui.text.IColorManager;
@@ -374,7 +370,7 @@ public final class JavaCodeScanner extends AbstractJavaScanner {
 	private static String[] fgJava16Keywords= { "sealed", "permits" }; //$NON-NLS-1$ //$NON-NLS-2$
 	private static String[] fgJava9ModuleInfoKeywords= { "module", "requires", "exports", "to", "provides", "with", "uses", "open", "opens", "transitive", "import", "static" }; //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$ //$NON-NLS-5$ //$NON-NLS-6$ //$NON-NLS-7$ //$NON-NLS-8$ //$NON-NLS-9$ //$NON-NLS-10$ //$NON-NLS-11$ //$NON-NLS-12$
 
-	private static String[] fgMaxJKeywords= { "IF" , "ELSE", "CASE", "SWITCH", "OTHERWISE"};
+	private static String[] fgMaxJKeywords= { "IF" , "ELSE", "CASE", "SWITCH", "OTHERWISE"}; //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$ //$NON-NLS-5$
 	private static String[] fgTypes= { "void", "boolean", "char", "byte", "short", "strictfp", "int", "long", "float", "double" }; //$NON-NLS-1$ //$NON-NLS-5$ //$NON-NLS-7$ //$NON-NLS-6$ //$NON-NLS-8$ //$NON-NLS-9$  //$NON-NLS-10$ //$NON-NLS-3$ //$NON-NLS-4$ //$NON-NLS-2$
 
 	private static String[] fgConstants= { "false", "null", "true" }; //$NON-NLS-3$ //$NON-NLS-2$ //$NON-NLS-1$
@@ -382,7 +378,6 @@ public final class JavaCodeScanner extends AbstractJavaScanner {
 	private static final String ANNOTATION_BASE_KEY= PreferenceConstants.EDITOR_SEMANTIC_HIGHLIGHTING_PREFIX + SemanticHighlightings.ANNOTATION;
 	private static final String ANNOTATION_COLOR_KEY= ANNOTATION_BASE_KEY + PreferenceConstants.EDITOR_SEMANTIC_HIGHLIGHTING_COLOR_SUFFIX;
 
-	private static String fileType;
 	private static String[] fgTokenProperties= {
 		IJavaColorConstants.JAVA_KEYWORD,
 		IJavaColorConstants.JAVA_STRING,
@@ -493,15 +488,12 @@ public final class JavaCodeScanner extends AbstractJavaScanner {
 		// Add word rule for keywords, types, and constants.
 		CombinedWordRule.WordMatcher wordRule= new CombinedWordRule.WordMatcher();
 
-		ChainedPreferenceStore store;
- 		if(getPreferenceStore() instanceof ChainedPreferenceStore){
- 			store = (ChainedPreferenceStore)getPreferenceStore();
- 			fileType = store.getString(FileTypePreferenceStore.KEYNAME);
- 		}
-
 		token= getToken(IJavaColorConstants.JAVA_KEYWORD);
 		for (String fgKeyword : fgKeywords) {
 			wordRule.addWord(fgKeyword, token);
+		}
+		for (String fgMaxJKeyword : fgMaxJKeywords) {
+			wordRule.addWord(fgMaxJKeyword, token);
 		}
 		for (String fgType : fgTypes) {
 			wordRule.addWord(fgType, token);

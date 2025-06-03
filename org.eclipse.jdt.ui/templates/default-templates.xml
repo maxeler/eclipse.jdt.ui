@@ -94,6 +94,16 @@
 		throw new IllegalArgumentException("Unexpected value: " + ${key});
 }</template>
 
+<template name="SWITCH" description="%Templates.SWITCH" id="org.eclipse.jdt.ui.templates.SWITCH" context="java-statements" enabled="true" autoinsert="false">SWITCH (${argument}) {
+	CASE (${argument}) {
+		${cursor}
+	}
+	
+	OTHERWISE {
+		
+	}
+}</template>
+
 <template name="if" description="%Templates.if" id="org.eclipse.jdt.ui.templates.if" context="java-statements" enabled="true" autoinsert="false">if (${condition:var(boolean)}) {
 	${line_selection}${cursor}
 }</template>

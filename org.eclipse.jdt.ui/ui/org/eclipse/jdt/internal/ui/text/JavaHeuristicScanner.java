@@ -469,6 +469,8 @@ public final class JavaHeuristicScanner implements Symbols {
 		switch (s) {
 			case "if": //$NON-NLS-1$
 				return TokenIF;
+			case "IF": //$NON-NLS-1$
+				return Token_IF;
 			case "do": //$NON-NLS-1$
 				return TokenDO;
 			case "for": //$NON-NLS-1$
@@ -479,8 +481,12 @@ public final class JavaHeuristicScanner implements Symbols {
 				return TokenNEW;
 			case "case": //$NON-NLS-1$
 				return TokenCASE;
+			case "CASE": //$NON-NLS-1$
+				return Token_CASE;
 			case "else": //$NON-NLS-1$
 				return TokenELSE;
+			case "ELSE": //$NON-NLS-1$
+				return Token_ELSE;
 			case "enum": //$NON-NLS-1$
 				return TokenENUM;
 			case "goto": //$NON-NLS-1$
@@ -499,10 +505,14 @@ public final class JavaHeuristicScanner implements Symbols {
 				return TokenSTATIC;
 			case "switch": //$NON-NLS-1$
 				return TokenSWITCH;
+			case "SWITCH": //$NON-NLS-1$
+				return Token_SWITCH;
 			case "throws": //$NON-NLS-1$
 				return TokenTHROWS;
 			case "default": //$NON-NLS-1$
 				return TokenDEFAULT;
+			case "OTHERWISE": //$NON-NLS-1$
+				return Token_OTHERWISE;
 			case "finally": //$NON-NLS-1$
 				return TokenFINALLY;
 			case "interface": //$NON-NLS-1$
