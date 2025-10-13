@@ -22620,6 +22620,47 @@ public class CleanUpTest extends CleanUpTestCase {
 	}
 
 	@Test
+	public void testSingleUsedFieldWithVolatile() throws Exception {
+		// Given
+		IPackageFragment pack= fSourceFolder.createPackageFragment("test1", false, null);
+		String given= """
+			package test1;
+
+			public class E {
+				private volatile boolean myField = true;
+
+				public void foo() {
+					myField = false;
+					if (myField)
+					    System.out.println("myField is true");
+				}
+			}
+			""";
+
+		String expected= """
+			package test1;
+
+			public class E {
+				public void foo() {
+					boolean myField = false;
+					if (myField)
+					    System.out.println("myField is true");
+				}
+			}
+			""";
+
+		// When
+		ICompilationUnit cu= pack.createCompilationUnit("E.java", given, false, null);
+		enable(CleanUpConstants.SINGLE_USED_FIELD);
+
+		// Then
+		assertNotEquals("The class must be changed", expected, given);
+		assertRefactoringResultAsExpected(new ICompilationUnit[] { cu }, new String[] { expected },
+				new HashSet<>(Arrays.asList(MultiFixMessages.SingleUsedFieldCleanUp_description_new_local_var_declaration,
+						MultiFixMessages.SingleUsedFieldCleanUp_description_old_field_declaration, MultiFixMessages.SingleUsedFieldCleanUp_description_uses_of_the_var)));
+	}
+
+	@Test
 	public void testSingleUsedFieldWithComplexUse() throws Exception {
 		// Given
 		IPackageFragment pack= fSourceFolder.createPackageFragment("test1", false, null);
@@ -30740,5 +30781,35 @@ public class CleanUpTest extends CleanUpTestCase {
 			}""";
 
 		assertRefactoringResultAsExpected(new ICompilationUnit[] { cu1 }, new String[] { expected }, null);
+	}
+
+	@Test
+	public void testUnusedCodeIssue2320() throws Exception {
+		IPackageFragment pack1= fSourceFolder.createPackageFragment("test1", false, null);
+		String sample= """
+			package test1;
+			import foo.Bar;
+			public class E1 {
+			    public void foo() {
+				    Bar x = new Bar();
+			    }
+			}
+			""";
+		ICompilationUnit cu1= pack1.createCompilationUnit("E1.java", sample, false, null);
+
+		enable(CleanUpConstants.REMOVE_UNUSED_CODE_IMPORTS);
+
+		sample= """
+			package test1;
+			import foo.Bar;
+			public class E1 {
+			    public void foo() {
+				    Bar x = new Bar();
+			    }
+			}
+			""";
+		String expected1= sample;
+
+		assertRefactoringResultAsExpected(new ICompilationUnit[] {cu1}, new String[] {expected1}, null);
 	}
 }
