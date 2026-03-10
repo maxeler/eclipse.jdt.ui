@@ -126,6 +126,8 @@ public final class JUnitMessages extends NLS {
 
 	public static String JUnitLaunchConfigurationTab_error_testannotationnotonpath;
 
+	public static String JUnitLaunchConfigurationTab_error_mixedJUnitJupiterVersions;
+
 	public static String JUnitLaunchConfigurationTab_error_testcasenotonpath;
 
 	public static String JUnitLaunchConfigurationTab_error_testnotdefined;
@@ -234,6 +236,14 @@ public final class JUnitMessages extends NLS {
 	public static String JUnitQuickFixProcessor_apply_problem_title;
 
 	public static String JUnitQuickFixProcessor_add_assert_info;
+
+	public static String JUnitQuickAssistProcessor_add_annotation_description;
+
+	public static String JUnitQuickAssistProcessor_add_annotation_info;
+
+	public static String JUnitQuickAssistProcessor_remove_annotation_description;
+
+	public static String JUnitQuickAssistProcessor_remove_annotation_info;
 
 	public static String JUnitViewEditorLauncher_dialog_title;
 

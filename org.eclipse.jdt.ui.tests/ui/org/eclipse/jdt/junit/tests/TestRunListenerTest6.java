@@ -233,4 +233,9 @@ public class TestRunListenerTest6 extends AbstractTestRunListenerTest {
 		}
 		assertEqualLog(expectedSequence, actual);
 	}
+
+	@Test
+	public void testTerminateLaunch() throws Exception {
+		TestRunListenerTest5.doTestTerminateLaunch(fProject, TestKindRegistry.JUNIT6_TEST_KIND_ID);
+	}
 }
