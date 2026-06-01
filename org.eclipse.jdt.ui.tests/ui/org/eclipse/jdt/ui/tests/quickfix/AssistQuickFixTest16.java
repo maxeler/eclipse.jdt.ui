@@ -589,6 +589,530 @@ public class AssistQuickFixTest16 extends QuickFixTest {
 	}
 
 	@Test
+	public void testConvertToRecord7() throws Exception { // https://github.com/eclipse-jdt/eclipse.jdt.ui/issues/2681
+		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "bin");
+		fJProject1.setRawClasspath(projectSetup.getDefaultClasspath(), null);
+		JavaProjectHelper.set16CompilerOptions(fJProject1, false);
+		fSourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
+
+		String str= """
+			module test {
+			}
+			""";
+		IPackageFragment def= fSourceFolder.createPackageFragment("", false, null);
+		def.createCompilationUnit("module-info.java", str, false, null);
+
+		IPackageFragment pack= fSourceFolder.createPackageFragment("test", false, null);
+		String str1= """
+				package test;
+
+				public class Cls {
+					private final int a;
+					private final String b;
+
+					public Cls(int a, String b) {
+						this.a= a;
+						this.b= b;
+					}
+
+					public Cls(int a) {
+						this(a, "abc");
+					}
+
+					public int getA() {
+						return a;
+					}
+
+					public String getB() {
+						return b;
+					}
+				}
+				""";
+		ICompilationUnit cu= pack.createCompilationUnit("Cls.java", str1, false, null);
+
+		int index= str1.indexOf("a;");
+		IInvocationContext ctx= getCorrectionContext(cu, index, 1);
+		assertNoErrors(ctx);
+		ArrayList<IJavaCompletionProposal> proposals= collectAssists(ctx, false);
+		ChangeCorrectionProposal proposal= (ChangeCorrectionProposal) proposals.get(0);
+		proposal.apply();
+		String preview= cu.getBuffer().getContents();
+
+		String expected= """
+				package test;
+
+				public record Cls(int a, String b) {
+					public Cls(int a) {
+						this(a, "abc");
+					}
+				}
+				""";
+
+		assertEqualString(expected, preview);
+	}
+
+	@Test
+	public void testConvertToRecord8() throws Exception { // https://github.com/eclipse-jdt/eclipse.jdt.ui/issues/2681
+		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "bin");
+		fJProject1.setRawClasspath(projectSetup.getDefaultClasspath(), null);
+		JavaProjectHelper.set16CompilerOptions(fJProject1, false);
+		fSourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
+
+		String str= """
+			module test {
+			}
+			""";
+		IPackageFragment def= fSourceFolder.createPackageFragment("", false, null);
+		def.createCompilationUnit("module-info.java", str, false, null);
+
+		IPackageFragment pack= fSourceFolder.createPackageFragment("test", false, null);
+		String str1= """
+				package test;
+
+				public class Cls {
+					private final int a;
+					private final String b;
+					public static int c;
+
+					static {
+						c = 3;
+					}
+
+					public static int getC() {
+						return c;
+					}
+
+					public Cls(int a, String b) {
+						this.a= a;
+						this.b= b;
+					}
+
+					public int getA() {
+						return a;
+					}
+
+					public String getB() {
+						return b;
+					}
+				}
+				""";
+		ICompilationUnit cu= pack.createCompilationUnit("Cls.java", str1, false, null);
+
+		int index= str1.indexOf("a;");
+		IInvocationContext ctx= getCorrectionContext(cu, index, 1);
+		assertNoErrors(ctx);
+		ArrayList<IJavaCompletionProposal> proposals= collectAssists(ctx, false);
+		ChangeCorrectionProposal proposal= (ChangeCorrectionProposal) proposals.get(0);
+		proposal.apply();
+		String preview= cu.getBuffer().getContents();
+
+		String expected= """
+				package test;
+
+				public record Cls(int a, String b) {
+					static {
+						c = 3;
+					}
+					public static int c;
+					public static int getC() {
+						return c;
+					}
+				}
+				""";
+
+		assertEqualString(expected, preview);
+	}
+
+	@Test
+	public void testConvertToRecord9() throws Exception { // https://github.com/eclipse-jdt/eclipse.jdt.ui/issues/2681
+		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "bin");
+		fJProject1.setRawClasspath(projectSetup.getDefaultClasspath(), null);
+		JavaProjectHelper.set16CompilerOptions(fJProject1, false);
+		fSourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
+
+		String str= """
+			module test {
+			}
+			""";
+		IPackageFragment def= fSourceFolder.createPackageFragment("", false, null);
+		def.createCompilationUnit("module-info.java", str, false, null);
+
+		IPackageFragment pack= fSourceFolder.createPackageFragment("test", false, null);
+		String str1= """
+				package test;
+
+				interface Blah {
+					void printSomething();
+				}
+
+				public class Cls implements Blah {
+					private final int a;
+					private final String b;
+					public static int c;
+
+					static {
+						c = 3;
+					}
+
+					public static int getC() {
+						return c;
+					}
+
+					public Cls(int a, String b) {
+						this.a= a;
+						this.b= b;
+					}
+
+					public int getA() {
+						return a;
+					}
+
+					public String getB() {
+						return b;
+					}
+
+					@Override
+					public void printSomething() {
+						System.out.println("here");
+					}
+				}
+				""";
+		ICompilationUnit cu= pack.createCompilationUnit("Cls.java", str1, false, null);
+
+		int index= str1.indexOf("a;");
+		IInvocationContext ctx= getCorrectionContext(cu, index, 1);
+		assertNoErrors(ctx);
+		ArrayList<IJavaCompletionProposal> proposals= collectAssists(ctx, false);
+		ChangeCorrectionProposal proposal= (ChangeCorrectionProposal) proposals.get(0);
+		proposal.apply();
+		String preview= cu.getBuffer().getContents();
+
+		String expected= """
+				package test;
+
+				interface Blah {
+					void printSomething();
+				}
+
+				public record Cls(int a, String b) implements Blah {
+					static {
+						c = 3;
+					}
+					public static int c;
+					public static int getC() {
+						return c;
+					}
+					@Override
+					public void printSomething() {
+						System.out.println("here");
+					}
+				}
+				""";
+
+		assertEqualString(expected, preview);
+	}
+
+	@Test
+	public void testConvertToRecord10() throws Exception { // Class with Generics
+		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "bin");
+		fJProject1.setRawClasspath(projectSetup.getDefaultClasspath(), null);
+		JavaProjectHelper.set16CompilerOptions(fJProject1, false);
+		fSourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
+		IPackageFragment pack = fSourceFolder.createPackageFragment("test", false, null);
+
+		String str1 = """
+				package test;
+
+				public class Pair<T, U> {
+					private final T first;
+					private final U second;
+
+					public Pair(T first, U second) {
+						this.first = first;
+						this.second = second;
+					}
+
+					public T getFirst() {
+						return first;
+					}
+
+					public U getSecond() {
+						return second;
+					}
+				}
+				""";
+		ICompilationUnit cu = pack.createCompilationUnit("Pair.java", str1, false, null);
+
+		int index= str1.indexOf("getFirst");
+		IInvocationContext ctx= getCorrectionContext(cu, index, 8);
+		assertNoErrors(ctx);
+		ArrayList<IJavaCompletionProposal> proposals= collectAssists(ctx, false);
+		ChangeCorrectionProposal proposal= (ChangeCorrectionProposal) proposals.get(0);
+		proposal.apply();
+		String preview= cu.getBuffer().getContents();
+
+		String expected = """
+				package test;
+
+				public record Pair<T, U>(T first, U second) {
+				}
+				""";
+
+		assertEqualString(expected, preview);
+	}
+
+	@Test
+	public void testConvertToRecord11() throws Exception { // Class with Annotations
+		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "bin");
+		fJProject1.setRawClasspath(projectSetup.getDefaultClasspath(), null);
+		JavaProjectHelper.set16CompilerOptions(fJProject1, false);
+		fSourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
+		IPackageFragment pack = fSourceFolder.createPackageFragment("test", false, null);
+
+		String str1 = """
+				package test;
+
+				import java.lang.annotation.Retention;
+				import java.lang.annotation.RetentionPolicy;
+
+				@Deprecated
+				public class User {
+					@NotNull
+					private final String name;
+
+					@Range(min = 0, max = 150)
+					private final int age;
+
+					public User(@NotNull String name, int age) {
+						this.name = name;
+						this.age = age;
+					}
+
+					@NotNull
+					public String getName() {
+						return name;
+					}
+
+					public int getAge() {
+						return age;
+					}
+				}
+
+				@Retention(RetentionPolicy.RUNTIME)
+				@interface NotNull {}
+
+				@Retention(RetentionPolicy.RUNTIME)
+				@interface Range {
+					int min();
+					int max();
+				}
+				""";
+		ICompilationUnit cu = pack.createCompilationUnit("User.java", str1, false, null);
+
+		int index= str1.indexOf("getAge");
+		IInvocationContext ctx= getCorrectionContext(cu, index, 6);
+		assertNoErrors(ctx);
+		ArrayList<IJavaCompletionProposal> proposals= collectAssists(ctx, false);
+		ChangeCorrectionProposal proposal= (ChangeCorrectionProposal) proposals.get(0);
+		proposal.apply();
+		String preview= cu.getBuffer().getContents();
+
+		String expected = """
+				package test;
+
+				import java.lang.annotation.Retention;
+				import java.lang.annotation.RetentionPolicy;
+
+				@Deprecated
+				public record User(@NotNull String name, @Range(min = 0, max = 150) int age) {
+				}
+
+				@Retention(RetentionPolicy.RUNTIME)
+				@interface NotNull {}
+
+				@Retention(RetentionPolicy.RUNTIME)
+				@interface Range {
+					int min();
+					int max();
+				}
+				""";
+
+		assertEqualString(expected, preview);
+	}
+
+	@Test
+	public void testConvertToRecord12() throws Exception { // Single Field Class
+		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "bin");
+		fJProject1.setRawClasspath(projectSetup.getDefaultClasspath(), null);
+		JavaProjectHelper.set16CompilerOptions(fJProject1, false);
+		fSourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
+		IPackageFragment pack = fSourceFolder.createPackageFragment("test", false, null);
+
+		String str1 = """
+				package test;
+
+				public class Identifier {
+					private final String id;
+
+					public Identifier(String id) {
+						this.id = id;
+					}
+
+					public String getId() {
+						return id;
+					}
+				}
+				""";
+		ICompilationUnit cu = pack.createCompilationUnit("Identifier.java", str1, false, null);
+
+		int index= str1.indexOf("getId");
+		IInvocationContext ctx= getCorrectionContext(cu, index, 5);
+		assertNoErrors(ctx);
+		ArrayList<IJavaCompletionProposal> proposals= collectAssists(ctx, false);
+		ChangeCorrectionProposal proposal= (ChangeCorrectionProposal) proposals.get(0);
+		proposal.apply();
+		String preview= cu.getBuffer().getContents();
+
+		String expected = """
+				package test;
+
+				public record Identifier(String id) {
+				}
+				""";
+
+		assertEqualString(expected, preview);
+	}
+
+	@Test
+	public void testConvertToRecord13() throws Exception { // Package-Private Class
+		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "bin");
+		fJProject1.setRawClasspath(projectSetup.getDefaultClasspath(), null);
+		JavaProjectHelper.set16CompilerOptions(fJProject1, false);
+		fSourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
+		IPackageFragment pack = fSourceFolder.createPackageFragment("test", false, null);
+
+		String str1 = """
+				package test;
+
+				class PackagePrivateCls {
+					private final int value;
+
+					PackagePrivateCls(int value) {
+						this.value = value;
+					}
+
+					public int getValue() {
+						return value;
+					}
+				}
+				""";
+		ICompilationUnit cu = pack.createCompilationUnit("PackagePrivateCls.java", str1, false, null);
+
+		int index= str1.indexOf("getValue");
+		IInvocationContext ctx= getCorrectionContext(cu, index, 8);
+		assertNoErrors(ctx);
+		ArrayList<IJavaCompletionProposal> proposals= collectAssists(ctx, false);
+		ChangeCorrectionProposal proposal= (ChangeCorrectionProposal) proposals.get(0);
+		proposal.apply();
+		String preview= cu.getBuffer().getContents();
+
+		String expected = """
+				package test;
+
+				record PackagePrivateCls(int value) {
+				}
+				""";
+
+		assertEqualString(preview, expected);
+	}
+
+	@Test
+	public void testConvertToRecord14() throws Exception { // Non-simple constructor
+		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "bin");
+		fJProject1.setRawClasspath(projectSetup.getDefaultClasspath(), null);
+		JavaProjectHelper.set16CompilerOptions(fJProject1, false);
+		fSourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
+		IPackageFragment pack = fSourceFolder.createPackageFragment("test", false, null);
+
+		String str1 = """
+				package test;
+
+				public final class A {
+
+					private final int a;
+					private final String b;
+					private int c;
+
+					public A(int a, String b, int c) {
+						class K {
+							public static int doublex(int x) {
+								return x * 2;
+							}
+						}
+						this.a= K.doublex(a);
+						if (a < 0) {
+							this.b = massage(b);
+						} else {
+							this.b = b;
+						}
+						this.c= c;
+					}
+
+					private String massage(String s) {
+						return s.toLowerCase();
+					}
+
+					public int getA() {
+						return a;
+					}
+
+					public String getB() {
+						return b;
+					}
+
+					public int getC() {
+						return c;
+					}
+				}
+				""";
+		ICompilationUnit cu = pack.createCompilationUnit("A.java", str1, false, null);
+
+		int index= str1.indexOf("getA");
+		IInvocationContext ctx= getCorrectionContext(cu, index, 4);
+		assertNoErrors(ctx);
+		ArrayList<IJavaCompletionProposal> proposals= collectAssists(ctx, false);
+		ChangeCorrectionProposal proposal= (ChangeCorrectionProposal) proposals.get(0);
+		proposal.apply();
+		String preview= cu.getBuffer().getContents();
+
+		String expected = """
+				package test;
+
+				public record A(int a, String b, int c) {
+					public A(int a, String b, int c) {
+						class K {
+							public static int doublex(int x) {
+								return x * 2;
+							}
+						}
+						this.a= K.doublex(a);
+						if (a < 0) {
+							this.b = massage(b);
+						} else {
+							this.b = b;
+						}
+						this.c= c;
+					}
+					private String massage(String s) {
+						return s.toLowerCase();
+					}
+				}
+				""";
+
+		assertEqualString(expected, preview);
+	}
+
+	@Test
 	public void testNoConvertToRecord1() throws Exception { // https://github.com/eclipse-jdt/eclipse.jdt.ui/issues/2681
 		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "bin");
 		fJProject1.setRawClasspath(projectSetup.getDefaultClasspath(), null);
@@ -698,26 +1222,24 @@ public class AssistQuickFixTest16 extends QuickFixTest {
 				package test;
 
 				public class Cls {
-					private final static int a;
+					private final int a;
 					private final String b;
-					private double c;;
 
-					public Cls(int a, String b, double c) {
-						this.a= a;
-						this.b= b;
-						this.c= c;
+					{
+						System.out.println("abc");
 					}
 
-					public static int getAValue() {
+					public Cls(int a, String b) {
+						this.a= a;
+						this.b= b;
+					}
+
+					public int getA() {
 						return a;
 					}
 
 					public String getB() {
 						return b;
-					}
-
-					public double getC() {
-						return c;
 					}
 				}
 			""";
@@ -730,7 +1252,7 @@ public class AssistQuickFixTest16 extends QuickFixTest {
 	}
 
 	@Test
-	public void testNoConvertToRecord4() throws Exception { // https://github.com/eclipse-jdt/eclipse.jdt.ui/issues/2681
+	public void testNoConvertToRecord4() throws Exception { // private method reassigning field
 		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "bin");
 		fJProject1.setRawClasspath(projectSetup.getDefaultClasspath(), null);
 		JavaProjectHelper.set16CompilerOptions(fJProject1, false);
@@ -770,7 +1292,8 @@ public class AssistQuickFixTest16 extends QuickFixTest {
 						return c;
 					}
 
-					public int getSum() {
+					private int getSum() {
+						c = 4.0;
 						return a + b.length();
 					}
 				}
@@ -947,6 +1470,467 @@ public class AssistQuickFixTest16 extends QuickFixTest {
 
 		int index= str1.indexOf("Inner(");
 		IInvocationContext ctx= getCorrectionContext(cu, index, 5);
+		assertNoErrors(ctx);
+		ArrayList<IJavaCompletionProposal> proposals= collectAssists(ctx, false);
+		assertProposalDoesNotExist(proposals, RefactoringCoreMessages.ConvertToRecordRefactoring_name);
+	}
+
+	@Test
+	public void testNoConvertToRecord8() throws Exception {
+		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "bin");
+		fJProject1.setRawClasspath(projectSetup.getDefaultClasspath(), null);
+		JavaProjectHelper.set16CompilerOptions(fJProject1, false);
+		fSourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
+
+		String str= """
+			module test {
+			}
+			""";
+		IPackageFragment def= fSourceFolder.createPackageFragment("", false, null);
+		def.createCompilationUnit("module-info.java", str, false, null);
+
+		IPackageFragment pack= fSourceFolder.createPackageFragment("test", false, null);
+		String str1= """
+				package test;
+
+				public class Cls {
+					/**
+					 * Class Inner
+					 */
+					private class Inner {
+						private final int a;
+						private final String b;
+						private double c;
+
+						public Inner(int a, String b, double c) {
+							this.a= a;
+							this.b= b;
+						}
+
+						public int getA() {
+							return a;
+						}
+
+						public String getB() {
+							return b;
+						}
+
+						public double getC() {
+							return c;
+						}
+					}
+					public void foo() {
+						Inner inner= new Inner(1, "comment", 4.3);
+						System.out.println(inner.getA());
+						System.out.println(inner.getB());
+						System.out.println(inner.getC());
+					}
+				}
+				""";
+		ICompilationUnit cu= pack.createCompilationUnit("Cls.java", str1, false, null);
+
+		int index= str1.indexOf("Inner(");
+		IInvocationContext ctx= getCorrectionContext(cu, index, 5);
+		assertNoErrors(ctx);
+		ArrayList<IJavaCompletionProposal> proposals= collectAssists(ctx, false);
+		assertProposalDoesNotExist(proposals, RefactoringCoreMessages.ConvertToRecordRefactoring_name);
+	}
+
+	@Test
+	public void testNoConvertToRecord9() throws Exception {
+		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "bin");
+		fJProject1.setRawClasspath(projectSetup.getDefaultClasspath(), null);
+		JavaProjectHelper.set16CompilerOptions(fJProject1, false);
+		fSourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
+
+		String str= """
+			module test {
+			}
+			""";
+		IPackageFragment def= fSourceFolder.createPackageFragment("", false, null);
+		def.createCompilationUnit("module-info.java", str, false, null);
+
+		IPackageFragment pack= fSourceFolder.createPackageFragment("test", false, null);
+		String str1= """
+				package test;
+
+				public class Cls {
+					/**
+					 * Class Inner
+					 */
+					private class Inner {
+						private final int a;
+						private final String b;
+						private double c;
+
+						public Inner(int a, String b, double c) {
+							this.a= a;
+							this.b= b;
+							this.c= c;
+						}
+
+						public Inner(int a, String b) {
+							this.a= a;
+							this.b= b;
+							this.c= 2.0;
+						}
+
+						public int getA() {
+							return a;
+						}
+
+						public String getB() {
+							return b;
+						}
+
+						public double getC() {
+							return c;
+						}
+					}
+					public void foo() {
+						Inner inner= new Inner(1, "comment", 4.3);
+						System.out.println(inner.getA());
+						System.out.println(inner.getB());
+						System.out.println(inner.getC());
+					}
+				}
+				""";
+		ICompilationUnit cu= pack.createCompilationUnit("Cls.java", str1, false, null);
+
+		int index= str1.indexOf("Inner(");
+		IInvocationContext ctx= getCorrectionContext(cu, index, 5);
+		assertNoErrors(ctx);
+		ArrayList<IJavaCompletionProposal> proposals= collectAssists(ctx, false);
+		assertProposalDoesNotExist(proposals, RefactoringCoreMessages.ConvertToRecordRefactoring_name);
+	}
+	@Test
+	public void testNoConvertToRecord10() throws Exception { // Getter with Wrong Return Type
+		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "bin");
+		fJProject1.setRawClasspath(projectSetup.getDefaultClasspath(), null);
+		JavaProjectHelper.set16CompilerOptions(fJProject1, false);
+		fSourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
+
+		String str= """
+				module test {
+		}
+		""";
+		IPackageFragment def= fSourceFolder.createPackageFragment("", false, null);
+		def.createCompilationUnit("module-info.java", str, false, null);
+
+		IPackageFragment pack = fSourceFolder.createPackageFragment("test", false, null);
+
+		String str1 = """
+				package test;
+
+				public class WrongTypeCls {
+					private final int a;
+
+					public WrongTypeCls(int a) {
+						this.a = a;
+					}
+
+					public long getA() {
+						return (long) a;
+					}
+				}
+				""";
+		ICompilationUnit cu = pack.createCompilationUnit("WrongTypeCls.java", str1, false, null);
+
+		int index= str1.indexOf("Inner(");
+		IInvocationContext ctx= getCorrectionContext(cu, index, 5);
+		assertNoErrors(ctx);
+		ArrayList<IJavaCompletionProposal> proposals= collectAssists(ctx, false);
+		assertProposalDoesNotExist(proposals, RefactoringCoreMessages.ConvertToRecordRefactoring_name);
+	}
+
+	@Test
+	public void testNoConvertToRecord11() throws Exception { // Class with Instance Initializer Blocks
+		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "bin");
+		fJProject1.setRawClasspath(projectSetup.getDefaultClasspath(), null);
+		JavaProjectHelper.set16CompilerOptions(fJProject1, false);
+		fSourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
+
+		String str= """
+			module test {
+			}
+			""";
+		IPackageFragment def= fSourceFolder.createPackageFragment("", false, null);
+		def.createCompilationUnit("module-info.java", str, false, null);
+
+		IPackageFragment pack = fSourceFolder.createPackageFragment("test", false, null);
+
+		String str1 = """
+				package test;
+
+				public class InitializerCls {
+					private final int value;
+					private final String name;
+
+					{
+						System.out.println("Instance initializer");
+					}
+
+					public InitializerCls(int value, String name) {
+						this.value = value;
+						this.name = name;
+					}
+
+					public int getValue() {
+						return value;
+					}
+
+					public String getName() {
+						return name;
+					}
+				}
+				""";
+		ICompilationUnit cu = pack.createCompilationUnit("InitializerCls.java", str1, false, null);
+
+		int index= str1.indexOf("getValue");
+		IInvocationContext ctx= getCorrectionContext(cu, index, 8);
+		assertNoErrors(ctx);
+		ArrayList<IJavaCompletionProposal> proposals= collectAssists(ctx, false);
+		assertProposalDoesNotExist(proposals, RefactoringCoreMessages.ConvertToRecordRefactoring_name);
+	}
+
+	@Test
+	public void testNoConvertToRecord12() throws Exception { // Constructor with Additional Logic
+		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "bin");
+		fJProject1.setRawClasspath(projectSetup.getDefaultClasspath(), null);
+		JavaProjectHelper.set16CompilerOptions(fJProject1, false);
+		fSourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
+
+		String str= """
+			module test {
+			}
+			""";
+		IPackageFragment def= fSourceFolder.createPackageFragment("", false, null);
+		def.createCompilationUnit("module-info.java", str, false, null);
+
+		IPackageFragment pack = fSourceFolder.createPackageFragment("test", false, null);
+
+		String str1 = """
+				package test;
+
+				public class CalculatedCls {
+					private final int value;
+					private final int doubled;
+
+					public CalculatedCls(int value) {
+						this.value = value;
+						this.doubled = value * 2;
+					}
+
+					public int getValue() {
+						return value;
+					}
+
+					public int getDoubled() {
+						return doubled;
+					}
+				}
+				""";
+		ICompilationUnit cu = pack.createCompilationUnit("CalculatedCls.java", str1, false, null);
+
+		int index= str1.indexOf("getValue");
+		IInvocationContext ctx= getCorrectionContext(cu, index, 8);
+		assertNoErrors(ctx);
+		ArrayList<IJavaCompletionProposal> proposals= collectAssists(ctx, false);
+		assertProposalDoesNotExist(proposals, RefactoringCoreMessages.ConvertToRecordRefactoring_name);
+	}
+
+
+	@Test
+	public void testNoConvertToRecord13() throws Exception { // Class with Native Methods
+		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "bin");
+		fJProject1.setRawClasspath(projectSetup.getDefaultClasspath(), null);
+		JavaProjectHelper.set16CompilerOptions(fJProject1, false);
+		fSourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
+
+		String str= """
+			module test {
+			}
+			""";
+		IPackageFragment def= fSourceFolder.createPackageFragment("", false, null);
+		def.createCompilationUnit("module-info.java", str, false, null);
+
+		IPackageFragment pack = fSourceFolder.createPackageFragment("test", false, null);
+
+		String str1 = """
+				package test;
+
+				public class NativeCls {
+					private final int value;
+
+					public NativeCls(int value) {
+						this.value = value;
+					}
+
+					public int getValue() {
+						return value;
+					}
+
+					public native void nativeMethod();
+				}
+				""";
+		ICompilationUnit cu = pack.createCompilationUnit("NativeCls.java", str1, false, null);
+
+		int index= str1.indexOf("getValue");
+		IInvocationContext ctx= getCorrectionContext(cu, index, 8);
+		assertNoErrors(ctx);
+		ArrayList<IJavaCompletionProposal> proposals= collectAssists(ctx, false);
+		assertProposalDoesNotExist(proposals, RefactoringCoreMessages.ConvertToRecordRefactoring_name);
+	}
+
+	public void testNoConvertToRecord15() throws Exception { // Constructor Not Initializing All Final Fields
+		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "bin");
+		fJProject1.setRawClasspath(projectSetup.getDefaultClasspath(), null);
+		JavaProjectHelper.set16CompilerOptions(fJProject1, false);
+		fSourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
+
+		String str= """
+			module test {
+			}
+			""";
+		IPackageFragment def= fSourceFolder.createPackageFragment("", false, null);
+		def.createCompilationUnit("module-info.java", str, false, null);
+
+		IPackageFragment pack = fSourceFolder.createPackageFragment("test", false, null);
+
+		String str1 = """
+				package test;
+
+				public class PartialInitCls {
+					private final int a;
+					private final int b = 10;
+
+					public PartialInitCls(int a) {
+						this.a = a;
+					}
+
+					public int getA() {
+						return a;
+					}
+
+					public int getB() {
+						return b;
+					}
+				}
+				""";
+		ICompilationUnit cu = pack.createCompilationUnit("PartialInitCls.java", str1, false, null);
+
+		int index= str1.indexOf("getA");
+		IInvocationContext ctx= getCorrectionContext(cu, index, 4);
+		assertNoErrors(ctx);
+		ArrayList<IJavaCompletionProposal> proposals= collectAssists(ctx, false);
+		assertProposalDoesNotExist(proposals, RefactoringCoreMessages.ConvertToRecordRefactoring_name);
+	}
+
+	@Test
+	public void testNoConvertToRecord16() throws Exception { // no fields
+		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "bin");
+		fJProject1.setRawClasspath(projectSetup.getDefaultClasspath(), null);
+		JavaProjectHelper.set16CompilerOptions(fJProject1, false);
+		fSourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
+
+		String str= """
+			module test {
+			}
+			""";
+		IPackageFragment def= fSourceFolder.createPackageFragment("", false, null);
+		def.createCompilationUnit("module-info.java", str, false, null);
+
+		IPackageFragment pack = fSourceFolder.createPackageFragment("test", false, null);
+
+		String str1 = """
+				package test;
+
+				public class NoFieldsCls {
+
+					public NoFieldsCls() {
+					}
+
+					public class Inner {
+						private int a;
+						private String b;
+
+						public Inner(int a, String b) {
+							this.a = a;
+							this.b = b;
+						}
+
+						public int getA() {
+							return a;
+						}
+
+						public String getB() {
+							return b;
+						}
+					}
+				}
+				""";
+		ICompilationUnit cu = pack.createCompilationUnit("NoFieldsCls.java", str1, false, null);
+
+		int index= str1.indexOf("NoFieldsCls");
+		IInvocationContext ctx= getCorrectionContext(cu, index, 10);
+		assertNoErrors(ctx);
+		ArrayList<IJavaCompletionProposal> proposals= collectAssists(ctx, false);
+		assertProposalDoesNotExist(proposals, RefactoringCoreMessages.ConvertToRecordRefactoring_name);
+	}
+
+	@Test
+	public void testNoConvertToRecord17() throws Exception { // member class
+		fJProject1= JavaProjectHelper.createJavaProject("TestProject1", "bin");
+		fJProject1.setRawClasspath(projectSetup.getDefaultClasspath(), null);
+		JavaProjectHelper.set16CompilerOptions(fJProject1, false);
+		fSourceFolder= JavaProjectHelper.addSourceContainer(fJProject1, "src");
+
+		String str= """
+			module test {
+			}
+			""";
+		IPackageFragment def= fSourceFolder.createPackageFragment("", false, null);
+		def.createCompilationUnit("module-info.java", str, false, null);
+
+		IPackageFragment pack = fSourceFolder.createPackageFragment("test", false, null);
+
+		String str1 = """
+				package test;
+
+				public class MemberCls {
+
+					private int a;
+					public MemberCls(int a) {
+						this.a = a;
+					}
+
+					public int getA() {
+						return a;
+					}
+
+					public class Inner {
+						private int a;
+						private String b;
+
+						public Inner(int a, String b) {
+							this.a = a;
+							this.b = b;
+						}
+
+						public int getA() {
+							return a;
+						}
+
+						public String getB() {
+							return b;
+						}
+					}
+				}
+				""";
+		ICompilationUnit cu = pack.createCompilationUnit("MemberCls.java", str1, false, null);
+
+		int index= str1.indexOf("MemberCls");
+		IInvocationContext ctx= getCorrectionContext(cu, index, 9);
 		assertNoErrors(ctx);
 		ArrayList<IJavaCompletionProposal> proposals= collectAssists(ctx, false);
 		assertProposalDoesNotExist(proposals, RefactoringCoreMessages.ConvertToRecordRefactoring_name);

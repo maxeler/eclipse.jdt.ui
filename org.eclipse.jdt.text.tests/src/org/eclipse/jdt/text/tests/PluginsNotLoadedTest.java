@@ -128,7 +128,7 @@ public class PluginsNotLoadedTest {
 			"org.eclipse.test.performance",
 			"org.eclipse.test.performance.ui",
 			"org.eclipse.test.performance.win32",
-			"org.eclipse.text",
+//			"org.eclipse.text", https://github.com/eclipse-platform/eclipse.platform.ui/pull/3801, debug tracing for text stores
 			"org.eclipse.text.tests",
 			"org.eclipse.ui.cheatsheets",
 //			"org.eclipse.ui.console", bug 507546: debug code minings
@@ -148,7 +148,6 @@ public class PluginsNotLoadedTest {
 			"org.junit",
 			"org.junit4",
 			"org.mortbay.jetty",
-			"com.ibm.icu.source",
 			"javax.servlet.jsp-api.source",
 			"javax.servlet.source",
 			"org.apache.ant.source",

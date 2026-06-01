@@ -18,7 +18,8 @@ public class A {
 			return a;
 		}
 
-		public void foo() {
+		private void foo() {
+			a = 3;
 			System.out.println("foo");
 		}
 

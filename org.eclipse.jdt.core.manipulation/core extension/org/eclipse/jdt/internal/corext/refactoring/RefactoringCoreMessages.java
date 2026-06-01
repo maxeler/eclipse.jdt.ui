@@ -733,6 +733,8 @@ public final class RefactoringCoreMessages extends NLS {
 
 	public static String ExtractTempRefactoring_side_effects_possible;
 
+	public static String ExtractTempRefactoring_sum_mismatch;
+
 	public static String FlowAnalyzer_execution_flow;
 
 	public static String HierarchyRefactoring_add_member;
@@ -2539,9 +2541,11 @@ public final class RefactoringCoreMessages extends NLS {
 
 	public static String ConvertToRecordRefactoring_setter_found;
 
-	public static String ConvertToRecordRefactoring_has_static_members;
-
 	public static String ConvertToRecordRefactoring_subclassed_error;
+
+	public static String ConvertToRecordRefactoring_has_initializer;
+
+	public static String ConvertToRecordRefactoring_member_types_not_supported;
 
 	static {
 		NLS.initializeMessages(BUNDLE_NAME, RefactoringCoreMessages.class);

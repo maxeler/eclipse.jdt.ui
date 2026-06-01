@@ -16,9 +16,13 @@ package org.eclipse.jdt.internal.corext.refactoring.code;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Set;
 
 import org.eclipse.core.runtime.Assert;
 import org.eclipse.core.runtime.CoreException;
@@ -43,12 +47,16 @@ import org.eclipse.jdt.core.dom.AST;
 import org.eclipse.jdt.core.dom.ASTNode;
 import org.eclipse.jdt.core.dom.ASTVisitor;
 import org.eclipse.jdt.core.dom.AbstractTypeDeclaration;
+import org.eclipse.jdt.core.dom.Annotation;
+import org.eclipse.jdt.core.dom.AnnotationTypeDeclaration;
 import org.eclipse.jdt.core.dom.AnonymousClassDeclaration;
 import org.eclipse.jdt.core.dom.Assignment;
 import org.eclipse.jdt.core.dom.BodyDeclaration;
 import org.eclipse.jdt.core.dom.CompilationUnit;
+import org.eclipse.jdt.core.dom.ConstructorInvocation;
+import org.eclipse.jdt.core.dom.Dimension;
+import org.eclipse.jdt.core.dom.EnumDeclaration;
 import org.eclipse.jdt.core.dom.Expression;
-import org.eclipse.jdt.core.dom.ExpressionStatement;
 import org.eclipse.jdt.core.dom.FieldAccess;
 import org.eclipse.jdt.core.dom.FieldDeclaration;
 import org.eclipse.jdt.core.dom.IBinding;
@@ -56,19 +64,21 @@ import org.eclipse.jdt.core.dom.IExtendedModifier;
 import org.eclipse.jdt.core.dom.IMethodBinding;
 import org.eclipse.jdt.core.dom.ITypeBinding;
 import org.eclipse.jdt.core.dom.IVariableBinding;
+import org.eclipse.jdt.core.dom.IfStatement;
+import org.eclipse.jdt.core.dom.Initializer;
 import org.eclipse.jdt.core.dom.Javadoc;
 import org.eclipse.jdt.core.dom.MethodDeclaration;
 import org.eclipse.jdt.core.dom.MethodInvocation;
 import org.eclipse.jdt.core.dom.Modifier;
 import org.eclipse.jdt.core.dom.NodeFinder;
-import org.eclipse.jdt.core.dom.PrimitiveType;
 import org.eclipse.jdt.core.dom.RecordDeclaration;
 import org.eclipse.jdt.core.dom.ReturnStatement;
 import org.eclipse.jdt.core.dom.SimpleName;
-import org.eclipse.jdt.core.dom.SimpleType;
 import org.eclipse.jdt.core.dom.SingleVariableDeclaration;
 import org.eclipse.jdt.core.dom.Statement;
+import org.eclipse.jdt.core.dom.Type;
 import org.eclipse.jdt.core.dom.TypeDeclaration;
+import org.eclipse.jdt.core.dom.TypeParameter;
 import org.eclipse.jdt.core.dom.VariableDeclarationFragment;
 import org.eclipse.jdt.core.dom.rewrite.ASTRewrite;
 import org.eclipse.jdt.core.dom.rewrite.TargetSourceRangeComputer;
@@ -111,12 +121,14 @@ public class ConvertToRecordRefactoring extends Refactoring {
 	private ICompilationUnit fCu;
 	private CompilationUnit fASTRoot;
 	private MethodDeclaration fConstructor;
-	private AbstractTypeDeclaration fTypeDeclaration;
+	private TypeDeclaration fTypeDeclaration;
 	private ITypeBinding fTypeBinding;
 	Map<IVariableBinding, IMethodBinding> fGetterMap= new HashMap<>();
 	TextChangeManager fChangeManager;
 	CompilationUnitRewrite fBaseCURewrite;
 	List<MethodDeclaration> fMethodsToCopy= new ArrayList<>();
+	List<FieldDeclaration> fFieldsToCopy= new ArrayList<>();
+	List<Initializer> fInitializersToCopy= new ArrayList<>();
 
 
 	public ConvertToRecordRefactoring(ICompilationUnit unit, CompilationUnit node, int selectionStart, int selectionLength) {
@@ -192,53 +204,55 @@ public class ConvertToRecordRefactoring extends Refactoring {
 				return RefactoringStatus.createFatalErrorStatus(RefactoringCoreMessages.ConvertToRecordRefactoring_cannot_extend);
 			}
 
-			if (fTypeBinding.getInterfaces().length != 0) {
-				return RefactoringStatus.createFatalErrorStatus(RefactoringCoreMessages.ConvertToRecordRefactoring_not_simple_case);
-			}
-
 			int typeModifiers= fTypeBinding.getModifiers();
-			if (Modifier.isSealed(typeModifiers)) {
+			if (Modifier.isSealed(typeModifiers) || Modifier.isAbstract(typeModifiers)) {
 				return RefactoringStatus.createFatalErrorStatus(RefactoringCoreMessages.ConvertToRecordRefactoring_not_simple_case);
 			}
 
 			IVariableBinding[] fields= fTypeBinding.getDeclaredFields();
+
+			if (fields.length == 0) {
+				return RefactoringStatus.createFatalErrorStatus(RefactoringCoreMessages.ConvertToRecordRefactoring_not_simple_case);
+			}
+
+			List<IVariableBinding> fieldsToSet= new ArrayList<>();
+			List<IVariableBinding> fieldsToCheck= new ArrayList<>();
 			for (IVariableBinding field : fields) {
 				int modifiers= field.getModifiers();
-				if (!Modifier.isPrivate(modifiers)) {
+				if (!Modifier.isPrivate(modifiers) && !Modifier.isStatic(modifiers)) {
 					return RefactoringStatus.createFatalErrorStatus(RefactoringCoreMessages.ConvertToRecordRefactoring_not_private);
 				}
-				if (Modifier.isStatic(modifiers)) {
-					return RefactoringStatus.createFatalErrorStatus(RefactoringCoreMessages.ConvertToRecordRefactoring_has_static_members);
+				if (Modifier.isPrivate(modifiers) && !Modifier.isFinal(modifiers)) {
+					fieldsToCheck.add(field);
+				}
+				if (!Modifier.isStatic(modifiers)) {
+					fieldsToSet.add(field);
 				}
 			}
 
 			IMethodBinding[] methodBindings= fTypeBinding.getDeclaredMethods();
-			boolean hasConstructor= false;
+			int constructorCount= 0;
 			for (IMethodBinding method : methodBindings) {
 				if (method.isConstructor()) {
-					if (hasConstructor) {
-						return RefactoringStatus.createFatalErrorStatus(RefactoringCoreMessages.ConvertToRecordRefactoring_has_constructors);
-					}
-					hasConstructor= true;
-				}
-				if (Modifier.isStatic(method.getModifiers())) {
-					return RefactoringStatus.createFatalErrorStatus(RefactoringCoreMessages.ConvertToRecordRefactoring_has_static_members);
+					++constructorCount;
 				}
 			}
-			if (!hasConstructor) {
+			if (constructorCount == 0) {
 				return RefactoringStatus.createFatalErrorStatus(RefactoringCoreMessages.ConvertToRecordRefactoring_not_simple_case);
 			}
 
 			if (fTypeBinding.getJavaElement() instanceof IType sourceType) {
 				IMethod[] methods= sourceType.getMethods();
 				for (IVariableBinding field : fields) {
-					IMethodBinding getter= findGetter(fTypeBinding, field);
-					if (getter != null) {
-						fGetterMap.put(field, getter);
-					}
-					IMethodBinding setter= findSetter(fTypeBinding, field);
-					if (setter != null) {
-						return RefactoringStatus.createFatalErrorStatus(Messages.format(RefactoringCoreMessages.ConvertToRecordRefactoring_setter_found, field.getName()));
+					if (!Modifier.isStatic(field.getModifiers())) {
+						IMethodBinding getter= findGetter(fTypeBinding, field);
+						if (getter != null) {
+							fGetterMap.put(field, getter);
+						}
+						IMethodBinding setter= findSetter(fTypeBinding, field);
+						if (setter != null) {
+							return RefactoringStatus.createFatalErrorStatus(Messages.format(RefactoringCoreMessages.ConvertToRecordRefactoring_setter_found, field.getName()));
+						}
 					}
 				}
 
@@ -252,11 +266,83 @@ public class ConvertToRecordRefactoring extends Refactoring {
 				try {
 					fTypeDeclaration.accept(new ASTVisitor() {
 						@Override
+						public boolean visit(FieldAccess node) {
+							if (!fieldsToCheck.isEmpty()) {
+								IVariableBinding nodeBinding= node.resolveFieldBinding();
+								if (nodeBinding == null) {
+									throw new VisitException(RefactoringCoreMessages.ConvertToRecordRefactoring_unexpected_error);
+								}
+								checkForFieldChange(node, nodeBinding);
+							}
+							return false;
+						}
+						@Override
+						public boolean visit(SimpleName node) {
+							IBinding binding= node.resolveBinding();
+							if (binding == null) {
+								throw new VisitException(RefactoringCoreMessages.ConvertToRecordRefactoring_unexpected_error);
+							}
+							if (!fieldsToCheck.isEmpty() && binding instanceof IVariableBinding nodeBinding && nodeBinding.isField()) {
+								checkForFieldChange(node, nodeBinding);
+							}
+							return false;
+						}
+						private void checkForFieldChange(ASTNode node, IVariableBinding nodeBinding) {
+							if (Modifier.isPrivate(nodeBinding.getModifiers())) {
+								boolean found= false;
+								for (IVariableBinding field : fieldsToCheck) {
+									if (field.isEqualTo(nodeBinding)) {
+										found= true;
+										break;
+									}
+								}
+								if (found) {
+									if (node.getLocationInParent() == Assignment.LEFT_HAND_SIDE_PROPERTY) {
+										throw new VisitException(RefactoringCoreMessages.ConvertToRecordRefactoring_cannot_convert_fields);
+									}
+								}
+							}
+						}
+						@Override
+						public boolean visit(TypeDeclaration node) {
+							ITypeBinding nodeBinding= node.resolveBinding();
+							if (nodeBinding == null) {
+								throw new VisitException(RefactoringCoreMessages.ConvertToRecordRefactoring_unexpected_error);
+							}
+							if (!nodeBinding.isLocal() && !nodeBinding.isEqualTo(fTypeBinding)) {
+								throw new VisitException(RefactoringCoreMessages.ConvertToRecordRefactoring_member_types_not_supported);
+							}
+							return !nodeBinding.isLocal();
+						}
+						@Override
+						public boolean visit(EnumDeclaration node) {
+							throw new VisitException(RefactoringCoreMessages.ConvertToRecordRefactoring_not_simple_case);
+						}
+						@Override
+						public boolean visit(AnnotationTypeDeclaration node) {
+							throw new VisitException(RefactoringCoreMessages.ConvertToRecordRefactoring_not_simple_case);
+						}
+						@Override
+						public boolean visit(Initializer node) {
+							int modifiers= node.getModifiers();
+							if (Modifier.isStatic(modifiers)) {
+								fInitializersToCopy.add(node);
+							} else {
+								throw new VisitException(RefactoringCoreMessages.ConvertToRecordRefactoring_has_initializer);
+							}
+							return false;
+						}
+						@Override
 						public boolean visit(FieldDeclaration node) {
-							List<VariableDeclarationFragment> fragments= node.fragments();
-							for (VariableDeclarationFragment fragment : fragments) {
-								if (fragment.getInitializer() != null) {
-									throw new VisitException(RefactoringCoreMessages.ConvertToRecordRefactoring_fields_initialized);
+							int modifiers= node.getModifiers();
+							if (Modifier.isStatic(modifiers)) {
+								fFieldsToCopy.add(node);
+							} else {
+								List<VariableDeclarationFragment> fragments= node.fragments();
+								for (VariableDeclarationFragment fragment : fragments) {
+									if (fragment.getInitializer() != null) {
+										throw new VisitException(RefactoringCoreMessages.ConvertToRecordRefactoring_fields_initialized);
+									}
 								}
 							}
 							return false;
@@ -265,77 +351,148 @@ public class ConvertToRecordRefactoring extends Refactoring {
 						public boolean visit(MethodDeclaration node) {
 							List<Statement> statements= ASTNodes.asList(node.getBody());
 							if (node.isConstructor()) {
-								if (fConstructor != null) {
-									throw new VisitException(RefactoringCoreMessages.ConvertToRecordRefactoring_multiple_constructors);
+								if (statements.size() == 1 && statements.get(0) instanceof ConstructorInvocation) {
+									fMethodsToCopy.add(node);
+									return false;
 								}
-								fConstructor= node;
-								for (Statement statement : statements) {
-									if (statement instanceof ExpressionStatement expStmt) {
-										if (expStmt.getExpression() instanceof Assignment assignment) {
-											Expression leftHandSide= assignment.getLeftHandSide();
-											Expression rightHandSide= assignment.getRightHandSide();
-											if (rightHandSide instanceof SimpleName simpleName) {
-												IBinding binding= simpleName.resolveBinding();
-												if (binding instanceof IVariableBinding simpleNameBinding && simpleNameBinding.isParameter()) {
-													if (getFieldBinding(leftHandSide) != null) {
-														continue;
-													}
-												}
-											}
-										}
-									}
+								if (fConstructor != null && fConstructor != node) {
+									throw new VisitException(RefactoringCoreMessages.ConvertToRecordRefactoring_not_simple_case);
+								}
+								if (!node.thrownExceptionTypes().isEmpty()) {
 									throw new VisitException(RefactoringCoreMessages.ConvertToRecordRefactoring_nonstandard_constructor);
 								}
-							} else {
-								if (node.getName().getFullyQualifiedName().equals("equals")) { //$NON-NLS-1$
-									if (Modifier.isPublic(node.getModifiers())
-											&& node.getReturnType2() instanceof PrimitiveType primitiveType
-											&& primitiveType.getPrimitiveTypeCode() == PrimitiveType.BOOLEAN
-											&& node.parameters().size() == 1
-											&& ((SingleVariableDeclaration)node.parameters().get(0)).getType().resolveBinding() instanceof ITypeBinding typeBinding
-											&& typeBinding.getQualifiedName().equals("java.lang.Object")) { //$NON-NLS-1$
-										fMethodsToCopy.add(node);
-									} else {
-										throw new VisitException(RefactoringCoreMessages.ConvertToRecordRefactoring_not_simple_case);
-									}
-								} else if (node.getName().getFullyQualifiedName().equals("hashCode")) { //$NON-NLS-1$
-									if (Modifier.isPublic(node.getModifiers())
-											&& node.getReturnType2() instanceof PrimitiveType primitiveType
-											&& primitiveType.getPrimitiveTypeCode() == PrimitiveType.INT
-											&& node.parameters().size() == 0) {
-										fMethodsToCopy.add(node);
-									} else {
-										throw new VisitException(RefactoringCoreMessages.ConvertToRecordRefactoring_not_simple_case);
-									}
-								} else if (node.getName().getFullyQualifiedName().equals("toString")) { //$NON-NLS-1$
-									if (Modifier.isPublic(node.getModifiers())
-											&& node.getReturnType2() instanceof SimpleType simpleType
-											&& simpleType.getName().getFullyQualifiedName().equals("String") //$NON-NLS-1$
-											&& node.parameters().size() == 0) {
-										fMethodsToCopy.add(node);
-									} else {
-										throw new VisitException(RefactoringCoreMessages.ConvertToRecordRefactoring_not_simple_case);
-									}
-							} else if (statements.size() != 1 || !(statements.get(0) instanceof ReturnStatement retStmt)) {
-									throw new VisitException(RefactoringCoreMessages.ConvertToRecordRefactoring_not_implicit_getter);
-								} else {
-									Expression exp= retStmt.getExpression();
-									IVariableBinding fieldBinding= getFieldBinding(exp);
-									if (fieldBinding == null) {
-										throw new VisitException(RefactoringCoreMessages.ConvertToRecordRefactoring_not_implicit_getter);
-									}
-									IMethodBinding methodBinding= node.resolveBinding();
-									if (methodBinding == null) {
-										throw new VisitException(RefactoringCoreMessages.ConvertToRecordRefactoring_unexpected_error);
-									}
-									if (!fGetterMap.containsKey(fieldBinding)) {
-										fGetterMap.put(fieldBinding, methodBinding);
-									} else if (!methodBinding.isEqualTo(fGetterMap.get(fieldBinding))) {
-										throw new VisitException(RefactoringCoreMessages.ConvertToRecordRefactoring_not_simple_case);
+								class Toggle {
+									public boolean value;
+									public Toggle(boolean value) {
+										this.value= value;
 									}
 								}
+								final Toggle needToCopy= new Toggle(false);
+								fConstructor= node;
+								List<SingleVariableDeclaration> parameters= node.parameters();
+								for (IVariableBinding fieldToSet : fieldsToSet) {
+									boolean found= false;
+									for (SingleVariableDeclaration parameter : parameters) {
+										String parameterName= parameter.getName().getFullyQualifiedName();
+										if (fieldToSet.getName().equals(parameterName)) {
+											found= true;
+											break;
+										}
+									}
+									if (!found) {
+										throw new VisitException(RefactoringCoreMessages.ConvertToRecordRefactoring_nonstandard_constructor);
+									}
+								}
+								Set<IVariableBinding> assignedFieldBindings= new HashSet<>();
+								ASTVisitor checkFields= new ASTVisitor() {
+									Statement thenStatement;
+									Statement elseStatement;
+									Set<IVariableBinding> thenFields= new HashSet<>();
+									@Override
+									public boolean preVisit2(ASTNode preVisitNode) {
+										if (preVisitNode instanceof Statement) {
+											int nodeType= preVisitNode.getNodeType();
+											switch (nodeType) {
+												case ASTNode.IF_STATEMENT:
+													needToCopy.value= true;
+													//$FALL-THROUGH$
+												case ASTNode.BLOCK:
+												case ASTNode.EXPRESSION_STATEMENT:
+													return true;
+												case ASTNode.TYPE_DECLARATION_STATEMENT:
+													needToCopy.value= true;
+													return false;
+												default:
+													throw new VisitException(RefactoringCoreMessages.ConvertToRecordRefactoring_nonstandard_constructor);
+											}
+										}
+										return true;
+									}
+									@Override
+									public boolean visit(Assignment assignment) {
+										Expression leftHandSide= assignment.getLeftHandSide();
+										IVariableBinding fieldBinding= getFieldBinding(leftHandSide);
+										if (fieldBinding != null) {
+											if (thenStatement != null) {
+												if (assignment.getStartPosition() >= thenStatement.getStartPosition()
+														&& (elseStatement == null || assignment.getStartPosition() < elseStatement.getStartPosition())) {
+													thenFields.add(fieldBinding);
+													if (!assignedFieldBindings.add(fieldBinding)) {
+														throw new VisitException(RefactoringCoreMessages.ConvertToRecordRefactoring_nonstandard_constructor);
+													}
+												} else if (assignment.getStartPosition() >= elseStatement.getStartPosition()) {
+													if (!thenFields.remove(fieldBinding)) {
+														throw new VisitException(RefactoringCoreMessages.ConvertToRecordRefactoring_nonstandard_constructor);
+													}
+												}
+											} else {
+												if (!assignedFieldBindings.add(fieldBinding)) {
+													throw new VisitException(RefactoringCoreMessages.ConvertToRecordRefactoring_nonstandard_constructor);
+												}
+											}
+										} else {
+											throw new VisitException(RefactoringCoreMessages.ConvertToRecordRefactoring_nonstandard_constructor);
+										}
+										return false;
+									}
+									@Override
+									public boolean visit(IfStatement ifNode) {
+										if (thenStatement != null) {
+											throw new VisitException(RefactoringCoreMessages.ConvertToRecordRefactoring_nonstandard_constructor);
+										}
+										thenStatement= ifNode.getThenStatement();
+										elseStatement= ifNode.getElseStatement();
+										return true;
+									}
+									@Override
+									public void endVisit(IfStatement ifNode) {
+										thenStatement= null;
+										elseStatement= null;
+										if (!thenFields.isEmpty()) {
+											throw new VisitException(RefactoringCoreMessages.ConvertToRecordRefactoring_nonstandard_constructor);
+										}
+									}
+								};
+								node.getBody().accept(checkFields);
+								if (assignedFieldBindings.isEmpty() || assignedFieldBindings.size() != fieldsToSet.size()) {
+									throw new VisitException(RefactoringCoreMessages.ConvertToRecordRefactoring_not_simple_case);
+								}
+								if (needToCopy.value) {
+									fMethodsToCopy.add(node);
+								}
+								return false;
+							} else {
+								int modifiers= node.getModifiers();
+								if (Modifier.isNative(modifiers)) {
+									throw new VisitException(RefactoringCoreMessages.ConvertToRecordRefactoring_not_simple_case);
+								}
+								if (Modifier.isStatic(modifiers)) {
+									fMethodsToCopy.add(node);
+								} else if (Modifier.isPublic(modifiers)) {
+									if (statements.size() == 1 && statements.get(0) instanceof ReturnStatement retStmt) {
+										Expression exp= retStmt.getExpression();
+										IVariableBinding fieldBinding= getFieldBinding(exp);
+										if (fieldBinding != null) {
+											IMethodBinding methodBinding= node.resolveBinding();
+											if (methodBinding == null) {
+												throw new VisitException(RefactoringCoreMessages.ConvertToRecordRefactoring_unexpected_error);
+											}
+											if (!fGetterMap.containsKey(fieldBinding)) {
+												fGetterMap.put(fieldBinding, methodBinding);
+											} else if (!methodBinding.isEqualTo(fGetterMap.get(fieldBinding))) {
+												throw new VisitException(RefactoringCoreMessages.ConvertToRecordRefactoring_not_simple_case);
+											}
+										} else {
+											fMethodsToCopy.add(node);
+										}
+									} else {
+										fMethodsToCopy.add(node);
+									}
+								} else {
+									fMethodsToCopy.add(node);
+								}
 							}
-							return false;
+							return !fieldsToCheck.isEmpty();
 						}
 
 						private IVariableBinding getFieldBinding(Expression exp) {
@@ -357,12 +514,15 @@ public class ConvertToRecordRefactoring extends Refactoring {
 					if (methods.length > fields.length + fMethodsToCopy.size() + 1) {
 						return RefactoringStatus.createFatalErrorStatus(RefactoringCoreMessages.ConvertToRecordRefactoring_not_simple_case);
 					}
+					if (fConstructor == null) {
+						return RefactoringStatus.createFatalErrorStatus(RefactoringCoreMessages.ConvertToRecordRefactoring_not_simple_case);
+					}
 				} catch (VisitException e) {
 					return RefactoringStatus.createFatalErrorStatus(e.getMessage());
 				}
 			}
 
-			if (fGetterMap.size() < fields.length) {
+			if (fGetterMap.size() < fieldsToSet.size()) {
 				result.merge(RefactoringStatus.createWarningStatus(RefactoringCoreMessages.ConvertToRecordRefactoring_not_enough_getters));
 			}
 
@@ -410,7 +570,7 @@ public class ConvertToRecordRefactoring extends Refactoring {
 		if (declaringType == null)
 			return null;
 		IMethodBinding getter= Bindings.findMethodInHierarchy(declaringType, getterName, new ITypeBinding[0]);
-		if (getter != null && getter.getReturnType().isAssignmentCompatible(returnType) && Modifier.isStatic(getter.getModifiers()) == Modifier.isStatic(variableBinding.getModifiers()))
+		if (getter != null && getter.getReturnType().isAssignmentCompatible(returnType) && Modifier.isPublic(getter.getModifiers()))
 			return getter;
 		return null;
 	}
@@ -496,23 +656,103 @@ public class ConvertToRecordRefactoring extends Refactoring {
 		List<IExtendedModifier> modifiers= fTypeDeclaration.modifiers();
 		List<IExtendedModifier> recordModifiers= newRecordDeclaration.modifiers();
 		for (IExtendedModifier modifier : modifiers) {
-			if (!(modifier instanceof Modifier mod) || !mod.isFinal()) {
+			if (!(modifier instanceof Modifier mod) || (!mod.isFinal() && !mod.isNonSealed())) {
 				IExtendedModifier newModifier= (IExtendedModifier) rewrite.createCopyTarget((ASTNode)modifier);
 				recordModifiers.add(newModifier);
 			}
 		}
-		List<SingleVariableDeclaration> components= newRecordDeclaration.recordComponents();
-		List<SingleVariableDeclaration> parameters= fConstructor.parameters();
-		for (SingleVariableDeclaration parameter : parameters) {
-			SingleVariableDeclaration newSingleVariableDeclaration= (SingleVariableDeclaration) rewrite.createCopyTarget(parameter);
-			components.add(newSingleVariableDeclaration);
+		FieldDeclaration[] fieldDecls= fTypeDeclaration.getFields();
+		Map<String, Set<Annotation>> fieldAnnotationMap= new LinkedHashMap<>();
+		for (FieldDeclaration field : fieldDecls) {
+			List<IExtendedModifier> fieldModifiers= field.modifiers();
+			for (IExtendedModifier fieldModifier : fieldModifiers) {
+				if (fieldModifier.isAnnotation()) {
+					List<VariableDeclarationFragment> fragments= field.fragments();
+					for (VariableDeclarationFragment fragment : fragments) {
+						String fieldName= fragment.getName().getFullyQualifiedName();
+						Set<Annotation> annotations= fieldAnnotationMap.get(fieldName);
+						if (annotations == null) {
+							annotations= new LinkedHashSet<>();
+							fieldAnnotationMap.put(fieldName, annotations);
+						}
+						annotations.add((Annotation)fieldModifier);
+					}
+				}
+			}
+		}
+		List<TypeParameter> typeParameters= fTypeDeclaration.typeParameters();
+		List<TypeParameter>	recordTypeParameters= newRecordDeclaration.typeParameters();
+		for (TypeParameter typeParameter : typeParameters) {
+			TypeParameter newTypeParameter= (TypeParameter) rewrite.createCopyTarget(typeParameter);
+			recordTypeParameters.add(newTypeParameter);
+		}
+		createComponents(ast, rewrite, newRecordDeclaration, fieldAnnotationMap);
+		List<Type> interfaces= fTypeDeclaration.superInterfaceTypes();
+		List<Type> interfaceTypes= newRecordDeclaration.superInterfaceTypes();
+		for (Type interfaceType : interfaces) {
+			Type newType= (Type) rewrite.createCopyTarget(interfaceType);
+			interfaceTypes.add(newType);
 		}
 		List<BodyDeclaration> bodyDeclarations= newRecordDeclaration.bodyDeclarations();
+		for (Initializer initializer : fInitializersToCopy) {
+			Initializer newInitializer= (Initializer) rewrite.createCopyTarget(initializer);
+			bodyDeclarations.add(newInitializer);
+		}
+		for (FieldDeclaration fieldDeclaration : fFieldsToCopy) {
+			FieldDeclaration newFieldDeclaration= (FieldDeclaration) rewrite.createCopyTarget(fieldDeclaration);
+			bodyDeclarations.add(newFieldDeclaration);
+		}
 		for (MethodDeclaration methodDecl : fMethodsToCopy) {
 			MethodDeclaration newMethodDeclaration= (MethodDeclaration) rewrite.createCopyTarget(methodDecl);
 			bodyDeclarations.add(newMethodDeclaration);
 		}
 		ASTNodes.replaceButKeepComment(rewrite, fTypeDeclaration, newRecordDeclaration, null);
+	}
+
+	private void createComponents(AST ast, ASTRewrite rewrite, RecordDeclaration newRecordDeclaration, Map<String, Set<Annotation>> fieldAnnotationMap) {
+		List<SingleVariableDeclaration> components= newRecordDeclaration.recordComponents();
+		List<SingleVariableDeclaration> parameters= fConstructor.parameters();
+		for (SingleVariableDeclaration parameter : parameters) {
+			Set<Annotation> annotationSet= fieldAnnotationMap.get(parameter.getName().getFullyQualifiedName());
+			List<IExtendedModifier> parameterAnnotations= parameter.modifiers();
+			if (annotationSet != null) {
+				for (IExtendedModifier parameterAnnotation : parameterAnnotations) {
+					if (parameterAnnotation.isAnnotation()) {
+						Annotation[] annotationArray= annotationSet.toArray(new Annotation[0]);
+						for (Annotation annotation : annotationArray) {
+							if (((Annotation)parameterAnnotation).getTypeName().getFullyQualifiedName().equals(annotation.getTypeName().getFullyQualifiedName())) {
+								annotationSet.remove(annotation);
+							}
+						}
+					}
+				}
+			}
+			SingleVariableDeclaration newSingleVariableDeclaration= ast.newSingleVariableDeclaration();
+			newSingleVariableDeclaration.setName(ast.newSimpleName(parameter.getName().getFullyQualifiedName()));
+			newSingleVariableDeclaration.setType((Type) rewrite.createCopyTarget(parameter.getType()));
+			newSingleVariableDeclaration.setVarargs(parameter.isVarargs());
+			List<IExtendedModifier> svdModifiers= newSingleVariableDeclaration.modifiers();
+			List<IExtendedModifier> oldModifiers= parameter.modifiers();
+			for (IExtendedModifier oldModifier : oldModifiers) {
+				svdModifiers.add((IExtendedModifier) rewrite.createCopyTarget((ASTNode) oldModifier));
+			}
+			if (annotationSet != null) {
+				for (IExtendedModifier annotation : annotationSet) {
+					svdModifiers.add((IExtendedModifier) rewrite.createCopyTarget((ASTNode) annotation));
+				}
+			}
+			List<Dimension> oldExtraDimensions= parameter.extraDimensions();
+			List<Dimension> svdDimensions= newSingleVariableDeclaration.extraDimensions();
+			for (Dimension oldExtraDimension : oldExtraDimensions) {
+				svdDimensions.add((Dimension) rewrite.createCopyTarget(oldExtraDimension));
+			}
+			List<Annotation> oldVarargAnnotations= parameter.varargsAnnotations();
+			List<Annotation> svdVarargAnnotations= newSingleVariableDeclaration.varargsAnnotations();
+			for (Annotation annotation : oldVarargAnnotations) {
+				svdVarargAnnotations.add((Annotation) rewrite.createCopyTarget(annotation));
+			}
+			components.add(newSingleVariableDeclaration);
+		}
 	}
 
 	private RefactoringStatus updateReferences(IProgressMonitor pm) throws CoreException {

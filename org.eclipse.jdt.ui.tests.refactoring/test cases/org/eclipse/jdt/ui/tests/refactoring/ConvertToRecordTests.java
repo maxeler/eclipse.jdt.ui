@@ -152,6 +152,31 @@ public class ConvertToRecordTests extends GenericRefactoringTest {
 	}
 
 	@Test
+	public void test5() throws Exception {
+		helper1(9, 17, 9, 18);
+	}
+
+	@Test
+	public void test6() throws Exception {
+		helper1(3, 20, 3, 21);
+	}
+
+	@Test
+	public void test7() throws Exception {
+		helper1(8, 20, 8, 21);
+	}
+
+	@Test
+	public void test8() throws Exception {
+		helper1(17, 16, 17, 20);
+	}
+
+	@Test
+	public void test9() throws Exception {
+		helper1(28, 16, 28, 20);
+	}
+
+	@Test
 	public void testFail0() throws Exception {
 		helper2(12, 16, 12, 21);
 	}
@@ -189,6 +214,61 @@ public class ConvertToRecordTests extends GenericRefactoringTest {
 	@Test
 	public void testFail8() throws Exception {
 		helper2(8, 18, 8, 23);
+	}
+
+	@Test
+	public void testFail9() throws Exception {
+		helper2(8, 18, 8, 23);
+	}
+
+	@Test
+	public void testFail10() throws Exception {
+		helper2(8, 18, 8, 23);
+	}
+
+	@Test
+	public void testFail11() throws Exception {
+		helper2(12, 16, 12, 21);
+	}
+
+	@Test
+	public void testFail12() throws Exception {
+		helper2(8, 18, 8, 23);
+	}
+
+	@Test
+	public void testFail13() throws Exception {
+		helper2(17, 20, 17, 24);
+	}
+
+	@Test
+	public void testFail14() throws Exception {
+		helper2(17, 20, 17, 24);
+	}
+
+	@Test
+	public void testFail15() throws Exception {
+		helper2(11, 16, 11, 20);
+	}
+
+	@Test
+	public void testFail16() throws Exception {
+		helper2(5, 12, 5, 13);
+	}
+
+	@Test
+	public void testFail17() throws Exception {
+		helper2(12, 16, 12, 21);
+	}
+
+	@Test
+	public void testFail18() throws Exception {
+		helper2(12, 16, 12, 21);
+	}
+
+	@Test
+	public void testFail19() throws Exception {
+		helper2(12, 16, 12, 21);
 	}
 
 }
