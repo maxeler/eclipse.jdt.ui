@@ -29319,7 +29319,6 @@ public class CleanUpTest extends CleanUpTestCase {
 			import java.util.Comparator;
 			import java.util.Random;
 
-
 			public class E implements Comparator<Double> {
 			    public boolean doNotRefactorValidCases() {
 			        boolean b = true;
